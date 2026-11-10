@@ -20,9 +20,8 @@ Apple moves menus, so trust the screen if it differs.
 
 ## How a build travels
 
-1. `scripts/release.sh` runs on a clean checkout of `origin/main`, and
-   refuses anything else: the store build must come from
-   published source ([Encryption and export](#5-encryption-and-export)). It
+1. `scripts/release.sh` runs only on a clean checkout of `origin/main`,
+   and the app records that commit. It
    ships `MARKETING_VERSION` from `FTW.xcconfig`. The build number is the
    date and time, `20261028.1342` (`20261028.905` before ten), so each
    upload is higher than the last without asking Apple. It checks for the
@@ -314,12 +313,13 @@ counts; that is our reading.
 The rest is #13's reading, which no lawyer has reviewed; its sources are in
 the PR.
 
-- **United States.** The source is public, so the encryption is not
-  subject to the EAR (15 CFR 742.15(b) and the note to 734.3(b)(2)–(3)): no
-  email to BIS and the NSA, and no year-end report. That holds only if every
-  store build comes from a published commit. `scripts/release.sh` builds
-  only a clean checkout of `origin/main` and passes its commit as
-  `FTW_SOURCE_REVISION`.
+- **United States.** Until 10 November 2026 the source was public, and #13
+  read that as keeping the encryption outside the EAR (15 CFR 742.15(b) and
+  the note to 734.3(b)(2)–(3)): no email to BIS and the NSA, and no year-end
+  report. Every build up to 0.6.12 came from a published commit. The
+  repository is private since 10 November 2026, so that reading does not
+  cover later builds. Which basis applies to them is open: Fredrik decides
+  before the next upload.
 - **France.** Apple asks for nothing with "None". French law (Décret
   2007-663, art. 3–5) still requires a free declaration to ANSSI one month
   before the app is offered in France. Fredrik decided on 12 October 2026

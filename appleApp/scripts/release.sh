@@ -13,8 +13,8 @@
 #                                          export and upload an archive this script
 #                                          made, without building again
 #
-# Run it on a clean checkout of origin/main: the store build must come from
-# published source (RELEASING.md, Encryption and export).
+# Run it on a clean checkout of origin/main: a store build is always main's
+# head, and the app records its commit.
 #
 # Signing. The team's Apple Development certificate in the login keychain
 # signs the archive, with the profiles Xcode already holds. The archive runs

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Photographs every screen of the demo in an iOS Simulator, for review.
 # Boots the newest iPhone simulator, so run it where no one else is using
-# one. Needs a Debug build in build/ios, as the Apple workflow makes:
+# one. Needs a Debug build in build/ios, made with:
 #   xcodebuild build -project FTW.xcodeproj -scheme FTW \
 #     -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios
 set -euo pipefail
