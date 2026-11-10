@@ -18,10 +18,11 @@ few routine choices, honest live feedback and reliable daily charging.
 The native status below is a dated record and its verification gates still
 apply; the vision does not declare new native features shipped.
 
-Sourceful develops this app. PRs are welcome, preferably based on
-[issues](https://github.com/srcfl/ftw-app/issues). Share a short Markdown
-proposal or a focused fix with relevant test evidence.
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Sourceful develops this app in a private repository; see
+[CONTRIBUTING.md](CONTRIBUTING.md) and [LICENSING.md](LICENSING.md). Bug
+reports and ideas from users come through the
+[FTW Discord](https://discord.gg/25xcBzQaux) or support@sourceful.energy.
+Core and the Lua drivers take public contributions in their own repos.
 
 ## Shape
 

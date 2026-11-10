@@ -1,4 +1,4 @@
-FTW is the phone app for FTW, open-source home energy software that runs on a box in the user's home (a Raspberry Pi or another Linux computer). The app carries its encrypted app-to-box session through FTW Cloud at cloud.ftw.energy. An optional readable copy in Cloud supports faster views and notifications; the privacy notice explains it. There is no account and nothing to sign in to. You do not have a box, so the app has a built-in demo for you.
+FTW is the phone app for FTW, home energy software whose open-source core runs on a box in the user's home (a Raspberry Pi or another Linux computer). The app carries its encrypted app-to-box session through FTW Cloud at cloud.ftw.energy. An optional readable copy in Cloud supports faster views and notifications; the privacy notice explains it. There is no account and nothing to sign in to. You do not have a box, so the app has a built-in demo for you.
 
 THE DEMO
 1. Open the app. On the first screen, tap "Try the live demo".

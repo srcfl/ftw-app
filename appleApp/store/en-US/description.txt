@@ -1,6 +1,6 @@
 See your home's energy on your iPhone, straight from the FTW box at home. Steer the car's charging and check electricity prices.
 
-FTW is open-source home energy software from Sourceful. It runs on a box in your home, reads your meters and devices, plans the battery and the car, and controls them on site. This app shows you that box. You say what you want; the box decides how.
+FTW is home energy software from Sourceful. Its open-source core runs on a box in your home, reads your meters and devices, plans the battery and the car, and controls them on site. This app shows you that box. You say what you want; the box decides how.
 
 NOW
 • Is FTW in control? One line tells you, and why not when it isn't.
