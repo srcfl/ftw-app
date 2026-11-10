@@ -583,8 +583,8 @@ They are slow and they are dear, and the laptop does the same work in a
 fraction of the time. So before a merge: build the app for the simulator,
 run `swift test`, and drive the change in the simulator. That is the
 evidence a pull request stands on, and a merge does not wait on the
-Apple workflow. It stays as a backstop for work that arrives from
-outside this machine.
+Apple workflow. It runs on Sourceful's office Mac mini, never on GitHub's
+paid macOS runners, as a backstop.
 
 Green before every handoff. New protocol code needs a vector, not only a
 round-trip against itself.

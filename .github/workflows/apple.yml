@@ -11,17 +11,23 @@ concurrency:
   group: apple-${{ github.ref }}
   cancel-in-progress: true
 
+# On Sourceful's office Mac mini (org runner `mac-mini-m4`), never GitHub's
+# paid macOS runners (Fredrik, 10 Nov 2026). Every build and test runs on
+# Fredrik's Mac first; this is the backstop.
 jobs:
   apple:
     name: FTWKit and the iPhone app
-    runs-on: macos-26
+    runs-on: [self-hosted, macOS, mac-mini]
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Use the newest Xcode on the runner
+      # The machine is shared, so this job never runs xcode-select: it
+      # names its Xcode for its own steps alone.
+      - name: Use the newest Xcode on the Mac mini
         run: |
-          latest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
-          sudo xcode-select -s "$latest"
-          xcodebuild -version
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$latest/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$latest/Contents/Developer" xcodebuild -version
       - name: Test FTWKit, FTWShared and FTWDemo
         working-directory: appleApp/FTWKit
         run: swift test
