@@ -1,9 +1,9 @@
 import FTWKit
 import SwiftUI
 
-/// The way to Source & licenses, the privacy policy and removing this phone,
-/// at the foot of Now and of pairing. The license asks that its text and the
-/// source offer be reachable from inside the app; App Review asks the same
+/// The way to About FTW, the privacy policy and removing this phone,
+/// at the foot of Now and of pairing. The client license remains reachable
+/// inside the app; App Review also asks for easy access
 /// of the privacy policy (5.1.1(i)) and of removing what the app set up.
 struct AboutLink: View {
     let app: AppModel
@@ -39,7 +39,7 @@ struct AboutLink: View {
         }
         #if DEBUG
         // For screenshots: `-FTWAbout about`, `remove` or a file name such
-        // as `LICENSE` opens Source & licenses there.
+        // as `LICENSE` opens About FTW there.
         .task {
             if let name = UserDefaults.standard.string(forKey: "FTWAbout") { open = AboutView.Start(name) }
         }
@@ -53,7 +53,7 @@ struct AboutLink: View {
     }
 
     @ViewBuilder private var links: some View {
-        Button(AboutWords.text("Source & licenses")) { open = .about }
+        Button(AboutWords.text("About FTW")) { open = .about }
         Link(AboutWords.text("Privacy"), destination: Origin.privacyURL())
         if AboutView.canRemove(app) {
             Button(AboutWords.text("Remove this phone")) { open = .remove }

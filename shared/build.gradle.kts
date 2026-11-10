@@ -13,9 +13,8 @@ val generateSourceLicense by tasks.registering {
     doLast {
         val revision = sourceRevision.get()
         check(revision == "dev" || revision.matches(Regex("[0-9a-f]{40}")))
-        val base = "https://github.com/srcfl/ftw-app"
-        val source = if (revision == "dev") base else "$base/archive/$revision.tar.gz"
-        val license = "$base/blob/${if (revision == "dev") "main" else revision}/LICENSE"
+        val source = "https://github.com/srcfl/ftw-app-source-archive"
+        val license = "https://app.ftw.energy/licenses/ftw-client-1.0.txt"
         val target = sourceInfoDir.get().file("energy/ftw/SourceLicense.kt").asFile
         target.parentFile.mkdirs()
         target.writeText("""
