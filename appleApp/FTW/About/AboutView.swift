@@ -1,7 +1,7 @@
 import FTWKit
 import SwiftUI
 
-/// Source & licenses: what this build is, where its exact source is, and
+/// About FTW: this build, earlier open versions, and
 /// the license texts the build copied in from the repository root.
 struct AboutView: View {
     enum Start: Hashable, Identifiable {
@@ -75,16 +75,13 @@ struct AboutView: View {
                 }
 
                 Section {
-                    Link(destination: source.sourceURL) {
-                        Label(source.isLocal ? AboutWords.text("Source code on GitHub") : AboutWords.text("Source code of this version"), systemImage: "chevron.left.forwardslash.chevron.right")
-                    }
-                    Link(destination: source.licenseURL) {
-                        Label(source.isLocal ? AboutWords.text("License on GitHub") : AboutWords.text("License at this commit"), systemImage: "doc.text")
+                    Link(destination: Origin.sourceArchiveURL) {
+                        Label(AboutWords.text("Earlier open-source versions"), systemImage: "archivebox")
                     }
                 } header: {
-                    Text(AboutWords.text("Source code"))
+                    Text(AboutWords.text("Client license"))
                 } footer: {
-                    Text(AboutWords.text("FTW is free software. You may run, study, change and share it under the GNU AGPL v3 with the two additional permissions in LICENSE. The link gives the complete source of this exact version, at no charge."))
+                    Text(AboutWords.text("Official builds may be used under the Sourceful FTW Client License. Earlier open versions keep their original licenses and source history."))
                 }
 
                 Section {
@@ -129,7 +126,7 @@ struct AboutView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.surface)
-            .navigationTitle(AboutWords.text("Source & licenses"))
+            .navigationTitle(AboutWords.text("About FTW"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -153,7 +150,7 @@ struct AboutView: View {
         .tint(Theme.accent)
     }
 
-    /// The notices the AGPL asks an interactive program to show: who holds
+    /// The client notices: who holds
     /// the copyright, that there is no warranty, and where the license is.
     private var header: some View {
         let stack = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))

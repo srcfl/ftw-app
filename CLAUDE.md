@@ -9,8 +9,7 @@ this app is a cached projection of it.
 ## Shared product direction
 
 [FTW's vision](https://github.com/srcfl/ftw/blob/master/VISION.md) governs the native client.
-Fredrik owns the direction and Sourceful develops it. External PRs are
-welcome, preferably based on issues. Work is agentic first: state the problem,
+Fredrik owns the direction and Sourceful develops it. This is Sourceful’s private client development. Keep shared contracts public in Core. Work is agentic first: state the problem,
 scope and reproducible results. Code and short Markdown proposals follow
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -589,3 +588,10 @@ outside this machine.
 
 Green before every handoff. New protocol code needs a vector, not only a
 round-trip against itself.
+
+## Source and licenses
+
+Sourceful-owned client code uses LICENSE. Keep protocol contracts public
+in Core and copy its Apache-2.0 snapshots here. Retain third-party notices
+and the frozen source archive for earlier open releases. Do not publish
+source archives or sourcemaps for future proprietary builds.

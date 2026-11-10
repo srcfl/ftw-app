@@ -205,16 +205,16 @@ private fun FtwRoot(
         val current = site
         val uriHandler = LocalUriHandler.current
         var showLicense by remember { mutableStateOf(false) }
-        TextButton(onClick = { showLicense = true }) { Text("Source & licenses") }
+        TextButton(onClick = { showLicense = true }) { Text("Licenses") }
         if (showLicense) {
             AlertDialog(
                 onDismissRequest = { showLicense = false },
-                title = { Text("Source & licenses") },
+                title = { Text("Licenses") },
                 text = {
                     Column {
-                        Text("© 2026 Sourceful Labs AB and contributors. You may copy, modify and share under the license. No warranty to the extent permitted by law.")
-                        TextButton(onClick = { uriHandler.openUri(SourceLicense.sourceUrl) }) { Text("Source") }
-                        TextButton(onClick = { uriHandler.openUri(SourceLicense.licenseUrl) }) { Text("AGPLv3 + Energyplan permission") }
+                        Text("© 2026 Sourceful Labs AB and contributors. Official builds may be used under the Sourceful FTW Client License. No warranty to the extent permitted by law.")
+                        TextButton(onClick = { uriHandler.openUri(SourceLicense.sourceUrl) }) { Text("Earlier open-source versions") }
+                        TextButton(onClick = { uriHandler.openUri(SourceLicense.licenseUrl) }) { Text("Client license") }
                     }
                 },
                 confirmButton = { TextButton(onClick = { showLicense = false }) { Text("Close") } },

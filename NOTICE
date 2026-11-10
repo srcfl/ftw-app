@@ -1,3 +1,20 @@
+FTW native apps
+Copyright 2026 Sourceful Labs AB and contributors.
+
+License transition: 2026-11-10
+------------------------------
+Sourceful-owned code in this revision uses the FTW Client License in LICENSE.
+Earlier grants remain in force. The last AGPL default-branch revision was:
+965c3b6644de9c91ffc9762ad91cad5cc856a9bd
+Its public source history, including earlier revisions and original notices:
+https://github.com/srcfl/ftw-app-source-archive
+The former license is retained in licenses/PRIOR-AGPL-LICENSE.txt.
+Shared contracts retain Apache-2.0. Separately licensed files retain their
+licenses; see THIRD-PARTY-NOTICES.txt.
+
+Earlier notices, retained verbatim
+---------------------------------
+
 FTW native app
 Copyright 2026 Sourceful Labs AB and contributors.
 

@@ -1,0 +1,20 @@
+FTW native apps third-party notices
+
+Apple builds
+------------
+The Apple client links only Apple's platform frameworks, including CryptoKit.
+No external Swift packages or bundled third-party native libraries are linked.
+Apple's platform terms apply to those frameworks.
+
+Shared protocol contracts
+-------------------------
+The protocol/ snapshots use Apache-2.0; see protocol/LICENSE.
+
+Android builds
+--------------
+Kotlin, kotlinx.coroutines, Compose, AndroidX, OkHttp and com.ionspin.kotlin
+bignum retain their Apache-2.0 licenses. The Apache-2.0 text is retained in
+NOTICE. Google ML Kit and Play Services retain Google's SDK terms. This
+client license does not replace any dependency's terms. Android publishers
+must retain the notices from their resolved dependency artifacts; these
+components are not linked into the Apple build.

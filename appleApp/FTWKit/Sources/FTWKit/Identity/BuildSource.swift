@@ -1,12 +1,7 @@
 import Foundation
 
-/// What this build was made from, and where its source is.
-///
-/// The AGPL and the app store permission in LICENSE ask that the license and
-/// an offer of the exact version's source be reachable in the app. The build
-/// writes its commit into the bundle (the "Record the source revision" phase
-/// in the Xcode project), and this turns that record into the links and the
-/// words Source & licenses shows.
+/// The build's version and revision. Future official clients use the bundled
+/// client license; their source repository is private.
 public struct BuildSource: Equatable, Sendable {
     public enum Revision: Equatable, Sendable {
         /// A clean tree at a known commit. The links pin it.
@@ -52,21 +47,9 @@ public struct BuildSource: Equatable, Sendable {
     /// Seven characters, as GitHub shows a commit.
     public static func short(_ sha: String) -> String { String(sha.prefix(7)) }
 
-    /// The tree at this commit, whose Code menu offers the archive. A local
-    /// build gets the repository.
-    public var sourceURL: URL {
-        guard let commit else { return Origin.sourceURL }
-        return Origin.sourceURL.appending(path: "tree/\(commit)")
-    }
-
-    /// The license as it stood at this commit, not on the moving branch.
-    public var licenseURL: URL {
-        Origin.sourceURL.appending(path: "blob/\(commit ?? "main")/LICENSE")
-    }
-
-    /// Where a relative link in LICENSING.md points, at the same revision.
+    /// Relative links in historical notices refer to the frozen public source.
     public var documentBaseURL: URL {
-        Origin.sourceURL.appending(path: "blob/\(commit ?? "main")/")
+        Origin.sourceArchiveURL.appending(path: "blob/965c3b6644de9c91ffc9762ad91cad5cc856a9bd/")
     }
 
     /// "0.1.0 (1)", as Settings shows an app's version.
@@ -80,14 +63,14 @@ public struct BuildSource: Equatable, Sendable {
         }
     }
 
-    /// Why the links do not pin this build, or nil when they do.
+    /// Details for a local build.
     public var localNote: String? {
         switch revision {
         case .commit: return nil
         case .local(let base?):
-            return AboutWords.format("Built from uncommitted changes on top of %@. The links go to the repository, which does not hold these changes.", Self.short(base))
+            return AboutWords.format("Built from uncommitted changes on top of %@.", Self.short(base))
         case .local(nil):
-            return AboutWords.text("Built without a known commit. The links go to the repository, which may not hold this exact code.")
+            return AboutWords.text("Built without a known commit.")
         }
     }
 }
