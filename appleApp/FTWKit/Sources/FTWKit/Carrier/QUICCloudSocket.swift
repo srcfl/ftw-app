@@ -157,6 +157,13 @@ public final class QUICCloudSocket: WebSocketConnection {
         // The service's close code, as the WebSocket's would be. Network
         // reports none as zero or as all ones.
         let code = connection.applicationError.code
+        EndedConnections.hold(connection, started: {
+            switch connection.state {
+            case .ready, .failed, .cancelled: return true
+            case .setup, .preparing, .waiting: return false
+            @unknown default: return true
+            }
+        })
         return code == 0 || code > 0xffff ? 1006 : Int(code)
     }
 
@@ -170,6 +177,35 @@ public final class QUICCloudSocket: WebSocketConnection {
         SecTrustSetAnchorCertificates(ref, [anchor] as CFArray)
         SecTrustSetAnchorCertificatesOnly(ref, true)
         return SecTrustEvaluateWithError(ref, nil)
+    }
+}
+
+/// Where a connection waits after its end before it is freed. Network starts
+/// a connection in a task of its own, and a connection freed while that task
+/// still runs trips an assertion inside Network
+/// (`NetworkChannel.startIfNeeded`): the crash reports from 0.6.3, three
+/// seconds after launch, when QUIC lost the race to the WebSocket, and from
+/// 0.6.10, on going to the background.
+///
+/// Nothing waits on it: the socket has already said it closed, and the next
+/// connection starts at once. Network has no call to end a connection but
+/// freeing it, so it is held no longer than its start needs: until
+/// `started` says Network is done starting it, at least `least` and at most
+/// `most` seconds. A lost race keeps its connection to FTW Cloud about a
+/// second longer, not five.
+enum EndedConnections {
+    nonisolated static func hold(_ object: some AnyObject & Sendable, started: @escaping @Sendable () -> Bool,
+                                 least: Double = 1, most: Double = 5) {
+        Task.detached(priority: .background) {
+            let clock = ContinuousClock()
+            let from = clock.now
+            while true {
+                let held = from.duration(to: clock.now)
+                if held >= .seconds(most) || (held >= .seconds(least) && started()) { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            withExtendedLifetime(object) {}
+        }
     }
 }
 
