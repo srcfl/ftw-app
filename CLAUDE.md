@@ -585,8 +585,11 @@ They are slow and they are dear, and the laptop does the same work in a
 fraction of the time. So before a merge: build the app for the simulator,
 run `swift test`, and drive the change in the simulator. That is the
 evidence a pull request stands on. No Apple build, test or release runs
-on GitHub (Fredrik, 10 November 2026): this repository has no workflows,
-and a release is `appleApp/scripts/release.sh` on this Mac
+on GitHub's machines (Fredrik, 10 November 2026). The one workflow,
+`.github/workflows/apple.yml`, runs `swift test` and the simulator build on
+Sourceful's office Mac mini (org runner `mac-mini-m4`) for each push to main
+and each pull request (Fredrik, 11 November 2026: every build on the Mac
+mini). A release is `appleApp/scripts/release.sh` on this Mac
 ([RELEASING.md](appleApp/RELEASING.md)).
 
 Green before every handoff. New protocol code needs a vector, not only a
