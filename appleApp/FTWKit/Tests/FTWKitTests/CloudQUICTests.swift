@@ -328,3 +328,47 @@ struct CloudCarrierOverQUICTests {
         #expect(rig.carrier.transportName == Contract.transportWebSocket)
     }
 }
+
+/// An ended QUIC connection is freed a while later, off every path the app
+/// waits on, so Network's own start task never outlives it.
+@Suite struct EndedConnectionsTests {
+    final class Held: @unchecked Sendable {}
+
+    final class Flag: @unchecked Sendable { var on = false }
+
+    /// Freed once Network has finished starting it and the least has passed.
+    @Test func anEndedConnectionGoesOnceItsStartIsDone() async throws {
+        weak var held: Held?
+        let started = Flag()
+        do {
+            let h = Held()
+            held = h
+            EndedConnections.hold(h, started: { started.on }, least: 0.1, most: 5)
+        }
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(held != nil)
+        started.on = true
+        try await gone({ held })
+    }
+
+    /// A start that never ends frees it after the most.
+    @Test func anEndedConnectionGoesAfterTheMostAnyway() async throws {
+        weak var held: Held?
+        do {
+            let h = Held()
+            held = h
+            EndedConnections.hold(h, started: { false }, least: 0.1, most: 0.3)
+        }
+        #expect(held != nil)
+        try await gone({ held })
+    }
+
+    private func gone(_ held: () -> Held?) async throws {
+        var waited = 0
+        while held() != nil, waited < 40 {
+            try await Task.sleep(for: .milliseconds(100))
+            waited += 1
+        }
+        #expect(held() == nil)
+    }
+}
