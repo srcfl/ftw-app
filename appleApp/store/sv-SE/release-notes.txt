@@ -1,3 +1,5 @@
+Nytt i 0.6.14: en ovanlig krasch när appen lades i bakgrunden eller öppnades bör vara borta. På en iPad som ligger ned står flödet och planen bredvid varandra på Nu, och bilens knappar tar mindre plats.
+
 Nytt i 0.6.13: när du drar fingret längs ett diagram står det du läser ovanför diagrammet, där tummen inte skymmer det. Historik och besparingen visar gårdagens besparing: en dags besparing räknas när dagen är slut. Om appen visar appens nya villkor. Appen har nu Sourcefuls klientlicens, och de tidigare öppna versionerna finns kvar i ett publikt arkiv.
 
 Nytt i 0.6.12: när batteriet inte gör som planen sa säger appen det. Nu och planen visar vad batteriet gör, vad planen sa och varför, till exempel mindre sol än prognosen. Kontrollbladet säger enligt planen bara när det stämmer. Det kräver boxens nästa uppdatering.
