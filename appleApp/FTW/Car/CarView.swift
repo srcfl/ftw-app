@@ -510,6 +510,10 @@ struct ControlBar: View {
     let model: LoadpointsModel
     var editGoal: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// A low window, as the iPhone app gets on an iPad on its side: each
+    /// button is one line, its icon beside its name, so the bar leaves the
+    /// car in view.
+    @Environment(\.verticalSizeClass) private var verticalSize
 
     typealias Choice = EVText.HoldChoice
 
@@ -597,7 +601,7 @@ struct ControlBar: View {
                 }
             }
         } label: {
-            let layout = stacked ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 4))
+            let layout = stacked || verticalSize == .compact ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 4))
             layout {
                 Image(systemName: waiting ? "circle.dotted" : c.symbol)
                     .symbolEffect(.rotate, options: .repeating, isActive: waiting)

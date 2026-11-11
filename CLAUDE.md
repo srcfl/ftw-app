@@ -258,6 +258,13 @@ native, and smooth enough to impress.
   box's receipt (`cmd.ack`), then the outcome (`cmd.result`). The outcome
   alone plays a haptic, once: `.success`, `.warning` or `.error`. Show the
   intent at once; never show a result the box has not confirmed.
+- **A window wider than it is high** (the iPhone app on an iPad on its
+  side, a tester's iPad, 10 Nov 2026): Now puts the flow and the plan side
+  by side (`NowColumn`), and the car view's buttons take one line each.
+  Review it in the simulator with a build that allows landscape:
+  `INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone="UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"`
+  on the `xcodebuild` line, then turn the simulator. The shipped app stays
+  portrait on an iPhone.
 - **The app opens dark** (Fredrik, 26 Oct 2026). Home's Appearance row
   picks Light or Match iPhone, kept on this phone; the launch screen is
   dark in both looks to match. The widgets and the watch follow the
