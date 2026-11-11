@@ -12,8 +12,12 @@ import SwiftUI
 /// the plan holds the foot, the flow gets a share of the room above it and
 /// sits in its middle, and the plan's price row takes a share of what the
 /// flow leaves. Each part keeps its size whatever arrives, so nothing
-/// moves when the box answers. At the accessibility sizes each node gets a
-/// row of its own instead, so its figure can grow with the text.
+/// moves when the box answers. In a window wider than it is high, as the
+/// iPhone app gets on an iPad turned on its side, the flow and the plan
+/// stand side by side instead, each its own column (a tester's iPad,
+/// 10 Nov 2026: stacked in that window the corners ran into each other).
+/// At the accessibility sizes each node gets a row of its own instead, so
+/// its figure can grow with the text.
 ///
 /// Lane 0 drives it. Nothing here asks the box on a timer: the readings
 /// arrive on the stream, the price when the day or the published window
@@ -82,15 +86,22 @@ private struct NowPage: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
-        .frame(maxWidth: 640)
     }
 }
 
 /// Places Now's two parts by `NowLayout`: the plan at the foot, at its
 /// least height plus what its price row grows by, and the flow centred in
 /// the room above. The plan's least height is the same whatever it says,
-/// so the places come from the screen and the home's shape alone.
+/// so the places come from the screen and the home's shape alone. A window
+/// wider than it is high gets two columns: the flow on the left at the
+/// window's height, the plan on the right, centred. Each column, and the
+/// single one, is at most `readable` wide.
 private struct NowColumn: Layout {
+    static let readable: CGFloat = 640
+    /// Wider than high by this much, and the parts stand side by side.
+    static let wide: CGFloat = 1.2
+    static let gap: CGFloat = 24
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
     }
@@ -98,10 +109,21 @@ private struct NowColumn: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 2 else { return }
         let flow = subviews[0], plan = subviews[1]
-        let least = plan.sizeThatFits(ProposedViewSize(width: bounds.width, height: 0)).height
+        if bounds.width > bounds.height * Self.wide {
+            let column = min(Self.readable, (bounds.width - Self.gap) / 2)
+            let x = bounds.midX - (2 * column + Self.gap) / 2
+            flow.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading, proposal: ProposedViewSize(width: column, height: bounds.height))
+            let tall = plan.sizeThatFits(ProposedViewSize(width: column, height: bounds.height)).height
+            plan.place(at: CGPoint(x: x + column + Self.gap, y: bounds.midY - tall / 2), anchor: .topLeading,
+                       proposal: ProposedViewSize(width: column, height: tall))
+            return
+        }
+        let width = min(Self.readable, bounds.width)
+        let x = bounds.midX - width / 2
+        let least = plan.sizeThatFits(ProposedViewSize(width: width, height: 0)).height
         let layout = NowLayout(room: bounds.height - least, least: flow[FlowLeast.self])
-        plan.place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: ProposedViewSize(width: bounds.width, height: least + layout.grow))
-        flow.place(at: CGPoint(x: bounds.minX, y: bounds.minY + layout.above), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: layout.flow))
+        plan.place(at: CGPoint(x: x, y: bounds.maxY), anchor: .bottomLeading, proposal: ProposedViewSize(width: width, height: least + layout.grow))
+        flow.place(at: CGPoint(x: x, y: bounds.minY + layout.above), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: layout.flow))
     }
 }
 
