@@ -316,10 +316,19 @@ the PR.
 - **United States.** Until 10 November 2026 the source was public, and #13
   read that as keeping the encryption outside the EAR (15 CFR 742.15(b) and
   the note to 734.3(b)(2)–(3)): no email to BIS and the NSA, and no year-end
-  report. Every build up to 0.6.12 came from a published commit. The
-  repository is private since 10 November 2026, so that reading does not
-  cover later builds. Which basis applies to them is open: Fredrik decides
-  before the next upload.
+  report. Every build up to 0.6.12 came from a published commit.
+  From 0.6.13 the source is private, and the basis is the plain one
+  (Fredrik, 11 November 2026: the pragmatic answer). The app is
+  mass-market software whose only cryptography is the standard kind in
+  Apple's operating system, so it is 5D992.c and leaves under License
+  Exception ENC, § 740.17(b)(1). Since BIS's rule of 29 March 2021, most
+  such items need no self-classification report; our reading is that an
+  App Store app is one of them, being neither a component nor executable
+  software in the EAR's sense. `ITSAppUsesNonExemptEncryption` stays `NO`,
+  and the answer in App Store Connect stays the same. If counsel ever reads
+  it otherwise, the fallback is one self-classification report (Supplement
+  No. 8 to part 742) to BIS and the ENC Encryption Request Coordinator by
+  1 February for the year before; it covers 0.6.13 too.
 - **France.** Apple asks for nothing with "None". French law (Décret
   2007-663, art. 3–5) still requires a free declaration to ANSSI one month
   before the app is offered in France. Fredrik decided on 12 October 2026
