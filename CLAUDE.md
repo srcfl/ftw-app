@@ -72,9 +72,11 @@ Both: persist vault, site and last readings on the phone. Cold start paints
 the cache, then reconnects without a passkey. README Status lists what was
 proven and what is still open.
 
-The protocol, the QR, the relay and the identity model are specified in
-[ftw-webapp](https://github.com/srcfl/ftw-webapp) `docs/architecture.md` and
-`docs/protocol.md`. Read those before changing anything structural.
+The wire protocol is in Core's public
+[docs/protocol.md](https://github.com/srcfl/ftw/blob/master/docs/protocol.md);
+the QR, the relay and the identity model are in
+[ftw-webapp](https://github.com/srcfl/ftw-webapp) `docs/architecture.md`.
+Read those before changing anything structural.
 
 ## Product principle
 
@@ -582,9 +584,10 @@ and every test run belongs here, not on GitHub's hosted macOS runners.
 They are slow and they are dear, and the laptop does the same work in a
 fraction of the time. So before a merge: build the app for the simulator,
 run `swift test`, and drive the change in the simulator. That is the
-evidence a pull request stands on, and a merge does not wait on the
-Apple workflow. It stays as a backstop for work that arrives from
-outside this machine.
+evidence a pull request stands on. No Apple build, test or release runs
+on GitHub (Fredrik, 10 November 2026): this repository has no workflows,
+and a release is `appleApp/scripts/release.sh` on this Mac
+([RELEASING.md](appleApp/RELEASING.md)).
 
 Green before every handoff. New protocol code needs a vector, not only a
 round-trip against itself.

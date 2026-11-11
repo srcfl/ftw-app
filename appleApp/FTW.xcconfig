@@ -21,14 +21,14 @@ WATCHOS_DEPLOYMENT_TARGET = 26.0
 DEVELOPMENT_TEAM = L66M368PZ6
 CODE_SIGN_STYLE = Automatic
 
-// Simulator builds sign ad hoc and need no Apple account, for CI and for
-// anyone without one. The entitlements, and with them the App Group, still
+// Simulator builds sign ad hoc and need no Apple account, for anyone
+// without one. The entitlements, and with them the App Group, still
 // travel with the app.
 CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -
 CODE_SIGN_IDENTITY[sdk=watchsimulator*] = -
 
-// The commit Source & licenses links to, which the license asks the app to
-// offer. CI passes the full commit (xcodebuild … FTW_SOURCE_REVISION=$GITHUB_SHA).
+// The commit About shows for this build. scripts/release.sh passes the full
+// commit (xcodebuild … FTW_SOURCE_REVISION=$sha).
 // Left empty, the "Record the source revision" phase asks git, and a tree
 // with changes is a local build that links to the repository instead.
 FTW_SOURCE_REVISION =
