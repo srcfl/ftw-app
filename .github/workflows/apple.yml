@@ -1,0 +1,44 @@
+name: Apple
+
+# On Sourceful's office Mac mini (org runner `mac-mini-m4`), never on
+# GitHub's machines (Fredrik, 10 and 11 November 2026: every build on the
+# Mac mini). Builds and tests run on Fredrik's Mac first; this is the check
+# on every push to main and every pull request.
+
+on:
+  push:
+    branches: [main]
+    paths: ['appleApp/**', 'protocol/**', '.github/workflows/apple.yml']
+  pull_request:
+    paths: ['appleApp/**', 'protocol/**', '.github/workflows/apple.yml']
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apple:
+    name: FTWKit and the iPhone app
+    runs-on: [self-hosted, macOS, mac-mini]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # The machine is shared, so this job never runs xcode-select: it
+      # names its Xcode for its own steps alone.
+      - name: Use the newest Xcode on the Mac mini
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$latest/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$latest/Contents/Developer" xcodebuild -version
+      - name: Test FTWKit, FTWShared and FTWDemo
+        working-directory: appleApp/FTWKit
+        run: swift test
+      # Signed ad hoc for the simulator, so the App Group travels with the
+      # app and the widget. The iPhone app embeds the watch app, so this
+      # builds the watch app and its complications too.
+      - name: Build the app, its widgets and the watch app for the simulators
+        working-directory: appleApp
+        run: >-
+          xcodebuild build -quiet -project FTW.xcodeproj -scheme FTW
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO
