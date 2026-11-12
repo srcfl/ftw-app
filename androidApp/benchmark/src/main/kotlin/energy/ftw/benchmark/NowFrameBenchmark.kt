@@ -9,9 +9,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Ten seconds of Now with the ring running: the demo opens at second 16 of
- * its loop, where the sun, the battery, the grid and the car all flow and
- * every arc is live, and the run ends before the demo's silence. The plan's
+ * Ten seconds of Now with the ring running. The app opens on the simulated
+ * home, whose ring runs from its first reading; the setup waits
+ * [RING_WAIT_MS] for that reading and the ignite after it. The simulated
+ * house follows the clock, so the sun's arc lights only by day. The plan's
  * ceiling is no missed frame at the 99th percentile, on a phone.
  */
 @RunWith(AndroidJUnit4::class)
@@ -32,15 +33,20 @@ class NowFrameBenchmark {
         setupBlock = {
             pressHome()
             killProcess()
-            startActivityAndWait { it.putExtra("demoAt", RUNNING_FROM) }
+            startActivityAndWait()
+            Thread.sleep(RING_WAIT_MS)
         },
     ) {
         Thread.sleep(MEASURED_MS)
     }
 
     private companion object {
-        /** The loop's second where every arc is live and flowing. */
-        const val RUNNING_FROM = 16
+        /**
+         * The first live reading comes about 0.4 s after the first
+         * frame on an emulator; two seconds leave room for a slow phone and
+         * the ignite.
+         */
+        const val RING_WAIT_MS = 2_000L
         const val MEASURED_MS = 10_000L
     }
 }

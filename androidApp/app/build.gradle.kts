@@ -38,6 +38,8 @@ android {
 
     buildFeatures {
         compose = true
+        // The version the box records in the app's hello, with no lookup at start.
+        buildConfig = true
     }
 
     testOptions {
