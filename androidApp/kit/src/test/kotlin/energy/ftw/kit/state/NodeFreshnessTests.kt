@@ -1,6 +1,7 @@
 package energy.ftw.kit.state
 
 import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.protocol.SessionState
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.SourceState
 import energy.ftw.shared.Words.Language
@@ -14,7 +15,7 @@ import kotlin.test.assertTrue
 
 /**
  * Freshness, per source. Ported from FTWKitTests/NodeTests.swift,
- * `NodeFreshnessTests`, over the stand-in [SessionState].
+ * `NodeFreshnessTests`, over the session's [SessionState].
  */
 class NodeFreshnessTests {
     private fun session(state: SourceState = SourceState.LIVE, srcId: String? = "inv", lastOkAgo: Double = 400.0): SessionState =

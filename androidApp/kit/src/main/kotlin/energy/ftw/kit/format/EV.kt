@@ -11,7 +11,21 @@ package energy.ftw.kit.format
 public data class Loadpoint(
     /** What the charger draws now, in watts. */
     val powerW: Double,
-)
+) {
+    /**
+     * One window the plan charges in, as the iPhone's `Loadpoint.Window`.
+     * The plan's chargers carry it (PlanCharger).
+     */
+    public data class Window(
+        val fromMs: Double,
+        val toMs: Double,
+        val peakW: Double?,
+        val energyWh: Double?,
+    ) {
+        /** A window is known by its start, as Swift's `Identifiable` has it. */
+        val id: Double get() = fromMs
+    }
+}
 
 /** Stand-in for the iPhone's `EVText`: only the car's level. */
 public object EVText {

@@ -3,40 +3,27 @@ package energy.ftw.kit.state
 import energy.ftw.kit.format.ControlRow
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Loadpoint
+import energy.ftw.kit.identity.StepUpOutcome
+import energy.ftw.kit.protocol.SessionState
+import energy.ftw.kit.support.Scheduler
 import energy.ftw.shared.Freshness
-import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
-import energy.ftw.wire.protocol.FieldDef
-import energy.ftw.wire.protocol.Source
+import energy.ftw.wire.protocol.ApiRequest
+import energy.ftw.wire.protocol.ApiResponse
+import energy.ftw.wire.protocol.BoxInfo
+import energy.ftw.wire.protocol.ModeInfo
 import java.time.ZoneId
 
-// Stand-ins for the models Now reads, which later steps port whole: the
-// session (A1 and A3), the site model (A2 and A3), the mode model (A6), the
-// chargers (A4) and the control check (A7). Each carries only what
-// NowFlow and StatusLine read, under its iPhone name. The real model
-// implements the interface, or replaces the value, and these go.
-
-/**
- * Stand-in for the iPhone's `SessionState` (FTWKit/Protocol/Session.swift):
- * the session's fields Now reads.
- */
-public data class SessionState(
-    val phase: SessionPhase = SessionPhase.IDLE,
-    /** Box uptime at the last frame. All ages are deltas against this. */
-    val uptimeMs: Double = 0.0,
-    val fields: Map<Int, Double> = emptyMap(),
-    val dict: Map<Int, FieldDef> = emptyMap(),
-    val sources: Map<String, Source> = emptyMap(),
-    val dispatchBlockedBy: List<String> = emptyList(),
-    /** How far a starting box has come, in percent; on iPhone `boot?.pct`. */
-    val bootPct: Int? = null,
-    /** Whether the box has answered a hello since the app opened. */
-    val heardFromBox: Boolean = false,
-)
+// Stand-ins for the models Now and the session's helpers read, which later
+// steps port whole: the site model (A2 and A3), the home's cache (A3), the
+// mode model (A6), the chargers (A4) and the control check (A7). Each
+// carries only what its readers read, under its iPhone name. The real
+// model implements the interface, or replaces the value, and these go.
 
 /**
  * Stand-in for the iPhone's `SiteModel`: one home as the app has it now.
- * Only the members Now's flow and status line read.
+ * Only the members Now's flow and status line, `LiveAsk` and `callBox`
+ * read.
  */
 public interface SiteModel {
     public val session: SessionState
@@ -77,6 +64,48 @@ public interface SiteModel {
 
     /** One field's freshness, from the stream as it stands. */
     public fun freshness(fid: Int): NodeFreshness
+
+    /** The clock the home runs on. */
+    public val scheduler: Scheduler
+
+    /**
+     * Calls [listener] after every change the screens see, and when the
+     * clock moves. The token ends it in [unobserve].
+     */
+    public fun observe(listener: () -> Unit): Int
+
+    public fun unobserve(token: Int)
+
+    /** The box's own API, through the session (`Session.api`). */
+    public suspend fun api(req: ApiRequest): ApiResponse
+
+    /** The passkey ceremony, set by the app; null where it cannot run one. */
+    public val stepUp: (suspend () -> StepUpOutcome)?
+}
+
+/**
+ * Stand-in for the iPhone's `HomeCache` (FTWKit/State/HomeCache.swift):
+ * only [Hello], which `Session.restore` takes. The rest of the home's
+ * cache comes with the site model.
+ */
+public class HomeCache private constructor() {
+    /**
+     * What the box said at hello. Applied at start without `heardFromBox`:
+     * until the box has spoken, none of it unlocks a control, and hello
+     * replaces all of it.
+     */
+    public data class Hello(
+        val caps: List<String>,
+        val modes: List<ModeInfo>,
+        val box: BoxInfo?,
+        val role: String,
+        val scopes: List<String>,
+    ) {
+        public constructor(s: SessionState) : this(s.caps.sorted(), s.modes, s.box, s.role, s.scopes.sorted())
+
+        internal fun apply(s: SessionState): SessionState =
+            s.copy(caps = caps.toSet(), modes = modes, box = box, role = role, scopes = scopes.toSet())
+    }
 }
 
 /**
