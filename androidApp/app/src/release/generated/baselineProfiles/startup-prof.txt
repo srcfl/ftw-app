@@ -259,9 +259,9 @@ SPLandroidx/collection/MutableIntSet;->remove(I)Z
 SPLandroidx/collection/MutableIntSet;->removeElementAt(I)V
 Landroidx/collection/MutableLongList;
 SPLandroidx/collection/MutableLongList;-><init>(I)V
-SPLandroidx/collection/MutableLongList;-><init>(IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-SPLandroidx/collection/MutableLongList;->add(J)Z
-SPLandroidx/collection/MutableLongList;->ensureCapacity(I)V
+PLandroidx/collection/MutableLongList;-><init>(IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+PLandroidx/collection/MutableLongList;->add(J)Z
+PLandroidx/collection/MutableLongList;->ensureCapacity(I)V
 Landroidx/collection/MutableLongObjectMap;
 SPLandroidx/collection/MutableLongObjectMap;-><init>(I)V
 SPLandroidx/collection/MutableLongObjectMap;->initializeGrowth()V
@@ -292,7 +292,7 @@ SPLandroidx/collection/MutableObjectList;-><init>(IILkotlin/jvm/internal/Default
 HSPLandroidx/collection/MutableObjectList;->add(Ljava/lang/Object;)Z
 SPLandroidx/collection/MutableObjectList;->clear()V
 SPLandroidx/collection/MutableObjectList;->remove(Ljava/lang/Object;)Z
-SPLandroidx/collection/MutableObjectList;->removeAt(I)Ljava/lang/Object;
+HSPLandroidx/collection/MutableObjectList;->removeAt(I)Ljava/lang/Object;
 SPLandroidx/collection/MutableObjectList;->removeRange(II)V
 SPLandroidx/collection/MutableObjectList;->resizeStorage(I[Ljava/lang/Object;)V
 SPLandroidx/collection/MutableObjectList;->set(ILjava/lang/Object;)Ljava/lang/Object;
@@ -833,7 +833,7 @@ SPLandroidx/compose/animation/SharedMutableTransformState;-><init>()V
 SPLandroidx/compose/animation/SharedMutableTransformState;->clear()V
 SPLandroidx/compose/animation/SharedMutableTransformState;->combinedAlpha(F)F
 SPLandroidx/compose/animation/SharedMutableTransformState;->combinedScale(F)F
-SPLandroidx/compose/animation/SharedMutableTransformState;->combinedSlide-zPqKDFQ(JJ)J
+HSPLandroidx/compose/animation/SharedMutableTransformState;->combinedSlide-zPqKDFQ(JJ)J
 SPLandroidx/compose/animation/SharedMutableTransformState;->combinedTransformOrigin-488XkdY(J)J
 SPLandroidx/compose/animation/SharedMutableTransformState;->evaluateTransformBlock-ozmzZPI(J)V
 SPLandroidx/compose/animation/SharedMutableTransformState;->getAlphaHandoffValue()Ljava/lang/Float;
@@ -845,7 +845,7 @@ SPLandroidx/compose/animation/SharedMutableTransformState;->getSlideHandoffVeloc
 SPLandroidx/compose/animation/SharedMutableTransformState;->getSlideRequiresAnimation()Z
 SPLandroidx/compose/animation/SharedMutableTransformState;->getVeilRequiresAnimation()Z
 SPLandroidx/compose/animation/SharedMutableTransformState;->isHandoffActive()Z
-HSPLandroidx/compose/animation/SharedMutableTransformState;->isMutating()Z
+SPLandroidx/compose/animation/SharedMutableTransformState;->isMutating()Z
 SPLandroidx/compose/animation/SharedMutableTransformState;->setHandoffActive(Z)V
 SPLandroidx/compose/animation/SharedMutableTransformState;->setMutableData(Landroidx/compose/animation/MutableTransform;)V
 SPLandroidx/compose/animation/SharedMutableTransformState;->setMutating(Z)V
@@ -1222,7 +1222,7 @@ SPLandroidx/compose/animation/core/Transition;->getCurrentState()Ljava/lang/Obje
 SPLandroidx/compose/animation/core/Transition;->getLabel()Ljava/lang/String;
 SPLandroidx/compose/animation/core/Transition;->getPendingTargetState()Ljava/lang/Object;
 SPLandroidx/compose/animation/core/Transition;->getPlayTimeNanos()J
-HSPLandroidx/compose/animation/core/Transition;->getSegment()Landroidx/compose/animation/core/Transition$Segment;
+SPLandroidx/compose/animation/core/Transition;->getSegment()Landroidx/compose/animation/core/Transition$Segment;
 SPLandroidx/compose/animation/core/Transition;->getStartTimeNanos$animation_core()J
 SPLandroidx/compose/animation/core/Transition;->getTargetState()Ljava/lang/Object;
 SPLandroidx/compose/animation/core/Transition;->getUpdateChildrenNeeded()Z
@@ -1288,7 +1288,7 @@ SPLandroidx/compose/animation/core/Transition$TransitionAnimationState;->getAnim
 SPLandroidx/compose/animation/core/Transition$TransitionAnimationState;->getResetSnapValue$animation_core()F
 SPLandroidx/compose/animation/core/Transition$TransitionAnimationState;->getTargetValue()Ljava/lang/Object;
 SPLandroidx/compose/animation/core/Transition$TransitionAnimationState;->getValue()Ljava/lang/Object;
-HSPLandroidx/compose/animation/core/Transition$TransitionAnimationState;->isFinished$animation_core()Z
+SPLandroidx/compose/animation/core/Transition$TransitionAnimationState;->isFinished$animation_core()Z
 HSPLandroidx/compose/animation/core/Transition$TransitionAnimationState;->onPlayTimeChanged$animation_core(JZ)V
 PLandroidx/compose/animation/core/Transition$TransitionAnimationState;->resetAnimation$animation_core()V
 SPLandroidx/compose/animation/core/Transition$TransitionAnimationState;->setAnimation(Landroidx/compose/animation/core/TargetBasedAnimation;)V
@@ -3280,7 +3280,7 @@ SPLandroidx/compose/runtime/EffectsKt;-><clinit>()V
 SPLandroidx/compose/runtime/EffectsKt;->DisposableEffect(Ljava/lang/Object;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
 HSPLandroidx/compose/runtime/EffectsKt;->DisposableEffect(Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
 SPLandroidx/compose/runtime/EffectsKt;->LaunchedEffect(Ljava/lang/Object;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
-HSPLandroidx/compose/runtime/EffectsKt;->LaunchedEffect(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
+SPLandroidx/compose/runtime/EffectsKt;->LaunchedEffect(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
 SPLandroidx/compose/runtime/EffectsKt;->LaunchedEffect([Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
 SPLandroidx/compose/runtime/EffectsKt;->SideEffect(Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)V
 SPLandroidx/compose/runtime/EffectsKt;->access$getInternalDisposableEffectScope$p()Landroidx/compose/runtime/DisposableEffectScope;
@@ -3373,7 +3373,7 @@ SPLandroidx/compose/runtime/GapComposer;->skipCurrentGroup()V
 SPLandroidx/compose/runtime/GapComposer;->skipReaderToGroupEnd()V
 SPLandroidx/compose/runtime/GapComposer;->skipToGroupEnd()V
 SPLandroidx/compose/runtime/GapComposer;->sourceInformation(Ljava/lang/String;)V
-HSPLandroidx/compose/runtime/GapComposer;->sourceInformationMarkerEnd()V
+SPLandroidx/compose/runtime/GapComposer;->sourceInformationMarkerEnd()V
 HSPLandroidx/compose/runtime/GapComposer;->sourceInformationMarkerStart(ILjava/lang/String;)V
 HSPLandroidx/compose/runtime/GapComposer;->start-AzEfcrM(ILjava/lang/Object;ILjava/lang/Object;)V
 SPLandroidx/compose/runtime/GapComposer;->startDefaults()V
@@ -3764,7 +3764,7 @@ SPLandroidx/compose/runtime/Recomposer;->performRecompose(Landroidx/compose/runt
 SPLandroidx/compose/runtime/Recomposer;->readObserverOf$lambda$0(Landroidx/compose/runtime/ControlledComposition;Ljava/lang/Object;)Lkotlin/Unit;
 SPLandroidx/compose/runtime/Recomposer;->readObserverOf(Landroidx/compose/runtime/ControlledComposition;)Lkotlin/jvm/functions/Function1;
 SPLandroidx/compose/runtime/Recomposer;->recompositionRunner(Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-HSPLandroidx/compose/runtime/Recomposer;->recordComposerModifications()Z
+SPLandroidx/compose/runtime/Recomposer;->recordComposerModifications()Z
 SPLandroidx/compose/runtime/Recomposer;->registerCompositionLocked(Landroidx/compose/runtime/ControlledComposition;)V
 SPLandroidx/compose/runtime/Recomposer;->registerRunnerJob(Lkotlinx/coroutines/Job;)V
 SPLandroidx/compose/runtime/Recomposer;->resumeCompositionFrameClock()V
@@ -4307,7 +4307,7 @@ SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->groupIndexToAddress(
 SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->groupKey(I)I
 SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->groupObjectKey(I)Ljava/lang/Object;
 SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->groupSize(I)I
-SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->insertGroups(I)V
+HSPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->insertGroups(I)V
 SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->insertSlots(II)V
 SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->markGroup$default(Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;IILjava/lang/Object;)V
 SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->markGroup(I)V
@@ -4320,7 +4320,7 @@ SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->node(I)Ljava/lang/Ob
 SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->node(Landroidx/compose/runtime/composer/gapbuffer/GapAnchor;)Ljava/lang/Object;
 SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->nodeIndex([II)I
 SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->parent(I)I
-SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->parent([II)I
+HSPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->parent([II)I
 HSPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->parentAnchorToIndex(I)I
 SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->parentIndexToAnchor(II)I
 SPLandroidx/compose/runtime/composer/gapbuffer/SlotWriter;->rawUpdate(Ljava/lang/Object;)Ljava/lang/Object;
@@ -4435,6 +4435,7 @@ SPLandroidx/compose/runtime/composer/gapbuffer/changelist/Operation;-><clinit>()
 SPLandroidx/compose/runtime/composer/gapbuffer/changelist/Operation;-><init>(II)V
 SPLandroidx/compose/runtime/composer/gapbuffer/changelist/Operation;-><init>(IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 SPLandroidx/compose/runtime/composer/gapbuffer/changelist/Operation;-><init>(IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+HSPLandroidx/compose/runtime/composer/gapbuffer/changelist/Operation;->executeWithComposeStackTrace(Landroidx/compose/runtime/composer/gapbuffer/changelist/OperationArgContainer;Landroidx/compose/runtime/Applier;Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;Landroidx/compose/runtime/composer/RememberManager;Landroidx/compose/runtime/composer/gapbuffer/changelist/OperationErrorContext;)V
 SPLandroidx/compose/runtime/composer/gapbuffer/changelist/Operation;->getGroupAnchor(Landroidx/compose/runtime/composer/gapbuffer/changelist/OperationArgContainer;Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;)Landroidx/compose/runtime/composer/gapbuffer/GapAnchor;
 SPLandroidx/compose/runtime/composer/gapbuffer/changelist/Operation;->getInts()I
 SPLandroidx/compose/runtime/composer/gapbuffer/changelist/Operation;->getObjects()I
@@ -5030,10 +5031,10 @@ SPLandroidx/compose/runtime/snapshots/SnapshotDoubleIndexHeap;->shiftDown(I)V
 SPLandroidx/compose/runtime/snapshots/SnapshotDoubleIndexHeap;->shiftUp(I)V
 SPLandroidx/compose/runtime/snapshots/SnapshotDoubleIndexHeap;->swap(II)V
 Landroidx/compose/runtime/snapshots/SnapshotIdArrayBuilder;
-SPLandroidx/compose/runtime/snapshots/SnapshotIdArrayBuilder;-><clinit>()V
-SPLandroidx/compose/runtime/snapshots/SnapshotIdArrayBuilder;-><init>([J)V
-SPLandroidx/compose/runtime/snapshots/SnapshotIdArrayBuilder;->add(J)V
-SPLandroidx/compose/runtime/snapshots/SnapshotIdArrayBuilder;->toArray()[J
+PLandroidx/compose/runtime/snapshots/SnapshotIdArrayBuilder;-><clinit>()V
+PLandroidx/compose/runtime/snapshots/SnapshotIdArrayBuilder;-><init>([J)V
+PLandroidx/compose/runtime/snapshots/SnapshotIdArrayBuilder;->add(J)V
+PLandroidx/compose/runtime/snapshots/SnapshotIdArrayBuilder;->toArray()[J
 Landroidx/compose/runtime/snapshots/SnapshotIdSet;
 SPLandroidx/compose/runtime/snapshots/SnapshotIdSet;-><clinit>()V
 SPLandroidx/compose/runtime/snapshots/SnapshotIdSet;-><init>(JJJ[J)V
@@ -5053,10 +5054,10 @@ SPLandroidx/compose/runtime/snapshots/SnapshotIdSet$Companion;-><init>()V
 SPLandroidx/compose/runtime/snapshots/SnapshotIdSet$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 SPLandroidx/compose/runtime/snapshots/SnapshotIdSet$Companion;->getEMPTY()Landroidx/compose/runtime/snapshots/SnapshotIdSet;
 Landroidx/compose/runtime/snapshots/SnapshotId_jvmKt;
-SPLandroidx/compose/runtime/snapshots/SnapshotId_jvmKt;->binarySearch([JJ)I
+PLandroidx/compose/runtime/snapshots/SnapshotId_jvmKt;->binarySearch([JJ)I
 SPLandroidx/compose/runtime/snapshots/SnapshotId_jvmKt;->snapshotIdArrayWithCapacity(I)[J
 SPLandroidx/compose/runtime/snapshots/SnapshotId_jvmKt;->toSnapshotId(I)J
-SPLandroidx/compose/runtime/snapshots/SnapshotId_jvmKt;->withIdRemovedAt([JI)[J
+PLandroidx/compose/runtime/snapshots/SnapshotId_jvmKt;->withIdRemovedAt([JI)[J
 Landroidx/compose/runtime/snapshots/SnapshotKt;
 SPLandroidx/compose/runtime/snapshots/SnapshotKt;-><clinit>()V
 SPLandroidx/compose/runtime/snapshots/SnapshotKt;->access$advanceGlobalSnapshot()V
@@ -5692,7 +5693,7 @@ Landroidx/compose/ui/geometry/Rect;
 SPLandroidx/compose/ui/geometry/Rect;-><clinit>()V
 SPLandroidx/compose/ui/geometry/Rect;-><init>(FFFF)V
 SPLandroidx/compose/ui/geometry/Rect;->access$getZero$cp()Landroidx/compose/ui/geometry/Rect;
-HSPLandroidx/compose/ui/geometry/Rect;->equals(Ljava/lang/Object;)Z
+SPLandroidx/compose/ui/geometry/Rect;->equals(Ljava/lang/Object;)Z
 SPLandroidx/compose/ui/geometry/Rect;->getBottom()F
 SPLandroidx/compose/ui/geometry/Rect;->getLeft()F
 SPLandroidx/compose/ui/geometry/Rect;->getRight()F
@@ -5797,11 +5798,11 @@ Landroidx/compose/ui/graphics/AndroidImageBitmap;
 SPLandroidx/compose/ui/graphics/AndroidImageBitmap;-><clinit>()V
 SPLandroidx/compose/ui/graphics/AndroidImageBitmap;-><init>(Landroid/graphics/Bitmap;)V
 SPLandroidx/compose/ui/graphics/AndroidImageBitmap;->getBitmap$ui_graphics()Landroid/graphics/Bitmap;
-SPLandroidx/compose/ui/graphics/AndroidImageBitmap;->getConfig-_sVssgQ()I
+HSPLandroidx/compose/ui/graphics/AndroidImageBitmap;->getConfig-_sVssgQ()I
 SPLandroidx/compose/ui/graphics/AndroidImageBitmap;->prepareToDraw()V
 Landroidx/compose/ui/graphics/AndroidImageBitmap_androidKt;
 SPLandroidx/compose/ui/graphics/AndroidImageBitmap_androidKt;->ActualImageBitmap-x__-hDU(IIIZLandroidx/compose/ui/graphics/colorspace/ColorSpace;)Landroidx/compose/ui/graphics/ImageBitmap;
-HSPLandroidx/compose/ui/graphics/AndroidImageBitmap_androidKt;->asAndroidBitmap(Landroidx/compose/ui/graphics/ImageBitmap;)Landroid/graphics/Bitmap;
+SPLandroidx/compose/ui/graphics/AndroidImageBitmap_androidKt;->asAndroidBitmap(Landroidx/compose/ui/graphics/ImageBitmap;)Landroid/graphics/Bitmap;
 SPLandroidx/compose/ui/graphics/AndroidImageBitmap_androidKt;->toBitmapConfig-1JJdX4A(I)Landroid/graphics/Bitmap$Config;
 SPLandroidx/compose/ui/graphics/AndroidImageBitmap_androidKt;->toImageConfig(Landroid/graphics/Bitmap$Config;)I
 Landroidx/compose/ui/graphics/AndroidMatrixConversions_androidKt;
@@ -6608,7 +6609,6 @@ HSPLandroidx/compose/ui/graphics/drawscope/DrawScope;->drawImage-AZ2fEMs$default
 SPLandroidx/compose/ui/graphics/drawscope/DrawScope;->drawPath-GBMwjPU$default(Landroidx/compose/ui/graphics/drawscope/DrawScope;Landroidx/compose/ui/graphics/Path;Landroidx/compose/ui/graphics/Brush;FLandroidx/compose/ui/graphics/drawscope/DrawStyle;Landroidx/compose/ui/graphics/ColorFilter;IILjava/lang/Object;)V
 SPLandroidx/compose/ui/graphics/drawscope/DrawScope;->drawRect-n-J9OG0$default(Landroidx/compose/ui/graphics/drawscope/DrawScope;JJJFLandroidx/compose/ui/graphics/drawscope/DrawStyle;Landroidx/compose/ui/graphics/ColorFilter;IILjava/lang/Object;)V
 SPLandroidx/compose/ui/graphics/drawscope/DrawScope;->drawRoundRect-ZuiqVtQ$default(Landroidx/compose/ui/graphics/drawscope/DrawScope;Landroidx/compose/ui/graphics/Brush;JJJFLandroidx/compose/ui/graphics/drawscope/DrawStyle;Landroidx/compose/ui/graphics/ColorFilter;IILjava/lang/Object;)V
-SPLandroidx/compose/ui/graphics/drawscope/DrawScope;->getSize-NH-jbRc()J
 HSPLandroidx/compose/ui/graphics/drawscope/DrawScope;->offsetSize-PENXr5M(JJ)J
 SPLandroidx/compose/ui/graphics/drawscope/DrawScope;->record-JVtK1S4$default(Landroidx/compose/ui/graphics/drawscope/DrawScope;Landroidx/compose/ui/graphics/layer/GraphicsLayer;JLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 Landroidx/compose/ui/graphics/drawscope/DrawScope$Companion;
@@ -7002,7 +7002,7 @@ HSPLandroidx/compose/ui/graphics/vector/VectorPainter;->getAutoMirror$ui()Z
 SPLandroidx/compose/ui/graphics/vector/VectorPainter;->getDrawInvalidation()Lkotlin/Unit;
 SPLandroidx/compose/ui/graphics/vector/VectorPainter;->getIntrinsicSize-NH-jbRc()J
 HSPLandroidx/compose/ui/graphics/vector/VectorPainter;->getSize-NH-jbRc$ui()J
-HSPLandroidx/compose/ui/graphics/vector/VectorPainter;->onDraw(Landroidx/compose/ui/graphics/drawscope/DrawScope;)V
+SPLandroidx/compose/ui/graphics/vector/VectorPainter;->onDraw(Landroidx/compose/ui/graphics/drawscope/DrawScope;)V
 SPLandroidx/compose/ui/graphics/vector/VectorPainter;->setAutoMirror$ui(Z)V
 SPLandroidx/compose/ui/graphics/vector/VectorPainter;->setIntrinsicColorFilter$ui(Landroidx/compose/ui/graphics/ColorFilter;)V
 SPLandroidx/compose/ui/graphics/vector/VectorPainter;->setName$ui(Ljava/lang/String;)V
@@ -7367,11 +7367,11 @@ SPLandroidx/compose/ui/layout/Placeable$PlacementScope;-><clinit>()V
 SPLandroidx/compose/ui/layout/Placeable$PlacementScope;-><init>()V
 SPLandroidx/compose/ui/layout/Placeable$PlacementScope;->access$getParentLayoutDirection(Landroidx/compose/ui/layout/Placeable$PlacementScope;)Landroidx/compose/ui/unit/LayoutDirection;
 SPLandroidx/compose/ui/layout/Placeable$PlacementScope;->access$handleMotionFrameOfReferencePlacement(Landroidx/compose/ui/layout/Placeable$PlacementScope;Landroidx/compose/ui/layout/Placeable;)V
-SPLandroidx/compose/ui/layout/Placeable$PlacementScope;->handleMotionFrameOfReferencePlacement(Landroidx/compose/ui/layout/Placeable;)V
+HSPLandroidx/compose/ui/layout/Placeable$PlacementScope;->handleMotionFrameOfReferencePlacement(Landroidx/compose/ui/layout/Placeable;)V
 SPLandroidx/compose/ui/layout/Placeable$PlacementScope;->place$default(Landroidx/compose/ui/layout/Placeable$PlacementScope;Landroidx/compose/ui/layout/Placeable;IIFILjava/lang/Object;)V
-SPLandroidx/compose/ui/layout/Placeable$PlacementScope;->place(Landroidx/compose/ui/layout/Placeable;IIF)V
+HSPLandroidx/compose/ui/layout/Placeable$PlacementScope;->place(Landroidx/compose/ui/layout/Placeable;IIF)V
 SPLandroidx/compose/ui/layout/Placeable$PlacementScope;->place-70tqf50$default(Landroidx/compose/ui/layout/Placeable$PlacementScope;Landroidx/compose/ui/layout/Placeable;JFILjava/lang/Object;)V
-HSPLandroidx/compose/ui/layout/Placeable$PlacementScope;->place-70tqf50(Landroidx/compose/ui/layout/Placeable;JF)V
+SPLandroidx/compose/ui/layout/Placeable$PlacementScope;->place-70tqf50(Landroidx/compose/ui/layout/Placeable;JF)V
 SPLandroidx/compose/ui/layout/Placeable$PlacementScope;->placeRelative$default(Landroidx/compose/ui/layout/Placeable$PlacementScope;Landroidx/compose/ui/layout/Placeable;IIFILjava/lang/Object;)V
 SPLandroidx/compose/ui/layout/Placeable$PlacementScope;->placeRelative(Landroidx/compose/ui/layout/Placeable;IIF)V
 SPLandroidx/compose/ui/layout/Placeable$PlacementScope;->placeRelativeWithLayer$default(Landroidx/compose/ui/layout/Placeable$PlacementScope;Landroidx/compose/ui/layout/Placeable;IIFLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
@@ -7729,7 +7729,7 @@ SPLandroidx/compose/ui/node/InnerNodeCoordinator;->getLookaheadDelegate()Landroi
 HSPLandroidx/compose/ui/node/InnerNodeCoordinator;->getTail()Landroidx/compose/ui/Modifier$Node;
 SPLandroidx/compose/ui/node/InnerNodeCoordinator;->getTail()Landroidx/compose/ui/node/TailModifierNode;
 HSPLandroidx/compose/ui/node/InnerNodeCoordinator;->measure-BRTryo0(J)Landroidx/compose/ui/layout/Placeable;
-HSPLandroidx/compose/ui/node/InnerNodeCoordinator;->onAfterPlaceAt()V
+SPLandroidx/compose/ui/node/InnerNodeCoordinator;->onAfterPlaceAt()V
 SPLandroidx/compose/ui/node/InnerNodeCoordinator;->placeAt-f8xVGno(JFLkotlin/jvm/functions/Function1;)V
 Landroidx/compose/ui/node/InnerNodeCoordinator$Companion;
 SPLandroidx/compose/ui/node/InnerNodeCoordinator$Companion;-><init>()V
@@ -7831,11 +7831,11 @@ SPLandroidx/compose/ui/node/LayoutNode;->getMeasurePending$ui()Z
 SPLandroidx/compose/ui/node/LayoutNode;->getMeasurePolicy()Landroidx/compose/ui/layout/MeasurePolicy;
 SPLandroidx/compose/ui/node/LayoutNode;->getMeasuredByParent$ui()Landroidx/compose/ui/node/LayoutNode$UsageByParent;
 SPLandroidx/compose/ui/node/LayoutNode;->getNodes$ui()Landroidx/compose/ui/node/NodeChain;
-HSPLandroidx/compose/ui/node/LayoutNode;->getOuterCoordinator$ui()Landroidx/compose/ui/node/NodeCoordinator;
+SPLandroidx/compose/ui/node/LayoutNode;->getOuterCoordinator$ui()Landroidx/compose/ui/node/NodeCoordinator;
 SPLandroidx/compose/ui/node/LayoutNode;->getOuterToInnerOffset-nOcc-ac$ui()J
 SPLandroidx/compose/ui/node/LayoutNode;->getOuterToInnerOffsetDirty$ui()Z
 SPLandroidx/compose/ui/node/LayoutNode;->getOwner$ui()Landroidx/compose/ui/node/Owner;
-HSPLandroidx/compose/ui/node/LayoutNode;->getParent$ui()Landroidx/compose/ui/node/LayoutNode;
+SPLandroidx/compose/ui/node/LayoutNode;->getParent$ui()Landroidx/compose/ui/node/LayoutNode;
 SPLandroidx/compose/ui/node/LayoutNode;->getPlaceOrder$ui()I
 SPLandroidx/compose/ui/node/LayoutNode;->getRectInParentDirty$ui()Z
 SPLandroidx/compose/ui/node/LayoutNode;->getRectListIndex$ui()I
@@ -7845,7 +7845,7 @@ SPLandroidx/compose/ui/node/LayoutNode;->getSubcompositionsState$ui()Landroidx/c
 SPLandroidx/compose/ui/node/LayoutNode;->getWidth()I
 SPLandroidx/compose/ui/node/LayoutNode;->getZIndex()F
 SPLandroidx/compose/ui/node/LayoutNode;->getZSortedChildren()Landroidx/compose/runtime/collection/MutableVector;
-HSPLandroidx/compose/ui/node/LayoutNode;->get_children$ui()Landroidx/compose/runtime/collection/MutableVector;
+SPLandroidx/compose/ui/node/LayoutNode;->get_children$ui()Landroidx/compose/runtime/collection/MutableVector;
 SPLandroidx/compose/ui/node/LayoutNode;->insertAt$ui(ILandroidx/compose/ui/node/LayoutNode;)V
 SPLandroidx/compose/ui/node/LayoutNode;->invalidateLayer$ui()V
 SPLandroidx/compose/ui/node/LayoutNode;->invalidateLayers$ui()V
@@ -8006,7 +8006,7 @@ Landroidx/compose/ui/node/LookaheadCapablePlaceable;
 SPLandroidx/compose/ui/node/LookaheadCapablePlaceable;-><clinit>()V
 SPLandroidx/compose/ui/node/LookaheadCapablePlaceable;-><init>()V
 SPLandroidx/compose/ui/node/LookaheadCapablePlaceable;->captureRulers-OSxE8f4(Landroidx/compose/ui/node/PlaceableResult;JJ)V
-HSPLandroidx/compose/ui/node/LookaheadCapablePlaceable;->captureRulersIfNeeded$ui(Landroidx/compose/ui/layout/MeasureResult;)V
+SPLandroidx/compose/ui/node/LookaheadCapablePlaceable;->captureRulersIfNeeded$ui(Landroidx/compose/ui/layout/MeasureResult;)V
 SPLandroidx/compose/ui/node/LookaheadCapablePlaceable;->captureRulers_OSxE8f4$lambda$1(Landroidx/compose/ui/node/LookaheadCapablePlaceable;JJLandroidx/compose/ui/node/PlaceableResult;)Lkotlin/Unit;
 SPLandroidx/compose/ui/node/LookaheadCapablePlaceable;->findAncestorRulerDefiner(Landroidx/compose/ui/layout/Ruler;)Landroidx/compose/ui/node/LookaheadCapablePlaceable;
 SPLandroidx/compose/ui/node/LookaheadCapablePlaceable;->get(Landroidx/compose/ui/layout/AlignmentLine;)I
@@ -8251,7 +8251,7 @@ Landroidx/compose/ui/node/NodeChainKt$$ExternalSyntheticLambda0;
 SPLandroidx/compose/ui/node/NodeChainKt$$ExternalSyntheticLambda0;-><init>(Landroidx/collection/MutableObjectList;)V
 Landroidx/compose/ui/node/NodeCoordinator;
 SPLandroidx/compose/ui/node/NodeCoordinator;-><clinit>()V
-HSPLandroidx/compose/ui/node/NodeCoordinator;-><init>(Landroidx/compose/ui/node/LayoutNode;)V
+SPLandroidx/compose/ui/node/NodeCoordinator;-><init>(Landroidx/compose/ui/node/LayoutNode;)V
 SPLandroidx/compose/ui/node/NodeCoordinator;->_get_drawBlock_$lambda$0(Landroidx/compose/ui/node/NodeCoordinator;)Lkotlin/Unit;
 SPLandroidx/compose/ui/node/NodeCoordinator;->_get_drawBlock_$lambda$1(Landroidx/compose/ui/node/NodeCoordinator;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/graphics/Canvas;Landroidx/compose/ui/graphics/layer/GraphicsLayer;)Lkotlin/Unit;
 SPLandroidx/compose/ui/node/NodeCoordinator;->access$headNode(Landroidx/compose/ui/node/NodeCoordinator;Z)Landroidx/compose/ui/Modifier$Node;
@@ -8290,7 +8290,7 @@ SPLandroidx/compose/ui/node/NodeCoordinator;->onCommitAffectingLayerParams$lambd
 SPLandroidx/compose/ui/node/NodeCoordinator;->onCoordinatesUsed$ui()V
 SPLandroidx/compose/ui/node/NodeCoordinator;->onLayoutNodeDetach()V
 HSPLandroidx/compose/ui/node/NodeCoordinator;->onMeasureResultChanged(II)V
-SPLandroidx/compose/ui/node/NodeCoordinator;->onMeasured()V
+HSPLandroidx/compose/ui/node/NodeCoordinator;->onMeasured()V
 SPLandroidx/compose/ui/node/NodeCoordinator;->onRelease()V
 SPLandroidx/compose/ui/node/NodeCoordinator;->onUnplaced()V
 SPLandroidx/compose/ui/node/NodeCoordinator;->placeAt-f8xVGno(JFLkotlin/jvm/functions/Function1;)V
@@ -8338,7 +8338,7 @@ Landroidx/compose/ui/node/NodeCoordinatorKt;
 SPLandroidx/compose/ui/node/NodeCoordinatorKt;->access$compareEquals(Landroidx/collection/MutableObjectIntMap;Ljava/util/Map;)Z
 SPLandroidx/compose/ui/node/NodeCoordinatorKt;->compareEquals(Landroidx/collection/MutableObjectIntMap;Ljava/util/Map;)Z
 Landroidx/compose/ui/node/NodeKind;
-HSPLandroidx/compose/ui/node/NodeKind;->constructor-impl(I)I
+SPLandroidx/compose/ui/node/NodeKind;->constructor-impl(I)I
 Landroidx/compose/ui/node/NodeKindKt;
 SPLandroidx/compose/ui/node/NodeKindKt;-><clinit>()V
 SPLandroidx/compose/ui/node/NodeKindKt;->autoInvalidateInsertedNode(Landroidx/compose/ui/Modifier$Node;)V
@@ -8544,7 +8544,7 @@ SPLandroidx/compose/ui/platform/AndroidComposeView;->getAutofillTree()Landroidx/
 SPLandroidx/compose/ui/platform/AndroidComposeView;->getCanvasHolder()Landroidx/compose/ui/graphics/CanvasHolder;
 SPLandroidx/compose/ui/platform/AndroidComposeView;->getClipboard()Landroidx/compose/ui/platform/Clipboard;
 SPLandroidx/compose/ui/platform/AndroidComposeView;->getClipboardManager()Landroidx/compose/ui/platform/ClipboardManager;
-HSPLandroidx/compose/ui/platform/AndroidComposeView;->getComposeViewContext()Landroidx/compose/ui/platform/ComposeViewContext;
+SPLandroidx/compose/ui/platform/AndroidComposeView;->getComposeViewContext()Landroidx/compose/ui/platform/ComposeViewContext;
 SPLandroidx/compose/ui/platform/AndroidComposeView;->getConfiguration()Landroid/content/res/Configuration;
 SPLandroidx/compose/ui/platform/AndroidComposeView;->getCoroutineContext()Lkotlin/coroutines/CoroutineContext;
 SPLandroidx/compose/ui/platform/AndroidComposeView;->getDensity()Landroidx/compose/ui/unit/Density;
@@ -8570,12 +8570,13 @@ SPLandroidx/compose/ui/platform/AndroidComposeView;->getRetainedValuesStore()Lan
 SPLandroidx/compose/ui/platform/AndroidComposeView;->getRoot()Landroidx/compose/ui/node/LayoutNode;
 SPLandroidx/compose/ui/platform/AndroidComposeView;->getSavedStateRegistry()Landroidx/compose/ui/platform/DisposableSaveableStateRegistry;
 SPLandroidx/compose/ui/platform/AndroidComposeView;->getSemanticsOwner()Landroidx/compose/ui/semantics/SemanticsOwner;
-SPLandroidx/compose/ui/platform/AndroidComposeView;->getSharedDrawScope()Landroidx/compose/ui/node/LayoutNodeDrawScope;
+HSPLandroidx/compose/ui/platform/AndroidComposeView;->getSharedDrawScope()Landroidx/compose/ui/node/LayoutNodeDrawScope;
 HSPLandroidx/compose/ui/platform/AndroidComposeView;->getShowLayoutBounds()Z
 SPLandroidx/compose/ui/platform/AndroidComposeView;->getSnapshotObserver()Landroidx/compose/ui/node/OwnerSnapshotObserver;
 SPLandroidx/compose/ui/platform/AndroidComposeView;->getView()Landroid/view/View;
 SPLandroidx/compose/ui/platform/AndroidComposeView;->getViewConfiguration()Landroidx/compose/ui/platform/ViewConfiguration;
 SPLandroidx/compose/ui/platform/AndroidComposeView;->getWindowInfo()Landroidx/compose/ui/platform/WindowInfo;
+HSPLandroidx/compose/ui/platform/AndroidComposeView;->get_composeViewContext()Landroidx/compose/ui/platform/ComposeViewContext;
 SPLandroidx/compose/ui/platform/AndroidComposeView;->installLocalRetainedValuesStore(Landroidx/lifecycle/LifecycleOwner;Landroidx/lifecycle/ViewModelStoreOwner;)Landroidx/compose/runtime/retain/RetainedValuesStore;
 SPLandroidx/compose/ui/platform/AndroidComposeView;->invalidateLayers(Landroidx/compose/ui/node/LayoutNode;)V
 SPLandroidx/compose/ui/platform/AndroidComposeView;->invalidateLayoutNodeMeasurement(Landroidx/compose/ui/node/LayoutNode;)V
@@ -8778,7 +8779,7 @@ SPLandroidx/compose/ui/platform/AndroidUiDispatcher;->access$performFrameDispatc
 SPLandroidx/compose/ui/platform/AndroidUiDispatcher;->access$performTrampolineDispatch(Landroidx/compose/ui/platform/AndroidUiDispatcher;)V
 SPLandroidx/compose/ui/platform/AndroidUiDispatcher;->dispatch(Lkotlin/coroutines/CoroutineContext;Ljava/lang/Runnable;)V
 SPLandroidx/compose/ui/platform/AndroidUiDispatcher;->getChoreographer()Landroid/view/Choreographer;
-HSPLandroidx/compose/ui/platform/AndroidUiDispatcher;->nextTask()Ljava/lang/Runnable;
+SPLandroidx/compose/ui/platform/AndroidUiDispatcher;->nextTask()Ljava/lang/Runnable;
 SPLandroidx/compose/ui/platform/AndroidUiDispatcher;->performFrameDispatch(J)V
 HSPLandroidx/compose/ui/platform/AndroidUiDispatcher;->performTrampolineDispatch()V
 SPLandroidx/compose/ui/platform/AndroidUiDispatcher;->postFrameCallback$ui(Landroid/view/Choreographer$FrameCallback;)V
@@ -9526,7 +9527,7 @@ SPLandroidx/compose/ui/text/AndroidParagraph;->withTranslationRun(Landroidx/comp
 Landroidx/compose/ui/text/AndroidParagraph$paint$4;
 SPLandroidx/compose/ui/text/AndroidParagraph$paint$4;-><init>(Ljava/lang/Object;)V
 HSPLandroidx/compose/ui/text/AndroidParagraph$paint$4;->invoke(Landroidx/compose/ui/graphics/Canvas;)V
-SPLandroidx/compose/ui/text/AndroidParagraph$paint$4;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
+HSPLandroidx/compose/ui/text/AndroidParagraph$paint$4;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
 Landroidx/compose/ui/text/AndroidParagraphIntrinsics;
 SPLandroidx/compose/ui/text/AndroidParagraphIntrinsics;-><clinit>()V
 SPLandroidx/compose/ui/text/AndroidParagraphIntrinsics;-><init>(Ljava/lang/String;Landroidx/compose/ui/text/TextStyle;Ljava/util/List;Ljava/util/List;Landroidx/compose/ui/text/font/FontFamily$Resolver;Landroidx/compose/ui/unit/Density;Z)V
@@ -12508,7 +12509,7 @@ SPLenergy/ftw/kit/format/Flow;->ringFill(D)D
 SPLenergy/ftw/kit/format/Flow;->ringFrameMs(Z)J
 SPLenergy/ftw/kit/format/Flow;->ringRuns(Ljava/util/List;ZZZ)Z
 SPLenergy/ftw/kit/format/Flow;->ringStrength(D)D
-SPLenergy/ftw/kit/format/Flow;->ringSwell(DDD)D
+HSPLenergy/ftw/kit/format/Flow;->ringSwell(DDD)D
 SPLenergy/ftw/kit/format/Flow;->ringSwellDuration(D)D
 SPLenergy/ftw/kit/format/Flow;->step$ftw_android_kit(D)D
 SPLenergy/ftw/kit/format/Flow;->tone(Lenergy/ftw/kit/format/Flow$Role;Ljava/lang/Double;)Lenergy/ftw/kit/format/Flow$Tone;
@@ -12874,7 +12875,7 @@ SPLkotlin/collections/AbstractMap$Companion;-><init>()V
 SPLkotlin/collections/AbstractMap$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 Lkotlin/collections/AbstractMutableList;
 SPLkotlin/collections/AbstractMutableList;-><init>()V
-SPLkotlin/collections/AbstractMutableList;->size()I
+HSPLkotlin/collections/AbstractMutableList;->size()I
 Lkotlin/collections/AbstractMutableMap;
 SPLkotlin/collections/AbstractMutableMap;-><init>()V
 SPLkotlin/collections/AbstractMutableMap;->size()I
@@ -12898,7 +12899,7 @@ SPLkotlin/collections/ArrayDeque;->isEmpty()Z
 SPLkotlin/collections/ArrayDeque;->positiveMod(I)I
 SPLkotlin/collections/ArrayDeque;->registerModification()V
 HSPLkotlin/collections/ArrayDeque;->removeFirst()Ljava/lang/Object;
-SPLkotlin/collections/ArrayDeque;->removeFirstOrNull()Ljava/lang/Object;
+HSPLkotlin/collections/ArrayDeque;->removeFirstOrNull()Ljava/lang/Object;
 SPLkotlin/collections/ArrayDeque;->removeLast()Ljava/lang/Object;
 Lkotlin/collections/ArrayDeque$Companion;
 SPLkotlin/collections/ArrayDeque$Companion;-><init>()V
@@ -13023,7 +13024,7 @@ Lkotlin/coroutines/AbstractCoroutineContextKey;
 SPLkotlin/coroutines/AbstractCoroutineContextKey;-><init>(Lkotlin/coroutines/CoroutineContext$Key;Lkotlin/jvm/functions/Function1;)V
 Lkotlin/coroutines/CombinedContext;
 SPLkotlin/coroutines/CombinedContext;-><init>(Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/CoroutineContext$Element;)V
-SPLkotlin/coroutines/CombinedContext;->fold(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;
+HSPLkotlin/coroutines/CombinedContext;->fold(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;
 SPLkotlin/coroutines/CombinedContext;->minusKey(Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext;
 SPLkotlin/coroutines/CombinedContext;->plus(Lkotlin/coroutines/CoroutineContext;)Lkotlin/coroutines/CoroutineContext;
 Lkotlin/coroutines/Continuation;
@@ -13079,7 +13080,7 @@ Lkotlin/coroutines/jvm/internal/ContinuationImpl;
 SPLkotlin/coroutines/jvm/internal/ContinuationImpl;-><init>(Lkotlin/coroutines/Continuation;)V
 SPLkotlin/coroutines/jvm/internal/ContinuationImpl;-><init>(Lkotlin/coroutines/Continuation;Lkotlin/coroutines/CoroutineContext;)V
 HSPLkotlin/coroutines/jvm/internal/ContinuationImpl;->getContext()Lkotlin/coroutines/CoroutineContext;
-SPLkotlin/coroutines/jvm/internal/ContinuationImpl;->intercepted()Lkotlin/coroutines/Continuation;
+HSPLkotlin/coroutines/jvm/internal/ContinuationImpl;->intercepted()Lkotlin/coroutines/Continuation;
 HSPLkotlin/coroutines/jvm/internal/ContinuationImpl;->releaseIntercepted()V
 Lkotlin/coroutines/jvm/internal/CoroutineStackFrame;
 Lkotlin/coroutines/jvm/internal/DebugProbesKt;
@@ -13131,7 +13132,7 @@ Lkotlin/jvm/internal/AdaptedFunctionReference;
 SPLkotlin/jvm/internal/AdaptedFunctionReference;-><init>(ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 Lkotlin/jvm/internal/CallableReference;
 SPLkotlin/jvm/internal/CallableReference;-><clinit>()V
-SPLkotlin/jvm/internal/CallableReference;-><init>(Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;Z)V
+HSPLkotlin/jvm/internal/CallableReference;-><init>(Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;Z)V
 Lkotlin/jvm/internal/CallableReference$NoReceiver;
 SPLkotlin/jvm/internal/CallableReference$NoReceiver;-><clinit>()V
 SPLkotlin/jvm/internal/CallableReference$NoReceiver;-><init>()V
@@ -13352,11 +13353,11 @@ SPLkotlinx/coroutines/CancellableContinuationImpl;->getExceptionalResult$kotlinx
 HSPLkotlinx/coroutines/CancellableContinuationImpl;->getParentHandle()Lkotlinx/coroutines/DisposableHandle;
 HSPLkotlinx/coroutines/CancellableContinuationImpl;->getResult()Ljava/lang/Object;
 SPLkotlinx/coroutines/CancellableContinuationImpl;->getState$kotlinx_coroutines_core()Ljava/lang/Object;
-HSPLkotlinx/coroutines/CancellableContinuationImpl;->getSuccessfulResult$kotlinx_coroutines_core(Ljava/lang/Object;)Ljava/lang/Object;
+SPLkotlinx/coroutines/CancellableContinuationImpl;->getSuccessfulResult$kotlinx_coroutines_core(Ljava/lang/Object;)Ljava/lang/Object;
 SPLkotlinx/coroutines/CancellableContinuationImpl;->get_decisionAndIndex$volatile$FU()Ljava/util/concurrent/atomic/AtomicIntegerFieldUpdater;
 SPLkotlinx/coroutines/CancellableContinuationImpl;->get_parentHandle$volatile$FU()Ljava/util/concurrent/atomic/AtomicReferenceFieldUpdater;
 SPLkotlinx/coroutines/CancellableContinuationImpl;->get_state$volatile$FU()Ljava/util/concurrent/atomic/AtomicReferenceFieldUpdater;
-SPLkotlinx/coroutines/CancellableContinuationImpl;->initCancellability()V
+HSPLkotlinx/coroutines/CancellableContinuationImpl;->initCancellability()V
 HSPLkotlinx/coroutines/CancellableContinuationImpl;->installParentHandle()Lkotlinx/coroutines/DisposableHandle;
 SPLkotlinx/coroutines/CancellableContinuationImpl;->invokeOnCancellation(Lkotlin/jvm/functions/Function1;)V
 SPLkotlinx/coroutines/CancellableContinuationImpl;->invokeOnCancellation(Lkotlinx/coroutines/internal/Segment;I)V
@@ -13617,7 +13618,7 @@ SPLkotlinx/coroutines/JobKt__JobKt;->ensureActive(Lkotlin/coroutines/CoroutineCo
 SPLkotlinx/coroutines/JobKt__JobKt;->ensureActive(Lkotlinx/coroutines/Job;)V
 SPLkotlinx/coroutines/JobKt__JobKt;->getJob(Lkotlin/coroutines/CoroutineContext;)Lkotlinx/coroutines/Job;
 SPLkotlinx/coroutines/JobKt__JobKt;->invokeOnCompletion$default(Lkotlinx/coroutines/Job;ZLkotlinx/coroutines/JobNode;ILjava/lang/Object;)Lkotlinx/coroutines/DisposableHandle;
-HSPLkotlinx/coroutines/JobKt__JobKt;->invokeOnCompletion(Lkotlinx/coroutines/Job;ZLkotlinx/coroutines/JobNode;)Lkotlinx/coroutines/DisposableHandle;
+SPLkotlinx/coroutines/JobKt__JobKt;->invokeOnCompletion(Lkotlinx/coroutines/Job;ZLkotlinx/coroutines/JobNode;)Lkotlinx/coroutines/DisposableHandle;
 Lkotlinx/coroutines/JobNode;
 SPLkotlinx/coroutines/JobNode;-><init>()V
 SPLkotlinx/coroutines/JobNode;->dispose()V
@@ -14121,7 +14122,7 @@ SPLkotlinx/coroutines/flow/StateFlowImpl;->createSlot()Lkotlinx/coroutines/flow/
 SPLkotlinx/coroutines/flow/StateFlowImpl;->createSlot()Lkotlinx/coroutines/flow/internal/AbstractSharedFlowSlot;
 SPLkotlinx/coroutines/flow/StateFlowImpl;->createSlotArray(I)[Lkotlinx/coroutines/flow/StateFlowSlot;
 SPLkotlinx/coroutines/flow/StateFlowImpl;->createSlotArray(I)[Lkotlinx/coroutines/flow/internal/AbstractSharedFlowSlot;
-HSPLkotlinx/coroutines/flow/StateFlowImpl;->getValue()Ljava/lang/Object;
+SPLkotlinx/coroutines/flow/StateFlowImpl;->getValue()Ljava/lang/Object;
 SPLkotlinx/coroutines/flow/StateFlowImpl;->get_state$volatile$FU()Ljava/util/concurrent/atomic/AtomicReferenceFieldUpdater;
 SPLkotlinx/coroutines/flow/StateFlowImpl;->setValue(Ljava/lang/Object;)V
 HSPLkotlinx/coroutines/flow/StateFlowImpl;->updateState(Ljava/lang/Object;Ljava/lang/Object;)Z
