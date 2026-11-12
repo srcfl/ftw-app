@@ -1,8 +1,8 @@
 # FTW native app — project guide
 
 Two native apps. iPhone: pure Swift in `appleApp/` (FTWKit, FTWShared,
-FTWDemo, SwiftUI, a WidgetKit extension). Android: Jetpack Compose on Kotlin
-Multiplatform shared logic in `shared/`.
+FTWDemo, SwiftUI, a WidgetKit extension). Android: pure Kotlin and Jetpack
+Compose in `androidApp/`, built from scratch since 12 November 2026.
 Talks to an FTW box over an encrypted session; the box is the authority and
 this app is a cached projection of it.
 
@@ -63,14 +63,57 @@ carries the exchange and reads none of it; the box decides. "Which car?"
 goes through the phone alone. An unlocked watch on the wrist
 counts as unlocked for commands.
 
-**Android (`androidApp/`, `shared/`).** Pair + Now, shipped on `main` as of
-2026-08-22. Do not add Energy / History / Plan / EV, commands, escrow, LAN,
-push, or store listing on Android until Pair + Now is solid there, including
-wrap-key parity with the web app.
+**Android (`androidApp/`).** Fredrik, 11 November 2026: a native Android
+app with the iPhone's bar (very fast, truly native), built from scratch.
+The August prototype carries no weight and left `main` on 12 November
+2026. Native Kotlin and Jetpack Compose: no code shared with the iPhone, no
+Compose Multiplatform, no Flutter. Android 13 (API 33) is the minimum.
 
-Both: persist vault, site and last readings on the phone. Cold start paints
-the cache, then reconnects without a passkey. README Status lists what was
-proven and what is still open.
+The modules carry the iPhone's names, so a file finds its twin:
+
+| iPhone | Android | Kind |
+|---|---|---|
+| `FTWWire` | `:wire` | Pure Kotlin, JVM |
+| `FTWShared` | `:shared` | Pure Kotlin, JVM |
+| `FTWKit` | `:kit` | Pure Kotlin, JVM |
+| `FTWDemo` | `:demo` | Pure Kotlin, JVM |
+| `FTWCharts` | `:charts` | Android library, Compose |
+| `FTW`, `FTWWidgets`, `FTWNotify` | `:app` | The app |
+| – | `:benchmark` | Macrobenchmark and Baseline Profile |
+
+The work runs in eleven steps, each with its own evidence. The plan with the
+detail lives with Fredrik (`design/android/android-plan-2026-11-11.md` in
+the FTW-stack workspace, in Swedish).
+
+- **A0 Base.** The project, pinned versions, an empty dark app, one
+  `verify` command, a cold-start benchmark.
+- **A1 The wire.** `:wire` and the identity, proven by the shared vector
+  files and the contract test.
+- **A2 First light.** `:demo`, the core of the site model, the sealed
+  cache, the palette and Now with the ring, driven by the demo box.
+- **A3 Pairing and live.** QR, passkey with PRF, the vault, WebSocket
+  through FTW Cloud, background and return.
+- **A4 The car and commands.**
+- **A5 The timeline.** Chart geometry and drawing, node views, history.
+- **A6 The plan.** The dial, the lanes, the strip, the mode sheet.
+- **A7 Settings and access.**
+- **A8 Notifications** through Firebase Cloud Messaging.
+- **A9 The surfaces.** Widgets, a quick settings tile, Live Update,
+  shortcuts.
+- **A10 Release** through Play.
+
+A0 delivered seven modules, an empty app that opens dark on the ground
+`#05080F`, R8 and resource shrinking on the release build, a cold-start
+benchmark, a Baseline Profile and Startup Profile generator, and
+`./gradlew verify` green. The release build is signed with the debug key
+until A10. Still open in A0: the first cold-start figure and the first
+generated profile, which need a running emulator or phone. Do not start a step
+before the one before it has its evidence. Wear OS and QUIC come later, as
+their own decisions.
+
+iPhone: persist vault, site and last readings on the phone. Cold start
+paints the cache, then reconnects without a passkey. Android does the same
+from A2 on. README Status lists what was proven and what is still open.
 
 The wire protocol is in Core's public
 [docs/protocol.md](https://github.com/srcfl/ftw/blob/master/docs/protocol.md);
@@ -275,6 +318,46 @@ native, and smooth enough to impress.
   `-appearance system`, so the simulator's look applies.
 - **Evidence for feel work:** a screen recording, and an Animation Hitches
   measurement from a device.
+
+## Feel and speed on Android
+
+The rules in Feel and speed hold on Android. This is their form there
+(plan, 11 November 2026).
+
+- **First frame from the cache.** No network wait and no spinner. While
+  nothing is known, show the shape of the screen.
+- **The handshake runs beside the first frame.** The box's handshake rides
+  in FTW Cloud's first message, as on iPhone.
+- **No timer loops.** The same `LiveAsk` and `ReadOrder`: a read is asked
+  for by the data's age, and the box's stream drives Now.
+- **A frame redraws what moved.** Read state in the draw phase where you
+  can. Keep value types stable. A chart is one surface that never sees the
+  finger, plus a small scrub layer.
+- **Modern Kotlin.** Coroutines and Flow with structured concurrency. No
+  RxJava, no LiveData, no XML views.
+- **Nothing that costs start-up time.** No DI framework, no database, no
+  reflection. Firebase and the camera start only when they are needed.
+- **Every release build carries a Baseline Profile, a Startup Profile and
+  R8.** `:benchmark` writes the profiles; commit what it writes.
+- **Motion can be turned off.** "Remove animations" counts as Reduce
+  Motion. Battery Saver drops the flow to 20 frames a second.
+- **Android's own parts, FTW's look.** Material 3 components, the system's
+  back gesture, edge to edge. No dynamic colour: colour means energy, so
+  the wallpaper never tints the app. The app opens dark.
+
+Targets, proposed until A2 measures the floor on a phone:
+
+| Measure | Ceiling | Measured with |
+|---|---|---|
+| Cold start to cached content, Pixel | 400 ms | Macrobenchmark, `StartupTimingMetric` |
+| The same, low-cost phone | 800 ms | The same |
+| Tap to "Sent" | 100 ms | Own trace point, as on iPhone |
+| Missed frames under the ring, scrub and pinch | None at the 99th percentile | `FrameTimingMetric` on a phone |
+| Open to the first live value through FTW Cloud | Measure first | Own trace point |
+
+**Evidence for feel work:** a screen recording from a real phone and the
+Macrobenchmark figures. An emulator's figure is a floor for the code, never
+a phone's figure.
 
 ## The look: Phosphor
 
@@ -574,16 +657,23 @@ sentence or a rule can be tested, it belongs in a package module with a
 test. The App Group name is written once, in `appleApp/FTW.xcconfig`; the
 entitlements and Info.plists read it from there.
 
-On Android, `shared/` owns the same logic in Kotlin. Inject `PasskeyHost`,
-`KeyValueStore` and `SocketFactory`. Do not call Credential Manager from
-commonMain. Android uses EncryptedSharedPreferences + a Keystore master key.
+On Android, `androidApp/` splits the same way. `:wire`, `:shared`, `:kit`
+and `:demo` are pure Kotlin on the JVM with no Android dependency, so their
+tests run on the Mac in seconds. `:shared` and `:kit` may use `:wire`,
+`:kit` uses `:shared`, and `:demo` uses `:kit`. `:kit` reaches the platform
+(socket, sealed storage, passkey, approval key, clock, network watch)
+through narrow interfaces that `:app` fills in. `:charts` holds the
+palette, the type and the chart drawing. `:app` owns the camera, the
+passkey ceremony, the Keystore and every pixel. The same rule: if a
+sentence or a rule can be tested, it belongs in a pure module with a test.
 
 ## Crypto
 
 Noise_IK_25519_ChaChaPoly_SHA256, Cacophony-tested, must stay byte-identical
 to the TypeScript client and the Go box. Do not swap the primitives for a
-library that has not passed `NoiseTest` (Kotlin) or `NoiseTests` (Swift).
-FTWWire uses CryptoKit.
+library that has not passed `NoiseTests` (Swift) or, from A1, the same
+vectors in `:wire`. FTWWire uses CryptoKit; `:wire` will use the
+platform's own primitives (X25519 and ChaCha20-Poly1305 from API 33).
 
 ## RP ID
 
@@ -593,8 +683,8 @@ strands every passkey.
 ## Tests
 
 ```bash
-./gradlew :shared:jvmTest          # Android shared logic
 cd appleApp/FTWKit && swift test   # iPhone logic, on a Mac with Xcode 27
+cd androidApp && ./gradlew verify  # Android: JVM tests, lint, debug build (JDK 21)
 ```
 
 `ContractTests` reads `protocol/registry.yaml` and fails when `Contract.swift`
@@ -614,6 +704,9 @@ Sourceful's office Mac mini (org runner `mac-mini-m4`) for each push to main
 and each pull request (Fredrik, 11 November 2026: every build on the Mac
 mini). A release is `appleApp/scripts/release.sh` on this Mac
 ([RELEASING.md](appleApp/RELEASING.md)).
+
+On Android the same holds: `./gradlew verify` in `androidApp/`, then the
+change seen on the emulator or a phone.
 
 Green before every handoff. New protocol code needs a vector, not only a
 round-trip against itself.

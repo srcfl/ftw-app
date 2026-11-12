@@ -2,9 +2,10 @@
 
 Your home's energy, on the phone.
 
-Two native apps. The iPhone app is pure Swift in `appleApp/`. The Android app
-is Jetpack Compose on Kotlin Multiplatform (`shared/`, `androidApp/`). Both
-carry pairing, passkeys, Noise, the relay and the session. The box at home is
+Two native apps. The iPhone app is pure Swift in `appleApp/` and carries
+pairing, passkeys, Noise, the relay and the session. The Android app is pure
+Kotlin and Jetpack Compose in `androidApp/`, built from scratch since 12
+November 2026; today it is an empty app on a new base. The box at home is
 the record. This app is a cached projection of it. The cloud is blind.
 
 Not a wrap of the [web app](https://github.com/srcfl/ftw-webapp). Same protocol,
@@ -27,23 +28,29 @@ Core and the Lua drivers take public contributions in their own repos.
 ## Shape
 
 ```
- iPhone (appleApp/)                         Android
- SwiftUI app ── widgets                     Compose
-     │            │                            │
-     ▼            ▼                            ▼
- FTWKit ──► FTWShared ◄── App Group      shared (KMP)
- session,     cache records,             enrollment, vault,
- Noise, vault formatters                 Noise IK, frames,
-     │                                   session, relay
-     └──────────────────┬──────────────────────┘
+ iPhone (appleApp/)                         Android (androidApp/)
+ SwiftUI app ── widgets                     Compose :app ── :charts
+     │            │                             │
+     ▼            ▼                             ▼
+ FTWKit ──► FTWShared ◄── App Group         :kit ──► :shared
+ session,     cache records,                    │        │
+ Noise, vault formatters                        ▼        ▼
+     │                                         :wire   (pure Kotlin, JVM)
+     │                                          ┆
+     │                                          ┆ from step A3
+     └──────────────────┬───────────────────────┘
                         ▼
    iPhone: wss://cloud.ftw.energy/v1/app, the box session inside as tun
-   The iPhone has no relay fallback. Android remains an unreleased prototype.
+   The iPhone has no relay fallback.
    The session stays encrypted end to end to the box
                         │
                         ▼
                      FTW box
 ```
+
+The Android modules carry the iPhone's names, so a file finds its twin.
+`:demo` (FTWDemo) sits beside `:kit`, and `:benchmark` measures `:app`.
+Today the Android app is empty; it reaches the box from step A3 on.
 
 Two taps: scan the QR on the box, Face ID / biometrics, the house.
 
@@ -51,8 +58,7 @@ The iPhone requires the Cloud home id from a v3 pairing QR or an earlier
 box session. A saved home without it needs a new QR from an updated box.
 Cloud loss leaves dated cached readings and retries the same Cloud route.
 The relay carrier remains only in test fixtures; it is absent from FTWKit's
-shipped sources. The Android prototype needs its own Cloud work before a
-first release.
+shipped sources.
 
 ## Status: iPhone (2026-10-12)
 
@@ -118,50 +124,55 @@ Simulator builds sign ad hoc and need no Apple account.
 Plan, History, Box admin, escrow and recovery, spoken box codes, macOS,
 LAN, WebRTC, push and the store listing.
 
-## Status: Android (2026-08-22)
+## Status: Android (2026-11-12)
 
-V1 is Pair + Now. That is on `main` as of 2026-08-22. Not a wrap of the web
-app. Not Flutter, not React Native. Android's KMP core stays as it is until
-Android is back in scope.
+Fredrik, 11 November 2026: a native Android app with the iPhone's bar, built
+from scratch. The August prototype (Kotlin Multiplatform, Pair + Now) is
+gone from `main`; its source stays in the history. Android 13 (API 33) is
+the minimum. The work runs in steps A0 to A10; `CLAUDE.md` lists them.
 
-**In the app today**
+**A0, the base (12 November 2026)**
 
-- Scan or paste a v2 pairing QR (`https://app.ftw.energy/p#v2.…`).
-- One passkey prompt at enroll. RP ID `app.ftw.energy`. PRF salt `ftw.prf.v1.vault`.
-- Noise_IK_25519_ChaChaPoly_SHA256 to the box through `wss://relay.ftw.energy`.
-- Now shows headline plus grid / solar / battery / house from frozen field ids.
-- Vault, site and last readings live in Android
-  EncryptedSharedPreferences. Cold start paints from cache, then
-  reconnects without Face ID. Forget wipes the store.
+- A Gradle project under `androidApp/` with seven modules: `:wire`,
+  `:shared`, `:kit` and `:demo` in pure Kotlin on the JVM, `:charts` in
+  Compose, `:app` and `:benchmark`.
+- An empty app, "FTW", that opens dark on the ground `#05080F`, edge to
+  edge, with no splash delay and no dynamic colour.
+- The release build runs R8 and shrinks resources. It is signed with the
+  debug key until the release step (A10).
+- `:benchmark` measures cold start (`StartupTimingMetric`) and writes the
+  Baseline Profile and the Startup Profile that the release build carries.
 
-**Proven here**
+**Proven**
 
 | Check | Result |
 |---|---|
-| `./gradlew :shared:jvmTest` | Green |
-| Live box e2e (`127.0.0.1:18080` + production relay) | `hello_ok` + snapshot, phase `streaming` |
-| Android emulator `FTW_Phone` (API 35 ARM64) | APK installed, Pair shown twice |
+| `./gradlew verify` (JDK 21) | Green: 5 JVM tests, lint clean on `:app` and `:charts`, debug APK built |
+| `./gradlew :app:assembleRelease` | Builds; R8 leaves one dex, APK 1.25 MB |
 
-Passkey PRF cannot run on the JVM. Live e2e uses a local wrapping key for the
-ceremony and the real Noise / relay / box path. The Android emulator has no
-camera feed — paste the pairing link.
+**Not yet done in A0**
 
-**Not v1 on Android (do not start these next)**
+- The first cold-start figure and the first generated profile. They need a
+  running emulator or phone; the `FTW_Phone` emulator on the build Mac
+  would not boot (its system image lacks `system.img`).
 
-Energy, History, Plan, EV, commands, escrow restore, spoken codes, LAN,
-WebRTC, push, Play listing.
+**Pinned versions** (newest stable on 12 November 2026, in
+`androidApp/gradle/libs.versions.toml`)
 
-**Known holes**
+| What | Version | Source |
+|---|---|---|
+| Android Gradle Plugin | 9.5.1 | developer.android.com/build/releases/gradle-plugin |
+| Gradle | 9.9.1 | gradle.org/releases |
+| Kotlin | 2.4.21 | kotlinlang.org/docs/releases.html |
+| Compose BOM | 2026.09.00 (Compose 1.12.1) | developer.android.com/develop/ui/compose/bom/bom-mapping |
+| Material 3 | 1.4.0, from the BOM | developer.android.com/jetpack/androidx/versions |
+| activity-compose | 1.13.0 | the same |
+| lifecycle | 2.11.0 | the same |
+| benchmark | 1.5.0 | the same |
+| baselineprofile plugin | 1.5.0 | the same |
+| profileinstaller | 1.4.1 | the same |
 
-- `srcState` should follow the Now fields' `srcId` in the dict, not every
-  driver on the site.
-- Wrap key is raw PRF bytes, not the web app's HKDF. An Android vault will
-  not open in the PWA, and the other way around. The iPhone app uses the
-  web app's HKDF.
-- `PasskeyHost.enroll` from Kotlin still blocks. The UIs call the async
-  ceremony and skip that path.
-- Field ids in `Explanation.kt` are still hand-written; they should come from
-  `protocol/registry.yaml`.
+`compileSdk` is 37, the highest AGP 9.5 supports; `targetSdk` is 36.
 
 ## Tests
 
@@ -174,31 +185,12 @@ cd appleApp/FTWKit && swift test
 Android, JDK 21:
 
 ```bash
-export JAVA_HOME="$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home"
-./gradlew :shared:jvmTest
+cd androidApp && ./gradlew verify
 ```
 
-The Android suite covers enrollment URLs, Cacophony Noise IK, hello/sub CBOR matching
-the box's interop hex, 512-byte lane 0 frames, the vault, and a session that
-turns hello_ok + snap into Now state.
-
-## E2E against FTW
-
-Start a box (`make dev` in [srcfl/ftw](https://github.com/srcfl/ftw), or
-`go run ./cmd/ftw` with `app_link.enabled: true`). The box joins
-`wss://relay.ftw.energy` — that origin is fixed on the box, so the client
-meets it there.
-
-```bash
-export FTW_LIVE_BOX=127.0.0.1:8080   # or 18080 if the API port moved
-export FTW_LIVE_RELAY=wss://relay.ftw.energy
-./scripts/e2e-ftw.sh
-```
-
-The test mints `POST /api/app-link/pairing` with `{"role":"owner"}`, runs the
-shipped `connectToSite` path (Noise IK, pairing code in handshake message 1,
-prologue `ftw.session.v1:` + box static), and asserts `hello_ok` plus a
-snapshot that includes the frozen field ids.
+`verify` runs every JVM unit test, Android lint on `:app` and `:charts`,
+and a debug build of `:app`. The pure modules test on the Mac in seconds,
+with no emulator.
 
 ## Native apps
 
@@ -215,20 +207,60 @@ xcodebuild build -project FTW.xcodeproj -scheme FTW -destination 'generic/platfo
 Simulator builds sign ad hoc (`FTW.xcconfig`), so the App Group entitlement
 travels with the app and its widget.
 
-Android: `./gradlew :androidApp:assembleDebug` (minSdk 28). Pair uses CameraX
-+ ML Kit for the QR. Passkeys go through Credential Manager.
+### Android: build, test and run
 
-Emulator (AVD `FTW_Phone`, API 35 ARM64 Google APIs):
+**Install** on a clean Mac (Linux and Windows work the same way):
+
+1. Android Studio, the current stable release. It brings the SDK manager
+   and the emulator.
+2. JDK 21. Android Studio's own JDK works; on the command line set
+   `JAVA_HOME`, for example to
+   `$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home`.
+3. In the SDK manager: Android SDK Platform 37, Build-Tools 36.0.0,
+   Platform-Tools, the Emulator, and one system image of Android 13 or
+   newer (arm64 on Apple silicon). Set `ANDROID_HOME` to the SDK folder, or
+   let Android Studio write `androidApp/local.properties`.
+
+**Open** `androidApp/` in Android Studio (File › Open, then the
+`androidApp` folder, not the repository root). Gradle syncs with the
+pinned wrapper; the first sync fetches Gradle and the libraries from
+Google's Maven and Maven Central.
+
+**Check** before every handoff:
 
 ```bash
-export ANDROID_HOME="$HOME/Android/sdk"
-"$ANDROID_HOME/emulator/emulator" -avd FTW_Phone
-adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
+cd androidApp
+./gradlew verify
+```
+
+**Run on an emulator.** Create a device in Device Manager (a Pixel,
+Android 13 or newer) and press Run, or from the command line:
+
+```bash
+"$ANDROID_HOME/emulator/emulator" -avd <name> &
+./gradlew :app:installDebug
 adb shell am start -n energy.ftw.app/.MainActivity
 ```
 
-RP ID `app.ftw.energy`. PRF salt `ftw.prf.v1.vault`. Reading uses a local
-wrapping copy so Now paints without a passkey prompt.
+**Run on a phone.** Turn on Developer options and USB debugging on the
+phone, connect it and accept the key prompt. `adb devices` should list it.
+Then press Run in Android Studio, or run `./gradlew :app:installDebug`.
+The release build is closer to what users get: `./gradlew :app:installRelease`.
+It is signed with the debug key for now.
+
+**Measure** with one device or emulator connected:
+
+```bash
+./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=energy.ftw.benchmark.StartupBenchmark
+./gradlew :app:generateBaselineProfile
+```
+
+On an emulator, add
+`-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR`.
+An emulator's figure is a floor for the code, not a phone's figure.
+Commit the profiles the second command writes under
+`app/src/release/generated/baselineProfiles/`.
 
 ## Layout
 
@@ -240,10 +272,12 @@ wrapping copy so Now paints without a passkey prompt.
 | `appleApp/FTW/` | SwiftUI for iPhone, Keychain, passkeys, camera |
 | `appleApp/FTWWidgets/` | WidgetKit extension. Reads the cache; no key, no relay. |
 | `appleApp/FTW.xcconfig` | Settings app and widget share: the App Group, versions, signing |
-| `shared/` | KMP for Android: identity, crypto, protocol, relay, session |
-| `androidApp/` | Compose UI |
+| `androidApp/` | The Android app's own Gradle root: wrapper, `settings.gradle.kts`, `gradle/libs.versions.toml` |
+| `androidApp/wire`, `shared`, `kit`, `demo` | Pure Kotlin on the JVM, twins of FTWWire, FTWShared, FTWKit and FTWDemo |
+| `androidApp/charts` | Compose: palette, type and chart drawing, twin of FTWCharts |
+| `androidApp/app` | The Android app, `energy.ftw.app` |
+| `androidApp/benchmark` | Cold-start Macrobenchmark and the Baseline Profile generator |
 | `protocol/registry.yaml` | Names shared with the box |
-| `scripts/e2e-ftw.sh` | Live box e2e (Android shared logic) |
 
 The Xcode project uses folders that Xcode keeps in step with the disk. A new
 file under `FTW/`, `FTWWidgets/` or a package target needs no change to
