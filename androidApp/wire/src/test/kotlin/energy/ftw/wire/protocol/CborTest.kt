@@ -131,6 +131,31 @@ class CborTest {
         assertEquals(Cbor.int(1_731_400_000_123), Cbor.ms(1_731_400_000_123.4))
     }
 
+    /** Where Swift's Int64(_:) traps, ms throws: a NaN time is not 0, an overflowing expiry is not forever. */
+    @Test
+    fun aTimeThatIsNotALongThrows() {
+        for (bad in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 9.223372036854775807e18, 1e19, -1e19)) {
+            assertFailsWith<IllegalArgumentException>("$bad") { Cbor.ms(bad) }
+        }
+        // The edges that do fit: -2^63 exactly, and the largest double below 2^63.
+        assertEquals(Cbor.int(Long.MIN_VALUE), Cbor.ms(-9.223372036854775808e18))
+        assertEquals(Cbor.int(9_223_372_036_854_774_784), Cbor.ms(9.223372036854774784e18))
+    }
+
+    /** A list handed to Array or Map is copied: changing it afterwards changes no bytes. */
+    @Test
+    fun arraysAndMapsKeepTheirOwnLists() {
+        val items = mutableListOf<Cbor>(Cbor.int(1))
+        val array = Cbor.Array(items)
+        val entries = mutableListOf(Cbor.Entry(Cbor.Text("a"), Cbor.int(1)))
+        val map = Cbor.Map(entries)
+        val before = encodeCbor(Cbor.Array(listOf(array, map))).hex
+        items += Cbor.int(2)
+        entries += Cbor.Entry(Cbor.Text("b"), Cbor.int(2))
+        assertEquals(before, encodeCbor(Cbor.Array(listOf(array, map))).hex)
+        assertEquals("828101a1616101", before)
+    }
+
     @Test
     fun readersFollowSwift() {
         assertEquals(42L, Cbor.Double(42.0).int64)
@@ -138,8 +163,12 @@ class CborTest {
         assertNull(Cbor.Double(9.3e18).int64)
         assertEquals(7L, Cbor.Tagged(1uL, Cbor.int(7)).int64)
         assertEquals(2.0, Cbor.Tagged(1uL, Cbor.Double(2.0)).double)
-        assertNull(Cbor.int(3_000_000_000L).int, "Kotlin's Int is 32 bits")
-        assertEquals(-1, Cbor.int(-1).int)
+        // Swift's int is 64 bits; its twin is int64, and int32 is for small values only.
+        assertEquals(3_000_000_000L, Cbor.int(3_000_000_000L).int64)
+        assertEquals(1_731_400_000_123L, Cbor.int(1_731_400_000_123L).int64)
+        assertNull(Cbor.int(3_000_000_000L).int32, "past 32 bits")
+        assertEquals(-1, Cbor.int(-1).int32)
+        assertEquals(Int.MIN_VALUE, Cbor.int(Int.MIN_VALUE.toLong()).int32)
         assertTrue(Cbor.Null.isNull && Cbor.Undefined.isNull)
         val map = Cbor.Map(
             listOf(

@@ -102,6 +102,10 @@ public object Primitives {
             Jca.x25519(secret, peer)
         } catch (e: GeneralSecurityException) {
             throw CryptoException("X25519 failed", e)
+        } catch (e: RuntimeException) {
+            // A provider may refuse a low-order key with a runtime exception
+            // (Conscrypt's own); it is the same refusal.
+            throw CryptoException("X25519 failed", e)
         }
         if (shared.all { it == 0.toByte() }) throw CryptoException("low-order peer key")
         return shared

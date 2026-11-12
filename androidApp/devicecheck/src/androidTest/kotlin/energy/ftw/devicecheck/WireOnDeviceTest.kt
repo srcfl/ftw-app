@@ -11,7 +11,7 @@ import org.junit.runner.RunWith
 
 /**
  * :wire's checks on a device, where Conscrypt, not the JDK, does X25519,
- * ChaCha20-Poly1305, SHA-256 and HMAC, and Android's UTF-8 decoder reads
+ * ChaCha20-Poly1305, AES-GCM, SHA-256 and HMAC, and Android's UTF-8 decoder reads
  * CBOR text. The checks are the JVM tests' own, from :wire's test fixtures.
  */
 @RunWith(AndroidJUnit4::class)
@@ -30,6 +30,9 @@ class WireOnDeviceTest {
 
     @Test
     fun hkdfRfc5869() = KnownAnswers.hkdfRfc5869()
+
+    @Test
+    fun aes256GcmSpec() = KnownAnswers.aes256GcmSpec()
 
     @Test
     fun cacophonyHandshakeAndTransport() = NoiseChecks.cacophonyHandshakeAndTransport()

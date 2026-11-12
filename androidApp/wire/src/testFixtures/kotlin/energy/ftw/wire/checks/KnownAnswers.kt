@@ -118,6 +118,44 @@ public object KnownAnswers {
         assertFailsWith<Primitives.CryptoException> { Primitives.chachaOpen(key, nonce, ad, forged) }
     }
 
+    /**
+     * AES-256-GCM, test cases 13 to 16 of McGrew and Viega's GCM
+     * specification (the NIST submission), each with a 12-byte nonce, the
+     * only size Conscrypt takes and the size every Swift caller seals with.
+     * Case 16 has associated data. Each sealed box opens again, and a tag
+     * one bit off is refused.
+     */
+    public fun aes256GcmSpec() {
+        val zeroKey = ByteArray(32)
+        val zeroNonce = ByteArray(12)
+        assertEquals("530f8afbc74536b9a963b4f1c4cb738b", Primitives.aesGcmSeal(zeroKey, zeroNonce, plaintext = ByteArray(0)).hex)
+        assertEquals(
+            "cea7403d4d606b6e074ec5d3baf39d18" + "d0d1c8a799996bf0265b98b5d48ab919",
+            Primitives.aesGcmSeal(zeroKey, zeroNonce, plaintext = ByteArray(16)).hex,
+        )
+
+        val key = bytesFromHex("feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308")
+        val nonce = bytesFromHex("cafebabefacedbaddecaf888")
+        val plaintext = bytesFromHex(
+            "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72" +
+                "1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b391aafd255",
+        )
+        val ciphertext = "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa" +
+            "8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662898015ad"
+        val case15 = Primitives.aesGcmSeal(key, nonce, plaintext = plaintext)
+        assertEquals(ciphertext + "b094dac5d93471bdec1a502270e3cc6c", case15.hex)
+        assertContentEquals(plaintext, Primitives.aesGcmOpen(key, nonce, ciphertext = case15))
+
+        val ad = bytesFromHex("feedfacedeadbeeffeedfacedeadbeefabaddad2")
+        val case16 = Primitives.aesGcmSeal(key, nonce, ad, plaintext.copyOf(60))
+        assertEquals(ciphertext.take(120) + "76fc6ece0f4e1768cddf8853bb2d551b", case16.hex)
+        assertContentEquals(plaintext.copyOf(60), Primitives.aesGcmOpen(key, nonce, ad, case16))
+
+        val forged = case16.copyOf().also { it[it.size - 1] = (it[it.size - 1].toInt() xor 1).toByte() }
+        assertFailsWith<Primitives.CryptoException> { Primitives.aesGcmOpen(key, nonce, ad, forged) }
+        assertFailsWith<Primitives.CryptoException> { Primitives.aesGcmOpen(key, nonce, ByteArray(0), case16) }
+    }
+
     /** RFC 5869 appendix A.1 to A.3, the SHA-256 cases; A.3 has an empty salt. */
     public fun hkdfRfc5869() {
         val ikm = bytesFromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b")

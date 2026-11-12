@@ -27,6 +27,9 @@ class PrimitivesTest {
     fun hkdfRfc5869() = KnownAnswers.hkdfRfc5869()
 
     @Test
+    fun aes256GcmSpec() = KnownAnswers.aes256GcmSpec()
+
+    @Test
     fun keysAreThirtyTwoBytes() {
         val e = assertFailsWith<Primitives.CryptoException> { Primitives.keyPairFromSecret(ByteArray(31)) }
         assertEquals("static key is 31 bytes, need 32", e.message)

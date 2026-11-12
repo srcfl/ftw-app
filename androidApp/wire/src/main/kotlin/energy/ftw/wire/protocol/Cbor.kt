@@ -40,9 +40,27 @@ public sealed interface Cbor {
 
     public data class Text(public val value: String) : Cbor
 
-    public data class Array(public val items: List<Cbor>) : Cbor
+    /** Keeps its own copy of [items], so a later change to the caller's list cannot change the bytes. */
+    public class Array(items: List<Cbor>) : Cbor {
+        public val items: List<Cbor> = items.toList()
 
-    public data class Map(override val entries: List<Entry>) : Cbor
+        override fun equals(other: Any?): Boolean = other is Array && items == other.items
+
+        override fun hashCode(): Int = items.hashCode()
+
+        override fun toString(): String = "Array(items=$items)"
+    }
+
+    /** Keeps its own copy of [entries], as [Array] does. */
+    public class Map(entries: List<Entry>) : Cbor {
+        override val entries: List<Entry> = entries.toList()
+
+        override fun equals(other: Any?): Boolean = other is Map && entries == other.entries
+
+        override fun hashCode(): Int = entries.hashCode()
+
+        override fun toString(): String = "Map(entries=$entries)"
+    }
 
     public data class Tagged(public val tag: ULong, public val value: Cbor) : Cbor
 
@@ -68,6 +86,11 @@ public sealed interface Cbor {
     public operator fun get(key: String): Cbor? =
         entries?.firstOrNull { (it.key as? Text)?.value == key }?.value
 
+    /**
+     * The integer, as a 64-bit Long. The twin of Swift's `int64`, and of
+     * Swift's `int` too, since Swift's Int is 64 bits: read times in
+     * milliseconds, sequence numbers and anything that can pass 2^31 here.
+     */
     public val int64: Long?
         get() = when (this) {
             is Unsigned -> if (value <= Long.MAX_VALUE.toULong()) value.toLong() else null
@@ -77,8 +100,12 @@ public sealed interface Cbor {
             else -> null
         }
 
-    /** [int64] when it fits an Int; Swift's Int is 64 bits, Kotlin's is 32. */
-    public val int: Int?
+    /**
+     * [int64] when it fits 32 bits, else null. Swift has no twin: it stands
+     * for Swift's `int` (64 bits) only where the value is known to be small,
+     * a count or a percentage. Never read a time or a sequence number with it.
+     */
+    public val int32: Int?
         get() = int64?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt()
 
     public val double: kotlin.Double?
@@ -133,8 +160,17 @@ public sealed interface Cbor {
          * A time in whole milliseconds. The box decodes every time into an
          * int64 and refuses a fraction, where JavaScript's clock never has one.
          * Halves round away from zero, as Swift's `rounded()` does.
+         *
+         * Throws [IllegalArgumentException] for NaN, an infinity or a value
+         * past a Long, where Swift's `Int64(_:)` traps. Clamping instead would
+         * send a NaN time as 0 and make an overflowing expiry never expire.
          */
-        public fun ms(v: kotlin.Double): Cbor = int(roundHalfAway(v).toLong())
+        public fun ms(v: kotlin.Double): Cbor {
+            val whole = roundHalfAway(v)
+            // -2^63 is a Long, 2^63 is not; NaN fails both comparisons.
+            require(whole >= -9.223372036854775808e18 && whole < 9.223372036854775808e18) { "time $v ms does not fit a Long" }
+            return int(whole.toLong())
+        }
 
         /**
          * A number as JavaScript would put it on the wire: an integer when it
@@ -460,6 +496,9 @@ private class CborReader(private val bytes: ByteArray, var at: Int, private val 
 /**
  * Key equality as Swift's `==` on its CBOR enum has it: doubles compare as
  * numbers, so 0.0 and -0.0 are one key and NaN is never a duplicate.
+ * Text keys compare by code unit, as Go and TypeScript compare bytes, where
+ * Swift's `String ==` treats canonically equivalent text as equal: two keys
+ * that differ only by Unicode normalisation are a duplicate in Swift and not here.
  */
 private fun sameKey(a: Cbor, b: Cbor): Boolean = when {
     a is Cbor.Double && b is Cbor.Double -> a.value == b.value
