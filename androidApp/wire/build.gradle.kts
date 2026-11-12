@@ -1,12 +1,12 @@
 // The wire, the twin of FTWWire on iPhone.
 // Pure Kotlin on the JVM: no Android dependency, so its tests run on the
-// Mac in seconds, without an emulator.
+// Mac in seconds, without an emulator. Crypto comes from the platform's JCA.
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
-    // The known answers live in test fixtures, so a device can run the
-    // very same checks.
+    // The known answers and the vector checks live in test fixtures, so a
+    // device can run the very same checks.
     `java-test-fixtures`
 }
 
@@ -25,9 +25,25 @@ kotlin {
 
 dependencies {
     testFixturesImplementation(kotlin("test"))
+    testFixturesImplementation(libs.kotlinx.serialization.json)
     testImplementation(kotlin("test"))
+    testImplementation(libs.kotlinx.serialization.json)
+}
+
+/**
+ * The repository's root, for tests that read the shared vector files in
+ * place under appleApp/. The files are an input, so a changed vector runs
+ * the tests again; the absolute path is not, so the cache works anywhere.
+ */
+class RepoRoot(
+    @get:Internal val root: File,
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) val vectors: File,
+) : CommandLineArgumentProvider {
+    override fun asArguments(): List<String> = listOf("-Dftw.repoRoot=${root.absolutePath}")
 }
 
 tasks.test {
     useJUnit()
+    val root = rootDir.parentFile
+    jvmArgumentProviders += RepoRoot(root, root.resolve("appleApp/FTWKit/Tests/FTWKitTests/Resources"))
 }
