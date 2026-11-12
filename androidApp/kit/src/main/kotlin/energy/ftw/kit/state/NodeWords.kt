@@ -12,9 +12,10 @@ import energy.ftw.wire.protocol.ModeInfo
  * rest of the app shares.
  *
  * A slice of the iPhone's `FTWKit/State/NodeWords.swift`: the table holds
- * the words Now's nodes, its status line, pairing with a code and the mode
- * model use, copied exactly but for the one sentence about the iPhone's
- * settings. The node views, history and the plan bring the rest of it.
+ * the words Now's nodes, its status line, pairing with a code, the mode
+ * model and the price model use, copied exactly but for the one sentence
+ * about the iPhone's settings. The node views, history and the plan bring
+ * the rest of it.
  */
 public object NodeWords {
     /** The word for [en] in the current language. */
@@ -142,6 +143,9 @@ public object NodeWords {
             "Kunde inte nå boxen. Anslut till hemmets wifi, kontrollera adressen och pausa eventuell VPN i telefonen.",
         "Could not pair with a code. Update the box, make a new code and try again, or use a picture of its QR." to
             "Kunde inte parkoppla med kod. Uppdatera boxen, skapa en ny kod och försök igen, eller använd en bild av QR-koden.",
+        // The price model's days behind
+        "Your box can't send its prices right now. Still trying." to "Boxen kan inte skicka sina priser just nu. Försöker igen.",
+        "No prices yet. Your box is out of reach." to "Inga priser än. Boxen är inte nåbar.",
     )
 }
 

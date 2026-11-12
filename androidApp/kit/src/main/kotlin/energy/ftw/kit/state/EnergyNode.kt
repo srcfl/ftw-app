@@ -4,6 +4,7 @@ import energy.ftw.kit.protocol.SessionState
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.SourceState
 import energy.ftw.wire.protocol.Contract
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * The five places energy goes on Now, each a door to its own view: the
@@ -177,4 +178,24 @@ public fun SiteModel.freshness(fid: Int): NodeFreshness {
     val cap = cloudGrade(fid) ?: return f
     if (cap <= f.srcState) return f
     return NodeFreshness(f.carrier, cap, f.ageMs, f.sourceName)
+}
+
+/**
+ * Everything the nodes' views read, built once per home beside the other
+ * models, so a second visit is instant and the live curve has been
+ * recording since the home opened. Each model's work runs in [scope], the
+ * owner's.
+ *
+ * Left out, each with the step that brings it: the live trace (`live`,
+ * `LiveTrace`), history (`history`, `HistoryModel`) and the car's energy
+ * (`carEnergy`, `CarEnergyModel`): A5. The plan (`plan`, `PlanModel`),
+ * and with it the hooks a change of mode sets into it, `mode.applied`
+ * (`plan.follow`) and `mode.willSend` (`plan.expectChange`): A6. The plan
+ * as Now draws it and the plan widget reads it (`planShare`,
+ * `PlanShare`): A9. Swift's `loadpoints`, `prices` and `cache` reach
+ * `planShare` alone, so they are left out with it.
+ */
+public class NodeModels(site: SiteModel, scope: CoroutineScope) {
+    public val mode: ModeModel = ModeModel(site, scope)
+    public val sources: SourcesModel = SourcesModel(site, scope)
 }

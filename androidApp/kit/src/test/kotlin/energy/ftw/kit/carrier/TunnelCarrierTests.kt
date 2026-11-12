@@ -2,19 +2,33 @@
 
 package energy.ftw.kit.carrier
 
+import energy.ftw.demo.SimulatedBox
+import energy.ftw.kit.FakePasskeys
+import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.identity.Enrollment
+import energy.ftw.kit.state.AppModel
+import energy.ftw.kit.state.pairAsPairModelDoes
+import energy.ftw.kit.store.MemoryStore
+import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.support.ManualScheduler
+import energy.ftw.kit.task
+import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.DebugBuildOnly
+import energy.ftw.shared.SessionPhase
+import energy.ftw.shared.Words.Language
 import energy.ftw.wire.carrier.CloudWire
 import energy.ftw.wire.crypto.HandshakeState
 import energy.ftw.wire.crypto.NoiseTransport
 import energy.ftw.wire.crypto.Primitives
 import energy.ftw.wire.identity.CloudEndpoint
+import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.protocol.Frame
 import energy.ftw.wire.support.randomBytes
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.net.URI
+import kotlin.io.path.createTempDirectory
 import kotlin.math.min
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -29,10 +43,10 @@ import kotlin.test.assertTrue
  * A box behind the fake FTW Cloud: the responder half of each phone's own
  * session, one per `sid`, admitting a paired key or a live pairing code and
  * answering a key it does not know with silence, as Core does. It echoes
- * each frame. (On iPhone it can also hand frames to a simulated box, for
- * the shell tests that come with the app model.)
+ * each frame, or hands it to [simulated] and sends back what that box
+ * says on the newest session.
  */
-class FakeTunnelBox {
+class FakeTunnelBox(val simulated: SimulatedBox? = null) {
     private class Held(val key: ByteArray, val transport: NoiseTransport, val reply: (CloudWire.Tun) -> Unit)
 
     val staticKey: Primitives.KeyPair = Primitives.generateKeyPair()
@@ -47,6 +61,17 @@ class FakeTunnelBox {
     val ended = mutableListOf<UInt>()
     val frames = mutableListOf<ByteArray>()
     private val sessions = LinkedHashMap<UInt, Held>()
+
+    private var newest: UInt? = null
+
+    init {
+        simulated?.send = { frame ->
+            val sid = newest
+            val s = sid?.let { sessions[it] }
+            val wire = s?.let { runCatching { it.transport.encrypt(frame) }.getOrNull() }
+            if (sid != null && s != null && wire != null) s.reply(CloudWire.Tun(sid, wire))
+        }
+    }
 
     val prologue: ByteArray get() = NoiseCarrier.prologue(staticKey.publicKey)
 
@@ -64,7 +89,12 @@ class FakeTunnelBox {
                 return
             }
             frames += frame
-            runCatching { s.transport.encrypt(frame) }.getOrNull()?.let { reply(CloudWire.Tun(tun.sid, it)) }
+            val simulated = simulated
+            if (simulated != null) {
+                simulated.receive(frame)
+            } else {
+                runCatching { s.transport.encrypt(frame) }.getOrNull()?.let { reply(CloudWire.Tun(tun.sid, it)) }
+            }
             return
         }
         val hs = HandshakeState.responder(staticKey, prologue)
@@ -89,6 +119,7 @@ class FakeTunnelBox {
         // One session per device: a new one ends the older.
         sessions.entries.removeIf { it.value.key.contentEquals(keys.remoteStatic) }
         sessions[tun.sid] = Held(keys.remoteStatic, NoiseTransport(keys), reply)
+        newest = tun.sid
         opened += tun.sid
         reply(CloudWire.Tun(tun.sid, message2))
     }
@@ -405,5 +436,167 @@ class TunnelCarrierTests {
         assertEquals(1, rig.box.paired.size)
         assertContentEquals(rig.device.publicKey, rig.box.paired[0])
         assertFalse(rig.service.tunsFromPhone.any { holds(it.d, code) })
+    }
+}
+
+/**
+ * The shell through FTW Cloud's one door: pairing, the stream, a return
+ * from the background, and what happens when the door will not open. The
+ * relay's address answers nothing, so a dial there would show.
+ */
+class OneDoorShellTests {
+    class World(private val test: TestScope) {
+        val scheduler = ManualScheduler()
+        val store = MemoryStore()
+        val files = SealedFiles(createTempDirectory("ftw-test-").toFile(), store)
+        val passkeys = FakePasskeys()
+        val simulated = SimulatedBox(scheduler)
+        val service = FakeCloudService(scheduler)
+
+        /** The box behind FTW Cloud, when the tunnel world has one. */
+        val tunnelBox: FakeTunnelBox? = FakeTunnelBox(simulated)
+        val boxKey: ByteArray
+        val relayDials = mutableListOf<URI>()
+        val code: ByteArray = randomBytes(16)
+
+        init {
+            val box = checkNotNull(tunnelBox)
+            box.code = code
+            boxKey = box.staticKey.publicKey
+            service.tunBox = box
+            service.pending += CloudWire.pairingHash(HOME, code)
+        }
+
+        val cloudEndpoint: CloudEndpoint get() = CloudEndpoint(URI("wss://cloud.test/v1/app"), listOf(service.staticKey.publicKey))
+
+        val sockets: WebSocketFactory = WebSocketFactory { url, events ->
+            if (url.host == "cloud.test") return@WebSocketFactory service.factory.open(url, events)
+            relayDials += url
+            // Nothing answers at the relay's address.
+            scheduler.after(10.0) { events.onClose(1006, "") }
+            DeadSocket()
+        }
+
+        fun app(): AppModel = AppModel(
+            store, files, passkeys, test.backgroundScope, scheduler, build = "test", ua = "test",
+            cloudEndpoint = cloudEndpoint, makeSocket = sockets,
+        )
+
+        fun qr(home: String?): String = Enrollment(boxKey, code, "", randomBytes(32), home).url()
+
+        fun run(ms: Double, step: Double = 20.0) {
+            var left = ms
+            while (left > 0) {
+                test.runCurrent()
+                scheduler.advance(min(step, left))
+                left -= step
+            }
+            test.runCurrent()
+        }
+
+        companion object {
+            const val HOME: String = "fjzyr67buzpyncqmjliwgezvde"
+        }
+    }
+
+    class DeadSocket : WebSocketConnection {
+        override fun send(data: ByteArray) {}
+
+        override fun close() {}
+    }
+
+    /**
+     * A v3 code names the home, so the first session already goes through
+     * FTW Cloud: the service admits the new phone by its proof, the box
+     * pairs it inside the session, and the band says the tunnel carries.
+     */
+    @Test
+    fun aV3CodePairsAndStreamsThroughFTWCloudWithTheRelayUnreachable() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val world = World(this)
+            world.simulated.moreCaps = listOf(Contract.CAP_CLOUD_TUN)
+            val app = world.app()
+            val pair = task { pairAsPairModelDoes(app, world.qr(home = World.HOME)) }
+            world.run(500.0)
+            pair.value
+            val site = assertNotNull(app.site)
+            assertEquals(SessionPhase.STREAMING, site.session.phase)
+            assertEquals(CarrierKind.TUNNEL, site.carrier)
+            assertEquals("Live, encrypted via FTW Cloud", site.freshness(noCarrier = false).message)
+            assertTrue(world.relayDials.isEmpty())
+            assertTrue(world.service.pending.isEmpty())
+            assertEquals(1, world.tunnelBox?.paired?.size)
+            assertEquals(World.HOME, app.sites.get(assertNotNull(site.siteId))?.cloudHome)
+
+            // Back from the background: the box said it takes the tunnel, so
+            // the tunnel again, without the proof. The box's next roster lists
+            // the phone.
+            world.service.roster = assertNotNull(world.tunnelBox?.paired)
+            app.suspend()
+            world.run(100.0)
+            app.setVisible(true)
+            world.run(500.0)
+            assertEquals(SessionPhase.STREAMING, site.session.phase)
+            assertEquals(CarrierKind.TUNNEL, site.carrier)
+            assertTrue(world.relayDials.isEmpty())
+            // The proof rides along while the phone holds a code; the service
+            // admits a phone the roster lists by its key.
+            assertEquals(2, world.service.nowBodies.size)
+            assertTrue(world.service.pending.isEmpty())
+        }
+    }
+
+    @Test
+    fun aV2CodeNeedsANewQRBeforeAPasskeyPrompt() = runTest {
+        val world = World(this)
+        val app = world.app()
+        pairAsPairModelDoes(app, world.qr(home = null))
+        assertNull(app.home)
+        assertEquals(0, world.passkeys.registrations)
+        assertTrue(world.service.dialled.isEmpty())
+        assertTrue(world.relayDials.isEmpty())
+    }
+
+    @Test
+    fun aRefusingCloudNeverDialsTheRelay() = runTest {
+        val world = World(this)
+        world.simulated.moreCaps = listOf(Contract.CAP_CLOUD_TUN)
+        val app = world.app()
+        val pair = task { pairAsPairModelDoes(app, world.qr(home = World.HOME)) }
+        world.run(500.0)
+        pair.value
+        val site = assertNotNull(app.site)
+        assertEquals(SessionPhase.STREAMING, site.session.phase)
+        world.service.refuseKey = world.service.staticKey.publicKey
+        app.suspend()
+        app.setVisible(true)
+        world.run(15_000.0, step = 100.0)
+        assertNotEquals(SessionPhase.STREAMING, site.session.phase)
+        assertFalse(site.isLive)
+        assertNotNull(site.session.fields[Contract.FID.GRID_W])
+        assertTrue(world.relayDials.isEmpty())
+        assertTrue(world.service.dialled.size >= 2)
+    }
+
+    @Test
+    fun aSavedHomeWithoutCloudIDAsksToPairAgainBeforeDialling() = runTest {
+        val world = World(this)
+        val app = world.app()
+        val pair = task { pairAsPairModelDoes(app, world.qr(home = World.HOME)) }
+        world.run(500.0)
+        pair.value
+        val siteID = assertNotNull(app.site?.siteId)
+        app.suspend()
+        app.sites.update(siteID) { it.copy(cloudHome = null) }
+        val dials = world.service.dialled.size
+        app.setVisible(true)
+        world.run(500.0)
+        assertNotNull(app.connectHelp)
+        assertEquals(dials, world.service.dialled.size)
+        assertTrue(world.relayDials.isEmpty())
+        assertTrue(world.passkeys.assertions.isEmpty())
+        val replacement = world.qr(home = World.HOME)
+        app.offer(replacement)
+        assertEquals(replacement, app.offeredLink)
     }
 }

@@ -109,6 +109,8 @@ public object AppWords {
         "That is the only passkey that can unlock this device. Add another one first." to "Det är den enda passkey som kan låsa upp enheten. Lägg till en till först.",
         "This passkey has not been given access yet. Unlock with the one you set up first." to "Den här passkeyn har inte fått åtkomst än. Lås upp med den du skapade först.",
         "Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan the QR." to "Öppna boxens lokala dashboard, välj Settings → FTW app → Show pairing code och skanna QR-koden.",
+        // Android's own: a stored key that no longer reads (E_VAULT_UNREADABLE).
+        "This phone can no longer read its key. Sign out of the home on this phone, then pair it again." to "Telefonen kan inte längre läsa sin nyckel. Logga ut från hemmet på telefonen och parkoppla den igen.",
         // Clock and calendar
         "today %@" to "i dag %@",
         "tomorrow %@" to "i morgon %@",

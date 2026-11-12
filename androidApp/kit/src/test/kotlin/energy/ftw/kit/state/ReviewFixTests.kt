@@ -1,9 +1,15 @@
 package energy.ftw.kit.state
 
+import energy.ftw.kit.LockedStore
 import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.identity.Vault
 import energy.ftw.kit.protocol.CachedSnapshot
 import energy.ftw.kit.protocol.CommandError
 import energy.ftw.kit.protocol.SessionState
+import energy.ftw.kit.store.SealedFiles
+import energy.ftw.kit.store.SecureStoreUnavailable
+import energy.ftw.kit.store.SiteList
+import energy.ftw.kit.store.StoredSite
 import energy.ftw.kit.support.ManualScheduler
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.Freshness
@@ -13,26 +19,57 @@ import energy.ftw.shared.Words.Language
 import energy.ftw.wire.protocol.Cbor
 import energy.ftw.wire.protocol.Contract
 import kotlinx.coroutines.test.runTest
+import kotlin.io.path.createTempDirectory
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The site model's tests in ReviewFixTests.swift. Left out, each with
- * what it needs: `aColdStartSaysConnectingNeverReconnecting` (the shell's
- * world, `AppModel` and `PairModel`), `aLockedKeychainLeadsToNoWrite`
- * (`AppModel`; its store half is in StoreTest.kt), and
+ * The twin of ReviewFixTests.swift. Left out:
  * `theCloudSaysWhenItsGradeNextChanges`, whose subject is `CloudView`
  * (CloudViewTests.kt in `:wire`). The band's own half of
  * `aLongWaitSaysCantReachWithTheLastReading` is in FreshnessTests.kt in
  * `:shared`.
  */
 class ReviewFixTests {
+    /**
+     * Every open used to say "Reconnecting to your box", because a carrier
+     * made a moment earlier was woken at once. A cold start says it is
+     * connecting, and says reconnecting only once the carrier really drops.
+     */
+    @Test
+    fun aColdStartSaysConnectingNeverReconnecting() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val world = ShellTests.World(this)
+            val first = world.app()
+            world.pair(first)
+            first.suspend()
+
+            val app = world.app()
+            app.launch()
+            val site = assertNotNull(app.site)
+            val said = mutableListOf<String>()
+            repeat(40) {
+                world.run(20.0, step = 10.0)
+                val message = site.freshness(noCarrier = false).message
+                if (said.lastOrNull() != message) said += message
+            }
+            assertEquals(SessionPhase.STREAMING, site.session.phase)
+            assertTrue(said.contains("Connecting to your box"))
+            assertFalse(said.contains("Reconnecting to your box"), "$said")
+
+            world.cloud.close(1006)
+            world.run(40.0, step = 10.0)
+            assertEquals("Reconnecting to your box", site.freshness(noCarrier = false).message)
+        }
+    }
+
     /**
      * A command on a carrier that is not open fails at once, not after the
      * five seconds an ack would get.
@@ -51,6 +88,30 @@ class ReviewFixTests {
         assertEquals("E_NO_ACK", e.code)
         assertTrue(scheduler.nowMs - started < 100)
         assertTrue(relay.sent.isEmpty())
+    }
+
+    /**
+     * Before the first unlock the store cannot answer. Nothing is then
+     * written: no new wrap key over the old one, no cache key, no list of
+     * homes with the others dropped, and no pairing. Swift's list of homes
+     * drops the write without a word; Kotlin's says so.
+     */
+    @Test
+    fun aLockedKeychainLeadsToNoWrite() = runTest {
+        val store = LockedStore()
+        val vault = Vault(store)
+        assertFailsWith<SecureStoreUnavailable> { vault.localWrappingKey() }
+        val files = SealedFiles(createTempDirectory("ftw-locked-").toFile(), store)
+        files.write("snapshot-s1", byteArrayOf(1, 2, 3))
+        assertNull(files.read("snapshot-s1"))
+        assertFailsWith<SecureStoreUnavailable> {
+            SiteList(store).put(StoredSite("s1", "Home", ByteArray(32) { 1 }, null, null, null, addedAtMs = 0, lastSeenAtMs = 0))
+        }
+
+        val app = AppModel(store, files, passkeys = null, scope = backgroundScope, scheduler = ManualScheduler(), build = "t", ua = "t", makeSocket = noSockets)
+        app.launch()
+        app.connect()
+        assertTrue(store.writes.isEmpty(), "${store.writes}")
     }
 
     /**

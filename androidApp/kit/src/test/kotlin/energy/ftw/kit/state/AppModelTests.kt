@@ -1,0 +1,424 @@
+@file:OptIn(DebugBuildOnly::class)
+
+package energy.ftw.kit.state
+
+import energy.ftw.demo.SimulatedBox
+import energy.ftw.kit.FakePasskeys
+import energy.ftw.kit.carrier.FakeCloudService
+import energy.ftw.kit.carrier.FakeTunnelBox
+import energy.ftw.kit.carrier.WebSocketFactory
+import energy.ftw.kit.carrier.holdsKey
+import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.format.Explanation
+import energy.ftw.kit.format.Flow
+import energy.ftw.kit.identity.Enrollment
+import energy.ftw.kit.identity.Vault
+import energy.ftw.kit.store.MemoryStore
+import energy.ftw.kit.store.SealedFiles
+import energy.ftw.kit.support.ManualScheduler
+import energy.ftw.kit.task
+import energy.ftw.shared.CarrierKind
+import energy.ftw.shared.DebugBuildOnly
+import energy.ftw.shared.SessionPhase
+import energy.ftw.shared.SourceState
+import energy.ftw.shared.Words.Language
+import energy.ftw.wire.carrier.CloudWire
+import energy.ftw.wire.crypto.Primitives
+import energy.ftw.wire.protocol.ApiMethod
+import energy.ftw.wire.protocol.Contract
+import energy.ftw.wire.support.randomBytes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.File
+import kotlin.io.path.createTempDirectory
+import kotlin.math.min
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+// The twin of AppModelTests.swift. Left out, each with what it needs:
+// `demoStatisticsUsesTheRealSettingsRoutesWithoutSendingReports`
+// (CloudConsent, A7); `theDemoLeavesNothingForWidgets` and
+// `widgetsGetThePricesAndTheCar` (the widgets' records, A9);
+// `decliningCloudOnThisPhoneSurvivesRestartWithoutOpeningASocket` and
+// `pausingOneHomeDoesNotPauseAnotherPairedHome` (`pauseCloud`, A7);
+// `aConsentQRInThePairingScannerOpensTheOffer` (PairModel's stage and
+// message, A3, and `accessLink`, A7). Lines left out of a ported test are
+// marked where they stood.
+
+/**
+ * What `PairModel.pair` does with a box's link, which is all these tests
+ * ask of it: pair, then open the home. A failure leaves the shell as it
+ * was. PairModel itself comes with the pairing screens (A3).
+ */
+internal suspend fun pairAsPairModelDoes(app: AppModel, raw: String) {
+    try {
+        val site = app.pairing.pair(raw)
+        app.paired(site.siteId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // PairModel says why on its own screen.
+    }
+}
+
+/** A socket factory for a test that dials nothing: the demo has no socket. */
+internal val noSockets: WebSocketFactory = WebSocketFactory { _, _ -> error("this test dials no socket") }
+
+/** Waits up to 0.4 s for a write made off this thread, as the iPhone's tests wait for theirs. */
+internal fun landed(done: () -> Boolean) {
+    repeat(200) {
+        if (done()) return
+        Thread.sleep(2)
+    }
+}
+
+class DemoHomeTests {
+    private class Demo(val app: AppModel, val home: HomeModels, val scheduler: ManualScheduler)
+
+    /**
+     * The demo: every screen's model against the simulated box, with no
+     * passkey, no relay and nothing written.
+     */
+    private fun TestScope.demo(): Demo {
+        val scheduler = ManualScheduler()
+        val app = AppModel(
+            MemoryStore(), files = null, passkeys = null, scope = backgroundScope, scheduler = scheduler,
+            build = "test", ua = "test", makeSocket = noSockets, demo = { SimulatedBox.loopback(it) },
+        )
+        app.startDemo()
+        val home = checkNotNull(app.home)
+        run(scheduler, 1_000.0)
+        return Demo(app, home, scheduler)
+    }
+
+    private fun TestScope.run(s: ManualScheduler, ms: Double, step: Double = 50.0) {
+        var left = ms
+        while (left > 0) {
+            runCurrent()
+            s.advance(min(step, left))
+            left -= step
+        }
+        runCurrent()
+    }
+
+    @Test
+    fun theDemoStreamsAndSaysItIsLive() = runTest {
+        val d = demo()
+        assertTrue(d.app.isDemo)
+        assertEquals(SessionPhase.STREAMING, d.home.site.session.phase)
+        run(d.scheduler, 2_000.0)
+        assertEquals(CarrierKind.RELAY, d.home.site.carrier)
+        assertTrue(d.home.site.isLive)
+        assertNotEquals(Explanation.Situation.NO_DATA, d.home.site.explanation.situation)
+        // Left out (A5): the live trace holds two points of the grid.
+    }
+
+    @Test
+    fun pricesSavingsAndStatusFill() = runTest {
+        val d = demo()
+        d.home.prices.activate()
+        // Left out (A5): the savings model, and its week priced.
+        d.home.status.activate()
+        run(d.scheduler, 3_000.0)
+        assertEquals("SEK", d.home.prices.prices?.currency)
+        assertTrue(d.home.status.fresh)
+        assertNotNull(Flow.fuse(status = checkNotNull(d.home.status.status)))
+    }
+
+    @Test
+    fun leavingTheDemoTouchesNoSavedHome() = runTest {
+        val d = demo()
+        d.app.exitDemo()
+        assertNull(d.app.home)
+        assertFalse(d.app.isDemo)
+    }
+
+    /** A build without `:demo` has no simulated home to open. */
+    @Test
+    fun noDemoWithoutTheDemoModule() = runTest {
+        val app = AppModel(
+            MemoryStore(), files = null, passkeys = null, scope = backgroundScope, scheduler = ManualScheduler(),
+            build = "test", ua = "test", makeSocket = noSockets,
+        )
+        assertFalse(app.canDemo)
+        app.startDemo()
+        assertNull(app.home)
+        assertFalse(app.isDemo)
+    }
+}
+
+class ShellTests {
+    /**
+     * A phone and a home behind FTW Cloud: the simulated box behind the
+     * tunnel, its QR, and the sealed files and store a launch reads. The
+     * iPhone's World also holds the widgets' files and counts their wakes
+     * (A9).
+     */
+    class World(private val test: TestScope) {
+        val scheduler = ManualScheduler()
+        val store = MemoryStore()
+        val files = SealedFiles(createTempDirectory("ftw-test-").toFile(), store)
+        val box = SimulatedBox(scheduler)
+        val endpoint = FakeTunnelBox(box)
+        val cloud = FakeCloudService(scheduler)
+        val code: ByteArray = randomBytes(16)
+        val passkeys = FakePasskeys()
+
+        init {
+            box.moreCaps = listOf(Contract.CAP_CLOUD_TUN)
+            endpoint.code = code
+            cloud.tunBox = endpoint
+            cloud.pending += CloudWire.pairingHash(HOME, code)
+        }
+
+        fun app(): AppModel = AppModel(
+            store, files, passkeys, test.backgroundScope, scheduler, build = "test", ua = "test",
+            cloudEndpoint = cloud.endpoint, makeSocket = sockets,
+        )
+
+        /** FTW Cloud's roster lists each phone the box has paired. */
+        val sockets: WebSocketFactory = WebSocketFactory { url, events ->
+            cloud.roster = cloud.roster + endpoint.paired.filter { !cloud.roster.holdsKey(it) }
+            cloud.factory.open(url, events)
+        }
+
+        val pairingURL: String
+            get() = Enrollment(endpoint.staticKey.publicKey, code, "", randomBytes(32), home = HOME).url()
+
+        fun run(ms: Double, step: Double = 20.0) {
+            var left = ms
+            while (left > 0) {
+                test.runCurrent()
+                scheduler.advance(min(step, left))
+                left -= step
+            }
+            test.runCurrent()
+        }
+
+        /** Pairs [app] with this home's QR, as the pairing screen does. */
+        fun pair(app: AppModel, url: String = pairingURL) {
+            val t = test.task { pairAsPairModelDoes(app, url) }
+            run(500.0)
+            t.value
+        }
+
+        companion object {
+            const val HOME: String = "abcdefghijklmnopqrstuvwx23"
+        }
+    }
+
+    @Test
+    fun pairStreamCloseAndReopenFromCache() = runTest {
+        val world = World(this)
+        val app = world.app()
+        app.launch()
+        assertNull(app.home)
+
+        world.pair(app)
+        val site = assertNotNull(app.site)
+        assertEquals(SessionPhase.STREAMING, site.session.phase)
+        assertEquals(CarrierKind.TUNNEL, site.carrier)
+        assertEquals(1, world.passkeys.registrations)
+
+        // Long enough for the snapshot to be written.
+        world.run(SiteModel.SNAPSHOT_INTERVAL_MS + 500, step = 250.0)
+        site.persistNow()
+        val id = checkNotNull(site.siteId)
+        landed { world.files.read("snapshot-$id") != null }
+
+        // A cold start paints the cache before any socket opens, and never
+        // asks for a passkey to read.
+        val again = world.app()
+        again.launch()
+        val cold = assertNotNull(again.site)
+        assertEquals(CarrierKind.CACHE, cold.carrier)
+        assertNotNull(cold.session.fields[Contract.FID.GRID_W])
+        assertEquals(SourceState.STALE, cold.srcState)
+        assertNotNull(cold.ageMs)
+        world.run(500.0)
+        assertEquals(SessionPhase.STREAMING, cold.session.phase)
+        assertEquals(CarrierKind.TUNNEL, cold.carrier)
+        assertTrue(world.passkeys.assertions.isEmpty())
+    }
+
+    @Test
+    fun aLinkToTheSameBoxIsALeftoverNotAnInvitation() = runTest {
+        val world = World(this)
+        val app = world.app()
+        val url = world.pairingURL
+        world.pair(app, url)
+        app.offer(url)
+        assertNull(app.offeredLink)
+        val other = Enrollment(Primitives.generateKeyPair().publicKey, randomBytes(16), "", randomBytes(32)).url()
+        app.offer(other)
+        assertEquals(other, app.offeredLink)
+        // Left out (A3): PairModel names the offered box by its fingerprint.
+    }
+
+    @Test
+    fun aConfigureWriteGoesThrough() = runTest {
+        val world = World(this)
+        val app = world.app()
+        world.pair(app)
+        val site = assertNotNull(app.site)
+        val body = buildJsonObject {
+            put("soc", 0.7)
+            put("time_of_day_min_utc", 300)
+            put("recurring", true)
+            put("days", 0)
+            put("surplus_unlock_bat_soc", 0)
+        }
+        val t = task { site.callBox(ApiMethod.PUT, "/api/loadpoints/garage/schedule", body = body) }
+        world.run(300.0)
+        t.value
+        assertEquals(0.7, world.box.house.schedule?.socFraction)
+    }
+
+    /**
+     * Closing the passkey sheet at start is not a lost key: the screen says
+     * so and offers to try again, instead of sending the person to pair.
+     */
+    @Test
+    fun aCancelledUnlockIsNotALostKey() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val world = World(this)
+            val app = world.app()
+            world.pair(app)
+            // A device enrolled before the local copy existed asks once more.
+            runCatching { app.vault.removeCredential(Vault.LOCAL_CREDENTIAL_ID) }
+            assertNull(app.vault.silentWrappingKey())
+            world.passkeys.cancel = true
+            val again = world.app()
+            again.launch()
+            world.run(100.0)
+            assertEquals("Unlocking was cancelled. Try again to open your home.", again.connectHelp)
+        }
+    }
+
+    /**
+     * Every help text a connect can show has Swedish. Read from the
+     * source, so a new one cannot slip through.
+     */
+    @Test
+    fun everyConnectHelpHasSwedish() {
+        val root = checkNotNull(System.getProperty("ftw.repoRoot")) { "run the tests through Gradle, which sets ftw.repoRoot" }
+        val pattern = Regex("""AppWords\.text\("((?:[^"\\]|\\.)*)"\)""")
+        var seen = 0
+        for (file in listOf("androidApp/kit/src/main/kotlin/energy/ftw/kit/state/AppModel.kt", "androidApp/kit/src/main/kotlin/energy/ftw/kit/identity/Vault.kt")) {
+            for (match in pattern.findAll(File(root, file).readText())) {
+                val english = match.groupValues[1].replace("\\\"", "\"")
+                seen += 1
+                assertNotNull(AppWords.sv[english], "no Swedish for \"$english\" in $file")
+            }
+        }
+        assertTrue(seen >= 7)
+        assertNotNull(AppWords.sv[Vault.LOCKED_HELP])
+        AppWords.withLanguage(Language.SV) {
+            assertTrue(AppWords.text(Vault.LOCKED_HELP).startsWith("Enheten kan inte längre"))
+        }
+    }
+
+    @Test
+    fun noKeyIsSaidPlainlyAndNothingRetries() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val world = World(this)
+            val app = world.app()
+            world.pair(app)
+            // The identity is gone while the home's row survives.
+            app.vault.reset()
+            val again = world.app()
+            again.launch()
+            world.run(100.0)
+            assertEquals("This device has no key for that home.", again.connectHelp)
+        }
+    }
+
+    @Test
+    fun signingOutClearsTheKeyTheHomeAndTheCache() = runTest {
+        val world = World(this)
+        val app = world.app()
+        world.pair(app)
+        app.site?.persistNow()
+        app.leave()
+        assertNull(app.home)
+        assertFalse(app.vault.isEnrolled)
+        assertTrue(app.sites.all().isEmpty())
+        assertTrue(world.store.keys.isEmpty(), "${world.store.keys}")
+        // Left out (A9): the widgets lose their records and are told.
+    }
+
+    /**
+     * The system freezes a backgrounded app within seconds. The session
+     * closes first, freeing one of the relay's four streams, and a new one
+     * opens on return without a passkey.
+     */
+    @Test
+    fun theBackgroundClosesTheSessionAndTheForegroundReopensIt() = runTest {
+        val world = World(this)
+        val app = world.app()
+        world.pair(app)
+        val site = assertNotNull(app.site)
+        assertEquals(SessionPhase.STREAMING, site.session.phase)
+
+        app.setVisible(false)
+        app.suspend()
+        world.run(100.0)
+        assertFalse(site.core.hasCarrier)
+        assertNull(world.cloud.current)
+        assertEquals(CarrierKind.NONE, site.carrier)
+        // What was on screen stays, dated.
+        assertNotNull(site.session.fields[Contract.FID.GRID_W])
+        assertFalse(site.isLive)
+
+        app.setVisible(true)
+        world.run(1_000.0)
+        assertEquals(SessionPhase.STREAMING, site.session.phase)
+        assertTrue(site.isLive || site.srcState == SourceState.LIVE)
+        assertEquals(2, world.cloud.dialled.size)
+        assertTrue(world.passkeys.assertions.isEmpty())
+    }
+
+    /**
+     * Coming back, the app passes through inactive before active. The dial
+     * starts there, so the handshake runs beside the app switch, and a
+     * glance at the system's panels keeps the session and its rate.
+     */
+    @Test
+    fun theReturnDialsAtInactive() = runTest {
+        val world = World(this)
+        val app = world.app()
+        world.pair(app)
+        val site = assertNotNull(app.site)
+
+        // A glance from the front: nothing closes, nothing slows.
+        app.glance()
+        world.run(100.0)
+        assertTrue(site.documentVisible)
+        assertTrue(site.core.hasCarrier)
+        assertEquals(1, world.cloud.dialled.size)
+
+        app.setVisible(false)
+        app.suspend()
+        world.run(100.0)
+        assertFalse(site.core.hasCarrier)
+
+        // Inactive on the way back: the new carrier dials now.
+        app.glance()
+        world.run(1_000.0)
+        assertEquals(2, world.cloud.dialled.size)
+        assertEquals(SessionPhase.STREAMING, site.session.phase)
+        assertTrue(site.documentVisible)
+        app.setVisible(true)
+        world.run(100.0)
+        assertEquals(2, world.cloud.dialled.size)
+    }
+}

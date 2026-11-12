@@ -1,6 +1,7 @@
 package energy.ftw.shared
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -34,9 +35,12 @@ public data class Prices(
      */
     public val vatPermille: Int? = null,
 ) {
-    internal companion object {
+    public companion object {
         /** As JSONEncoder writes the Swift value; a null rate is left out. */
-        fun encode(p: Prices): String = buildJsonObject {
+        internal fun encode(p: Prices): String = json(p).toString()
+
+        /** The same, as a value another record can hold. */
+        public fun json(p: Prices): JsonObject = buildJsonObject {
             put("zone", p.zone)
             put("currency", p.currency)
             put(
@@ -54,12 +58,26 @@ public data class Prices(
             )
             put("stale", p.stale)
             p.vatPermille?.let { put("vatPermille", it) }
-        }.toString()
+        }
 
         /** The value, or null for anything JSONDecoder would refuse. A record without the rate reads with none. */
-        fun decode(json: String): Prices? = try {
-            val m = parseJson(json) as? JsonObject ?: throw JsonShape("not an object")
-            Prices(
+        internal fun decode(json: String): Prices? = try {
+            from(parseJson(json))
+        } catch (_: JsonShape) {
+            null
+        }
+
+        /** The same, from a value another record holds. */
+        public fun decode(e: JsonElement): Prices? = try {
+            from(e)
+        } catch (_: JsonShape) {
+            null
+        }
+
+        /** The value in [e], or [JsonShape] for anything JSONDecoder would refuse. */
+        internal fun from(e: JsonElement?): Prices {
+            val m = e as? JsonObject ?: throw JsonShape("not an object")
+            return Prices(
                 zone = m.string("zone"),
                 currency = m.string("currency"),
                 slots = (m.optArray("slots") ?: throw JsonShape("slots is missing")).map {
@@ -72,8 +90,6 @@ public data class Prices(
                     it.toInt()
                 },
             )
-        } catch (_: JsonShape) {
-            null
         }
     }
 }

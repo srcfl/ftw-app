@@ -32,6 +32,8 @@ import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.CloudHome
 import energy.ftw.shared.DebugBuildOnly
 import energy.ftw.shared.Freshness
+import energy.ftw.shared.PriceEntry
+import energy.ftw.shared.PriceSlot
 import energy.ftw.shared.Prices
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
@@ -87,10 +89,9 @@ import kotlin.math.min
  * records the widgets read (`shared`, `sharesWidgets`, `sharePrices`,
  * `shareCars`, `shareCarEntry`, `shareGridToday`, `sharePlan`, `write`,
  * `flushShared`, `sharedPricesEndMs`, `refreshSharedPrices`,
- * `sharedWritten`, the demo's records, and FTW Cloud's prices and
- * chargers, `cloudPrices`, `cloudCars`, `takeCloudPrices` and the
- * chargers' half of `takeCloudCars`, which need `PriceEntry` and
- * `CarEntry`: A9); push tokens and what the notifications read
+ * `sharedWritten`, the demo's records, the handing on of FTW Cloud's
+ * prices in `takeCloudPrices`, and FTW Cloud's chargers, `cloudCars` and
+ * the chargers' half of `takeCloudCars`, which need `CarEntry`: A9); push tokens and what the notifications read
  * (`PushTokenSource`, `CloudPushSink`, `installPushSink`,
  * `uninstallPushSink`, `registerPush`, `takesAlerts`, `cloudKeys`,
  * `shareCloudHome`, `carButtons`: A8); and the owner's cars by name
@@ -220,6 +221,13 @@ public class SiteModel(
 
     /** The models' own sealed files beside the home file. */
     private val fileKeepers = mutableListOf<FileKeeper>()
+
+    /**
+     * FTW Cloud's price window as last accepted, for the price model. Each
+     * change comes with a notify.
+     */
+    public var cloudPrices: Stamped<PriceEntry>? = null
+        private set
 
     /**
      * FTW Cloud's car class under the cars' own ids, from a box that keeps
@@ -1235,7 +1243,8 @@ public class SiteModel(
      * Check one envelope against the box's key and the freshness rules.
      * The service cannot sign, so whatever fails here never reaches a
      * screen. The iPhone also hands the chargers and the prices to the
-     * widgets here (`takeCloudCars`, `takeCloudPrices`: A9).
+     * widgets here (`takeCloudCars`, and `sharePrices` in
+     * [takeCloudPrices]: A9).
      */
     private fun acceptCloud(env: CloudWire.Envelope, at: Double): Boolean {
         val view = cloudView ?: return false
@@ -1246,6 +1255,7 @@ public class SiteModel(
         }
         when (env.t) {
             CloudWire.MSG_LP, CloudWire.MSG_CAR -> takeCloudCarList(at)
+            CloudWire.MSG_PRICES -> takeCloudPrices(at)
         }
         return true
     }
@@ -1399,6 +1409,39 @@ public class SiteModel(
         }
         val next = Stamped(list, sent, StampOrigin.CLOUD)
         if (next != cloudCarList) cloudCarList = next
+    }
+
+    /**
+     * The cloud's price window in the box session's shape, for the price
+     * model. The iPhone also hands it to the widgets here (`sharePrices`,
+     * A9).
+     */
+    private fun takeCloudPrices(at: Double) {
+        val view = cloudView ?: return
+        val p = view.prices ?: return
+        if (p.slotMs <= 0) return
+        val slots = mutableListOf<PriceSlot>()
+        for (i in p.spotMinor.indices) {
+            val spot = p.spotMinor[i] ?: continue
+            if (i >= p.totalMinor.size) continue
+            val total = p.totalMinor[i] ?: continue
+            slots += PriceSlot(
+                startMs = (p.t0Ms + i.toLong() * p.slotMs).toDouble(),
+                durationMs = p.slotMs.toDouble(),
+                spotMinor = spot.toDouble(),
+                totalMinor = total.toDouble(),
+            )
+        }
+        if (slots.isEmpty()) return
+        // Swift's Int holds any rate; one past Kotlin's Int reads as none,
+        // as the box session's answer reads it.
+        val vat = p.vatPermille?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt()
+        val prices = Prices(zone = p.zone, currency = p.currency, slots = slots, stale = false, vatPermille = vat)
+        cloudPrices = Stamped(
+            PriceEntry(fromMs = p.t0Ms.toDouble(), prices = prices, timeZone = session.box?.tz),
+            asOfMs = view.sentMs(p.header, at.toLong())?.toDouble() ?: at,
+            origin = StampOrigin.CLOUD,
+        )
     }
 
     public companion object {
