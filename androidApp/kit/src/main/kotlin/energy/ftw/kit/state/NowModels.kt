@@ -6,11 +6,21 @@ import androidx.compose.runtime.setValue
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.Flow
 import energy.ftw.kit.format.Loadpoint
+import energy.ftw.kit.protocol.BoxRefusal
 import energy.ftw.kit.support.Cancellable
+import energy.ftw.kit.support.JsonShape
 import energy.ftw.kit.support.Scheduler
+import energy.ftw.kit.support.double
+import energy.ftw.kit.support.long
+import energy.ftw.kit.support.optString
+import energy.ftw.kit.support.present
+import energy.ftw.shared.PriceEntry
+import energy.ftw.shared.PriceSlot
+import energy.ftw.shared.Prices
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
 import energy.ftw.wire.protocol.ApiMethod
+import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.protocol.Source
 import energy.ftw.wire.support.array
 import energy.ftw.wire.support.get
@@ -19,16 +29,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.max
-
-// NowModels.swift. Left out, each with the step that brings it:
-// `PriceModel` and `PastPriceFile` (A9). The price window and the days
-// behind are `Stamped<PriceEntry>`, the widgets' price record, and so is
-// what FTW Cloud and the cache hand it; a launch opens on the widgets'
-// record through `CacheReader`. What would be left without them
-// (`available`, `midnight`, `pastFromMs`, `failure`) is no model, and
-// `PastPriceFile` has no other reader or writer.
 
 /**
  * A screen that is on screen. Models only ask the box for what someone can
@@ -204,6 +210,311 @@ public class ChargingWatch(private val site: SiteModel, scope: CoroutineScope) :
             throw e
         } catch (_: Exception) {
             fresh = false
+        }
+    }
+}
+
+/**
+ * Prices across today and tomorrow, from local midnight, asked for again
+ * when the day turns and when tomorrow's rates publish.
+ *
+ * It opens on the last window this phone had, from the sealed home file,
+ * and keeps it over midnight: yesterday's tomorrow is today. The box's
+ * answer, or FTW Cloud's copy, replaces it only when it differs.
+ *
+ * The days behind today are a second window and a second read, asked for
+ * once a day by the screens that draw them. Both in one request would not
+ * fit: two days of quarter hours is 192 slots and about 11 kB, and the box
+ * drops the far end of anything past the bulk frame it has
+ * (`appproto/price.go` in srcfl/ftw). Keeping them apart also leaves the
+ * widgets' record exactly what it was: today forward, nothing behind.
+ *
+ * [zone] stands for Swift's `calendar`: the zone whose days the windows
+ * start at.
+ *
+ * Left out, each with the step that brings it: the widgets' record a
+ * launch opens on when the sealed home file has none (`cache`,
+ * `CacheReader`) and handing each read to it (`site.sharePrices`): A9.
+ * One day as History's price row tells it (`day`, which takes `PriceDay`
+ * and `ZoneClock`): A5. Whether the window misses hours (`hasHole`, which
+ * takes `PriceUnits`, and which nothing on iPhone reads): A6, with the
+ * price view.
+ */
+public class PriceModel(
+    private val site: SiteModel,
+    private val scope: CoroutineScope,
+    private val zone: ZoneId = ZoneId.systemDefault(),
+) : Activatable {
+    /** The window on screen, with when and where it came from. */
+    public var window: Stamped<PriceEntry>? by mutableStateOf(site.kept?.prices?.cached)
+        private set
+
+    /**
+     * The days behind today, as the box last had them. Its `fromMs` is the
+     * midnight the window starts at, two days before today's.
+     */
+    public var past: Stamped<PriceEntry>? by mutableStateOf(null)
+        private set
+
+    /**
+     * Why there are no days behind: a sentence about the wire, never about
+     * the home.
+     */
+    public var pastProblem: String? by mutableStateOf(null)
+        private set
+
+    private var ask: LiveAsk? = null
+    private var pastAsk: LiveAsk? = null
+    private var active = 0L
+    private var pastActive = 0L
+    private var generation = 0L
+    private var pastGeneration = 0L
+
+    /** FTW Cloud's window as last taken, so it is taken once. */
+    private var cloudTaken: Stamped<PriceEntry>? = null
+
+    /**
+     * The name asked under after the publish hour. It stays once
+     * tomorrow's rates are here, so their arrival is no reason to ask
+     * again.
+     */
+    private var publishedName: String? = null
+
+    init {
+        val kept = site.keptFile(PAST_FILE)?.let(PastPriceFile::decode)
+        if (kept != null && kept.version == PastPriceFile.VERSION) {
+            past = Stamped(PriceEntry(kept.fromMs, kept.prices, kept.timeZone), kept.asOfMs, StampOrigin.CACHE)
+        }
+        // Swift's closures hold the model weakly; here the site holds it
+        // for as long as the site lives, which is as long as the model does.
+        site.keep { it.copy(prices = window) }
+        site.keepFile(PAST_FILE) {
+            past?.let { PastPriceFile(fromMs = it.value.fromMs, asOfMs = it.asOfMs, prices = it.value.prices, timeZone = it.value.timeZone).json }
+        }
+        site.observe { takeCloud() }
+    }
+
+    public val prices: Prices? get() = window?.value?.prices
+    public val fromMs: Double get() = window?.value?.fromMs ?: 0.0
+
+    /**
+     * Whether this box serves prices at all. Unknown until its hello, so a
+     * screen holds the shape of a price row rather than hiding it.
+     */
+    public val available: Boolean
+        get() = !site.heardFromBox || Contract.CAP_PRICE_SPOT in site.session.caps
+
+    /**
+     * Every slot the phone holds in a window, the days behind and the days
+     * ahead as one series, each start once and the newer read winning. The
+     * box is the record: where neither window has a slot there is a hole,
+     * never a zero.
+     */
+    public fun slots(fromMs: Double, toMs: Double): List<PriceSlot> {
+        val byStart = HashMap<Double, PriceSlot>()
+        for (slot in (past?.value?.prices?.slots ?: emptyList()) + (prices?.slots ?: emptyList())) {
+            if (slot.startMs < toMs && slot.startMs + slot.durationMs > fromMs) byStart[slot.startMs] = slot
+        }
+        return byStart.values.sortedBy { it.startMs }
+    }
+
+    private fun take(next: Stamped<PriceEntry>) {
+        Stamped.taking(next, over = window)?.let { window = it }
+    }
+
+    private fun takeCloud() {
+        val cloud = site.cloudPrices ?: return
+        if (cloud == cloudTaken) return
+        cloudTaken = cloud
+        take(cloud)
+    }
+
+    public val currency: String get() = prices?.currency ?: "SEK"
+
+    internal fun midnight(ms: Double): Double =
+        Instant.ofEpochMilli(ms.toLong()).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli().toDouble()
+
+    /**
+     * The window, named by what would make it out of date: a new day, the
+     * hour tomorrow's rates publish, and, while they are late, each quarter
+     * hour until they come.
+     */
+    internal val wanted: String?
+        get() {
+            if (active <= 0 || Contract.CAP_PRICE_SPOT !in site.session.caps) return null
+            val hour = Instant.ofEpochMilli(site.nowMs.toLong()).atZone(zone).hour
+            val day = midnight(site.nowMs)
+            if (hour < PUBLISH_HOUR) return "$day/pending"
+            val here = hasTomorrow(after = day)
+            val published = publishedName
+            if (here && published != null && published.startsWith("$day/")) return published
+            val name = if (here) "$day/published" else "$day/late ${(site.nowMs / 900_000).toLong()}"
+            publishedName = name
+            return name
+        }
+
+    /** Whether the window on screen holds tomorrow's rates. */
+    internal fun hasTomorrow(after: Double): Boolean {
+        val tomorrow = midnight(after + 36 * 3_600_000)
+        return prices?.slots?.any { it.startMs >= tomorrow } ?: false
+    }
+
+    override fun activate() {
+        active += 1
+        if (ask == null) {
+            ask = LiveAsk(site, scope, want = {
+                // A box that says it no longer offers prices shows none. A
+                // window from yesterday still holds today's prices, so it
+                // stays until the new one lands.
+                if (site.heardFromBox && Contract.CAP_PRICE_SPOT !in site.session.caps && window != null) window = null
+                wanted
+            }, ask = { load() })
+        }
+        ask?.evaluate()
+    }
+
+    override fun deactivate() {
+        active = max(0L, active - 1)
+        ask?.evaluate()
+    }
+
+    /**
+     * A screen that draws days behind today asks for them too: History's
+     * price row, and the price screen once it is dragged back. One read a
+     * day, on its own window.
+     */
+    public fun activatePast() {
+        pastActive += 1
+        if (pastAsk == null) {
+            pastAsk = LiveAsk(site, scope, want = {
+                if (pastActive <= 0 || !available || !site.heardFromBox) {
+                    null
+                } else {
+                    // Named by the day alone: the days behind do not change
+                    // when tomorrow's rates publish.
+                    "past prices ${pastFromMs.toLong()}"
+                }
+            }, ask = { loadPast() })
+        }
+        pastAsk?.evaluate()
+    }
+
+    public fun deactivatePast() {
+        pastActive = max(0L, pastActive - 1)
+        pastAsk?.evaluate()
+    }
+
+    /** The midnight the days behind start at. */
+    internal val pastFromMs: Double get() = midnight(site.nowMs) - PAST_MS
+
+    internal suspend fun load() {
+        generation += 1
+        val mine = generation
+        val from = midnight(site.nowMs)
+        val wire = try {
+            site.prices(fromMs = from, toMs = from + HORIZON_MS)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A window already drawn stays drawn; today's prices are still
+            // today's. Thrown again so the ask heals.
+            if (mine != generation) return
+            throw e
+        }
+        if (mine != generation) return
+        take(Stamped(PriceEntry(fromMs = from, prices = wire, timeZone = site.session.box?.tz), asOfMs = site.nowMs, origin = StampOrigin.RELAY))
+    }
+
+    /**
+     * The days behind today. The answer is whatever the box has stored: its
+     * prices table is never pruned, so a box that has run for a week answers
+     * the whole window and a box installed yesterday answers part of it.
+     * What it does not have stays a hole.
+     */
+    internal suspend fun loadPast() {
+        pastGeneration += 1
+        val mine = pastGeneration
+        val from = pastFromMs
+        val wire = try {
+            site.prices(fromMs = from, toMs = from + PAST_MS)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (mine != pastGeneration) return
+            // A window already drawn stays drawn and says nothing; with
+            // none, the screen says what happens now.
+            if (past == null) pastProblem = failure(e)
+            throw e
+        }
+        if (mine != pastGeneration) return
+        val next = Stamped(PriceEntry(fromMs = from, prices = wire, timeZone = site.session.box?.tz), asOfMs = site.nowMs, origin = StampOrigin.RELAY)
+        Stamped.taking(next, over = past)?.let { past = it }
+        pastProblem = null
+    }
+
+    public companion object {
+        internal const val HORIZON_MS: Double = 48 * 3_600_000.0
+
+        /** How far behind today the box is asked for: the two days the node timelines reach back. */
+        internal const val PAST_MS: Double = 48 * 3_600_000.0
+        internal const val PUBLISH_HOUR: Int = 14
+
+        /** The file the days behind are kept in, beside the home file. */
+        private const val PAST_FILE = "prices-past"
+
+        /**
+         * Why the days behind are missing. A price window crosses the
+         * session, not the API, so the errors are the session's: no carrier,
+         * a timeout, or the box refusing. What happens now, never what broke
+         * inside.
+         */
+        internal fun failure(error: Throwable): String {
+            if (error is BoxRefusal && error.detail.code == "E_UNAVAILABLE") {
+                return NodeWords.text("Your box can't send its prices right now. Still trying.")
+            }
+            return NodeWords.text("No prices yet. Your box is out of reach.")
+        }
+    }
+}
+
+/**
+ * The days behind today, kept on this phone so History's price row paints
+ * in frame one. Its own file: the widgets' record stays today forward.
+ * Stored as the JSON Swift's `Codable` writes for it.
+ */
+internal data class PastPriceFile(
+    val version: Int = VERSION,
+    val fromMs: Double,
+    val asOfMs: Double,
+    val prices: Prices,
+    val timeZone: String? = null,
+) {
+    val json: JsonElement
+        get() = buildJsonObject {
+            put("version", version)
+            put("fromMs", fromMs)
+            put("asOfMs", asOfMs)
+            put("prices", Prices.json(prices))
+            timeZone?.let { put("timeZone", it) }
+        }
+
+    companion object {
+        const val VERSION: Int = 1
+
+        /** The file, or null for anything JSONDecoder would refuse. */
+        fun decode(e: JsonElement): PastPriceFile? = try {
+            val m = e as? JsonObject ?: throw JsonShape("the file is not an object")
+            val version = m.long("version")
+            if (version !in Int.MIN_VALUE..Int.MAX_VALUE) throw JsonShape("version is past an Int")
+            PastPriceFile(
+                version = version.toInt(),
+                fromMs = m.double("fromMs"),
+                asOfMs = m.double("asOfMs"),
+                prices = Prices.decode(m.present("prices") ?: throw JsonShape("prices is missing")) ?: throw JsonShape("prices do not read"),
+                timeZone = m.optString("timeZone"),
+            )
+        } catch (_: JsonShape) {
+            null
         }
     }
 }
