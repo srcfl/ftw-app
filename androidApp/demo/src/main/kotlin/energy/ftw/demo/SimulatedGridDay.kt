@@ -121,7 +121,7 @@ internal fun SimulatedBox.savingsAnswer(days: Int, nowMs: Double): JsonElement {
     )
     return obj(
         "days" to arr(rows), "totals" to totals,
-        "tz" to str(house.timeZone.id), "value_scope" to str("site_total"),
+        "tz" to str(house.timeZone.identifier), "value_scope" to str("site_total"),
         "baseline" to str("no_pv_no_battery_vehicle_energy_at_daily_average"),
         "baselines" to arr(listOf(str("no_pv_no_battery"), str("self_consumption"))),
     )

@@ -79,6 +79,13 @@ public class SimulatedAccess internal constructor(internal val nowMs: () -> Doub
 
     internal val signedFor: SignedFor = demoFor
 
+    /**
+     * The simulated consent page's code lookup on this box's clock. On
+     * iPhone, the static `SimulatedAccess.lookup`.
+     */
+    @DebugBuildOnly
+    public val lookup: OfferLookup get() = lookup(nowMs)
+
     internal fun longest(role: String): Long = longestMs?.get(role) ?: AccessWire.unstatedLongestMs(role)
 
     /**
@@ -394,10 +401,18 @@ public class SimulatedAccess internal constructor(internal val nowMs: () -> Doub
          * one ticket.
          */
         public fun offer(support: Boolean = false, ticket: String = "FTW-1043", code: String = "K7QF2MXD", nowMs: Double): SignedOffer {
-            val scopes = listOf(
-                AccessWire.SCOPE_SETUP, "ftw.config.read", "ftw.diag.run", "ftw.dispatch.hold", "ftw.events.read", "ftw.goals.request",
-                "ftw.health.read", "ftw.history.read", "ftw.live.read", "ftw.plan.read",
-            )
+            // Support reads the logs too; an assistant does not.
+            val scopes = if (support) {
+                listOf(
+                    AccessWire.SCOPE_SETUP, "ftw.config.read", "ftw.diag.run", "ftw.dispatch.hold", "ftw.events.read", "ftw.goals.request",
+                    "ftw.health.read", "ftw.history.read", "ftw.live.read", "ftw.logs.read", "ftw.plan.read",
+                )
+            } else {
+                listOf(
+                    AccessWire.SCOPE_SETUP, "ftw.config.read", "ftw.diag.run", "ftw.dispatch.hold", "ftw.events.read", "ftw.goals.request",
+                    "ftw.health.read", "ftw.history.read", "ftw.live.read", "ftw.plan.read",
+                )
+            }
             val o = GrantOffer(
                 v = GrantOffer.VERSION,
                 key = randomBytes(32),
@@ -421,15 +436,20 @@ public class SimulatedAccess internal constructor(internal val nowMs: () -> Doub
 
         /**
          * The simulated consent page's code lookup: the demo's code finds a
-         * fresh offer, any other none. It reads the wall clock, as the
-         * iPhone's does, since an offer is checked against it. It points the
-         * app at a lookup no release uses, so only a debug build may take it.
+         * fresh offer, any other none. It points the app at a lookup no
+         * release uses, so only a debug build may take it.
+         *
+         * It reads the time from [nowMs], the simulated box's clock, as
+         * everything in `:demo` does. The iPhone's static `lookup` reads the
+         * wall clock (`Date()`) instead, so there a demo run on a clock of
+         * its own finds an offer it then calls expired: a fault in the
+         * iPhone app.
          */
         @DebugBuildOnly
-        public val lookup: OfferLookup = OfferLookup("https://demo.invalid", HttpSend { req ->
+        public fun lookup(nowMs: () -> Double): OfferLookup = OfferLookup("https://demo.invalid", HttpSend { req ->
             val url = URI(req.url)
             if (url.path == "/oauth/invitations" && req.method == "POST") {
-                val expires = System.currentTimeMillis() + 600_000
+                val expires = nowMs().toLong() + 600_000
                 return@HttpSend HttpReply(200, """{"code":"K7M-4PX","expiresAtMs":$expires}""".encodeToByteArray())
             }
             val code = (url.rawQuery ?: "").split('&').firstNotNullOfOrNull { item ->
@@ -437,7 +457,7 @@ public class SimulatedAccess internal constructor(internal val nowMs: () -> Doub
                 if (parts[0] == "code") URLDecoder.decode(parts.getOrElse(1) { "" }, Charsets.UTF_8) else null
             }
             if (code != "K7QF2MXD") return@HttpSend HttpReply(404, ByteArray(0))
-            val signed = offer(nowMs = System.currentTimeMillis().toDouble()).base64url
+            val signed = offer(nowMs = nowMs()).base64url
             HttpReply(200, """{"offer":"$signed","status":"pending"}""".encodeToByteArray())
         })
 

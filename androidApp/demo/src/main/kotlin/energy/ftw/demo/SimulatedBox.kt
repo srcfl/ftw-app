@@ -32,7 +32,6 @@ import kotlinx.serialization.json.JsonNull
 import java.lang.ref.WeakReference
 import java.net.URLDecoder
 import java.time.Instant
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.floor
@@ -347,7 +346,7 @@ public class SimulatedBox(
         val pairs = mutableListOf(
             "proto" to Cbor.int(Proto.MAX),
             "mode" to Cbor.Text(if (booting) "booting" else "full"),
-            "box" to Cbor.map("id" to Cbor.Text("demo-box"), "build" to Cbor.Text("0.131.0-demo"), "tz" to Cbor.Text(house.timeZone.id)),
+            "box" to Cbor.map("id" to Cbor.Text("demo-box"), "build" to Cbor.Text("0.131.0-demo"), "tz" to Cbor.Text(house.timeZone.identifier)),
             "clock" to Cbor.map("source" to Cbor.Text("ntp"), "syncedAtMs" to Cbor.number(scheduler.nowMs - 60_000), "uptimeMs" to Cbor.number(uptimeMs)),
             "caps" to Cbor.Array((CAPS + Contract.CAP_CLOUD_LINK + moreCaps + (if (cars == null) emptyList() else listOf(Contract.CAP_DER_CAR))).map { Cbor.Text(it) }),
             "capsHash" to Cbor.Text("demo"),
@@ -572,13 +571,14 @@ public class SimulatedBox(
             }
             Contract.OP_SITE_TIME_ZONE_PROPOSE -> {
                 val tz = args["tz"]?.string
-                val zone = tz?.let { zoneOf(it) }
+                // Read as Foundation's TimeZone(identifier:) reads it.
+                val zone = tz?.let { EVText.zone(it) }
                 if (zone == null) {
                     result(cmdId, "rejected", error = "E_UNKNOWN_OP" to listOf("op" to Cbor.Text(op), "arg" to Cbor.Text("tz")))
                     return
                 }
-                if (!(house.timeZone.id == "UTC" || house.timeZone.id == "GMT")) {
-                    result(cmdId, "rejected", error = "E_PRECONDITION" to listOf("op" to Cbor.Text(op), "tz" to Cbor.Text(house.timeZone.id)))
+                if (!(house.timeZone.identifier == "UTC" || house.timeZone.identifier == "GMT")) {
+                    result(cmdId, "rejected", error = "E_PRECONDITION" to listOf("op" to Cbor.Text(op), "tz" to Cbor.Text(house.timeZone.identifier)))
                     return
                 }
                 // Core stores it and restarts; the next hello names it.
@@ -1256,12 +1256,6 @@ public class SimulatedBox(
             null
         }
 
-        /** Swift's `TimeZone(identifier:)`, or null for a name it does not know. */
-        private fun zoneOf(tz: String): ZoneId? = try {
-            ZoneId.of(tz)
-        } catch (_: Exception) {
-            null
-        }
 
         /** The box the demo is showing, for the demo's own controls (plug the car in or out). Null outside the demo. */
         public val current: SimulatedBox? get() = currentBox?.get()
