@@ -13,6 +13,7 @@ import energy.ftw.kit.strideTo
 import energy.ftw.shared.ReceiptLog
 import energy.ftw.shared.ReceiptLog.Slot
 import energy.ftw.shared.Words.Language
+import energy.ftw.wire.protocol.Contract.FID
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -232,5 +233,32 @@ class StatusLineTests {
                 assertTrue(seen.size >= 40)
             }
         }
+    }
+}
+
+/**
+ * From `StatusLineSiteTests`: the one test that needs no home. The others
+ * run the line against the demo box (`aLiveHomeSaysLiveAndFTWInControl`,
+ * `aModeChangeHoldsTheLineUntilTheBoxAnswersThenLetsGo`, `aQuietDemoGoesHollow`,
+ * `aQuietStreamSaysAsOfAndHoldsStill`, `aBatteryThatDoesNotFollowIsAskedForAndShown`,
+ * `aManualModeSaysYoureInControl`) and come with `:demo`. NowSiteTests and
+ * ControlCheckSiteTests hold their rules against a scripted box until then.
+ */
+class StatusLineSiteTests {
+    @Test
+    fun movedPowerAndAWaitingDeviceAskAgain() {
+        val bat = FID.BATTERY_W
+        val ev = FID.EV_W
+        assertFalse(ControlCheck.moved(mapOf(bat to 2_300.0), mapOf(bat to 2_000.0)))
+        assertTrue(ControlCheck.moved(mapOf(bat to 2_300.0), mapOf(bat to -800.0)))
+        assertTrue(ControlCheck.moved(mapOf(bat to 0.0), mapOf(bat to 600.0)))
+        assertFalse(ControlCheck.moved(mapOf(bat to 0.0, ev to 0.0), mapOf(bat to 300.0, ev to 400.0)))
+        assertTrue(ControlCheck.moved(mapOf(ev to 11_000.0), mapOf(ev to 6_000.0)))
+        val waiting = ControlRow(driver = "pixii", kind = "battery", status = "waiting", reason = "waiting_response")
+        val car = ControlRow(driver = "easee", kind = "ev", status = "waiting", reason = "waiting_response")
+        val idle = ControlRow(driver = "pixii", kind = "battery", status = "following", reason = "idle")
+        assertNull(ControlCheck.followUpMs(listOf(idle)))
+        assertEquals(ControlCheck.RESPONDS_MS, ControlCheck.followUpMs(listOf(idle, waiting)))
+        assertEquals(ControlCheck.CAR_RESPONDS_MS, ControlCheck.followUpMs(listOf(waiting, car)))
     }
 }
