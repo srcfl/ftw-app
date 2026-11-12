@@ -23,7 +23,7 @@ struct FTWWidgets: WidgetBundle {
 /// Prices are not secret, so the lock screen shows them as they are.
 struct PriceWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "energy.ftw.prices", provider: PriceTimeline()) { entry in
+        StaticConfiguration(kind: PriceGlance.kind, provider: PriceTimeline()) { entry in
             PriceWidgetView(moment: entry.moment)
         }
         .configurationDisplayName(PriceGlance.title)
@@ -67,7 +67,9 @@ struct PriceTimeline: TimelineProvider {
         let reader = CacheReader.shared()
         let read = reader.flatMap { r in r.latestSiteID(PriceEntry.self).flatMap { r.read(PriceEntry.self, siteId: $0) } }
         if reader == nil { log.error("price widget: no App Group, nothing to read") }
-        return PriceGlance.moments(read, nowMs: now.timeIntervalSince1970 * 1000)
+        // The price the app shows, as chosen in Settings or over the chart.
+        let shown = PriceShown.stored(in: PriceShown.defaults)
+        return PriceGlance.moments(read, shown: shown, nowMs: now.timeIntervalSince1970 * 1000)
             .map { PriceWidgetEntry(date: Date(timeIntervalSince1970: $0.atMs / 1000), moment: $0) }
     }
 

@@ -123,8 +123,8 @@ private struct PlanBody: View {
     @State private var strips = StripMemo()
     /// The pass a tap chose on the strip, lit on the dial too.
     @State private var chosenID: String?
-    @AppStorage(PriceShown.feesKey) private var fees = true
-    @AppStorage(PriceShown.vatKey) private var vat = true
+    @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
+    @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
     @Namespace private var zoom
 
     static let topID = "plan.top"

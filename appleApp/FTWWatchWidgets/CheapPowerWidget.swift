@@ -48,7 +48,7 @@ struct CheapProvider: RelevanceEntriesProvider {
     static let leadMs: Double = 15 * 60_000
 
     func relevance() async -> WidgetRelevance<CheapWindowIntent> {
-        let prices = Kept.read().prices
+        let prices = Kept.read().prices.map { PriceShown.stored(in: PriceShown.defaults).apply($0) }
         let windows = WatchGlance.cheapWindows(prices?.value, nowMs: Date.now.timeIntervalSince1970 * 1000)
         log.info("cheap power: \(windows.count, privacy: .public) windows")
         return WidgetRelevance(windows.map { w in
@@ -60,7 +60,7 @@ struct CheapProvider: RelevanceEntriesProvider {
     }
 
     func entry(configuration: CheapWindowIntent, context: Context) async throws -> CheapEntry {
-        let prices = Kept.read().prices
+        let prices = Kept.read().prices.map { PriceShown.stored(in: PriceShown.defaults).apply($0) }
         let nowMs = Date.now.timeIntervalSince1970 * 1000
         let window = WatchGlance.cheapWindows(prices?.value, nowMs: nowMs).first { $0.startMs == configuration.startMs }
         let bars = prices.map { PriceGlance.moment($0, atMs: nowMs).curve } ?? []

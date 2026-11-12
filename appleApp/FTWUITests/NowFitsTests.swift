@@ -92,7 +92,7 @@ final class NowFitsTests: XCTestCase {
         XCTAssertTrue(app.buttons["status.line"].isHittable)
         // About, Privacy and the build live on the Home tab.
         XCTAssertFalse(app.buttons["Source & licenses"].exists)
-        app.tabBars.buttons["Home"].tap()
+        app.tabBars.buttons["Settings"].tap()
         let about = app.buttons["About FTW"]
         XCTAssertTrue(about.waitForExistence(timeout: 5))
         shoot(app, "home-tab")

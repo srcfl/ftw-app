@@ -104,8 +104,8 @@ struct PriceView: View {
 /// Reads the minute, the prices and the plan, and hands them on as values,
 /// so the page below redraws once a minute at most.
 private struct PriceBody: View {
-    @AppStorage(PriceShown.feesKey) private var fees = true
-    @AppStorage(PriceShown.vatKey) private var vat = true
+    @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
+    @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
     let site: SiteModel
     let prices: PriceModel
     let plan: PlanShare
@@ -126,7 +126,7 @@ private struct PriceBody: View {
             // The price this phone chose to show, and what it holds.
             let choice = PriceShown(fees: fees, vat: vat)
             let kind = choice.kind(vatPermille: held.vatPermille)
-            PricePage(slots: choice.apply(prices.slots(fromMs: from, toMs: to), vatPermille: held.vatPermille),
+            PricePage(slots: choice.apply(prices.slots(fromMs: from, toMs: to), vatPermille: held.vatPermille), vatPermille: held.vatPermille,
                       shown: kind == .totalWithVAT ? nil : PriceShown.words(kind), zone: held.zone, currency: held.currency,
                       window: window, minuteMs: site.minuteMs, plan: plan.entry, problem: prices.pastProblem,
                       scrub: scrub, chartMax: chartMax, onPan: onPan, onPanEnded: onPanEnded)
@@ -142,6 +142,8 @@ private struct PriceBody: View {
 
 private struct PricePage: View, Equatable {
     let slots: [PriceSlot]
+    /// The box's VAT rate, for the choice of price over the chart.
+    let vatPermille: Int?
     /// What the price holds when this phone chose other than the total
     /// with VAT; nil reads it off the box's numbers.
     let shown: String?
@@ -158,15 +160,17 @@ private struct PricePage: View, Equatable {
     let onPanEnded: () -> Void
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.slots == b.slots && a.shown == b.shown && a.zone == b.zone && a.currency == b.currency && a.window == b.window
+        a.slots == b.slots && a.vatPermille == b.vatPermille && a.shown == b.shown && a.zone == b.zone && a.currency == b.currency && a.window == b.window
             && a.minuteMs == b.minuteMs && a.plan == b.plan && a.problem == b.problem && a.chartMax == b.chartMax && a.scrub === b.scrub
     }
 
     var body: some View {
         // Built once per minute or change of prices, window or plan.
         let clock = ZoneClock.of(.current)
+        let span = window?.spanMs ?? 24 * 3_600_000
         let chart = PriceChart.build(slots, currency: currency, nowMs: minuteMs, fromMs: window?.fromMs,
-                                     spanMs: window?.spanMs ?? 24 * 3_600_000, plan: plan, clock: clock)
+                                     spanMs: span, everyHours: span <= 30 * 3_600_000 ? 3 : span <= 60 * 3_600_000 ? 6 : 12,
+                                     plan: plan, clock: clock)
         let included = shown ?? PriceGlance.text(PriceGlance.included(slots))
         // The window as the chart draws it, so a finger takes it from
         // exactly there even before anything has moved it.
@@ -180,7 +184,7 @@ private struct PricePage: View, Equatable {
             // (xorath, 10 Nov 2026). Nothing is included in a price the
             // window does not have.
             if !chart.isEmpty {
-                PriceReadout(chart: chart, included: included, planned: plan != nil, scrub: scrub)
+                PriceReadout(chart: chart, included: included, planned: plan != nil, scrub: scrub, vatPermille: vatPermille)
                     .padding(.top, 8)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -288,7 +292,7 @@ private struct PriceBarsChart: View {
     @ScaledMetric(relativeTo: .caption) private var tag: CGFloat = 11
 
     var body: some View {
-        let frame = PriceBarsDrawing.frame(axis: axis, kicker: kicker, tag: tag, labels: [PriceChart.averageWord, chart.meanText])
+        let frame = PriceBarsDrawing.frame(axis: axis, kicker: kicker, tag: tag, labels: [PriceChart.averageWord, chart.meanText] + chart.lines.map(\.label))
         ZStack {
             ChartSurface(drawing: PriceBarsDrawing(chart: chart, frame: frame, axis: axis, kicker: kicker))
                 .equatable()
@@ -337,20 +341,27 @@ private struct PlanAtThesePrices: View {
     }
 }
 
-/// Two reserved lines over the chart: what the price holds, or under a
-/// finger what the plan does in that slot. The page never moves.
+/// Two reserved lines over the chart: at rest the choice of which price it
+/// shows, under a finger what the plan does in that slot. The page never
+/// moves.
 private struct PriceReadout: View {
     let chart: PriceChart
     let included: String
     let planned: Bool
     let scrub: ScrubModel
+    let vatPermille: Int?
 
     var body: some View {
+        let resting = scrub.span == nil && scrub.index == nil
         ZStack(alignment: .topLeading) {
             // Two lines held open, so a longer readout pushes nothing.
             Text(verbatim: "\n")
-            Text(text)
+            Text(resting ? " " : text)
                 .accessibilityIdentifier("chart.readout")
+            PriceChoiceMenu(vatPermille: vatPermille)
+                .opacity(resting ? 1 : 0)
+                .allowsHitTesting(resting)
+                .accessibilityHidden(!resting)
         }
         .font(.subheadline)
         .foregroundStyle(Theme.ink2)
@@ -369,6 +380,40 @@ private struct PriceReadout: View {
         let doing = chart.doing[i]
         if !doing.isEmpty { return doing }
         return planned ? L("Nothing planned then") : included
+    }
+}
+
+/// Which price the chart shows, chosen over the chart itself as well as in
+/// Settings: one choice for the whole phone (xorath, 11 Nov 2026: the grid
+/// fee and tax cannot be dodged by the hour and lift the whole scale, and
+/// nobody found the choice in a tab called Home). A menu of its two
+/// switches, named by what it shows.
+private struct PriceChoiceMenu: View {
+    @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
+    @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
+    let vatPermille: Int?
+
+    var body: some View {
+        let kind = PriceShown(fees: fees, vat: vat).kind(vatPermille: vatPermille)
+        Menu {
+            // A menu's own checkmarks, not the app's switches.
+            Toggle(L("With grid fee and tax"), isOn: $fees).toggleStyle(.automatic)
+            Toggle(L("With VAT"), isOn: $vat).toggleStyle(.automatic)
+        } label: {
+            HStack(spacing: 6) {
+                Text(PriceShown.label(kind))
+                    .font(Theme.mono())
+                    .tracking(0.5)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(L("Price shown"))
+        .accessibilityValue(PriceShown.label(kind))
+        .accessibilityIdentifier("price.choice")
     }
 }
 

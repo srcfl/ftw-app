@@ -101,7 +101,7 @@ final class WatchBridge: NSObject {
         }
         // No home and no paired site is a sign-out; no home with a site is
         // a phone still opening it, which the watch leaves be.
-        let ctx = WatchShare.context(app.home, isDemo: app.isDemo, signedOut: app.home == nil && app.sites.current() == nil, receipt: lastReceipt, link: app.watchLink(), nowMs: nowMs)
+        let ctx = WatchShare.context(app.home, isDemo: app.isDemo, signedOut: app.home == nil && app.sites.current() == nil, receipt: lastReceipt, link: app.watchLink(), shown: PriceShown.stored(in: PriceShown.defaults), nowMs: nowMs)
         if let lastSent, lastSent.sameAs(ctx) { return }
         do {
             let data = try ctx.packed()

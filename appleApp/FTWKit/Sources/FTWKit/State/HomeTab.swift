@@ -7,16 +7,17 @@ import FTWShared
 public enum HomeTab: String, CaseIterable, Hashable, Sendable {
     case now, plan, history, home
 
-    /// The tab's name. "Home" is the node's name too, and Swedish says the
-    /// two differently ("Hemmet" on Now, "Hem" here), so the tabs keep
-    /// their own words.
+    /// The tab's name. The last one holds the cars, access, notifications,
+    /// the price shown and the look: settings. Named "Home" it read as the
+    /// start page, and a tester never opened it in days (xorath, 11 Nov
+    /// 2026), so it says what it holds, with a cog.
     public var title: String {
         let sv = AppWords.language == .sv
         switch self {
         case .now: return sv ? "Nu" : "Now"
         case .plan: return sv ? "Plan" : "Plan"
         case .history: return sv ? "Historik" : "History"
-        case .home: return sv ? "Hem" : "Home"
+        case .home: return sv ? "Inställningar" : "Settings"
         }
     }
 
@@ -26,7 +27,7 @@ public enum HomeTab: String, CaseIterable, Hashable, Sendable {
         case .now: return "bolt"
         case .plan: return "calendar"
         case .history: return "chart.bar"
-        case .home: return "house"
+        case .home: return "gearshape"
         }
     }
 }

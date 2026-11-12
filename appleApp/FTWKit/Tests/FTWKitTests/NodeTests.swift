@@ -1085,15 +1085,17 @@ final class DemoRig {
 // MARK: Tabs and History's day
 
 @Suite struct HomeTabTests {
-    /// The tab bar reads Now, Plan, History, Home, and Swedish says Hem
-    /// for the tab where Now says Hemmet for the node.
+    /// The tab bar reads Now, Plan, History, Settings. The last one holds
+    /// settings, and named Home it read as the start page (xorath, 11 Nov
+    /// 2026).
     @Test func theTabsInBothLanguages() {
         #expect(HomeTab.allCases == [.now, .plan, .history, .home])
         AppWords.$language.withValue(.en) {
-            #expect(HomeTab.allCases.map(\.title) == ["Now", "Plan", "History", "Home"])
+            #expect(HomeTab.allCases.map(\.title) == ["Now", "Plan", "History", "Settings"])
+            #expect(HomeTab.home.symbol == "gearshape")
         }
         AppWords.$language.withValue(.sv) {
-            #expect(HomeTab.allCases.map(\.title) == ["Nu", "Plan", "Historik", "Hem"])
+            #expect(HomeTab.allCases.map(\.title) == ["Nu", "Plan", "Historik", "Inställningar"])
             #expect(EnergyNode.home.title != HomeTab.home.title)
         }
     }

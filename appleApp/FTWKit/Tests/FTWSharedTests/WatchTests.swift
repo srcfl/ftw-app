@@ -540,6 +540,28 @@ import Testing
         #expect(WatchContext.merging(late, over: kept)?.prices == kept.prices)
     }
 
+    /// xorath, 11 Nov 2026: the price chosen on the phone is the price on
+    /// the wrist. It rides in the context, survives the packing, and stays
+    /// when a context comes without it (FTW Cloud, or a phone before 0.6.14).
+    @Test func theWristShowsThePriceThePhoneShows() throws {
+        let t = at(14, 12, 7)
+        var kept = context(readAtMs: t)
+        kept.priceShown = PriceShown(fees: false, vat: false)
+        #expect(WatchContext.unpacked(try kept.packed()) == kept)
+        #expect(WatchContext.merging(context(readAtMs: t + 60_000), over: kept)?.priceShown == kept.priceShown)
+        var other = kept
+        other.priceShown = PriceShown()
+        #expect(!kept.sameAs(other))
+        // The complication's figure follows it: 70 öre total is 50 öre spot.
+        let price = CacheRead(record: CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: prices()), origin: .app)
+        let total = WatchGlance.faces(plan: nil, prices: price, now: nil, nowMs: t)
+        let spot = WatchGlance.faces(plan: nil, prices: price, now: nil, shown: PriceShown(fees: false, vat: false), nowMs: t)
+        #expect(total[0].price.current?.totalMinor == 70)
+        #expect(spot[0].price.current?.totalMinor == 50)
+        #expect(spot[0].price.included == .spotOnly)
+        #expect(spot.count == total.count)
+    }
+
     /// Only an explicit sign-out forgets; a phone still opening its home
     /// changes nothing; another home replaces the whole.
     @Test func onlyASignOutForgets() throws {

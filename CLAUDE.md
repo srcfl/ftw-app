@@ -181,12 +181,13 @@ native, and smooth enough to impress.
   The live curve glides over each second, except under Reduce Motion or
   in Low Power Mode.
 - **Four tabs** (Ring / Quiet step 3, 24 Oct 2026), the system's
-  `TabView`: Now, Plan, History and Home (`HomeTab`). Each keeps its own
+  `TabView`: Now, Plan, History and Settings (`HomeTab`, "Inställningar",
+  a cog; named Home it read as the start page, xorath, 11 Nov 2026). Each keeps its own
   stack, and a second tap on a tab takes it to its top. The car on the ring
   opens the car view, with Charge now at its foot (xorath, 6 Nov 2026).
   History tells today: the savings, then a row per node with its energy in
   words and its day drawn midnight to midnight on one shared axis, each
-  into that node's view on Today. Home holds what the title's menu and the
+  into that node's view on Today. Settings holds what the title's menu and the
   settings sheet held: the cars, assistants, the watch, the homes, this
   phone and About. Now's title is the home's name and opens nothing. The
   mode and the planning style change in Plan alone (Fredrik, 25 October
@@ -265,7 +266,7 @@ native, and smooth enough to impress.
   `INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone="UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"`
   on the `xcodebuild` line, then turn the simulator. The shipped app stays
   portrait on an iPhone.
-- **The app opens dark** (Fredrik, 26 Oct 2026). Home's Appearance row
+- **The app opens dark** (Fredrik, 26 Oct 2026). Settings' Appearance row
   picks Light or Match iPhone, kept on this phone; the launch screen is
   dark in both looks to match. The widgets and the watch follow the
   iPhone. **The largest text size and light mode** look as good as the
@@ -334,11 +335,22 @@ The rules below put these into practice.
   6 or 8 times a power of ten), with grid lines and figures at half the
   top and the top where there is room. Now's strip carries the price now
   on as a dashed line. A price below zero hangs under the zero line.
-  Which price is a choice on the phone (Home › Price shown, Fredrik,
+  Which price is a choice on the phone (Settings › Price shown, Fredrik,
   1 Nov 2026): with or without the grid fee and tax, with or without VAT
   (`PriceShown`, from `spotMinor`, `totalMinor` and the box's
-  `vatPermille`). Every chart that shows it says which, and a box that
+  `vatPermille`), and over the price view's chart, where it is a menu of
+  the same two switches (xorath, 11 Nov 2026). The price view reads like
+  an instrument: dashed lines at three to five round prices
+  (`PriceScale.ticks`) with their figures, an hour every three, a faint
+  rule at each midnight, and room before the first bar. A switch that is
+  on shows the live green (`OnSwitch`), since an ink track under a white
+  knob looked the same as off. Every chart that shows it says which, and a box that
   does not send its rate gets the price the phone has, under its own name.
+  The choice lives in the App Group's defaults (`PriceShown.defaults`), so
+  the price widget shows and names the same price; the app reloads it when
+  the choice moves. The watch gets it in its context
+  (`WatchContext.priceShown`) and keeps it in its own group, so its pages
+  and complications show the same price, also through FTW Cloud.
 - **One word pair for the battery.** It *charges* or *discharges*
   (Swedish *laddar* and *laddar ur*), in every tense and every view: Now's
   ring and node view, the node's axes, History's "charged · discharged",

@@ -28,6 +28,8 @@ struct WatchCache: Sendable {
             return
         }
         guard ctx.hasHome else { return }
+        // The complications read the phone's choice of price from here.
+        ctx.priceShown?.store(in: PriceShown.defaults)
         let asked = files.clearCount
         do {
             if let r = ctx.prices { _ = try await files.write(r, asked: asked) }

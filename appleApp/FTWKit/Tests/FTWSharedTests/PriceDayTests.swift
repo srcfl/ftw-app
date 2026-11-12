@@ -242,3 +242,20 @@ import Testing
         #expect(chart.grid.count == 96)
     }
 }
+
+/// The price view's y axis: three to five round prices from zero to the
+/// round top, four when they can be (xorath, 11 Nov 2026).
+@Suite struct PriceScaleTicksTests {
+    @Test func roundStepsUnderEachTop() {
+        func ticks(_ hi: Double) -> [Double] { PriceScale([hi], currency: "SEK").ticks }
+        #expect(ticks(95) == [25, 50, 75, 100])
+        #expect(ticks(140) == [50, 100, 150])
+        #expect(ticks(179) == [50, 100, 150, 200])
+        #expect(ticks(240) == [50, 100, 150, 200, 250])
+        #expect(ticks(290) == [100, 200, 300])
+        #expect(ticks(390) == [100, 200, 300, 400])
+        #expect(ticks(560) == [200, 400, 600])
+        #expect(ticks(790) == [200, 400, 600, 800])
+        #expect(PriceScale([179], currency: "SEK").label(150) == "150")
+    }
+}

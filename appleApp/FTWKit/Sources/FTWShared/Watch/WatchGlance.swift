@@ -424,7 +424,9 @@ public enum WatchGlance {
 
     /// Entries for the plan complication: one now and one each quarter hour
     /// ahead while the plan or the prices reach, at most a day.
-    public static func faces(plan: CacheRead<PlanEntry>?, prices: CacheRead<PriceEntry>?, now: CacheRead<WatchNow>?, nowMs: Double) -> [Face] {
+    public static func faces(plan: CacheRead<PlanEntry>?, prices given: CacheRead<PriceEntry>?, now: CacheRead<WatchNow>?, shown: PriceShown = PriceShown(), nowMs: Double) -> [Face] {
+        // The price the phone shows, in every figure and bar below.
+        let prices = given.map { shown.apply($0) }
         let ends = [plan?.value.battery?.map { $0.startMs + $0.durationMs }.max(), prices?.value.prices.slots.map { $0.startMs + $0.durationMs }.max()].compactMap { $0 }
         let until = min(nowMs + 24 * 3_600_000, ends.max() ?? nowMs)
         var times = [nowMs]
@@ -440,7 +442,7 @@ public enum WatchGlance {
                 dial: plan == nil && prices == nil ? nil : PlanDial(plan: plan?.value, prices: prices?.value, nowMs: at),
                 batteryPct: now.flatMap { at - $0.record.readAtMs <= levelForMs ? level : nil },
                 plan: PlanGlance.moment(plan, atMs: at),
-                price: PriceGlance.moment(prices, atMs: at)
+                price: PriceGlance.moment(given, shown: shown, atMs: at)
             )
         }
     }

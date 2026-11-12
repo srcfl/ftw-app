@@ -171,6 +171,9 @@ public struct WatchContext: Codable, Sendable, Equatable {
     /// What the watch needs to reach the box through FTW Cloud on its own,
     /// once its phone added it. Nil until then.
     public var link: WatchLink?
+    /// The price the phone shows (`PriceShown`), so the wrist shows the
+    /// same. Nil from a phone before 0.6.14: the total with VAT.
+    public var priceShown: PriceShown?
     /// Phone clock when the phone sent this.
     public var sentAtMs: Double
 
@@ -222,6 +225,7 @@ public struct WatchContext: Codable, Sendable, Equatable {
         out.modes = next.modes ?? kept.modes
         out.receipt = next.receipt ?? kept.receipt
         out.link = next.link ?? kept.link
+        out.priceShown = next.priceShown ?? kept.priceShown
         if (kept.recent?.newestMs ?? 0) > (next.recent?.newestMs ?? 0) { out.recent = kept.recent }
         if out.plan != nil, out.plan?.value.daylight == nil { out.plan?.value.daylight = kept.plan?.value.daylight }
         return out

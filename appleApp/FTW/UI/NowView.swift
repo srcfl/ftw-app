@@ -451,8 +451,8 @@ private struct PlanSection: View {
     let zoom: Namespace.ID
     /// The pass a tap chose on the strip.
     @State private var chosenID: String?
-    @AppStorage(PriceShown.feesKey) private var fees = true
-    @AppStorage(PriceShown.vatKey) private var vat = true
+    @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
+    @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
 
     var body: some View {
         // The plan marks the minute, not the second: it redraws once a

@@ -97,13 +97,14 @@ public enum PriceGlance {
     }
 
     /// The timeline: one moment now and one at every boundary ahead, the
-    /// last where the prices end.
-    public static func moments(_ read: CacheRead<PriceEntry>?, nowMs: Double, calendar given: Calendar? = nil) -> [Moment] {
+    /// last where the prices end, in the price the phone shows.
+    public static func moments(_ read: CacheRead<PriceEntry>?, shown: PriceShown = PriceShown(), nowMs: Double, calendar given: Calendar? = nil) -> [Moment] {
         let calendar = given ?? .household(read?.value.timeZone)
-        guard let read else { return [moment(nil, atMs: nowMs, calendar: calendar)] }
+        guard let given = read else { return [moment(nil, atMs: nowMs, calendar: calendar)] }
+        let read = shown.apply(given)
         // Sorted and read once, not once per moment.
         let slots = usable(read.value.prices)
-        let included = included(slots)
+        let included = included(slots, shown: shown, vatPermille: read.value.prices.vatPermille)
         var edges = Set<Double>()
         for s in slots {
             edges.insert(s.startMs)
@@ -114,7 +115,7 @@ public enum PriceGlance {
     }
 
     /// The widget at one moment.
-    public static func moment(_ read: CacheRead<PriceEntry>?, atMs t: Double, calendar given: Calendar? = nil) -> Moment {
+    public static func moment(_ read: CacheRead<PriceEntry>?, shown: PriceShown = PriceShown(), atMs t: Double, calendar given: Calendar? = nil) -> Moment {
         let calendar = given ?? .household(read?.value.timeZone)
         guard let read else {
             return Moment(
@@ -124,8 +125,22 @@ public enum PriceGlance {
                 emptyText: GlanceWord.openToSee.text, fetchedText: nil, asOfText: nil, timeZone: calendar.timeZone
             )
         }
-        let slots = usable(read.value.prices)
-        return moment(read, slots: slots, included: included(slots), atMs: t, calendar: calendar)
+        let chosen = shown.apply(read)
+        let slots = usable(chosen.value.prices)
+        return moment(chosen, slots: slots, included: included(slots, shown: shown, vatPermille: chosen.value.prices.vatPermille), atMs: t, calendar: calendar)
+    }
+
+    /// What the shown price holds, in the words the app uses for it. A box
+    /// that sends its VAT rate says what its total holds; from one that does
+    /// not, the total is read off its figures. That reading fails on a grid
+    /// fee that changes by the hour: the demo's total read as VAT alone.
+    static func included(_ slots: [PriceSlot], shown: PriceShown, vatPermille: Int?) -> Included {
+        switch shown.kind(vatPermille: vatPermille) {
+        case .spotWithoutVAT: return .spotOnly
+        case .spotWithVAT: return .vat
+        case .totalWithoutVAT: return .gridFee
+        case .totalWithVAT: return vatPermille == nil ? included(slots) : .gridFeeAndVAT
+        }
     }
 
     private static func moment(_ read: CacheRead<PriceEntry>, slots: [PriceSlot], included: Included, atMs t: Double, calendar: Calendar) -> Moment {
@@ -223,6 +238,9 @@ public enum PriceGlance {
         case .surcharges: return GlanceWord.inclSurcharges.text
         }
     }
+
+    /// The price widget's kind, which the app reloads when the choice moves.
+    public static let kind = "energy.ftw.prices"
 
     /// The widget's name and line in the gallery.
     public static var title: String { GlanceWord.title.text }
