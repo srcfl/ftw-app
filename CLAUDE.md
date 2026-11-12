@@ -106,10 +106,29 @@ A0 delivered seven modules, an empty app that opens dark on the ground
 `#05080F`, R8 and resource shrinking on the release build, a cold-start
 benchmark, a Baseline Profile and Startup Profile generator, and
 `./gradlew verify` green. The release build is signed with the debug key
-until A10. Still open in A0: the first cold-start figure and the first
-generated profile, which need a running emulator or phone. Do not start a step
+until A10. The first cold-start figure and the first generated profiles
+came with A2, from an emulator; a phone's figure is still open. Do not start a step
 before the one before it has its evidence. Wear OS and QUIC come later, as
 their own decisions.
+
+A2 so far: Now in `:app` (`energy.ftw.app.now`), the title, the status line
+and the ring, fed by a scripted demo home (`energy.ftw.app.demo`) until the
+simulated box in `:demo` takes its place; delete that package then. The
+ring follows the rules in Feel and speed above. How it runs on Android:
+
+- One Canvas (`FlowRing`) draws the tracks, two blurred glow layers for the
+  whole ring and the cores. `RingPainter` steps one `Flow.RingMotion` per
+  arc with `advance`, which keeps no frame, and reuses its paint, arrays and
+  path; each soft stroke's `SweepGradient` is the one object a frame makes.
+- A frame clock (`withFrameNanos`) writes one state that only the draw
+  phase reads: a frame redraws the Canvas and recomposes nothing. A
+  reading recomposes Now once. `Flow.ringRuns` and `Flow.ringFrameMs` hold
+  when the light runs and the 20 frames a second under Battery Saver.
+- Figures roll digit by digit (`RollingText`) on `Theme.spring`. The flow's
+  text grows to 1.35 times and the bar's to 1.25, then holds, as the
+  iPhone caps them; Now has no row layout for the largest sizes yet.
+- Launch extras mirror the iPhone's arguments: `appearance`, `language`,
+  `demoAt` (README, Android).
 
 iPhone: persist vault, site and last readings on the phone. Cold start
 paints the cache, then reconnects without a passkey. Android does the same

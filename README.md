@@ -152,9 +152,33 @@ the minimum. The work runs in steps A0 to A10; `CLAUDE.md` lists them.
 
 **Not yet done in A0**
 
-- The first cold-start figure and the first generated profile. They need a
-  running emulator or phone; the `FTW_Phone` emulator on the build Mac
-  would not boot (its system image lacks `system.img`).
+- A cold-start figure from a phone. The first figure and the first
+  generated profiles came with A2, from the `FTW_Pixel` emulator.
+
+**A2, Now with the ring (12 November 2026, in progress)**
+
+- Now in `:app`: the home's name, the mono status line, the ring with its
+  four quarters, the corner labels and the home's use in the middle. The
+  plan, the price, the totals, the fuse and the tabs come later.
+- A scripted demo home feeds it: 64 seconds with a reading each second,
+  shown as `● DEMO · SIMULATED HOME`, never as a real home. It goes
+  silent from second 52 to 59, so live ends and the ring cools.
+- `:benchmark` measures ten seconds of Now with the ring running
+  (`NowFrameBenchmark`), and the release build carries its first Baseline
+  Profile and Startup Profile.
+
+| Check | Result |
+|---|---|
+| `./gradlew verify` (JDK 21) | Green: 106 JVM tests, lint clean, debug APK built |
+| What a frame redraws | The ring's Canvas alone: 60 draws a second, one composition of Now per reading |
+| Remove animations | 11 frames in 5 s, all from readings; still chevrons show the way |
+| `NowFrameBenchmark`, emulator, 5 runs | CPU frame P50 3.1–5.7 ms, P90 32–33 ms, P99 35–58 ms; overrun P50 −9 to −6 ms, P99 21–69 ms |
+| Cold start to first frame, emulator | 160 ms median with the profile, 190 ms without |
+
+The emulator's figures are a floor for the code, not a phone's: its GPU
+takes about 17 ms for a bare frame of tracks alone, and the light adds about
+1 ms to that. The main thread spends about 2 ms a frame. No phone has run
+these yet.
 
 **Pinned versions** (newest stable on 12 November 2026, in
 `androidApp/gradle/libs.versions.toml`)
@@ -242,6 +266,23 @@ Android 13 or newer) and press Run, or from the command line:
 adb shell am start -n energy.ftw.app/.MainActivity
 ```
 
+**Launch extras.** The app reads three intent extras, the twins of the
+iPhone's launch arguments, for screenshots, recordings and benchmarks:
+
+| Extra | Values | Default |
+|---|---|---|
+| `appearance` | `dark`, `light`, `system` | `dark`, as the app opens |
+| `language` | `en`, `sv` | the phone's language |
+| `demoAt` | the second of the demo's 64 s loop to open on | `0` |
+
+```bash
+adb shell am start -S -n energy.ftw.app/.MainActivity \
+  --es appearance light --es language sv --ei demoAt 16
+```
+
+Second 16 has every arc live; the stream goes silent from 52 to 59, and
+live ends at 54.
+
 **Run on a phone.** Turn on Developer options and USB debugging on the
 phone, connect it and accept the key prompt. `adb devices` should list it.
 Then press Run in Android Studio, or run `./gradlew :app:installDebug`.
@@ -254,7 +295,12 @@ It is signed with the debug key for now.
 ./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=energy.ftw.benchmark.StartupBenchmark
 ./gradlew :app:generateBaselineProfile
+./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=energy.ftw.benchmark.NowFrameBenchmark
 ```
+
+`NowFrameBenchmark` measures ten seconds of Now with the ring running
+(`FrameTimingMetric`).
 
 On an emulator, add
 `-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR`.
@@ -275,8 +321,8 @@ Commit the profiles the second command writes under
 | `androidApp/` | The Android app's own Gradle root: wrapper, `settings.gradle.kts`, `gradle/libs.versions.toml` |
 | `androidApp/wire`, `shared`, `kit`, `demo` | Pure Kotlin on the JVM, twins of FTWWire, FTWShared, FTWKit and FTWDemo |
 | `androidApp/charts` | Compose: palette, type and chart drawing, twin of FTWCharts |
-| `androidApp/app` | The Android app, `energy.ftw.app` |
-| `androidApp/benchmark` | Cold-start Macrobenchmark and the Baseline Profile generator |
+| `androidApp/app` | The Android app, `energy.ftw.app`: Now in `now/`, the scripted demo home in `demo/` |
+| `androidApp/benchmark` | Cold start and Now's frames (Macrobenchmark), and the Baseline Profile generator |
 | `protocol/registry.yaml` | Names shared with the box |
 
 The Xcode project uses folders that Xcode keeps in step with the disk. A new
