@@ -171,11 +171,21 @@ ceiling for a Pixel needs a run on a phone once the app has content (step A2).
   replay `push-vectors.json` and `cloud-vectors.json` in place and the
   RFC 6979 known answers for P-256.
 - `:devicecheck` runs the same known answers and vectors on Android 13.
+- `:wire` also holds the app protocol's messages, `Contract`, cars and
+  history (`protocol`), FTW Cloud's wire, freshness view and tiles
+  (`carrier`) and the service's keys (`identity`). The box's HTTP answers
+  are kotlinx's JsonElement. `ContractTests` reads `protocol/registry.yaml`
+  in place; the cloud tests replay `cloud-vectors.json`,
+  `cloud-app-vectors.json` and `cloud-tile-vectors.json` in place, and the
+  seventeen freshness cases of `docs/protocol-cloud.md`. `:kit` reads the
+  wire's `Contract`, `Source`, `FieldDef` and JSON; its stand-ins for them
+  are gone. QUIC's ALPN waits for QUIC.
 
 | Check | Result |
 |---|---|
-| `./gradlew :wire:test` (JDK 21) | Green: 59 tests |
-| `./gradlew :shared:test` (JDK 21) | Green: 32 tests, all 28 push vectors |
+| `./gradlew :wire:test` (JDK 21) | Green: 120 tests, all 32 cloud messages, 4 tiles and 5 lay cases |
+| `./gradlew :shared:test` (JDK 21) | Green: 49 tests, all 28 push vectors |
+| `./gradlew :kit:test` (JDK 21) | Green: 57 tests |
 | `./gradlew :devicecheck:connectedDebugAndroidTest` | Green: 15 tests on the `FTW_Floor` emulator, Android 13 (API 33) |
 
 **Pinned versions** (newest stable on 12 November 2026, in
