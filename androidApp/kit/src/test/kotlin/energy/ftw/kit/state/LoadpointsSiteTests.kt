@@ -285,6 +285,25 @@ class LoadpointsSiteTests {
         assertEquals(3, home.reads)
     }
 
+    /**
+     * New on Android: a box that lists two chargers with one id gives the
+     * first one's windows, as the level kept across a read takes the
+     * first. Swift traps on it (`Dictionary(uniqueKeysWithValues:)` in
+     * readChargers), a fault reported for the iPhone app.
+     */
+    @Test
+    fun twoChargersWithOneIdTakeTheFirst() = runTest {
+        val home = Home(this)
+        val first = Loadpoint.Window(CarTextTests.t + 3_600_000, CarTextTests.t + 7_200_000, null, 7_400.0)
+        val later = CHARGER.replace("\"wh\":7400", "\"wh\":1000")
+        home.charger = "$CHARGER,$later"
+        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        model.activate()
+        settle(home)
+        assertEquals(2, model.points.size)
+        assertEquals(listOf(first), model.windows["garage"])
+    }
+
     // Charge now
 
     /**
@@ -369,6 +388,22 @@ class LoadpointsSiteTests {
         assertEquals(2, home.reads)
     }
 
+    /**
+     * New on Android: a charger's id as one path segment keeps what
+     * Foundation's `urlPathAllowed` without `/` keeps, `;` among it. Each
+     * expected string is what Swift's `addingPercentEncoding` gives.
+     */
+    @Test
+    fun aChargerIdKeepsWhatSwiftsPathSetKeeps() {
+        assertEquals("a;b", LoadpointsModel.escape("a;b"))
+        assertEquals("garage%20one", LoadpointsModel.escape("garage one"))
+        assertEquals("a%2Fb", LoadpointsModel.escape("a/b"))
+        assertEquals("%C3%A5", LoadpointsModel.escape("å"))
+        assertEquals("a%3Fb%23c%25d", LoadpointsModel.escape("a?b#c%d"))
+        assertEquals("%F0%9F%98%80", LoadpointsModel.escape("\uD83D\uDE00"))
+        assertEquals("!$&'()*+,-.:;=@_~", LoadpointsModel.escape("!$&'()*+,-.:;=@_~"))
+    }
+
     /** Three quick taps send the first and the last, not three. */
     @Test
     fun quickLevelTapsFoldIntoTheNextSend() = runTest {
@@ -428,6 +463,28 @@ class LoadpointsSiteTests {
         assertEquals(listOf(11_000.0, 0.0), home.wire.commands.map { it.args["power_w"]?.double })
         assertEquals(EVText.Step.Ask.Pause, model.holdStep["garage"]?.ask)
         assertEquals(EVText.Step.Result.Applied(null), model.holdStep["garage"]?.result)
+    }
+
+    /**
+     * New on Android: a level that is not a number asks for 0, as Swift's
+     * `min(100, max(0, pct.rounded()))` gives, never NaN.
+     */
+    @Test
+    fun aLevelThatIsNotANumberAsksForNothing() = runTest {
+        val home = Home(this)
+        home.wire.answer = { cmd -> "applied" to cmd.args["soc"]?.double }
+        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        model.activate()
+        settle(home)
+        val car = assertNotNull(model.points.firstOrNull())
+
+        val tap = task { model.setLevel(car, Double.NaN) }
+        runCurrent()
+        assertEquals(0.0, model.chosenLevel(car))
+        settle(home, ms = 2_000.0)
+        assertTrue(tap.isDone)
+        assertEquals(listOf(0.0), home.wire.commands.map { it.args["soc"]?.double })
+        assertEquals(EVText.Step.Ask.Level(0.0), model.levelStep["garage"]?.ask)
     }
 
     /** New on Android: the same for the level, whose wanted chip goes once the box answers. */

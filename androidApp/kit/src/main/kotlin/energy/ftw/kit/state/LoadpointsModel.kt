@@ -480,7 +480,10 @@ public class LoadpointsModel(
             }
             inlinePlan = points.isNotEmpty() && points.all { it.inlinePlan }
             if (inlinePlan && !pushed) {
-                val next = points.associate { it.id to it.planWindows }
+                // Two chargers with one id: the first counts, as in
+                // `before`. Swift traps here (uniqueKeysWithValues).
+                val next = LinkedHashMap<String, List<Loadpoint.Window>>()
+                for (lp in points) next.putIfAbsent(lp.id, lp.planWindows)
                 if (next != windows) windows = next
                 if (planMissing) planMissing = false
             }
@@ -548,7 +551,10 @@ public class LoadpointsModel(
      */
     public suspend fun setLevel(lp: Loadpoint, pct: Double): Unit = scope.runToEnd setLevel@{
         val id = lp.id
-        levelWanted = levelWanted + (id to min(100.0, max(0.0, pct.rounded())))
+        // Swift's max(0, x) is `x >= 0 ? x : 0`, so a tap that is not a
+        // number asks for 0; Kotlin's max would keep the NaN.
+        val rounded = pct.rounded()
+        levelWanted = levelWanted + (id to min(100.0, if (rounded >= 0.0) rounded else 0.0))
         if (id in levelSending) return@setLevel
         levelSending += id
         try {
@@ -1038,7 +1044,7 @@ public class LoadpointsModel(
         /**
          * A charger's id as one path segment, as Foundation's
          * `urlPathAllowed` without `/` leaves it: ASCII letters, digits and
-         * `!$&'()*+,-.:=@_~` stay, every other byte of its UTF-8 is `%XX`.
+         * `!$&'()*+,-.:;=@_~` stay, every other byte of its UTF-8 is `%XX`.
          */
         internal fun escape(id: String): String {
             val out = StringBuilder()
@@ -1054,7 +1060,7 @@ public class LoadpointsModel(
             return out.toString()
         }
 
-        private const val PATH_KEEPS = "!$&'()*+,-.:=@_~"
+        private const val PATH_KEEPS = "!$&'()*+,-.:;=@_~"
         private const val HEX = "0123456789ABCDEF"
 
         /**
