@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing leaves the phone in a backup or a transfer. The cache will be
-     sealed with a Keystore key that stays on this phone, so a copy could not
-     be opened elsewhere; a new phone pairs again and fills its own cache. -->
+<!-- Nothing leaves the phone in a backup or a transfer. The secure store
+     (KeystoreStore, in shared_prefs) and the cache it keys (SealedFiles, in
+     no_backup) are sealed under a Keystore key that stays on this phone, so
+     a copy could not be opened elsewhere; a new phone pairs again and fills
+     its own cache. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" />

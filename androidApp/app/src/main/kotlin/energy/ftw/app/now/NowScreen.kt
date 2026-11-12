@@ -1,5 +1,6 @@
 package energy.ftw.app.now
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,10 +19,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -30,16 +35,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.OneShotPreDrawListener
+import energy.ftw.app.LaunchClock
 import energy.ftw.charts.FtwFonts
 import energy.ftw.charts.Theme
+import energy.ftw.kit.state.AppModel
 import energy.ftw.kit.state.FlowPlan
+import energy.ftw.kit.state.HomeModels
 import energy.ftw.kit.state.LoadpointsModel
-import energy.ftw.kit.state.ModeModel
 import energy.ftw.kit.state.NodeReading
 import energy.ftw.kit.state.NowFlow
 import energy.ftw.kit.state.NowLayout
 import energy.ftw.kit.state.SiteModel
 import energy.ftw.kit.state.StatusLine
+import energy.ftw.kit.state.homeName
 import kotlin.math.min
 
 /**
@@ -49,22 +58,38 @@ import kotlin.math.min
  * home. The flow takes its height from the screen (`NowLayout`) and sits in
  * the middle of the room, so nothing moves when the box answers.
  *
- * The stream drives it: a reading recomposes what it changed, once. The
- * ring's frames run in its draw phase and never reach this function.
+ * The stream drives it. The models are snapshot state, so a reading
+ * recomposes what read it, once: the readings are derived from the models
+ * and recompose this screen only when they change. The ring's frames run
+ * in its draw phase and never reach this function. While Now is on screen
+ * it asks for the prices and the box's mode, as the iPhone's Now does.
  */
 @Composable
-internal fun NowScreen(title: String, site: SiteModel, loadpoints: LoadpointsModel, mode: ModeModel, demo: Boolean) {
-    val readings = remember(site, loadpoints) { nowReadings(site, loadpoints) }
-    val line = remember(site, mode, demo) {
-        StatusLine.make(
-            StatusLine.facts(
-                site = site, mode = mode, check = null, demo = demo, online = true, noCarrier = false,
-                receipt = StatusLine.receipt(mode, site.nowMs),
-            ),
-        )
+internal fun NowScreen(app: AppModel, home: HomeModels) {
+    val site = home.site
+    val readings by remember(home) { derivedStateOf { nowReadings(site, home.loadpoints) } }
+    DisposableEffect(home) {
+        home.prices.activate()
+        home.nodes.mode.activate()
+        onDispose {
+            home.prices.deactivate()
+            home.nodes.mode.deactivate()
+        }
     }
+    // The first content is the first reading on screen, from the cache or
+    // the box, not the bare shape before it: marked as the frame that
+    // shows it draws.
+    val content by remember(home) { derivedStateOf { site.session.fields.isNotEmpty() } }
+    if (content) {
+        val view = LocalView.current
+        DisposableEffect(view) {
+            val drawn = OneShotPreDrawListener.add(view) { LaunchClock.mark(LaunchClock.FIRST_CONTENT) }
+            onDispose { drawn.removeListener() }
+        }
+    }
+    ReportDrawnWhen { content }
     Column(Modifier.fillMaxSize().background(Theme.ground)) {
-        TextCap(BAR_MOST) { NowBar(title, line) }
+        TextCap(BAR_MOST) { NowBar(app.homeName) { HomeStatusLine(app, home) } }
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
@@ -84,6 +109,39 @@ internal fun NowScreen(title: String, site: SiteModel, loadpoints: LoadpointsMod
     }
 }
 
+/**
+ * The line itself, in its own scope so a change of the line recomposes
+ * the line and not the screen under it. It reads the clock only to know
+ * whether a receipt still holds; nothing on it counts. While it is on
+ * screen the home asks its box whether every device does what it was told.
+ */
+@Composable
+private fun HomeStatusLine(app: AppModel, home: HomeModels) {
+    DisposableEffect(home) {
+        home.control.activate()
+        onDispose { home.control.deactivate() }
+    }
+    val line by remember(app, home) {
+        derivedStateOf {
+            val site = home.site
+            val mode = home.nodes.mode
+            StatusLine.make(
+                StatusLine.facts(
+                    site = site,
+                    mode = mode,
+                    check = home.control,
+                    demo = app.isDemo,
+                    // The phone's network watch comes with the real socket (A3).
+                    online = true,
+                    noCarrier = app.connectHelp != null,
+                    receipt = StatusLine.receipt(mode, site.nowMs),
+                ),
+            )
+        }
+    }
+    StatusLineView(line)
+}
+
 /** What the drawing shows: the stream's readings, or the bare shape of a home before the first one. */
 internal fun nowReadings(site: SiteModel, loadpoints: LoadpointsModel): List<NodeReading> =
     if (site.session.fields.isEmpty() && site.kept?.nodes.isNullOrEmpty()) NowFlow.skeleton else NowFlow.readings(site, loadpoints)
@@ -91,7 +149,7 @@ internal fun nowReadings(site: SiteModel, loadpoints: LoadpointsModel): List<Nod
 /** The bar: the home's name over the status line, at the leading edge. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NowBar(title: String, line: StatusLine) {
+private fun NowBar(title: String, line: @Composable () -> Unit) {
     TopAppBar(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -103,7 +161,7 @@ private fun NowBar(title: String, line: StatusLine) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading() },
                 )
-                StatusLineView(line)
+                line()
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Theme.ground, titleContentColor = Theme.ink),

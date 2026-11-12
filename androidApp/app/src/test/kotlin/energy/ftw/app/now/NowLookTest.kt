@@ -2,6 +2,7 @@ package energy.ftw.app.now
 
 import energy.ftw.app.LaunchOptions
 import energy.ftw.charts.Palette
+import energy.ftw.demo.DemoOptions
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.Flow
 import energy.ftw.kit.state.EnergyNode
@@ -68,21 +69,45 @@ class NowLookTest {
         assertEquals(0x00FFE14D, RingPainter.withAlpha(solar, -1.0))
     }
 
+    private fun options(vararg pairs: Pair<String, Any>): LaunchOptions {
+        val m = mapOf(*pairs)
+        return LaunchOptions.of { m[it] }
+    }
+
     @Test
     fun theLaunchExtrasAreTheIPhonesArguments() {
-        fun options(vararg pairs: Pair<String, Any>): LaunchOptions {
-            val m = mapOf(*pairs)
-            return LaunchOptions.of(string = { m[it] as? String }, int = { m[it] as? Int })
-        }
         assertEquals(LaunchOptions(), options())
         assertEquals(true, options().dark(systemDark = false))
         assertEquals(false, options(LaunchOptions.APPEARANCE to "light").dark(systemDark = true))
         assertEquals(true, options(LaunchOptions.APPEARANCE to "system").dark(systemDark = true))
         assertEquals(false, options(LaunchOptions.APPEARANCE to "System").dark(systemDark = false))
+        assertEquals(true, options(LaunchOptions.APPEARANCE to 1).dark(systemDark = false))
         assertEquals(Words.Language.SV, options(LaunchOptions.LANGUAGE to "sv").language)
         assertEquals(Words.Language.EN, options(LaunchOptions.LANGUAGE to "en").language)
         assertEquals(null, options(LaunchOptions.LANGUAGE to "de").language)
-        assertEquals(54, options(LaunchOptions.DEMO_AT to 54).demoAt)
-        assertEquals(0, options(LaunchOptions.DEMO_AT to -3).demoAt)
+    }
+
+    /** `-FTWDemoCache YES` and `-FTWDemoQuiet 8`, whichever type `am start` gave them. */
+    @Test
+    fun theDemoExtrasMapIntoTheDemo() {
+        assertEquals(false, options().demoCache)
+        assertEquals(DemoOptions(), options().demo)
+        assertEquals(true, options(LaunchOptions.DEMO_CACHE to true).demoCache)
+        assertEquals(true, options(LaunchOptions.DEMO_CACHE to "YES").demoCache)
+        assertEquals(true, options(LaunchOptions.DEMO_CACHE to "true").demoCache)
+        assertEquals(true, options(LaunchOptions.DEMO_CACHE to 1).demoCache)
+        assertEquals(false, options(LaunchOptions.DEMO_CACHE to false).demoCache)
+        assertEquals(false, options(LaunchOptions.DEMO_CACHE to "no").demoCache)
+        assertEquals(8.0, options(LaunchOptions.DEMO_QUIET to 8).demoQuiet)
+        assertEquals(2.5, options(LaunchOptions.DEMO_QUIET to 2.5f).demoQuiet)
+        assertEquals(8.0, options(LaunchOptions.DEMO_QUIET to " 8 ").demoQuiet)
+        assertEquals(DemoOptions(quiet = 8.0), options(LaunchOptions.DEMO_QUIET to 8).demo)
+        // Nothing quiet: none, zero, below zero or not a number.
+        assertEquals(null, options(LaunchOptions.DEMO_QUIET to 0).demoQuiet)
+        assertEquals(null, options(LaunchOptions.DEMO_QUIET to -3).demoQuiet)
+        assertEquals(null, options(LaunchOptions.DEMO_QUIET to "soon").demoQuiet)
+        assertEquals(null, options(LaunchOptions.DEMO_QUIET to Double.NaN).demoQuiet)
+        // The cache is the app model's, not the box's.
+        assertEquals(DemoOptions(), options(LaunchOptions.DEMO_CACHE to true).demo)
     }
 }
