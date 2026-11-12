@@ -188,6 +188,26 @@ ceiling for a Pixel needs a run on a phone once the app has content (step A2).
 | `./gradlew :kit:test` (JDK 21) | Green: 57 tests |
 | `./gradlew :devicecheck:connectedDebugAndroidTest` | Green: 15 tests on the `FTW_Floor` emulator, Android 13 (API 33) |
 
+**A2, the carriers and the session (12 November 2026)**
+
+- `:kit` holds the layer between the bytes and the models: the
+  `Scheduler`, the Noise, FTW Cloud and tunnel carriers, the tile store,
+  the session with its one API slot in `ReadOrder`, the plan's shapes,
+  `LiveAsk` and `callBox`. Every timing, backoff and close code is the
+  iPhone's.
+- The models hold Compose snapshot state and run on the thread their
+  owner gives them; `CLAUDE.md` (Shared vs UI) has the rule.
+- The socket is a seam, `WebSocketFactory`. `:app` fills it with OkHttp
+  in a later step; the tests use fakes. No QUIC and no race yet.
+- SessionTests, CloudCarrierTests and TunnelCarrierTests run whole,
+  against a small test box that stands in for `SimulatedBox` until
+  `:demo` has it.
+
+| Check | Result |
+|---|---|
+| `./gradlew :kit:test` (JDK 21) | Green: 186 tests |
+| `./gradlew verify` (JDK 21) | Green |
+
 **Pinned versions** (newest stable on 12 November 2026, in
 `androidApp/gradle/libs.versions.toml`)
 
@@ -205,6 +225,7 @@ ceiling for a Pixel needs a run on a phone once the app has content (step A2).
 | profileinstaller | 1.4.1 | the same |
 | androidx.test runner | 1.7.0 | the same |
 | kotlinx-serialization-json | 1.13.0; `:shared` reads JSON with its JsonElement, without the compiler plugin | github.com/Kotlin/kotlinx.serialization/releases |
+| kotlinx-coroutines | 1.11.0 (core and test) | github.com/Kotlin/kotlinx.coroutines/releases |
 
 `compileSdk` is 37, the highest AGP 9.5 supports; `targetSdk` is 36.
 

@@ -668,6 +668,38 @@ palette, the type and the chart drawing. `:app` owns the camera, the
 passkey ceremony, the Keystore and every pixel. The same rule: if a
 sentence or a rule can be tested, it belongs in a pure module with a test.
 
+**How a `:kit` model is watched, and where it runs** (12 November 2026).
+A model holds its state in Compose snapshot state, as an iPhone model is
+`@Observable`: `by mutableStateOf(…)` with a private setter, and a
+computed property as a plain getter. Compose then redraws what read the
+property that moved, in the draw phase too, with no Flow per field. `:kit`
+takes the Compose runtime alone (no compiler plugin), and its JVM tests
+read and write the state directly (`ObservationTests`). A model lives on
+one thread, as `@MainActor` has it: `:kit` never names `Dispatchers.Main`.
+Its owner passes the `CoroutineScope` (the app its main scope, a test the
+`runTest` scope); Swift's `async` is `suspend`, and `Task { }` is a launch
+in that scope. Time comes only from the `Scheduler` (`LiveScheduler` in
+the app, `ManualScheduler` in tests). A value one model hands another
+(`SessionState`, `CloudTileStore`) is immutable and replaced whole.
+
+```kotlin
+class ModeModel(private val site: SiteModel, scope: CoroutineScope) {
+    var actual: String? by mutableStateOf(null)
+        private set
+    val isPlanner: Boolean get() = actual?.startsWith("planner_") == true
+    var looking by mutableStateOf(false)
+
+    private val prefs = LiveAsk(site, scope, ReadOrder.PREFS, ttlMs = 5 * 60_000.0,
+        want = { if (looking) "prefs" else null },
+        ask = { actual = site.callBox(ApiMethod.GET, "/api/planner/prefs")?.get("mode")?.string })
+}
+```
+
+The socket is `WebSocketFactory`, which `:app` fills with OkHttp and
+which must deliver every event on the main thread. iPhone races QUIC
+against the WebSocket (`CloudSocketRace.swift`); Android dials the
+WebSocket alone, and a race would be one more factory around two others.
+
 ## Crypto
 
 Noise_IK_25519_ChaChaPoly_SHA256, Cacophony-tested, must stay byte-identical
