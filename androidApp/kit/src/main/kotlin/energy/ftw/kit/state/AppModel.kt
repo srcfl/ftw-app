@@ -3,14 +3,19 @@ package energy.ftw.kit.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import energy.ftw.kit.access.OfferKeys
 import energy.ftw.kit.access.OfferLink
+import energy.ftw.kit.access.OfferLookup
 import energy.ftw.kit.carrier.Carrier
 import energy.ftw.kit.carrier.NoiseCarrier
 import energy.ftw.kit.carrier.TunnelCarrier
 import energy.ftw.kit.carrier.WebSocketFactory
+import energy.ftw.kit.HttpSend
 import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.identity.CloudWords
 import energy.ftw.kit.identity.Enrollment
 import energy.ftw.kit.identity.HelpfulError
+import energy.ftw.kit.identity.LocalPairing
 import energy.ftw.kit.identity.Pairing
 import energy.ftw.kit.identity.PasskeyAuthenticator
 import energy.ftw.kit.identity.PasskeyCancelled
@@ -37,11 +42,10 @@ import kotlinx.coroutines.launch
 // - AppModel: the watch (`watch`, `WatchAccess`, `watchLink`, Swift's
 //   `watchDefaults`); approval keys (`approvalKeys`, and forgetting them
 //   in `leave`), the support desk (`supportDesk`, `desk`), the demo's
-//   access (`demoAccess`), the assistant's link (`accessLink`, set in
-//   `offer`), the access getters (`offerKeys`, `offerLookup`,
-//   `cloudHome`) and the owner's AccessModel in `open` and `startDemo`:
-//   A7. `pauseCloud`, whose sentence is CloudWords' (FTW Cloud's consent,
-//   A7). The widgets' files (`shared`, `sharedWritten`,
+//   access (`demoAccess`, which holds an `ApprovalKeyring` and a
+//   `SupportDesk`) with the demo's branch of `offerKeys` and
+//   `offerLookup`, and the owner's AccessModel in `open` and
+//   `startDemo`: A7. The widgets' files (`shared`, `sharedWritten`,
 //   `demoSharesWidgets`, and clearing them in `leave`) and the Live
 //   Activities ended in `exitDemo` and `leave`
 //   (`loadpoints.endLiveActivities`): A9.
@@ -140,6 +144,9 @@ public class AppModel(
 
     /** A pairing link that arrived from outside, shown before it is trusted. */
     public var offeredLink: String? by mutableStateOf(null)
+
+    /** A link from an assistant's consent page, shown before anything is granted. */
+    public var accessLink: OfferLink? by mutableStateOf(null)
     public var isDemo: Boolean by mutableStateOf(false)
         private set
 
@@ -161,6 +168,15 @@ public class AppModel(
 
     public var cloudPaused: Boolean by mutableStateOf(false)
         private set
+
+    public fun pauseCloud() {
+        val id = site?.siteId ?: return
+        updateSite(id) { it.copy(cloudPaused = true) }
+        cloudPaused = true
+        connectGeneration += 1
+        site?.destroy()
+        connectHelp = CloudWords.text("This phone has stopped using FTW Cloud. Your box keeps working locally.")
+    }
 
     public fun resumeCloud() {
         val id = site?.siteId ?: return
@@ -329,10 +345,12 @@ public class AppModel(
      * QR.
      */
     public fun offer(link: String) {
-        // An assistant's consent page, not a box: its own sheet, which
-        // comes with access (`accessLink`, A7). Until then it is dropped,
-        // never offered as a pairing.
-        if (OfferLink.parse(link) != null) return
+        // An assistant's consent page, not a box: its own sheet.
+        val access = OfferLink.parse(link)
+        if (access != null) {
+            accessLink = access
+            return
+        }
         val enrollment = try {
             Enrollment.parseScanned(link)
         } catch (_: Exception) {
@@ -349,6 +367,25 @@ public class AppModel(
         recovering = false
         open(siteId)
     }
+
+    // Access
+
+    /**
+     * The offer keys a flow checks against: the pinned ones. The iPhone's
+     * demo checks against the simulated home's own (`demoAccess`, A7).
+     */
+    public val offerKeys: OfferKeys get() = OfferKeys.current
+
+    /**
+     * Where a typed code finds its offer: FTW Cloud, asked over the
+     * platform's own HTTP as Swift's default session asks it. The
+     * iPhone's demo asks the simulated home's own page (`demoAccess`, A7).
+     */
+    public val offerLookup: OfferLookup get() = OfferLookup.current(HttpSend { LocalPairing.request(it) })
+
+    /** The open home's id at FTW Cloud, which an offer that names a home must match. */
+    public val cloudHome: String?
+        get() = site?.session?.cloud?.home ?: site?.siteId?.let { sites.get(it)?.cloudHome }
 
     // The demo
 

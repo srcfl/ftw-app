@@ -4,6 +4,9 @@ package energy.ftw.kit.state
 
 import energy.ftw.demo.SimulatedBox
 import energy.ftw.kit.FakePasskeys
+import energy.ftw.kit.access.OfferKeys
+import energy.ftw.kit.access.OfferLink
+import energy.ftw.kit.access.OfferLookup
 import energy.ftw.kit.carrier.FakeCloudService
 import energy.ftw.kit.carrier.FakeTunnelBox
 import energy.ftw.kit.carrier.WebSocketFactory
@@ -48,11 +51,10 @@ import kotlin.test.assertTrue
 // `demoStatisticsUsesTheRealSettingsRoutesWithoutSendingReports`
 // (CloudConsent, A7); `theDemoLeavesNothingForWidgets` and
 // `widgetsGetThePricesAndTheCar` (the widgets' records, A9);
-// `decliningCloudOnThisPhoneSurvivesRestartWithoutOpeningASocket` and
-// `pausingOneHomeDoesNotPauseAnotherPairedHome` (`pauseCloud`, A7);
 // `aConsentQRInThePairingScannerOpensTheOffer` (PairModel's stage and
-// message, A3, and `accessLink`, A7). Lines left out of a ported test are
-// marked where they stood.
+// message, A3; `anAssistantsLinkIsAnOfferNotAPairing` holds what
+// `AppModel.offer` does with the link). Lines left out of a ported test
+// are marked where they stood.
 
 /**
  * What `PairModel.pair` does with a box's link, which is all these tests
@@ -420,5 +422,85 @@ class ShellTests {
         app.setVisible(true)
         world.run(100.0)
         assertEquals(2, world.cloud.dialled.size)
+    }
+
+    @Test
+    fun decliningCloudOnThisPhoneSurvivesRestartWithoutOpeningASocket() = runTest {
+        val world = World(this)
+        val app = world.app()
+        world.pair(app)
+        assertEquals(SessionPhase.STREAMING, app.site?.session?.phase)
+        app.pauseCloud()
+        val opened = world.cloud.dialled.size
+        app.setVisible(true)
+        app.networkOnline()
+        app.refresh()
+        world.run(500.0)
+        assertTrue(app.cloudPaused)
+        assertEquals(opened, world.cloud.dialled.size)
+        val again = world.app()
+        again.launch()
+        world.run(500.0)
+        assertTrue(again.cloudPaused)
+        assertEquals(opened, world.cloud.dialled.size)
+        assertTrue(again.vault.isEnrolled)
+    }
+
+    @Test
+    fun pausingOneHomeDoesNotPauseAnotherPairedHome() = runTest {
+        val world = World(this)
+        val app = world.app()
+        world.pair(app)
+        val original = assertNotNull(app.sites.current())
+        val other = original.copy(siteId = "other-paired-home", label = "Other")
+        app.sites.put(other)
+        app.pauseCloud()
+        app.open(other.siteId)
+        assertFalse(app.cloudPaused)
+        assertEquals(true, app.sites.get(original.siteId)?.cloudPaused)
+        assertNotEquals(true, app.sites.get(other.siteId)?.cloudPaused)
+    }
+
+    /**
+     * New on Android, from `aConsentQRInThePairingScannerOpensTheOffer`,
+     * whose scanner (PairModel, A3) hands the link to `offer`: an
+     * assistant's consent link opens its own sheet. It is never offered as
+     * a pairing, and the home on screen stays.
+     */
+    @Test
+    fun anAssistantsLinkIsAnOfferNotAPairing() = runTest {
+        val world = World(this)
+        val app = world.app()
+        world.pair(app)
+        val siteId = assertNotNull(app.site?.siteId)
+        assertNull(app.accessLink)
+        val link = "https://app.ftw.energy/a#r1.b2ZmZXI"
+        app.offer(link)
+        assertEquals(OfferLink.parse(link), app.accessLink)
+        assertEquals(OfferLink("r1", "b2ZmZXI"), app.accessLink)
+        assertNull(app.offeredLink)
+        assertFalse(app.needsPairing)
+        assertEquals(siteId, app.site?.siteId)
+        // What a flow checks the offer against: the pinned keys, FTW
+        // Cloud's lookup, and the home at FTW Cloud this phone keeps.
+        assertEquals(OfferKeys.current, app.offerKeys)
+        assertEquals(OfferLookup.RELEASE_BASE, app.offerLookup.base)
+        assertEquals(World.HOME, app.cloudHome)
+    }
+
+    /** New on Android: the sentence a paused FTW Cloud leaves, with its Swedish from CloudWords.swift. */
+    @Test
+    fun aPausedCloudSaysTheBoxKeepsWorking() = runTest {
+        val world = World(this)
+        val app = world.app()
+        world.pair(app)
+        AppWords.withLanguage(Language.SV) { app.pauseCloud() }
+        assertEquals("Den här telefonen har slutat använda FTW Cloud. Boxen fungerar vidare lokalt.", app.connectHelp)
+        assertTrue(app.cloudPaused)
+        app.resumeCloud()
+        assertFalse(app.cloudPaused)
+        assertNotEquals(true, app.sites.current()?.cloudPaused)
+        AppWords.withLanguage(Language.EN) { app.pauseCloud() }
+        assertEquals("This phone has stopped using FTW Cloud. Your box keeps working locally.", app.connectHelp)
     }
 }
