@@ -77,4 +77,6 @@ dependencies {
     implementation(libs.androidx.profileinstaller)
 
     baselineProfile(project(":benchmark"))
+
+    testImplementation(kotlin("test-junit"))
 }
