@@ -86,7 +86,10 @@ internal fun NowScreen(app: AppModel, home: HomeModels) {
         DisposableEffect(view) {
             val drawn = OneShotPreDrawListener.add(view) {
                 LaunchClock.mark(LaunchClock.FIRST_CONTENT)
-                LaunchClock.reportFullyDrawn { activity?.reportFullyDrawn() }
+                LaunchClock.reportFullyDrawn {
+                    activity?.reportFullyDrawn()
+                    activity != null
+                }
             }
             onDispose { drawn.removeListener() }
         }

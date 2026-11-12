@@ -44,21 +44,21 @@ internal object LaunchClock {
 
     /**
      * Once per process, as the marks are: [report] calls the activity's
-     * `reportFullyDrawn`, and an activity made again by a rotation does
-     * not report a second start.
+     * `reportFullyDrawn` and says whether it could. An activity made again
+     * by a rotation does not report a second start; one that had no
+     * activity to report to leaves the report to the next.
      */
-    fun reportFullyDrawn(report: () -> Unit) {
+    fun reportFullyDrawn(report: () -> Boolean) {
         fullyDrawn.run(report)
     }
 }
 
-/** Runs the first action it is given and no other. */
+/** Runs actions until one says it did its work, then no more. */
 internal class Once {
     private var done = false
 
-    fun run(action: () -> Unit) {
+    fun run(action: () -> Boolean) {
         if (done) return
-        done = true
-        action()
+        done = action()
     }
 }
