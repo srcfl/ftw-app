@@ -27,6 +27,8 @@ kotlin {
 // all three through :kit.
 dependencies {
     api(project(":wire"))
+    // LocalPairing.request stops when its coroutine is cancelled.
+    implementation(libs.kotlinx.coroutines.core)
     api(project(":shared"))
     // The sealed files and the secure store keep JSON as JsonElement.
     api(libs.kotlinx.serialization.json)

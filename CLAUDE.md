@@ -706,6 +706,15 @@ newer. `:shared` checks a push's P-256 signature the same way
 `:devicecheck` runs both modules' known answers and the shared vectors on
 a device, since the two platforms name and refuse things differently.
 
+The iPhone keeps every way to point the app elsewhere (another FTW Cloud
+address or Noise key, other offer keys, another offer lookup) behind
+`#if DEBUG`. Kotlin has no such switch, so on Android each of them is
+marked `@DebugBuildOnly` (`energy.ftw.shared`), an opt-in the compiler
+enforces as an error. Release code reaches the pinned values (`current`)
+alone. `:app` opts in only from its `debug` source set, never from `main`
+or `release`, and never with a value from outside the build, such as an
+intent extra. Tests opt in freely.
+
 ## RP ID
 
 `app.ftw.energy`. Subdomain, never the registrable domain. Changing it

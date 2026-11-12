@@ -5,6 +5,7 @@ import energy.ftw.kit.checks.IdentityVectors
 import energy.ftw.kit.identity.PasskeyAuthenticator
 import energy.ftw.kit.identity.PasskeyCancelled
 import energy.ftw.kit.identity.PasskeyOutcome
+import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SecureStore
 import energy.ftw.kit.store.SecureStoreUnavailable
 import energy.ftw.wire.crypto.Primitives
@@ -88,4 +89,34 @@ class LockedStore : SecureStore {
     }
 
     override fun remove(key: String) {}
+}
+
+/**
+ * A store that holds its values but can stop answering and stop keeping,
+ * as a Keystore-backed store does while its key is invalidated or not yet
+ * unlocked. While [unreadable], [get] gives null and [read] throws, yet a
+ * write still lands, as one under a fresh key would. A key [refuses] names
+ * is never kept: [write] throws, and [put] drops it without a word.
+ */
+class FlakyStore : SecureStore {
+    private val held = MemoryStore()
+    var unreadable = false
+    var refuses: (String) -> Boolean = { false }
+
+    override fun get(key: String): ByteArray? = if (unreadable) null else held.get(key)
+
+    override fun read(key: String): ByteArray? = if (unreadable) throw SecureStoreUnavailable(-25308) else held.get(key)
+
+    override fun put(key: String, value: ByteArray) {
+        if (!refuses(key)) held.put(key, value)
+    }
+
+    override fun write(key: String, value: ByteArray) {
+        if (refuses(key)) throw SecureStoreUnavailable(-34018)
+        held.put(key, value)
+    }
+
+    override fun remove(key: String) {
+        held.remove(key)
+    }
 }

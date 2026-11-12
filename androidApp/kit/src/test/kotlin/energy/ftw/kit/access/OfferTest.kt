@@ -1,10 +1,15 @@
+@file:OptIn(DebugBuildOnly::class)
+
 package energy.ftw.kit.access
 
 import energy.ftw.kit.AccessWire
 import energy.ftw.kit.HttpReply
+import energy.ftw.kit.HttpRequest
 import energy.ftw.kit.HttpSend
+import energy.ftw.kit.Principal
 import energy.ftw.kit.VectorFiles
 import energy.ftw.kit.runNow
+import energy.ftw.shared.DebugBuildOnly
 import energy.ftw.wire.protocol.Cbor
 import energy.ftw.wire.support.Base64url
 import energy.ftw.wire.support.bytesFromHex
@@ -62,7 +67,8 @@ class OfferTest {
 
     @Test
     fun theReleasePinsTheCloudOfferKeyUnderItsKid() {
-        val keys = OfferKeys(OfferKeys.releasePins)
+        val keys = OfferKeys.current
+        assertEquals(OfferKeys(OfferKeys.releasePins), keys)
         val pub = assertNotNull(keys.pub("s0xLrCPjFa-AoMMl"))
         assertEquals("s0xLrCPjFa-AoMMl", OfferKeys.kid(pub))
         assertEquals(1, OfferKeys.releasePins.size)
@@ -208,9 +214,43 @@ class OfferTest {
         assertEquals(listOf("""{"invitation":"abc"}"""), bodies)
         refused(OfferError.MALFORMED) { runNow { lookup { reply(200, """{"code":"K7M-4P0","expiresAtMs":1}""") }.publishInvitation("abc") } }
         refused(OfferError.UNREACHABLE) { runNow { lookup { reply(503, "") }.publishInvitation("abc") } }
-        assertEquals("https://cloud.ftw.energy", OfferLookup.resolveBase("https://127.0.0.1:18443", debug = false))
-        assertEquals("https://127.0.0.1:18443", OfferLookup.resolveBase("https://127.0.0.1:18443", debug = true))
-        assertEquals("https://cloud.ftw.energy", OfferLookup.resolveBase("ftp://x", debug = true))
+    }
+
+    /**
+     * Not in Swift, where `#if DEBUG` does this: without DebugBuildOnly a
+     * caller reaches the release lookup and keys alone. The debug entries
+     * fall back to them when the override does not read.
+     */
+    @Test
+    fun onlyADebugBuildMayPointElsewhere() {
+        val fetch = HttpSend { reply(404, "") }
+        assertEquals("https://cloud.ftw.energy", OfferLookup.current(fetch).base)
+        assertEquals("https://127.0.0.1:18443", OfferLookup.debug("https://127.0.0.1:18443", fetch).base)
+        for (base in listOf("ftp://x", "not a url", null)) {
+            assertEquals("https://cloud.ftw.energy", OfferLookup.debug(base, fetch).base, "$base")
+        }
+        assertFalse(OfferKeys.current.isEmpty)
+        assertEquals(OfferKeys.current, OfferKeys.debug(null))
+        val other = SoftwareSigner()
+        val pin = "${OfferKeys.kid(other.publicKey)}:${Base64url.encode(other.publicKey)}"
+        assertEquals(keysFor(other), OfferKeys.debug("$pin,"))
+        assertNull(OfferKeys.debug(pin).pub("s0xLrCPjFa-AoMMl"))
+        assertTrue(OfferKeys.debug("").isEmpty)
+    }
+
+    /** Not in Swift: no printed form of these carries the capability it holds. */
+    @Test
+    fun nothingPrintsACapability() {
+        val link = OfferLink("REQUEST-ID", "SIGNED-OFFER")
+        assertFalse("REQUEST-ID" in link.toString() || "SIGNED-OFFER" in link.toString(), link.toString())
+        val alias = InvitationAlias("K7M-4PX", 1_792_000_600_000)
+        assertFalse("K7M-4PX" in alias.toString(), alias.toString())
+        val o = offer().copy(ticket = "TICKET-1")
+        assertFalse("K7QF2MXD" in o.toString() || "TICKET-1" in o.toString(), o.toString())
+        val principal = Principal("Claude", "https://claude.ai/x", "TICKET-1")
+        assertFalse("TICKET-1" in principal.toString(), principal.toString())
+        val request = HttpRequest("https://cloud.test/oauth/requests?code=ABCDEFGH", headers = mapOf("Authorization" to "Bearer pw"), timeoutMs = 1)
+        assertEquals("HttpRequest(GET https://cloud.test/oauth/requests)", request.toString())
     }
 
     // Helpers

@@ -1,6 +1,5 @@
 package energy.ftw.kit.support
 
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -20,30 +19,11 @@ internal class JsonShape(message: String) : Exception(message)
 private val NUMBER = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
 
 /**
- * The JSON in [bytes], or null when it is not strict UTF-8 JSON. kotlinx's
- * tree parser takes an unquoted word as a value; Foundation refuses the
- * whole text, so this refuses it too.
+ * The JSON in [bytes], or null when it is not strict UTF-8 JSON: `:shared`'s
+ * reader, with its depth limit and its note on a repeated key, rather than
+ * a second copy of it.
  */
-internal fun parseJson(bytes: ByteArray): JsonElement? {
-    val text = try {
-        bytes.decodeToString(throwOnInvalidSequence = true)
-    } catch (_: java.nio.charset.CharacterCodingException) {
-        return null
-    }
-    val tree = try {
-        Json.parseToJsonElement(text)
-    } catch (_: IllegalArgumentException) {
-        return null
-    }
-    return if (strict(tree)) tree else null
-}
-
-private fun strict(e: JsonElement): Boolean = when (e) {
-    is JsonObject -> e.values.all(::strict)
-    is JsonArray -> e.all(::strict)
-    JsonNull -> true
-    is JsonPrimitive -> e.isString || e.content == "true" || e.content == "false" || NUMBER.matches(e.content)
-}
+internal fun parseJson(bytes: ByteArray): JsonElement? = energy.ftw.shared.parseJson(bytes)
 
 internal fun JsonElement.encoded(): ByteArray = toString().encodeToByteArray()
 

@@ -32,10 +32,21 @@ import java.util.concurrent.Future
  * (`defaultDirectory()`, Application Support); on Android `:app` passes
  * one in its credential-encrypted storage, such as `noBackupFilesDir`,
  * which is what iPhone's "complete until first user authentication" gives.
- * Use it from one thread, the main one in the app; [writeLater] alone
- * works off it.
+ * The files live in its `sealed/` subdirectory and nowhere else, so
+ * [clear] never touches what else is there. Opening the store removes the
+ * temporary files a write cut short by a crash left behind, so keep one
+ * instance per directory. Use it from one thread, the main one in the
+ * app; [writeLater] alone works off it.
  */
-public class SealedFiles(private val directory: File, private val store: SecureStore) {
+public class SealedFiles(parent: File, private val store: SecureStore) {
+    /** The `sealed/` subdirectory of the directory passed in. */
+    private val directory: File = File(parent, SUBDIRECTORY)
+
+    init {
+        directory.listFiles { f -> f.isFile && f.name.startsWith(".") && f.name.endsWith(TEMP_SUFFIX) }
+            ?.forEach { it.delete() }
+    }
+
     /** The key, once read, so a write does not ask the store again. */
     private var cachedKey: ByteArray? = null
 
@@ -61,7 +72,12 @@ public class SealedFiles(private val directory: File, private val store: SecureS
                 return held
             }
             val k = randomBytes(32)
-            store.put(KEY_NAME, k)
+            // A key the store did not keep would seal files nothing opens.
+            try {
+                store.write(KEY_NAME, k)
+            } catch (_: Exception) {
+                return null
+            }
             cachedKey = k
             return k
         }
@@ -106,7 +122,8 @@ public class SealedFiles(private val directory: File, private val store: SecureS
 
     /**
      * Everything, and the key with it: a phone handed on must not paint the
-     * previous household's home.
+     * previous household's home. Only the `sealed/` subdirectory goes; the
+     * directory passed in stays.
      */
     public fun clear() {
         directory.deleteRecursively()
@@ -125,6 +142,8 @@ public class SealedFiles(private val directory: File, private val store: SecureS
 
     internal companion object {
         const val KEY_NAME = "cache-key"
+        const val SUBDIRECTORY = "sealed"
+        private const val TEMP_SUFFIX = ".tmp"
 
         /** A cache that could not be written costs a slower next start, so a failure is dropped. */
         fun seal(key: ByteArray, name: String, plain: ByteArray, target: File, directory: File) {
@@ -132,7 +151,7 @@ public class SealedFiles(private val directory: File, private val store: SecureS
                 if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) return
                 val nonce = randomBytes(12)
                 val sealed = concat(nonce, Primitives.aesGcmSeal(key, nonce, name.encodeToByteArray(), plain))
-                val temp = File.createTempFile(".${target.name}-", ".tmp", directory)
+                val temp = File.createTempFile(".${target.name}-", TEMP_SUFFIX, directory)
                 try {
                     temp.writeBytes(sealed)
                     Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)

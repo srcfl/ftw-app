@@ -12,6 +12,7 @@ import energy.ftw.kit.support.parseJson
 import energy.ftw.kit.support.splitOnceOmittingEmpty
 import energy.ftw.kit.support.string
 import energy.ftw.kit.uint
+import energy.ftw.shared.DebugBuildOnly
 import energy.ftw.wire.crypto.Primitives
 import energy.ftw.wire.protocol.Cbor
 import energy.ftw.wire.protocol.decodeCbor
@@ -307,27 +308,14 @@ public class SignedOffer(o: ByteArray, public val kid: String, sig: ByteArray) {
  *
  * FTW Cloud's keys part makes the key on its host and publishes it at
  * `https://cloud.ftw.energy/.well-known/ftw-offer-key`; a release pins it
- * here. Only a debug build may pin another, for a local `ftwcloudd`:
- * `<kid>:<base64url pub>[,<kid>:<pub>]`, through [resolve].
+ * here, and [current] is that. Only a debug build may pin another, for a
+ * local `ftwcloudd`: `<kid>:<base64url pub>[,<kid>:<pub>]`, through
+ * [debug] or the public constructor, both behind [DebugBuildOnly].
  */
-public class OfferKeys(pins: List<String>) {
-    private val keys: Map<String, ByteArray>
-
-    init {
-        val out = LinkedHashMap<String, ByteArray>()
-        for (pin in pins) {
-            val parts = pin.splitOnceOmittingEmpty(':')
-            if (parts.size != 2) continue
-            val pub = try {
-                Base64url.decode(parts[1])
-            } catch (_: Base64url.DecodeException) {
-                continue
-            }
-            if (pub.size != Approval.PUB_BYTES || kid(pub) != parts[0]) continue
-            out[parts[0]] = pub
-        }
-        keys = out
-    }
+public class OfferKeys private constructor(private val keys: Map<String, ByteArray>) {
+    /** Keys from `kid:pub` pins, for a debug build or a test. */
+    @DebugBuildOnly
+    public constructor(pins: List<String>) : this(parse(pins))
 
     public val isEmpty: Boolean get() = keys.isEmpty()
 
@@ -352,14 +340,34 @@ public class OfferKeys(pins: List<String>) {
         /** The first 16 characters of base64url of SHA-256 over the SEC1 point. */
         public fun kid(pub: ByteArray): String = Base64url.encode(Primitives.sha256(pub)).take(16)
 
+        /** The keys a release pins: Swift's `current` in a release build. */
+        public val current: OfferKeys = OfferKeys(parse(releasePins))
+
         /**
-         * The pins this build uses. Swift reads the debug override from
-         * `UserDefaults` (`FTWOfferKeys`); here the caller passes it, with
-         * whether this is a debug build. A release build always pins the
-         * release key.
+         * A debug build's keys: [pins] as Swift's debug build reads
+         * `FTWOfferKeys`, `<kid>:<pub>` separated by commas, or [current]
+         * when there are none.
          */
-        public fun resolve(debugPins: String?, debug: Boolean): OfferKeys =
-            if (debug && debugPins != null) OfferKeys(debugPins.split(',').filter { it.isNotEmpty() }) else OfferKeys(releasePins)
+        @DebugBuildOnly
+        public fun debug(pins: String?): OfferKeys =
+            if (pins != null) OfferKeys(parse(pins.split(',').filter { it.isNotEmpty() })) else current
+
+        /** Each pin whose kid is its key's; the rest are dropped. */
+        private fun parse(pins: List<String>): Map<String, ByteArray> {
+            val out = LinkedHashMap<String, ByteArray>()
+            for (pin in pins) {
+                val parts = pin.splitOnceOmittingEmpty(':')
+                if (parts.size != 2) continue
+                val pub = try {
+                    Base64url.decode(parts[1])
+                } catch (_: Base64url.DecodeException) {
+                    continue
+                }
+                if (pub.size != Approval.PUB_BYTES || kid(pub) != parts[0]) continue
+                out[parts[0]] = pub
+            }
+            return out
+        }
     }
 }
 
@@ -375,6 +383,9 @@ public data class OfferLink(
     public val offer: String,
 ) {
     public val id: String get() = request
+
+    /** Leaves out the request id, which alone is worth asking FTW Cloud about, and the offer with its code. */
+    override fun toString(): String = "OfferLink(${offer.length} characters of offer)"
 
     public companion object {
         public const val HOST: String = "app.ftw.energy"
@@ -429,10 +440,11 @@ public object OfferCode {
 /**
  * Where a typed code finds its signed offer: FTW Cloud's code lookup
  * (`GET /oauth/requests?code=`, once per code). An offer that is no longer
- * waiting for the owner is none. A debug build may point at a local
- * `ftwcloudd`, through [resolveBase].
+ * waiting for the owner is none. [current] asks cloud.ftw.energy; only a
+ * debug build may point at a local `ftwcloudd`, through [debug] or the
+ * public constructor, both behind [DebugBuildOnly].
  */
-public class OfferLookup(
+public class OfferLookup @DebugBuildOnly constructor(
     /** FTW Cloud's origin, such as `https://cloud.ftw.energy`. */
     public val base: String,
     private val fetch: HttpSend,
@@ -496,17 +508,19 @@ public class OfferLookup(
 
         private val ALIAS = Regex("^[A-HJ-NP-Z2-9]{3}-[A-HJ-NP-Z2-9]{3}$")
 
+        /** The lookup a release uses, at [RELEASE_BASE]: Swift's `current` in a release build. */
+        @OptIn(DebugBuildOnly::class)
+        public fun current(fetch: HttpSend): OfferLookup = OfferLookup(RELEASE_BASE, fetch)
+
         /**
-         * FTW Cloud's origin for this build. Swift reads the debug override
-         * from `UserDefaults` (`FTWOfferURL`); here the caller passes it.
-         * Only an http or https URL counts.
+         * A debug build's lookup at [base], as Swift's debug build reads
+         * `FTWOfferURL`; at [RELEASE_BASE] when [base] is missing or not an
+         * http or https URL.
          */
-        public fun resolveBase(debugBase: String?, debug: Boolean): String {
-            if (debug && debugBase != null) {
-                val scheme = UrlParts.parse(debugBase)?.scheme
-                if (scheme == "https" || scheme == "http") return debugBase
-            }
-            return RELEASE_BASE
+        @DebugBuildOnly
+        public fun debug(base: String?, fetch: HttpSend): OfferLookup {
+            val chosen = base?.takeIf { UrlParts.parse(it)?.scheme.let { scheme -> scheme == "https" || scheme == "http" } }
+            return OfferLookup(chosen ?: RELEASE_BASE, fetch)
         }
 
         /** A query value with everything but unreserved characters escaped. */
@@ -521,4 +535,7 @@ public class OfferLookup(
 }
 
 /** The short code FTW Cloud gave an invitation, and when it stops working. */
-public data class InvitationAlias(public val code: String, public val expiresAtMs: Long)
+public data class InvitationAlias(public val code: String, public val expiresAtMs: Long) {
+    /** Leaves out the code, which lets an agent claim the invitation. */
+    override fun toString(): String = "InvitationAlias(expiresAtMs=$expiresAtMs)"
+}

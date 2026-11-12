@@ -1,7 +1,6 @@
 package energy.ftw.kit.store
 
 import energy.ftw.kit.support.encoded
-import energy.ftw.kit.support.parseJson
 import kotlinx.serialization.json.JsonElement
 
 /**
@@ -17,7 +16,11 @@ import kotlinx.serialization.json.JsonElement
  * store from one thread, the main one in the app.
  */
 public interface SecureStore {
-    /** The value, or null when it is absent or could not be read. */
+    /**
+     * The value, or null when it is absent or could not be read. Fine for
+     * showing something; never decide to create or replace a value on its
+     * null, since a store that cannot answer gives null too. Use [read].
+     */
     public fun get(key: String): ByteArray?
 
     /**
@@ -30,12 +33,14 @@ public interface SecureStore {
     @Throws(SecureStoreUnavailable::class)
     public fun read(key: String): ByteArray? = get(key)
 
+    /** Keeps the value, or silently does not. Only for what may be lost, such as a choice the app can make again. */
     public fun put(key: String, value: ByteArray)
 
     /**
      * As [put], and [SecureStoreUnavailable] when the store did not keep it:
-     * anything a box will hold this phone to, such as an approval key, must
-     * know. The default is for a store that cannot fail to keep.
+     * anything a box will hold this phone to, such as the device key, its
+     * local wrap key or the list of homes, must know. The default is for a
+     * store that cannot fail to keep.
      */
     @Throws(SecureStoreUnavailable::class)
     public fun write(key: String, value: ByteArray) {
@@ -69,9 +74,8 @@ public class MemoryStore : SecureStore {
     public val keys: List<String> get() = map.keys.sorted()
 }
 
-/** The JSON under [key], or null when it is absent or not JSON. */
-internal fun SecureStore.getJson(key: String): JsonElement? = get(key)?.let(::parseJson)
-
-internal fun SecureStore.putJson(key: String, value: JsonElement) {
-    put(key, value.encoded())
+/** As [SecureStore.write], for JSON. */
+@Throws(SecureStoreUnavailable::class)
+internal fun SecureStore.writeJson(key: String, value: JsonElement) {
+    write(key, value.encoded())
 }

@@ -1,5 +1,6 @@
 package energy.ftw.kit.identity
 
+import energy.ftw.kit.store.SecureStoreUnavailable
 import energy.ftw.kit.store.SiteList
 import energy.ftw.kit.store.StoredSite
 
@@ -21,7 +22,14 @@ public class Pairing(
     /** Wall-clock milliseconds since 1970, read when a home is stored. */
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    /** Throws [EnrollmentError] with a sentence, [PasskeyCancelled], or a [Vault.VaultError]. */
+    /**
+     * The home, once it is stored. Throws [EnrollmentError] with a sentence,
+     * [PasskeyCancelled], a [Vault.VaultError], or [SecureStoreUnavailable]
+     * when the store cannot answer or did not keep the device key or the
+     * home. Nothing has reached the network by then, so no box holds this
+     * phone to a key or a home it lost.
+     */
+    @Throws(SecureStoreUnavailable::class)
     public suspend fun pair(scanned: String): StoredSite {
         val enrollment = Enrollment.parseScanned(scanned)
         if (enrollment.home == null) throw EnrollmentError("E_QR_HOME", "Cloud home missing", EnrollmentError.BOX_TOO_OLD)

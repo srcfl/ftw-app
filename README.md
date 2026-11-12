@@ -203,7 +203,7 @@ ceiling for a Pixel needs a run on a phone once the app has content (step A2).
 
 | Check | Result |
 |---|---|
-| `./gradlew verify` (JDK 21), after the merge with A1 | Green: 315 JVM tests (`:wire` 120, `:shared` 49, `:kit` 123, `:demo` 1, `:charts` 10, `:app` 12), lint clean, debug APK built |
+| `./gradlew verify` (JDK 21), after the merge with A1 and its review fixes | Green: 332 JVM tests (`:wire` 123, `:shared` 51, `:kit` 135, `:demo` 1, `:charts` 10, `:app` 12), lint clean, debug APK built |
 | `./gradlew :app:assembleRelease` | R8 on, APK 1.76 MB; with no launch extras it opens cold on the demo home with the ring running |
 | What a frame redraws | The ring's Canvas alone: 60 draws a second, one composition of Now per reading |
 | Remove animations | 11 frames in 5 s, all from readings; still chevrons show the way |

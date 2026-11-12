@@ -136,21 +136,23 @@ public class SiteList(private val store: SecureStore) {
     public fun get(siteId: String): StoredSite? = all().firstOrNull { it.siteId == siteId }
 
     /**
-     * Adds or replaces one home. When the store cannot say which homes it
-     * holds, nothing is written: a list written then would drop the others.
+     * Adds or replaces one home. Throws [SecureStoreUnavailable] when the
+     * store cannot say which homes it holds, and then writes nothing (a list
+     * written then would drop the others), or when it did not keep the
+     * list. A home that returns from here is stored.
      */
+    @Throws(SecureStoreUnavailable::class)
     public fun put(site: StoredSite) {
-        val held = try {
-            store.read(SITES_KEY)
-        } catch (_: Exception) {
-            return
-        }
-        val existing = StoredSite.decodeList(held) ?: emptyList()
+        val existing = StoredSite.decodeList(store.read(SITES_KEY)) ?: emptyList()
         val rows = existing.filter { it.siteId != site.siteId } + site
-        store.putJson(SITES_KEY, JsonArray(rows.map { it.json }))
+        store.writeJson(SITES_KEY, JsonArray(rows.map { it.json }))
     }
 
-    /** Changes one home, if it is here. Swift's closure changes the row in place; here it returns the new row. */
+    /**
+     * Changes one home, if it is here. Swift's closure changes the row in
+     * place; here it returns the new row. Throws as [put].
+     */
+    @Throws(SecureStoreUnavailable::class)
     public fun update(siteId: String, change: (StoredSite) -> StoredSite) {
         val row = get(siteId) ?: return
         put(change(row))
