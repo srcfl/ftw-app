@@ -5,7 +5,8 @@ import kotlin.test.assertEquals
 
 class WireTest {
     @Test
-    fun namesItsTwinOnIphone() {
+    fun namesItsTwinOnIphoneAndReadsShared() {
         assertEquals("FTWWire", Wire.TWIN)
+        assertEquals(listOf("shared"), Wire.reads)
     }
 }

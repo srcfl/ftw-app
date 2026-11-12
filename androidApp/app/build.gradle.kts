@@ -40,6 +40,11 @@ android {
         compose = true
     }
 
+    testOptions {
+        // AGP's Compose Preview task fails ./gradlew tasks without this.
+        unitTests.isIncludeAndroidResources = true
+    }
+
     lint {
         warningsAsErrors = true
         abortOnError = true
@@ -63,6 +68,13 @@ baselineProfile {
     dexLayoutOptimization = true
 }
 
+// The plugin leaves its tasks without a group, so ./gradlew tasks hides them.
+tasks.configureEach {
+    if (name == "generateBaselineProfile" || name == "generateReleaseBaselineProfile") {
+        group = "baseline profile"
+    }
+}
+
 dependencies {
     implementation(project(":kit"))
     implementation(project(":demo"))
@@ -79,4 +91,9 @@ dependencies {
     baselineProfile(project(":benchmark"))
 
     testImplementation(kotlin("test-junit"))
+}
+
+// Same reason: the Compose Preview task wants unit tests in every variant.
+androidComponents {
+    beforeVariants { it.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true }
 }

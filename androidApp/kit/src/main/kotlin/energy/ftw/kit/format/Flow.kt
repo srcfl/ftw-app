@@ -1,11 +1,17 @@
 package energy.ftw.kit.format
 
-import energy.ftw.kit.Contract
-import energy.ftw.kit.Json
 import energy.ftw.kit.rounded
 import energy.ftw.kit.state.EnergyNode
 import energy.ftw.kit.state.NodeReading
 import energy.ftw.shared.EnergyFormat
+import energy.ftw.wire.protocol.Contract
+import energy.ftw.wire.support.array
+import energy.ftw.wire.support.bool
+import energy.ftw.wire.support.get
+import energy.ftw.wire.support.number
+import energy.ftw.wire.support.obj
+import energy.ftw.wire.support.string
+import kotlinx.serialization.json.JsonElement
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -150,7 +156,7 @@ public object Flow {
     }
 
     /** Nodes from GET /api/status: per-driver bubbles and energy today, the dashboard's own document. */
-    public fun readings(status: Json): Readings {
+    public fun readings(status: JsonElement): Readings {
         val today = status["energy"]?.get("today")
         fun kwh(key: String): Double = (today?.get(key)?.number ?: 0.0) / 1000
         val imp = kwh("import_wh")
@@ -166,7 +172,7 @@ public object Flow {
         )
 
         val nodes = mutableListOf(gridNode(status["grid_w"]?.number, gridDaily))
-        for ((name, d) in (status["drivers"]?.obj ?: emptyList()).sortedBy { it.first }) {
+        for ((name, d) in (status["drivers"]?.obj ?: emptyMap()).entries.sortedBy { it.key }) {
             val st = d["status"]?.string ?: ""
             if (st == "offline" || st == "disabled" || d["not_running"]?.bool == true) continue
             d["pv_w"]?.number?.let { p ->
@@ -714,7 +720,7 @@ public object Flow {
      * Per phase when the meter reports amps; otherwise one bar from grid, PV
      * and battery throughput, as the box page does.
      */
-    public fun fuse(status: Json): Fuse? {
+    public fun fuse(status: JsonElement): Fuse? {
         val f = status["fuse"] ?: return null
         val maxAmps = f["max_amps"]?.number ?: return null
         if (maxAmps <= 0) return null

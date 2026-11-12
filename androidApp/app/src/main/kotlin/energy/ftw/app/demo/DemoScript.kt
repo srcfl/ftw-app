@@ -1,6 +1,6 @@
 package energy.ftw.app.demo
 
-import energy.ftw.kit.Contract.FID
+import energy.ftw.wire.protocol.Contract.FID
 import kotlin.math.floor
 import kotlin.math.sin
 

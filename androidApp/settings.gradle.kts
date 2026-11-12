@@ -24,3 +24,5 @@ include(":demo")
 include(":charts")
 include(":app")
 include(":benchmark")
+// Runs :wire's known answers and shared vectors on a device (Conscrypt).
+include(":devicecheck")

@@ -106,10 +106,17 @@ A0 delivered seven modules, an empty app that opens dark on the ground
 `#05080F`, R8 and resource shrinking on the release build, a cold-start
 benchmark, a Baseline Profile and Startup Profile generator, and
 `./gradlew verify` green. The release build is signed with the debug key
-until A10. The first cold-start figure and the first generated profiles
-came with A2, from an emulator; a phone's figure is still open. Do not start a step
+until A10. A0's first cold-start figure and first generated profiles came
+from an emulator; A2 made the profiles again from the app with Now in it.
+README Status has the figures; a phone's figure is still open. Do not start a step
 before the one before it has its evidence. Wear OS and QUIC come later, as
 their own decisions.
+
+A1 delivered the wire in `:wire` (Noise IK, the transport, CBOR, frames,
+the app protocol's messages, `Contract`, cars, history and FTW Cloud's
+wire), the push check and prices in `:shared`, and the identity, stores
+and approvals in `:kit`. The shared vector files, the contract test and
+`:devicecheck` on Android 13 prove them.
 
 A2 so far: Now in `:app` (`energy.ftw.app.now`), the title, the status line
 and the ring, fed by a scripted demo home (`energy.ftw.app.demo`) until the
@@ -678,8 +685,9 @@ entitlements and Info.plists read it from there.
 
 On Android, `androidApp/` splits the same way. `:wire`, `:shared`, `:kit`
 and `:demo` are pure Kotlin on the JVM with no Android dependency, so their
-tests run on the Mac in seconds. `:shared` and `:kit` may use `:wire`,
-`:kit` uses `:shared`, and `:demo` uses `:kit`. `:kit` reaches the platform
+tests run on the Mac in seconds. They depend on each other as the Swift
+modules do: `:shared` stands alone, `:wire` uses `:shared`, `:kit` uses
+both and passes them on (`api`), and `:demo` uses `:kit`. `:kit` reaches the platform
 (socket, sealed storage, passkey, approval key, clock, network watch)
 through narrow interfaces that `:app` fills in. `:charts` holds the
 palette, the type and the chart drawing. `:app` owns the camera, the
@@ -690,9 +698,13 @@ sentence or a rule can be tested, it belongs in a pure module with a test.
 
 Noise_IK_25519_ChaChaPoly_SHA256, Cacophony-tested, must stay byte-identical
 to the TypeScript client and the Go box. Do not swap the primitives for a
-library that has not passed `NoiseTests` (Swift) or, from A1, the same
-vectors in `:wire`. FTWWire uses CryptoKit; `:wire` will use the
-platform's own primitives (X25519 and ChaCha20-Poly1305 from API 33).
+library that has not passed `NoiseTests` (Swift) or the same vectors in
+`:wire` (`NoiseTest`). FTWWire uses CryptoKit; `:wire` uses the platform's
+JCA and no crypto library: the JDK in tests, Conscrypt on Android 13 and
+newer. `:shared` checks a push's P-256 signature the same way
+(`energy.ftw.shared.crypto.P256`), since it cannot see `:wire`.
+`:devicecheck` runs both modules' known answers and the shared vectors on
+a device, since the two platforms name and refuse things differently.
 
 ## RP ID
 
@@ -725,7 +737,9 @@ mini). A release is `appleApp/scripts/release.sh` on this Mac
 ([RELEASING.md](appleApp/RELEASING.md)).
 
 On Android the same holds: `./gradlew verify` in `androidApp/`, then the
-change seen on the emulator or a phone.
+change seen on the emulator or a phone. A change to `:wire`'s or `:shared`'s crypto also
+runs `./gradlew :devicecheck:connectedDebugAndroidTest` on an Android 13
+emulator or phone.
 
 Green before every handoff. New protocol code needs a vector, not only a
 round-trip against itself.

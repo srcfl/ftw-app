@@ -1,8 +1,8 @@
 package energy.ftw.kit.state
 
-import energy.ftw.kit.Contract
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.SourceState
+import energy.ftw.wire.protocol.Contract
 
 /**
  * The five places energy goes on Now, each a door to its own view: the
