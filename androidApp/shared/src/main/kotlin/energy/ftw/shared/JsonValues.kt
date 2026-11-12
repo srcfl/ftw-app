@@ -22,9 +22,10 @@ private val NUMBER = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
  * The JSON in [text], or null when it is not JSON. kotlinx's tree parser
  * takes an unquoted word as a value; Foundation refuses the whole text, so
  * this refuses it too. One difference stays: with a key twice in an object,
- * Foundation keeps the first and this keeps the last.
+ * Foundation keeps the first and this keeps the last. `:wire` reads the
+ * box's HTTP answers with it too, where the iPhone has its own `JSON` type.
  */
-internal fun parseJson(text: String): JsonElement? {
+public fun parseJson(text: String): JsonElement? {
     val tree = try {
         Json.parseToJsonElement(text)
     } catch (_: IllegalArgumentException) {
@@ -33,7 +34,8 @@ internal fun parseJson(text: String): JsonElement? {
     return if (strict(tree)) tree else null
 }
 
-internal fun parseJson(bytes: ByteArray): JsonElement? = try {
+/** The JSON in [bytes], which must be UTF-8, or null. */
+public fun parseJson(bytes: ByteArray): JsonElement? = try {
     parseJson(bytes.decodeToString(throwOnInvalidSequence = true))
 } catch (_: java.nio.charset.CharacterCodingException) {
     null

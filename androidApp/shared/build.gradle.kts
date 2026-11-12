@@ -25,8 +25,9 @@ kotlin {
 
 // FTWShared stands alone, as in Package.swift: no project dependency.
 dependencies {
-    // A push's JSON and the small files beside the cache, read as JsonElement.
-    implementation(libs.kotlinx.serialization.json)
+    // A push's JSON and the small files beside the cache, read as
+    // JsonElement. Public: parseJson hands one to :wire's callers.
+    api(libs.kotlinx.serialization.json)
     testFixturesImplementation(kotlin("test"))
     testFixturesImplementation(libs.kotlinx.serialization.json)
     testImplementation(kotlin("test"))

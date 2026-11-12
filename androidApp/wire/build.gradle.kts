@@ -27,6 +27,8 @@ dependencies {
     // FTWWire depends on FTWShared (PushAlert.verify), and the Swift
     // package's users see both; :wire exposes :shared the same way.
     api(project(":shared"))
+    // The box's HTTP answers are JsonElement (support/Json.kt).
+    api(libs.kotlinx.serialization.json)
     testFixturesImplementation(kotlin("test"))
     testFixturesImplementation(libs.kotlinx.serialization.json)
     testImplementation(kotlin("test"))
@@ -47,6 +49,9 @@ class RepoRoot(
 
 tasks.test {
     useJUnit()
+    // The tests read the vector files and protocol/registry.yaml in place,
+    // never a copy.
     val root = rootDir.parentFile
     jvmArgumentProviders += RepoRoot(root, root.resolve("appleApp/FTWKit/Tests/FTWKitTests/Resources"))
+    inputs.file(root.resolve("protocol/registry.yaml")).withPathSensitivity(PathSensitivity.NONE).withPropertyName("registry")
 }
