@@ -1,21 +1,20 @@
 package energy.ftw.kit.state
 
-import energy.ftw.kit.Contract.FID
-import energy.ftw.kit.Json
 import energy.ftw.kit.format.Flow
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.SourceState
+import energy.ftw.shared.parseJson
+import energy.ftw.wire.protocol.Contract.FID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
  * Core owns the house load: Now never invents or adjusts it. Ported from
- * FTWKitTests/CoreLoadPreservationTests.swift. The documents the iPhone
- * parses from text are built as [Json] values here, since the stand-in has
- * no parser. The watch's half of the last two tests (`WatchShare`) comes
- * with the watch port.
+ * FTWKitTests/CoreLoadPreservationTests.swift. The watch's half of the
+ * last two tests (`WatchShare`) comes with the watch port.
  */
 class CoreLoadPreservationTests {
     @Test
@@ -40,13 +39,13 @@ class CoreLoadPreservationTests {
     @Test
     fun bothInputFormatsKeepUnknownDistinctFromARecordedZero() {
         val missingStream: Double? = Flow.readings(fields = emptyMap()).loadKw
-        val missingStatus: Double? = Flow.readings(status = Json.Obj(emptyList())).loadKw
+        val missingStatus: Double? = Flow.readings(status = assertNotNull(parseJson("{}"))).loadKw
         assertNull(missingStream)
         assertNull(missingStatus)
-        val nullStatus: Double? = Flow.readings(status = Json.Obj(listOf("load_w" to Json.Null))).loadKw
+        val nullStatus: Double? = Flow.readings(status = assertNotNull(parseJson("""{"load_w":null}"""))).loadKw
         assertNull(nullStatus)
         assertEquals(0.0, Flow.readings(fields = mapOf(FID.LOAD_W to 0.0)).loadKw)
-        assertEquals(0.0, Flow.readings(status = Json.Obj(listOf("load_w" to Json.Number(0.0)))).loadKw)
+        assertEquals(0.0, Flow.readings(status = assertNotNull(parseJson("""{"load_w":0}"""))).loadKw)
         assertEquals(1.25, Flow.readings(fields = mapOf(FID.LOAD_W to 1_250.0)).loadKw)
     }
 

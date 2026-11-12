@@ -1,6 +1,6 @@
 package energy.ftw.kit.format
 
-import energy.ftw.kit.Contract.FID
+import energy.ftw.wire.protocol.Contract.FID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

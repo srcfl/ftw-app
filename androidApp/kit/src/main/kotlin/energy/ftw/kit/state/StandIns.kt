@@ -1,13 +1,13 @@
 package energy.ftw.kit.state
 
-import energy.ftw.kit.FieldDef
-import energy.ftw.kit.Source
 import energy.ftw.kit.format.ControlRow
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Loadpoint
 import energy.ftw.shared.Freshness
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
+import energy.ftw.wire.protocol.FieldDef
+import energy.ftw.wire.protocol.Source
 import java.time.ZoneId
 
 // Stand-ins for the models Now reads, which later steps port whole: the

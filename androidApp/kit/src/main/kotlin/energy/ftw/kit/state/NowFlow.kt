@@ -1,12 +1,12 @@
 package energy.ftw.kit.state
 
-import energy.ftw.kit.Contract
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Flow
 import energy.ftw.kit.rounded
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.SourceState
 import energy.ftw.shared.charts.PlanStrip
+import energy.ftw.wire.protocol.Contract
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min

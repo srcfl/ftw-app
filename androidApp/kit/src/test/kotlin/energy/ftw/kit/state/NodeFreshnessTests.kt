@@ -1,12 +1,12 @@
 package energy.ftw.kit.state
 
-import energy.ftw.kit.Contract
-import energy.ftw.kit.FieldDef
-import energy.ftw.kit.Source
 import energy.ftw.kit.format.AppWords
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.SourceState
 import energy.ftw.shared.Words.Language
+import energy.ftw.wire.protocol.Contract
+import energy.ftw.wire.protocol.FieldDef
+import energy.ftw.wire.protocol.Source
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

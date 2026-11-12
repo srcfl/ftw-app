@@ -1,7 +1,5 @@
 package energy.ftw.kit.state
 
-import energy.ftw.kit.Contract.FID
-import energy.ftw.kit.Source
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Loadpoint
@@ -10,6 +8,8 @@ import energy.ftw.shared.Freshness
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
 import energy.ftw.shared.Words.Language
+import energy.ftw.wire.protocol.Contract.FID
+import energy.ftw.wire.protocol.Source
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
