@@ -22,7 +22,7 @@ struct PlanPage: View {
         TimelineView(.everyMinute) { timeline in
             let nowMs = timeline.date.timeIntervalSince1970 * 1000
             let ctx = model.context
-            let place = faces.place(quarter, plan: ctx?.plan, prices: ctx?.prices, nowMs: nowMs)
+            let place = faces.place(quarter, plan: ctx?.plan, prices: ctx?.prices, shown: ctx?.priceShown, nowMs: nowMs)
             let dial = place.dial
             let moment = PlanGlance.moment(ctx?.plan.map { CacheRead(record: $0, origin: .app) }, atMs: nowMs)
             let i = place.index
@@ -79,7 +79,7 @@ struct PlanPage: View {
             .focused($focused)
             .digitalCrownRotation(detent: $quarter, from: 0, through: place.steps - 1, by: 1, sensitivity: .high, isContinuous: false, isHapticFeedbackEnabled: false)
             .onChange(of: quarter) { _, q in
-                let landed = faces.place(q, plan: ctx?.plan, prices: ctx?.prices, nowMs: nowMs)
+                let landed = faces.place(q, plan: ctx?.plan, prices: ctx?.prices, shown: ctx?.priceShown, nowMs: nowMs)
                 scrub.move(to: q, landmark: landed.dial.landmarks.contains(landed.index))
             }
             .accessibilityElement(children: .ignore)
@@ -138,9 +138,11 @@ final class DialMemo {
 
     /// Where the Crown is: `quarter` quarters on from now, held to the
     /// plan's reach, on the face of the twelve hours that hold it.
-    func place(_ quarter: Int, plan: CacheRecord<PlanEntry>?, prices: CacheRecord<PriceEntry>?, nowMs: Double) -> (dial: PlanDial, index: Int, step: Int, steps: Int) {
+    func place(_ quarter: Int, plan: CacheRecord<PlanEntry>?, prices given: CacheRecord<PriceEntry>?, shown: PriceShown?, nowMs: Double) -> (dial: PlanDial, index: Int, step: Int, steps: Int) {
         let minute = (nowMs / 60_000).rounded(.down)
-        let key = "\(plan?.readAtMs ?? 0)|\(prices?.readAtMs ?? 0)|\(minute)"
+        let shown = shown ?? PriceShown()
+        let prices = given.map { shown.apply($0) }
+        let key = "\(plan?.readAtMs ?? 0)|\(prices?.readAtMs ?? 0)|\(shown.fees)\(shown.vat)|\(minute)"
         if key != self.key || kept == nil {
             self.key = key
             let zone = (plan?.value.timeZone ?? prices?.value.timeZone).flatMap(TimeZone.init(identifier:)) ?? .current

@@ -7,7 +7,7 @@ import Foundation
 /// taxed at, so the phone can show either with or without VAT. A box that
 /// does not say its rate gets the price the phone has, and the label says
 /// which that is: a price is never shown under the wrong name.
-public struct PriceShown: Equatable, Sendable {
+public struct PriceShown: Codable, Equatable, Sendable {
     /// With the grid fee and energy tax: the total, not the spot price.
     public var fees: Bool
     public var vat: Bool
@@ -34,6 +34,13 @@ public struct PriceShown: Equatable, Sendable {
             fees: defaults.object(forKey: feesKey) as? Bool ?? true,
             vat: defaults.object(forKey: vatKey) as? Bool ?? true
         )
+    }
+
+    /// Keep this choice in `defaults`. The watch keeps the phone's here, so
+    /// its complications show what its pages show.
+    public func store(in defaults: UserDefaults) {
+        defaults.set(fees, forKey: Self.feesKey)
+        defaults.set(vat, forKey: Self.vatKey)
     }
 
     /// Up to 0.6.13 the choice sat in the app's own defaults, where no
@@ -95,12 +102,24 @@ public struct PriceShown: Equatable, Sendable {
         return out
     }
 
-    /// The same for what a widget read, which keeps its age and source.
+    /// The same for a kept day of prices.
+    public func apply(_ entry: PriceEntry) -> PriceEntry {
+        var out = entry
+        out.prices = apply(entry.prices)
+        return out
+    }
+
+    /// The same for a record, which keeps its age and source.
+    public func apply(_ record: CacheRecord<PriceEntry>) -> CacheRecord<PriceEntry> {
+        guard kind(vatPermille: record.value.prices.vatPermille) != .totalWithVAT else { return record }
+        var out = record
+        out.value = apply(record.value)
+        return out
+    }
+
+    /// The same for what a widget read.
     public func apply(_ read: CacheRead<PriceEntry>) -> CacheRead<PriceEntry> {
-        guard kind(vatPermille: read.value.prices.vatPermille) != .totalWithVAT else { return read }
-        var record = read.record
-        record.value.prices = apply(record.value.prices)
-        return CacheRead(record: record, origin: read.origin)
+        CacheRead(record: apply(read.record), origin: read.origin)
     }
 
     /// The same in a line's words: "spot price only", "incl. VAT".

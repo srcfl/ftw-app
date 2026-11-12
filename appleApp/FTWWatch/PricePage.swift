@@ -11,7 +11,7 @@ struct PricePage: View {
     var body: some View {
         TimelineView(.everyMinute) { timeline in
             let nowMs = timeline.date.timeIntervalSince1970 * 1000
-            let m = PriceGlance.moment(model.context?.prices.map { CacheRead(record: $0, origin: .app) }, atMs: nowMs)
+            let m = PriceGlance.moment(model.context?.prices.map { CacheRead(record: $0, origin: .app) }, shown: model.context?.priceShown ?? PriceShown(), atMs: nowMs)
             OnePage {
                 VStack(alignment: .leading, spacing: 3) {
                     if let price = m.priceText {

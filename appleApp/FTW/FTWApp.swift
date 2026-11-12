@@ -10,7 +10,8 @@ struct FTWApp: App {
     @State private var app: AppModel
     /// Dark unless the person picks otherwise in Home.
     @AppStorage(Appearance.key) private var appearance = Appearance.standard
-    /// The price this phone shows, which the price widget shows too.
+    /// The price this phone shows, which the price widget and the watch
+    /// show too.
     @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
     @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
     @Environment(\.scenePhase) private var scenePhase
@@ -104,6 +105,7 @@ struct FTWApp: App {
                 // own sheet.
                 .onChange(of: PriceShown(fees: fees, vat: vat)) {
                     WidgetCenter.shared.reloadTimelines(ofKind: PriceGlance.kind)
+                    WatchBridge.shared.cacheWritten()
                 }
                 .onOpenURL { app.offer($0.absoluteString) }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in

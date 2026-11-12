@@ -45,7 +45,7 @@ struct FaceTimeline: TimelineProvider {
 
     private func entries(now: Date) -> [FaceEntry] {
         let kept = Kept.read()
-        return WatchGlance.faces(plan: kept.plan, prices: kept.prices, now: kept.now, nowMs: now.timeIntervalSince1970 * 1000)
+        return WatchGlance.faces(plan: kept.plan, prices: kept.prices, now: kept.now, shown: PriceShown.stored(in: PriceShown.defaults), nowMs: now.timeIntervalSince1970 * 1000)
             .map { FaceEntry(date: Date(timeIntervalSince1970: $0.atMs / 1000), face: $0) }
     }
 }

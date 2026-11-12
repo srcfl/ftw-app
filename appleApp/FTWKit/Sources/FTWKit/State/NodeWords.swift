@@ -450,7 +450,7 @@ public enum NodeWords {
         "With grid fee and tax": "Med nätavgift och skatt",
         "With VAT": "Med moms",
         "Your box does not say its VAT rate yet, so FTW shows the price it has and says which.": "Boxen anger inte sin moms än, så FTW visar det pris den har och säger vilket.",
-        "Now, the plan, the price and the price widget on this phone. The watch shows the total with VAT.": "Nu, planen, priset och priswidgeten i den här telefonen. Klockan visar totalpriset med moms.",
+        "Now, the plan, the price, the price widget and the watch show this price.": "Nu, planen, prisvyn, priswidgeten och klockan visar det här priset.",
 
         // How the app looks
         "Appearance": "Utseende",

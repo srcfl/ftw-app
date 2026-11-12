@@ -348,7 +348,9 @@ The rules below put these into practice.
   does not send its rate gets the price the phone has, under its own name.
   The choice lives in the App Group's defaults (`PriceShown.defaults`), so
   the price widget shows and names the same price; the app reloads it when
-  the choice moves. The watch still shows the total with VAT.
+  the choice moves. The watch gets it in its context
+  (`WatchContext.priceShown`) and keeps it in its own group, so its pages
+  and complications show the same price, also through FTW Cloud.
 - **One word pair for the battery.** It *charges* or *discharges*
   (Swedish *laddar* and *laddar ur*), in every tense and every view: Now's
   ring and node view, the node's axes, History's "charged · discharged",

@@ -17,7 +17,7 @@ public enum WatchShare {
     /// `signedOut` says why there is no home: the phone signed out or was
     /// never paired, so the watch forgets; else the phone is still opening
     /// its home and the watch keeps what it has.
-    public static func context(_ home: HomeModels?, isDemo: Bool, signedOut: Bool = false, receipt: WatchReceipt? = nil, link: WatchLink? = nil, nowMs: Double) -> WatchContext {
+    public static func context(_ home: HomeModels?, isDemo: Bool, signedOut: Bool = false, receipt: WatchReceipt? = nil, link: WatchLink? = nil, shown: PriceShown? = nil, nowMs: Double) -> WatchContext {
         guard let home else { return signedOut ? .signOut(sentAtMs: nowMs) : .opening(sentAtMs: nowMs) }
         let key = homeKey(home)
         var ctx = WatchContext(
@@ -32,6 +32,7 @@ public enum WatchShare {
             sentAtMs: nowMs
         )
         ctx.link = link
+        ctx.priceShown = shown
         return ctx
     }
 
