@@ -47,6 +47,11 @@ public object Theme {
         @Composable @ReadOnlyComposable
         get() = LocalPalette.current
 
+    /** Whether the look on screen is dark. Only the dark look glows. */
+    public val dark: Boolean
+        @Composable @ReadOnlyComposable
+        get() = palette.ground == Palette.Dark.ground
+
     public val ground: Color
         @Composable @ReadOnlyComposable
         get() = palette.ground
