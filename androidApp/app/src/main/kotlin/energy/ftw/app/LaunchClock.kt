@@ -16,8 +16,9 @@ import energy.ftw.kit.support.ProcessClock
  * adb logcat -s FTWLaunch
  * ```
  *
- * Now calls `reportFullyDrawn` at the first content as well, so
- * Macrobenchmark's `StartupTimingMetric` reports the time to it.
+ * Now reports the start done at the first content as well
+ * ([reportFullyDrawn]), so Macrobenchmark's `StartupTimingMetric` reports
+ * the time to it.
  */
 internal object LaunchClock {
     const val TAG: String = "FTWLaunch"
@@ -37,5 +38,27 @@ internal object LaunchClock {
     /** Once per event: the first frame, the first content. */
     fun mark(event: String) {
         ProcessClock.markOnce(event)
+    }
+
+    private val fullyDrawn = Once()
+
+    /**
+     * Once per process, as the marks are: [report] calls the activity's
+     * `reportFullyDrawn`, and an activity made again by a rotation does
+     * not report a second start.
+     */
+    fun reportFullyDrawn(report: () -> Unit) {
+        fullyDrawn.run(report)
+    }
+}
+
+/** Runs the first action it is given and no other. */
+internal class Once {
+    private var done = false
+
+    fun run(action: () -> Unit) {
+        if (done) return
+        done = true
+        action()
     }
 }

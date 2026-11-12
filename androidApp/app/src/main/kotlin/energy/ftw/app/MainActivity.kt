@@ -44,20 +44,15 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val app = AppProcess.model(applicationContext, options)
-        // The app's life as the iPhone's scene phase: resumed is active,
-        // paused is inactive (a glance at the shade or the recents, or the
-        // way back), and stopped is the background, which closes the
-        // session. A rotation stops this activity without leaving the
-        // screen, so it closes nothing.
+        // The app's life as the iPhone's scene phase, one for the process.
+        val phase = AppProcess.phase
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 when (event) {
-                    Lifecycle.Event.ON_RESUME -> app.setVisible(true)
-                    Lifecycle.Event.ON_PAUSE -> app.glance()
-                    Lifecycle.Event.ON_STOP -> if (!isChangingConfigurations) {
-                        app.setVisible(false)
-                        app.suspend()
-                    }
+                    Lifecycle.Event.ON_START -> phase.started()
+                    Lifecycle.Event.ON_RESUME -> phase.resumed()
+                    Lifecycle.Event.ON_PAUSE -> phase.paused()
+                    Lifecycle.Event.ON_STOP -> phase.stopped(isChangingConfigurations)
                     else -> Unit
                 }
             },
@@ -77,14 +72,28 @@ class MainActivity : ComponentActivity() {
 
 /**
  * The process's one app model, made by the first activity and kept across
- * a rotation, as the iPhone's `FTWApp` makes its own in `init`. Pairing,
- * passkeys and the real socket come with step A3; until then nothing is
- * paired, and the app opens the simulated home, as `-FTWDemo YES` does.
+ * a rotation, as the iPhone's `FTWApp` makes its own in `init`, and the
+ * one scene phase every activity reports to. Pairing, passkeys and the
+ * real socket come with step A3; until then nothing is paired, and the
+ * app opens the simulated home, as `-FTWDemo YES` does.
+ *
+ * The launch extras that shape the model (`demoCache`, `demoQuiet`) are
+ * read once per process, from the launch that made it, as the iPhone
+ * reads its arguments once per process. A later launch into the same
+ * process changes the look and the language, which each activity reads,
+ * but not the demo.
  */
 internal object AppProcess {
     private var model: AppModel? = null
+    private var made: AppPhase? = null
 
-    fun model(context: Context, options: LaunchOptions): AppModel = model ?: make(context, options).also { model = it }
+    fun model(context: Context, options: LaunchOptions): AppModel = model ?: make(context, options).also { app ->
+        model = app
+        made = AppPhase(visible = app::setVisible, glance = app::glance, background = app::suspend)
+    }
+
+    /** The scene phase; there once [model] has made the model. */
+    val phase: AppPhase get() = checkNotNull(made) { "the app model comes first" }
 
     private fun make(context: Context, options: LaunchOptions): AppModel {
         LaunchClock.install()
