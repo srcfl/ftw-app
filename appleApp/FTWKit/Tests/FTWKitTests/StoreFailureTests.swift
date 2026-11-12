@@ -116,6 +116,21 @@ final class FlakyStore: SecureStore {
             try await Pairing(vault: Vault(store: noSites), sites: SiteList(store: noSites), passkeys: nil).pair(scanned: EnrollmentTests.v3)
         }
         #expect(SiteList(store: noSites).all().isEmpty)
+
+        // A record the store will not take back leaves the one it holds.
+        let later = FlakyStore()
+        let kept = Vault(store: later)
+        let local = try kept.localWrappingKey()
+        _ = try kept.deviceKey(local)
+        try kept.addCredential(current: local, next: WrappingKey(credentialID: "Y3JlZC0x", source: .prf, key: randomBytes(32)))
+        let held = later.get(Vault.vaultKey)
+        later.refuses = { $0 == Vault.vaultKey }
+        #expect(throws: SecureStoreUnavailable.self) {
+            try kept.addCredential(current: local, next: WrappingKey(credentialID: "Y3JlZC0y", source: .prf, key: randomBytes(32)))
+        }
+        #expect(throws: SecureStoreUnavailable.self) { try kept.removeCredential("Y3JlZC0x") }
+        #expect(throws: SecureStoreUnavailable.self) { try kept.restoreDeviceKey(local, scalar: kept.exportDeviceSecret(local)) }
+        #expect(later.get(Vault.vaultKey) == held)
     }
 
     // MARK: What the person sees
@@ -134,6 +149,10 @@ final class FlakyStore: SecureStore {
         #expect(app.home == nil)
         #expect(passkeys.registrations == 0 && passkeys.assertions.isEmpty)
         #expect(store.writes.isEmpty, "\(store.writes)")
+
+        // Asked on its own, enrolling stops before the passkey sheet too.
+        await #expect(throws: SecureStoreUnavailable.self) { try await app.vault.enrollWrappingKey(passkeys) }
+        #expect(passkeys.registrations == 0)
     }
 
     /// A home the store did not keep is not opened: pairing says to try
