@@ -48,6 +48,21 @@ class StatusLineTests {
         }
     }
 
+    /**
+     * New on Android: live with nobody known to control the home says LIVE
+     * and nothing after it. NowSiteTests cannot reach this through the
+     * site model, so this pins it.
+     */
+    @Test
+    fun liveWithNothingKnownSaysLiveAlone() {
+        AppWords.withLanguage(Language.EN) {
+            val live = line(Reach.Live, Control.Unknown)
+            assertEquals("LIVE", live.text)
+            assertEquals(Dot.LIT, live.dot)
+            assertEquals(Opens.CONTROL, live.opens)
+        }
+    }
+
     /** Anything not live is a hollow ring and the clock time of the oldest reading on screen. It holds still while the clock moves. */
     @Test
     fun notLiveIsAHollowRingAndAClockTime() {

@@ -170,6 +170,8 @@ class BoxAPITests {
     @Test
     fun anAnswerStandsWhileItsNameHolds() = runTest {
         val home = Streaming(this)
+        // The site's own timers, counted before the ask exists.
+        val pending = home.scheduler.pendingCount
         var name: String? = "quarter 1"
         var asked = 0
         val ask = LiveAsk(home.site, this, want = { name }, ask = { asked += 1 })
@@ -184,8 +186,8 @@ class BoxAPITests {
         home.change()
         runCurrent()
         assertEquals(2, asked)
-        // The ask holds no timer of its own: stopping it leaves the site's.
-        val pending = home.scheduler.pendingCount
+        // The ask holds no timer of its own: once stopped, the site's are
+        // all that wait, as many as before the ask was made.
         ask.stop()
         assertEquals(pending, home.scheduler.pendingCount)
     }
