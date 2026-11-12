@@ -22,8 +22,8 @@ the README, delete it.
 - **One screen:** Now, with the ring of light, on a scripted demo home.
 - **Nothing has run on a real phone.** You are the first. Everything
   below marked "emulator" is a floor for the code, not a phone's figure.
-- **Nothing is merged.** Five stacked draft pull requests wait for Fredrik's
-  word.
+- **It is on `main`.** Fredrik had the five stacked pull requests merged as
+  one change, #189, on 12 November 2026.
 
 ## Run it
 
@@ -31,8 +31,8 @@ Read `README.md`, "Android: build, test and run"; it is written for a
 clean machine. In short:
 
 ```bash
-git fetch origin
-git switch android-agents-base
+git switch main
+git pull
 cd androidApp
 ./gradlew verify                 # every JVM test, lint, a debug build
 ./gradlew :app:installRelease    # onto the connected phone
@@ -147,8 +147,10 @@ Keep to this; it is why the code can be trusted without a phone.
 
 ## The pull requests
 
-Stacked: each builds on the one above it. None is merged; a merge needs
-Fredrik's word.
+The work was reviewed as five stacked pull requests, each built on the one
+above it in this table. On 12 November 2026 the top one, #189, was merged
+to `main` as one change, and #185 to #188 were closed as included. Their
+descriptions hold the evidence for each step.
 
 | Pull request | Branch | Holds |
 |---|---|---|
@@ -158,12 +160,10 @@ Fredrik's word.
 | [#188](https://github.com/srcfl/ftw-app/pull/188) | `android-a2-site` | A2: the carriers, the session, how a model is watched |
 | [#189](https://github.com/srcfl/ftw-app/pull/189) | `android-agents-base` | The common `AGENTS.md` base, the platform guides, this note |
 
-`android-agents-base` is the top and holds everything. Work from it.
-
-The repo squash-merges. A squash of a lower pull request makes the ones
-above it conflict, so merge the stack from the bottom, bringing `main`
-into the next branch each time, or merge the top one as a single change.
-Agree which with Fredrik before the first merge.
+Work from `main`. A merge needs Fredrik's word. The repo squash-merges, and
+a squash of a lower pull request makes the ones above it conflict, so a
+stack goes in by merging its top pull request as one change and closing
+the rest as included.
 
 ## What comes next
 
@@ -175,7 +175,9 @@ The steps are in `androidApp/AGENTS.md`. Where they stand:
   box (`FTWDemo`, 2,900 lines). The simulated box speaks the real protocol
   through a loopback carrier, so it replaces the scripted demo home
   (`energy.ftw.app.demo`, written to be deleted in one go) and exercises
-  the session for real.
+  the session for real. A session Fredrik started on 12 November is
+  porting this on branch `android-a2-models`; look for its pull request
+  before you begin on the same files.
 - **A3, pairing and live.** `:kit` already holds the logic behind narrow
   interfaces that `:app` must fill in: `PasskeyAuthenticator` (Credential
   Manager with PRF, RP ID `app.ftw.energy`), `SecureStore` (a Keystore
@@ -213,8 +215,7 @@ Three things outside this repo block parts of that:
   in `LocalPairing`. That is a decision, not a detail.
 - **The mono typeface.** Apple's fonts may not ship. The mono layer uses
   the system's monospace for now, named in one place in `:charts`.
-- **Notifications through Google**, the Play and Firebase accounts, and
-  the order and manner of merging the stack.
+- **Notifications through Google**, and the Play and Firebase accounts.
 
 ## Found on the way, for the iPhone app
 
