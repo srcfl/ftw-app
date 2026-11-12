@@ -1,19 +1,35 @@
 package energy.ftw.kit.protocol
 
+import energy.ftw.demo.SimulatedBox
+import energy.ftw.demo.SimulatedHouse
+import energy.ftw.kit.format.CarFlowTests
 import energy.ftw.kit.format.Loadpoint
 import energy.ftw.wire.protocol.decodeCbor
 import energy.ftw.wire.support.bytesFromHex
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
- * The decoding test of PlanPushTests.swift. The rest of that file follows
- * a pushed plan through the chargers' model and the demo box, and comes
- * with them.
+ * The plan reaches the car the moment the box replans. A box that pushes
+ * its plan redraws each car from the push; an older box is read once when
+ * FTW Cloud says a cable went in, each quarter while a car is plugged in,
+ * and every 15 s while it says the plan is being made.
+ *
+ * Left out: `anOldBoxIsReadOnceWhenFTWCloudSaysTheCableWentIn`, whose
+ * cable comes as FTW Cloud's car record (`site.cloudCars`, `CarEntry`: A9),
+ * and `anOldBoxMakingItsPlanIsAskedEvery15s`, which needs a plan without
+ * chargers in the session before the chargers' model reads on its own
+ * clock, and only the plan model asks for one (`PlanModel`, A6). Lines
+ * left out of a ported test are marked where they stood.
  */
 class PlanPushTests {
+    private fun reads(box: SimulatedBox): Int = box.receivedRequests.count { it == "GET /api/loadpoints" }
+
     /** The bytes srcfl/ftw pins in TestThePlanWithChargersVector. */
     @Test
     fun thePlanWithChargersDecodesFromTheBoxsBytes() {
@@ -36,5 +52,128 @@ class PlanPushTests {
         // empty list.
         assertNull(Plan.from(Plan(rev = 1uL, uptimeMs = 0.0, slots = emptyList(), stale = false, ceilingW = null).wire).chargers)
         assertEquals(plan, Plan.from(plan.wire))
+    }
+
+    @Test
+    fun aPushedPlanMovesTheCarsWindowsWithoutARead() = runTest {
+        val rig = CarFlowTests.Rig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        val box = assertNotNull(rig.box)
+        home.loadpoints.activate()
+        rig.run(1_500.0)
+        assertEquals(1, reads(box))
+        val before = assertNotNull(home.loadpoints.windows["garage"]?.firstOrNull())
+
+        // The car's level moves on the box, its goal stays: the box replans
+        // and pushes, pending at once and then the new plan.
+        box.house.carSocFraction = 0.05
+        box.replan()
+        rig.run(150.0)
+        assertEquals(true, home.loadpoints.points.firstOrNull()?.planPending)
+        // The box goes on with the plan it has while it makes the next.
+        assertEquals(false, home.loadpoints.windows["garage"]?.isEmpty())
+        rig.run(850.0)
+        val after = assertNotNull(home.loadpoints.windows["garage"]?.firstOrNull())
+        assertTrue(after.toMs > before.toMs)
+        assertEquals(1, reads(box))
+        val car = assertNotNull(home.loadpoints.points.firstOrNull())
+        assertEquals(listOf(after), car.planWindows)
+        assertFalse(car.planPending)
+        assertNotNull(home.loadpoints.shortfallWh["garage"])
+        // Left out (A6, A9): Now's strip, the plan view and the watch draw
+        // from PlanShare, whose first charge ends where this window does,
+        // and the plan model holds the session's plan.
+
+        // Nothing reads the car again while the plan holds.
+        rig.run(60_000.0, step = 500.0)
+        assertEquals(1, reads(box))
+    }
+
+    /**
+     * A cable plugged in arrives on the pushed plan: the windows at once,
+     * and one read for the rest of the car.
+     */
+    @Test
+    fun aPlugInOnThePushIsReadOnceForTheRestOfTheCar() = runTest {
+        val rig = CarFlowTests.Rig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        val box = assertNotNull(rig.box)
+        box.setCarPluggedIn(false)
+        rig.run(1_000.0)
+        home.loadpoints.activate()
+        rig.run(1_500.0)
+        assertEquals(1, reads(box))
+        assertEquals(false, home.loadpoints.points.firstOrNull()?.pluggedIn)
+
+        box.setCarPluggedIn(true)
+        // The box says pending as the replan starts; the loopback takes
+        // 120 ms. The cable has landed, and the read it asks for has not
+        // reached the box yet.
+        rig.run(150.0)
+        assertEquals(1, reads(box))
+        assertEquals(true, home.loadpoints.points.firstOrNull()?.pluggedIn)
+        assertEquals(true, home.loadpoints.points.firstOrNull()?.planPending)
+        rig.run(1_500.0)
+        assertEquals(2, reads(box))
+        assertEquals(false, home.loadpoints.points.firstOrNull()?.planPending)
+        assertEquals(false, home.loadpoints.windows["garage"]?.isEmpty())
+        rig.run(60_000.0, step = 500.0)
+        assertEquals(2, reads(box))
+    }
+
+    /**
+     * A goal changed elsewhere (the box's page, another phone) moves the
+     * goal revision on the push: the car is read once for its new goal.
+     */
+    @Test
+    fun aGoalChangedElsewhereIsReadOnce() = runTest {
+        val rig = CarFlowTests.Rig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        val box = assertNotNull(rig.box)
+        home.loadpoints.activate()
+        rig.run(1_500.0)
+        // A first push gives the goal's revision.
+        box.replan()
+        rig.run(1_000.0)
+        assertEquals(1, reads(box))
+
+        box.house.schedule = SimulatedHouse.Schedule(0.95, 6 * 60, true, 0b0011111, 0.0)
+        box.replan()
+        rig.run(1_500.0)
+        assertEquals(2, reads(box))
+        assertEquals(95.0, home.loadpoints.points.firstOrNull()?.schedule?.socPct)
+        rig.run(60_000.0, step = 500.0)
+        assertEquals(2, reads(box))
+    }
+
+    /**
+     * A read the box answered before the cable went in, landing after the
+     * push that says it is in, leaves the cable in.
+     */
+    @Test
+    fun aReadOnTheWireKeepsTheCableANewerPushGave() = runTest {
+        val rig = CarFlowTests.Rig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        val box = assertNotNull(rig.box)
+        box.setCarPluggedIn(false)
+        rig.run(1_000.0)
+        home.loadpoints.activate()
+        rig.run(1_500.0)
+        assertEquals(false, home.loadpoints.points.firstOrNull()?.pluggedIn)
+
+        box.answerDelayMs = 2_000.0
+        home.loadpoints.reread()
+        rig.run(300.0)
+        assertEquals(2, reads(box))
+        box.setCarPluggedIn(true)
+        rig.run(1_000.0)
+        assertEquals(true, home.loadpoints.points.firstOrNull()?.pluggedIn)
+        // The answer made before the cable went in lands now.
+        rig.run(1_500.0)
+        assertEquals(true, home.loadpoints.points.firstOrNull()?.pluggedIn)
     }
 }

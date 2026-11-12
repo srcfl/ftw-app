@@ -246,8 +246,8 @@ class CloudSite(private val test: TestScope, noClock: Boolean = false) {
 }
 
 /**
- * The twin of SiteModelCloudTests.swift. Left out: `theWidgetsGetTheClouds
- * PricesAndCars`, which reads the widgets' records (A9).
+ * The twin of SiteModelCloudTests.swift. Lines left out of a ported test
+ * are marked where they stood.
  */
 class SiteModelCloudTests {
     /**
@@ -477,6 +477,58 @@ class SiteModelCloudTests {
         assertContentEquals(identity.boot, kept.boot)
         assertEquals(identity.sources, kept.sources)
         assertEquals(identity, CloudCache.decode(json)?.identity)
+    }
+
+    /**
+     * Prices and cars from the cloud go to the widgets, labelled as read
+     * through FTW Cloud. The widgets' records come with A9; until then the
+     * prices are checked where the site hands them on (`cloudPrices`), and
+     * the cars' half, FTW Cloud's chargers as the widgets' car record
+     * (`CarEntry`), is left out where it stood.
+     */
+    @Test
+    fun theWidgetsGetTheCloudsPricesAndCars() = runTest {
+        val w = CloudSite(this)
+        w.keepFromEarlierLaunch(gridW = null)
+        val t0 = w.at - w.at % 86_400_000
+        val prices = w.box.seal(
+            CloudWire.MSG_PRICES,
+            w.box.header(w.at) + listOf(
+                "zone" to Cbor.Text("SE3"), "currency" to Cbor.Text("SEK"), "t0Ms" to Cbor.int(t0), "slotMs" to Cbor.int(900_000),
+                "spotMinor" to Cbor.Array(listOf(Cbor.int(42), Cbor.Null, Cbor.int(40))),
+                "totalMinor" to Cbor.Array(listOf(Cbor.int(118), Cbor.Null, Cbor.int(115))),
+                "vatPermille" to Cbor.int(250),
+            ),
+        )
+        val lp = w.box.seal(
+            CloudWire.MSG_LP,
+            w.box.header(w.at) + listOf(
+                "controlRev" to Cbor.int(3),
+                "loadpoints" to Cbor.Array(
+                    listOf(
+                        Cbor.map(
+                            "id" to Cbor.Text("j3HZ"), "src" to Cbor.Text("m"), "plugged" to Cbor.Bool(true),
+                            "socPermille" to Cbor.int(430), "socSource" to Cbor.Text("vehicle"), "socAgeS" to Cbor.int(60),
+                            "targetPermille" to Cbor.int(800), "powerW" to Cbor.int(2100),
+                        ),
+                    ),
+                ),
+                "feedback" to Cbor.Array(emptyList()),
+            ),
+        )
+        w.service.held = listOf(w.live(gridW = 1000), prices, lp)
+        w.open()
+        w.connectCloud()
+        w.run(60.0)
+        // The widgets' price record, as the site hands it on.
+        val p = assertNotNull(w.site.cloudPrices)
+        assertEquals(StampOrigin.CLOUD, p.origin)
+        assertEquals(2, p.value.prices.slots.size)
+        assertEquals(118.0, p.value.prices.slots.firstOrNull()?.totalMinor)
+        // The box's VAT rate rides with them, for the price this phone shows.
+        assertEquals(250, p.value.prices.vatPermille)
+        // Left out (A9): the widgets' car record, read through FTW Cloud,
+        // with the car at 43 % and plugged in.
     }
 
     /** The background closes the session, as it closes the relay's. */
