@@ -50,8 +50,9 @@ The Android modules carry the iPhone's names, so a file finds its twin,
 and depend on each other as the Swift package's do: `:shared` stands
 alone, `:wire` uses `:shared`, `:kit` uses both and passes them on.
 `:demo` (FTWDemo) uses `:kit`, and `:benchmark` measures `:app`. The
-Layout table below lists each module. Today the Android app shows Now,
-fed by a scripted demo home.
+Layout table below lists each module. Today the Android app shows Now on
+the simulated home: the app model starts the simulated box from `:demo`,
+as the iPhone's demo does.
 
 Two taps: scan the QR on the box, Face ID / biometrics, the house.
 
@@ -190,14 +191,14 @@ ceiling for a Pixel needs a run on a phone once the app has content (step A2).
 | `./gradlew :kit:test` (JDK 21) | Green: 57 tests |
 | `./gradlew :devicecheck:connectedDebugAndroidTest` | Green: 15 tests on the `FTW_Floor` emulator, Android 13 (API 33) |
 
-**A2, Now with the ring (12 November 2026, in progress)**
+**A2, Now with the ring (12 November 2026)**
 
 - Now in `:app`: the home's name, the mono status line, the ring with its
   four quarters, the corner labels and the home's use in the middle. The
   plan, the price, the totals, the fuse and the tabs come later.
-- A scripted demo home feeds it: 64 seconds with a reading each second,
-  shown as `● DEMO · SIMULATED HOME`, never as a real home. It goes
-  silent from second 52 to 59, so live ends and the ring cools.
+- A scripted demo home fed it at first: 64 seconds with a reading each
+  second, shown as `● DEMO · SIMULATED HOME`. The simulated box replaced
+  it the same day (below).
 - `:benchmark` measures ten seconds of Now with the ring running
   (`NowFrameBenchmark`). The release build's Baseline Profile and Startup
   Profile now come from the app with Now in it.
@@ -235,6 +236,55 @@ these yet.
 |---|---|
 | `./gradlew :kit:test` (JDK 21) | Green: 204 tests |
 | `./gradlew verify` (JDK 21), after the merge with Now | Green: 401 JVM tests (`:wire` 123, `:shared` 51, `:kit` 204, `:demo` 1, `:charts` 10, `:app` 12), lint clean, debug APK built |
+
+**A2, the home's models and the simulated box (12 November 2026)**
+
+- `:kit` holds the iPhone's models of a home, each file named after its
+  Swift twin: `SiteModel` with FTW Cloud's half, `HomeCache`, `Stamped`,
+  `HouseholdClock`, `ModeModel`, `ControlCheck`, `SourcesModel`,
+  `LoadpointsModel`, the models of `NowModels.swift` with `PriceModel`,
+  and `AppModel` with `HomeModels` and `NodeModels`, over the whole format
+  layer they read (`EV`, `AppWords`, `ControlFeedback`, `PlanNow`,
+  `Explanation`). Members that need a later step's type are left out, not
+  faked; each port's commit names them.
+- `:demo` holds the whole simulated box: the house, its history, grid day,
+  journal, cars, FTW Cloud's copy, access, and the loopback carrier.
+  `:kit`'s tests run the session and the models on it, as the Swift tests
+  do; the test box that stood in for it is gone.
+- `:app` starts the simulated box through the app model, as
+  `FTWApp.swift` does, and Now reads the real models. The scripted demo
+  home is gone. The status line says `● DEMO · SIMULATED HOME` once the
+  simulated stream runs. With `demoCache` the demo keeps its sealed cache
+  in `KeystoreStore`, the Android `SecureStore`, and a cold start paints
+  it before the box answers.
+- Every port had a second agent read it line by line against the Swift.
+  No review found a blocker; what they found is fixed, each fix with a
+  test. Faults found in the Swift are listed in `androidApp/HANDOVER.md`.
+
+| Check | Result |
+|---|---|
+| `./gradlew verify` (JDK 21) | Green: 622 JVM tests (`:wire` 123, `:shared` 51, `:kit` 399, `:demo` 6, `:app` 33, `:charts` 10), lint clean, debug APK built |
+| `./gradlew :app:assembleRelease` | R8 on, APK 2.27 MB; with no launch extras it opens on the simulated home with the ring running |
+| Cold start, release build, `FTW_Pixel` emulator, from `FTWLaunch` in logcat | No cache: first frame 89 ms, first live reading 490 ms, first content 516 ms. With `demoCache`, second cold start: first frame and first content 89 ms (the cache), first live reading 491 ms; third: 96 and 97 ms, live 453 ms |
+| `StartupBenchmark`, emulator, 10 runs each | Time to initial display, median: 124 ms with the Baseline Profile (119 to 134), 142 ms with no compilation (133 to 211). From the cache, time to full display equals time to initial display in every run: median 136 ms (127 to 227) |
+| `NowFrameBenchmark`, emulator, 5 runs of 10 s | 597 frames a run; CPU per frame P50 2.3 ms, P90 2.9 ms, P99 4.0 ms; overrun P50 −11.1 ms, P99 −6.1 ms: no missed frame at the 99th percentile |
+
+The live reading comes about 400 ms after the first frame because the
+loopback carrier holds each frame 120 ms each way, as the iPhone's does,
+to behave like a real box; it is not the app's own time. The emulator's
+figures are a floor for the code, not a phone's. The benchmarks ran on
+the build before the last fixes to `KeystoreStore`; the logcat figures
+are from the final build.
+
+**Not proven yet**
+
+- Anything on a phone: frame times at 120 Hz, the Keystore without user
+  authentication, the backup exclusion, cold start on real storage.
+- A real box: pairing, passkeys and the socket are step A3.
+- For about half a second before the simulated stream runs, the status
+  line reads as connecting, or as the cache with `NOT LIVE · AS OF`, with
+  no `DEMO`. The iPhone does the same (`StatusLine.facts` takes a demo that
+  is not streaming as connecting); both apps owe the fix together.
 
 **Pinned versions** (newest stable on 12 November 2026, in
 `androidApp/gradle/libs.versions.toml`)
@@ -342,15 +392,17 @@ iPhone's launch arguments, for screenshots, recordings and benchmarks:
 |---|---|---|
 | `appearance` | `dark`, `light`, `system` | `dark`, as the app opens |
 | `language` | `en`, `sv` | the phone's language |
-| `demoAt` | the second of the demo's 64 s loop to open on | `0` |
+| `demoCache` | `true`: the demo keeps its sealed cache like a paired home, so the next cold start paints it first (`-FTWDemoCache YES`) | off: the demo writes nothing |
+| `demoQuiet` | seconds: the simulated box goes quiet for that long, then streams as long, in turn, so live ends, the ring cools and lights again (`-FTWDemoQuiet 8`) | off |
 
 ```bash
 adb shell am start -S -n energy.ftw.app/.MainActivity \
-  --es appearance light --es language sv --ei demoAt 16
+  --es appearance light --es language sv --ez demoCache true --ei demoQuiet 8
 ```
 
-Second 16 has every arc live; the stream goes silent from 52 to 59, and
-live ends at 54.
+The extras are read once per process. None points the app at a server or
+a key, so they work in the release build, where Android is measured; on
+iPhone the same arguments exist in a Debug build alone.
 
 **Run on a phone.** Turn on Developer options and USB debugging on the
 phone, connect it and accept the key prompt. `adb devices` should list it.
@@ -359,19 +411,25 @@ The release build is closer to what users get: `./gradlew :app:installRelease`.
 It is signed with the debug key for now.
 
 **Install a test build.** You get a file such as
-`ftw-android-0.1.0-ring-demo.apk`. With the Pixel on USB debugging, run:
+`ftw-android-0.2.0-simulated-home.apk`. With the Pixel on USB debugging,
+run:
 
 ```bash
-adb install -r ftw-android-0.1.0-ring-demo.apk
+adb install -r ftw-android-0.2.0-simulated-home.apk
 ```
 
 Or copy the file to the phone, open it, and let Android install apps from
 the app that opened it.
 
-The build shows Now for a scripted demo home: a 64-second loop of made-up
-readings. It needs no box, no pairing and no network. Look at:
+The build shows Now for the simulated home: the iPhone's demo box, run in
+the app, speaking the real protocol to the app's own session. It needs no
+box, no pairing and no network. Look at:
 
-- the ring: does the light run smooth, with no stutter?
+- the ring: does the light run smooth, with no stutter? Start it with
+  `--ei demoQuiet 8` to see live end and come back every 8 seconds.
+- the cache: start it twice with `--ez demoCache true`, leaving the
+  first run on screen for 15 seconds or sending it home; the second cold
+  start shows the last readings at once, dated, before the box answers.
 - the figures: do they roll from one value to the next, with no jumps?
 - a large font size (Settings › Display › Font size): does the screen
   still hold together?
@@ -396,8 +454,10 @@ without it the benchmark refuses to run:
 The first command runs the benchmarks; add
 `-Pandroid.testInstrumentationRunnerArguments.class=energy.ftw.benchmark.StartupBenchmark`
 (or `NowFrameBenchmark`) to run one class alone. `StartupBenchmark`
-measures cold start with and without the Baseline Profile, 10 iterations
-each. `NowFrameBenchmark` measures ten seconds of Now with the ring running
+measures cold start with and without the Baseline Profile, and from the
+demo's cache (`coldStartFromCache`), 10 iterations each; the app reports
+itself fully drawn at its first content, so time to full display is the
+time to the cached or live home. `NowFrameBenchmark` measures ten seconds of Now with the ring running
 (`FrameTimingMetric`). Both write their figures to
 `benchmark/build/outputs/connected_android_test_additional_output/benchmarkRelease/connected/<device>/energy.ftw.benchmark-benchmarkData.json`.
 The second command writes the Baseline Profile and Startup Profile under
@@ -418,7 +478,7 @@ figure is a floor for the code, not a phone's figure.
 | `androidApp/` | The Android app's own Gradle root: wrapper, `settings.gradle.kts`, `gradle/libs.versions.toml` |
 | `androidApp/wire`, `shared`, `kit`, `demo` | Pure Kotlin on the JVM, twins of FTWWire, FTWShared, FTWKit and FTWDemo. `:shared` stands alone, `:wire` uses `:shared`, `:kit` uses both, `:demo` uses `:kit` |
 | `androidApp/charts` | Compose: palette, type and chart drawing, twin of FTWCharts. No module uses it but `:app` |
-| `androidApp/app` | The Android app, `energy.ftw.app`: Now in `now/`, the scripted demo home in `demo/`. Uses `:kit`, `:demo` and `:charts` |
+| `androidApp/app` | The Android app, `energy.ftw.app`: Now in `now/`, the Keystore store in `platform/`, the app model's owner in `MainActivity.kt`. Uses `:kit`, `:demo` and `:charts` |
 | `androidApp/benchmark` | Cold start and Now's frames (Macrobenchmark), and the Baseline Profile generator |
 | `androidApp/devicecheck` | `:wire`'s and `:shared`'s known answers and shared vectors, run on a device |
 | `protocol/registry.yaml` | Names shared with the box |
