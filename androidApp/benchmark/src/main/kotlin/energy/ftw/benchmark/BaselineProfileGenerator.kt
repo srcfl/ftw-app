@@ -24,5 +24,7 @@ class BaselineProfileGenerator {
     ) {
         pressHome()
         startActivityAndWait()
+        // Now with the ring running, so its drawing is in the profile.
+        Thread.sleep(3_000)
     }
 }
