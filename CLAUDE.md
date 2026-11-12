@@ -335,6 +335,10 @@ The rules below put these into practice.
   6 or 8 times a power of ten), with grid lines and figures at half the
   top and the top where there is room. Now's strip carries the price now
   on as a dashed line. A price below zero hangs under the zero line.
+  Over the strip, the price now holds the header's one chevron and opens
+  the price view; the strip under it opens the plan (xorath, 11 Nov 2026:
+  the chevron beside the price's name opened the plan, and the price that
+  opened the price looked like plain text).
   Which price is a choice on the phone (Settings › Price shown, Fredrik,
   1 Nov 2026): with or without the grid fee and tax, with or without VAT
   (`PriceShown`, from `spotMinor`, `totalMinor` and the box's
