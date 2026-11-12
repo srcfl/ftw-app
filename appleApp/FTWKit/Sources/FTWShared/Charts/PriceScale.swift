@@ -36,6 +36,30 @@ public struct PriceScale: Equatable, Sendable {
         self.currency = currency
     }
 
+    /// Three to five round prices from zero to the top, for a chart with
+    /// room for a y axis: 25, 50, 75, 100 under a top of 100; 50, 100, 150
+    /// under 150. Steps of 1, 2, 2.5 or 5 times a power of ten in the unit
+    /// drawn, four when they can be (xorath, 11 Nov 2026: the price view
+    /// had no axis to read a price off).
+    public var ticks: [Double] {
+        let unit = PriceUnits.unit(currency).scale
+        let t = top * unit
+        guard t > 0, t.isFinite else { return [] }
+        let decade = pow(10, floor(log10(t)))
+        var best: Double?
+        for k in [-2.0, -1, 0] {
+            for m in [1.0, 2, 2.5, 5] {
+                let step = m * decade * pow(10, k)
+                let n = t / step
+                guard abs(n - n.rounded()) < 1e-6, (3...5).contains(Int(n.rounded())) else { continue }
+                if let b = best, abs(t / b - 4) <= abs(n - 4) { continue }
+                best = step
+            }
+        }
+        let step = best ?? t / 2
+        return stride(from: step, through: t * (1 + 1e-9), by: step).map { $0 / unit }
+    }
+
     /// Where `minor` sits: 0 at the bottom, 1 at the top.
     public func fraction(_ minor: Double) -> Double {
         guard top > bottom else { return 0 }

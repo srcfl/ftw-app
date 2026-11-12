@@ -181,7 +181,8 @@ native, and smooth enough to impress.
   The live curve glides over each second, except under Reduce Motion or
   in Low Power Mode.
 - **Four tabs** (Ring / Quiet step 3, 24 Oct 2026), the system's
-  `TabView`: Now, Plan, History and Home (`HomeTab`). Each keeps its own
+  `TabView`: Now, Plan, History and Settings (`HomeTab`, "Inställningar",
+  a cog; named Home it read as the start page, xorath, 11 Nov 2026). Each keeps its own
   stack, and a second tap on a tab takes it to its top. The car on the ring
   opens the car view, with Charge now at its foot (xorath, 6 Nov 2026).
   History tells today: the savings, then a row per node with its energy in
@@ -337,7 +338,13 @@ The rules below put these into practice.
   Which price is a choice on the phone (Home › Price shown, Fredrik,
   1 Nov 2026): with or without the grid fee and tax, with or without VAT
   (`PriceShown`, from `spotMinor`, `totalMinor` and the box's
-  `vatPermille`). Every chart that shows it says which, and a box that
+  `vatPermille`), and over the price view's chart, where it is a menu of
+  the same two switches (xorath, 11 Nov 2026). The price view reads like
+  an instrument: dashed lines at three to five round prices
+  (`PriceScale.ticks`) with their figures, an hour every three, a faint
+  rule at each midnight, and room before the first bar. A switch that is
+  on shows the live green (`OnSwitch`), since an ink track under a white
+  knob looked the same as off. Every chart that shows it says which, and a box that
   does not send its rate gets the price the phone has, under its own name.
 - **One word pair for the battery.** It *charges* or *discharges*
   (Swedish *laddar* and *laddar ur*), in every tense and every view: Now's

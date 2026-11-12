@@ -21,13 +21,26 @@ public struct PriceChart: Equatable, Sendable {
         public var label: String
     }
 
+    /// A grid line across the plot, in the unit drawn, with its figure.
+    public struct Line: Equatable, Sendable {
+        public var value: Double
+        public var label: String
+    }
+
     public var grid: SlotGrid
     /// Minor units per kWh, per slot; nil where no price is published yet.
     public var minor: [Double?]
     /// The same in the unit the chart draws (öre, cent).
     public var shown: [Double?]
     public var thirds: [Third?]
+    /// Zero at the foot and the round top of `PriceScale` over the dearest,
+    /// as every price in the app stands (Erik, 1 Nov 2026).
     public var domain: YDomain
+    /// The y axis: three to five round prices with their figures.
+    public var lines: [Line]
+    /// Each local midnight inside the window, where one day gives way to
+    /// the next.
+    public var midnights: [Double]
     /// The window's average, in the unit drawn, and as a figure: "101".
     public var meanShown: Double?
     public var meanText: String
@@ -135,8 +148,9 @@ public struct PriceChart: Equatable, Sendable {
             guard hi > lo else { return .middle }
             return v < lo + third ? .cheap : v >= lo + 2 * third ? .dear : .middle
         }
-        let shownKnown = shown.compactMap { $0 }
-        let domain = YDomain.stable(low: min(0, shownKnown.min() ?? 0), high: max(0, shownKnown.max() ?? 0))
+        let scale = PriceScale(known, currency: currency)
+        let domain = YDomain(lower: PriceUnits.display(scale.bottom, currency), upper: PriceUnits.display(scale.top, currency))
+        let lines = scale.ticks.map { Line(value: PriceUnits.display($0, currency), label: scale.label($0)) }
         let meanMinor = known.isEmpty ? nil : known.reduce(0, +) / Double(known.count)
 
         let unit = PriceUnits.unit(currency)
@@ -178,6 +192,13 @@ public struct PriceChart: Equatable, Sendable {
                 hours.append(Tick(ms: t, label: String(clock.label(t).prefix(2))))
             }
             t += hour
+        }
+
+        var midnights: [Double] = []
+        var m = clock.alignDown(fromMs, stepMs: hour) + hour
+        while m < toMs {
+            if clock.minuteOfDay(m) == 0 { midnights.append(m) }
+            m += hour
         }
 
         var when: [String] = [], figures: [String] = [], tags: [String] = [], doing: [String] = []
@@ -231,6 +252,8 @@ public struct PriceChart: Equatable, Sendable {
             shown: shown,
             thirds: thirds,
             domain: domain,
+            lines: lines,
+            midnights: midnights,
             meanShown: meanMinor.map { PriceUnits.display($0, currency) },
             meanText: meanMinor.map(figure) ?? "",
             cheapest: cheapest,

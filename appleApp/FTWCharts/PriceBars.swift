@@ -100,10 +100,13 @@ struct PricePaths {
     }
 }
 
-/// The app's price chart, drawn in one Canvas: bars in ink by thirds, the
-/// now slot in full ink with its rule, the average as a dotted rule with
-/// its figure in the right gutter, the cheapest two hours bracketed and
-/// named, tomorrow's slots as hatched stubs, and the hours under it.
+/// The app's price chart, drawn in one Canvas: dashed grid lines at three to
+/// five round prices with their figures in the right gutter, a faint rule
+/// at each midnight, bars in ink by thirds, the now slot in full ink with
+/// its rule, the average as a dotted rule with its figure in the gutter,
+/// the cheapest two hours bracketed and named, tomorrow's slots as hatched
+/// stubs, and the hours under it every three. A price can be read off it
+/// without a finger (xorath, 11 Nov 2026).
 struct PriceBarsDrawing: ChartDrawing {
     let chart: PriceChart
     let frame: ChartFrame
@@ -115,7 +118,8 @@ struct PriceBarsDrawing: ChartDrawing {
     /// The frame this chart draws in, for axis and kicker sizes; the right
     /// gutter holds the widest of `labels` (the average's word and figure).
     static func frame(axis: CGFloat, kicker: CGFloat, tag: CGFloat, labels: [String]) -> ChartFrame {
-        ChartFrame(top: tag * 1.35 + 6, bottom: 6 + 3 + kicker * 1.35 + 3 + axis * 1.35, trailing: ChartGutter.trailing(labels, size: axis))
+        ChartFrame(top: tag * 1.35 + 6, bottom: 6 + 3 + kicker * 1.35 + 3 + axis * 1.35, trailing: ChartGutter.trailing(labels, size: axis),
+                   leading: 8)
     }
 
     func draw(in g: inout GraphicsContext, size: CGSize) {
@@ -123,6 +127,28 @@ struct PriceBarsDrawing: ChartDrawing {
         let scale = max(g.environment.displayScale, 1)
         let px = 1 / scale
         let p = PricePaths(chart, plot: plot, scale: scale)
+        let map = YMap(domain: chart.domain, height: plot.height)
+
+        // The y axis: a dashed line at each round price, its figure in the
+        // gutter, unless the average's own figure sits there.
+        var grid = Path()
+        for line in chart.lines {
+            let y = ((plot.minY + map.y(line.value)) * scale).rounded() / scale + px / 2
+            grid.move(to: CGPoint(x: plot.minX, y: y))
+            grid.addLine(to: CGPoint(x: plot.maxX, y: y))
+            if let avg = p.averageY, abs(avg - y) < axis * 2.4 { continue }
+            let figure = g.resolve(ChartText.label(line.label, size: axis, color: Theme.ink3))
+            g.draw(figure, at: CGPoint(x: plot.maxX + 4, y: y), anchor: .leading)
+        }
+        g.stroke(grid, with: .color(Theme.ink.opacity(0.16)), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round, dash: [3, 3]))
+        // Where one day gives way to the next.
+        var days = Path()
+        for ms in chart.midnights {
+            let x = ((plot.minX + chart.grid.x(atMs: ms, width: plot.width)) * scale).rounded() / scale + px / 2
+            days.move(to: CGPoint(x: x, y: plot.minY))
+            days.addLine(to: CGPoint(x: x, y: plot.maxY))
+        }
+        g.stroke(days, with: .color(Theme.ink.opacity(0.22)), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round, dash: [1, 2]))
 
         g.fill(p.cheap, with: .color(Theme.ink.opacity(0.32)))
         g.fill(p.middle, with: .color(Theme.ink.opacity(0.5)))

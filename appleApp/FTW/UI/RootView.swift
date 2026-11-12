@@ -21,6 +21,7 @@ struct RootView: View {
         }
         .background(Theme.surface.ignoresSafeArea())
         .tint(Theme.accent)
+        .toggleStyle(OnSwitch())
         .onAppear { LaunchClock.mark("first frame") }
         .cloudConsent(app)
         #if DEBUG
@@ -286,4 +287,16 @@ struct FitCap: ViewModifier {
 
 extension View {
     func fitCap(_ cap: DynamicTypeSize) -> some View { modifier(FitCap(cap: cap)) }
+}
+
+/// A switch whose "on" can be seen. The app's tint is ink, and an ink
+/// track under the white knob left a switch on in the dark looking the
+/// same as off (xorath, 11 Nov 2026). On takes the live green, as iOS's
+/// own switches do.
+struct OnSwitch: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration)
+            .toggleStyle(.switch)
+            .tint(Theme.live)
+    }
 }

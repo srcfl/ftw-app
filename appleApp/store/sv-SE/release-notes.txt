@@ -1,4 +1,4 @@
-Nytt i 0.6.14: en ovanlig krasch när appen lades i bakgrunden eller öppnades bör vara borta. På en iPad som ligger ned står flödet och planen bredvid varandra på Nu, och bilens knappar tar mindre plats.
+Nytt i 0.6.14: prisdiagrammet har en prisaxel med linjer, en timme var tredje och ett märke vid midnatt. Välj priset direkt ovanför diagrammet: elpriset, eller totalpriset med nätavgift och skatt, med eller utan moms. Den sista fliken heter nu Inställningar, och dess reglage syns tydligt när de är på. En ovanlig krasch när appen lades i bakgrunden eller öppnades bör vara borta. På en iPad som ligger ned står flödet och planen bredvid varandra på Nu, och bilens knappar tar mindre plats.
 
 Nytt i 0.6.13: när du drar fingret längs ett diagram står det du läser ovanför diagrammet, där tummen inte skymmer det. Historik och besparingen visar gårdagens besparing: en dags besparing räknas när dagen är slut. Om appen visar appens nya villkor. Appen har nu Sourcefuls klientlicens, och de tidigare öppna versionerna finns kvar i ett publikt arkiv.
 

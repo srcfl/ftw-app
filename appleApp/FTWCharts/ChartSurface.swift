@@ -15,9 +15,11 @@ struct ChartFrame: Equatable {
     var top: CGFloat = 0
     var bottom: CGFloat = 0
     var trailing: CGFloat = 0
+    /// Room before the first slot, so a finger can reach it whole.
+    var leading: CGFloat = 0
 
     func plot(in size: CGSize) -> CGRect {
-        CGRect(x: 0, y: top, width: max(0, size.width - trailing), height: max(0, size.height - top - bottom))
+        CGRect(x: leading, y: top, width: max(0, size.width - leading - trailing), height: max(0, size.height - top - bottom))
     }
 }
 
