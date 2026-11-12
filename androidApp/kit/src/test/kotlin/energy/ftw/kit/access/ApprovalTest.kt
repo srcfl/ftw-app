@@ -1,10 +1,5 @@
 package energy.ftw.kit.access
 
-import energy.ftw.kit.AgentAdd
-import energy.ftw.kit.AgentRequest
-import energy.ftw.kit.AgentWiden
-import energy.ftw.kit.Caps
-import energy.ftw.kit.Principal
 import energy.ftw.kit.VectorFiles
 import energy.ftw.kit.checks.ApprovalVectors
 import energy.ftw.kit.checks.IdentityChecks

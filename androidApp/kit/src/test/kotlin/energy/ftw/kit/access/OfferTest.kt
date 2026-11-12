@@ -2,15 +2,14 @@
 
 package energy.ftw.kit.access
 
-import energy.ftw.kit.AccessWire
 import energy.ftw.kit.HttpReply
 import energy.ftw.kit.HttpRequest
 import energy.ftw.kit.HttpSend
-import energy.ftw.kit.Principal
 import energy.ftw.kit.VectorFiles
 import energy.ftw.kit.runNow
 import energy.ftw.shared.DebugBuildOnly
 import energy.ftw.wire.protocol.Cbor
+import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.support.Base64url
 import energy.ftw.wire.support.bytesFromHex
 import energy.ftw.wire.support.hex
@@ -30,9 +29,9 @@ import kotlin.test.assertTrue
  *
  * Ported: every test of the offer itself, its link, its code and its
  * keys. Two flow tests come over as tests of the lookup the flow calls
- * (`anAnsweredOfferIsRefused`, `aCodeFetchesItsOffer`). The rest drive
- * OfferFlow, AccessModel, AccessWords, AgentList or Grant.from, which are
- * not ported.
+ * (`anAnsweredOfferIsRefused`, `aCodeFetchesItsOffer`), and
+ * `theBoxSaysHowLongItTakes` reads `AgentList`. The rest drive OfferFlow,
+ * AccessModel, AccessWords or Grant.from, which are not ported.
  */
 class OfferTest {
     private val v = VectorFiles.approval.offer
@@ -251,6 +250,29 @@ class OfferTest {
         assertFalse("TICKET-1" in principal.toString(), principal.toString())
         val request = HttpRequest("https://cloud.test/oauth/requests?code=ABCDEFGH", headers = mapOf("Authorization" to "Bearer pw"), timeoutMs = 1)
         assertEquals("HttpRequest(GET https://cloud.test/oauth/requests)", request.toString())
+    }
+
+    /**
+     * agent.list's longestMs, read as the box sent it; a box from before it
+     * sends none.
+     */
+    @Test
+    fun theBoxSaysHowLongItTakes() {
+        val year: Long = 365 * 86_400_000L
+        val newer = AgentList.decode(
+            Cbor.map(
+                "agents" to Cbor.Array(emptyList()),
+                "longestMs" to Cbor.Map(
+                    listOf(
+                        Cbor.Entry(Cbor.Text(Contract.ROLE_AGENT), Cbor.int(year)),
+                        Cbor.Entry(Cbor.Text(Contract.ROLE_SUPPORT), Cbor.int(14 * 86_400_000L)),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(mapOf(Contract.ROLE_AGENT to year, Contract.ROLE_SUPPORT to 14 * 86_400_000L), newer.longestMs)
+        val older = AgentList.decode(Cbor.map("agents" to Cbor.Array(emptyList()), "requests" to Cbor.Array(emptyList()), "keys" to Cbor.Array(emptyList())))
+        assertTrue(older.longestMs.isEmpty())
     }
 
     // Helpers

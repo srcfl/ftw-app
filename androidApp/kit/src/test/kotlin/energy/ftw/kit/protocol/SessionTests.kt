@@ -38,8 +38,7 @@ private fun parts(url: java.net.URI): List<String> = url.path.split("/").filter 
 
 /**
  * The twin of SessionTests.swift: the whole stack (relay, Noise, session)
- * against a box in this process. The box is [energy.ftw.kit.carrier.TestBox],
- * which stands in for the iPhone's `SimulatedBox` until `:demo` has it.
+ * against a box in this process, the simulated box of `:demo`.
  */
 class SessionTests {
     @Test
