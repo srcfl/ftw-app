@@ -389,13 +389,25 @@ public object FlowPlan {
      */
     public data class RingArc(val track: Degrees, val lit: Degrees?)
 
+    /** Half a quarter's track, in degrees: what its arc lights at full fill on each side of its middle. */
+    public const val RING_HALF: Double = (90 - RING_GAP) / 2
+
+    /**
+     * How far an arc lit to [fill] reaches each side of its middle, in
+     * degrees; 0 when it lights nothing. [ringArc] without the objects, for
+     * a draw loop.
+     */
+    public fun ringLitHalf(fill: Double): Double {
+        val f = min(1.0, max(0.0, fill))
+        return if (f <= 0.001) 0.0 else RING_HALF * f
+    }
+
     /** The arc for [spot] lit to [fill], 0 to 1. */
     public fun ringArc(spot: Spot, fill: Double): RingArc {
         val mid = ringAngle(spot)
-        val half = (90 - RING_GAP) / 2
-        val track = Degrees(mid - half, mid + half)
-        val f = min(1.0, max(0.0, fill))
-        if (f <= 0.001) return RingArc(track, null)
-        return RingArc(track, Degrees(mid - half * f, mid + half * f))
+        val track = Degrees(mid - RING_HALF, mid + RING_HALF)
+        val half = ringLitHalf(fill)
+        if (half <= 0) return RingArc(track, null)
+        return RingArc(track, Degrees(mid - half, mid + half))
     }
 }

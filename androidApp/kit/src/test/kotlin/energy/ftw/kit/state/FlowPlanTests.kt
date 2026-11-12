@@ -36,4 +36,20 @@ class FlowPlanTests {
         assertTrue(FlowPlan.least(noCar) > NowLayout.MIN_FLOW)
         assertEquals(FlowPlan.least(noCar), FlowPlan.least(line))
     }
+
+    /** The lit half a draw loop reads is the lit arc's, for every fill. */
+    @Test
+    fun theLitHalfIsTheArcs() {
+        for (i in -2..24) {
+            val fill = i / 20.0
+            val half = FlowPlan.ringLitHalf(fill)
+            val lit = FlowPlan.ringArc(Spot.BOTTOM_TRAILING, fill).lit
+            if (lit == null) {
+                assertEquals(0.0, half)
+            } else {
+                assertEquals((lit.upper - lit.lower) / 2, half, 1e-12)
+            }
+        }
+        assertEquals(FlowPlan.RING_HALF, FlowPlan.ringLitHalf(1.0))
+    }
 }
