@@ -24,8 +24,8 @@ import androidx.lifecycle.compose.currentStateAsState
 
 /**
  * "Remove animations" is on: the animator duration scale is 0. It counts
- * as Reduce Motion (CLAUDE.md, Feel and speed on Android). Follows the
- * setting while the app runs.
+ * as Reduce Motion (androidApp/AGENTS.md, Feel and speed on Android).
+ * Follows the setting while the app runs.
  */
 @Composable
 internal fun rememberReduceMotion(): Boolean {

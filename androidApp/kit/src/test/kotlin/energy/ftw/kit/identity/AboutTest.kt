@@ -34,7 +34,7 @@ class AboutTest {
         assertEquals("https://github.com/srcfl/ftw-app-source-archive", Origin.SOURCE_ARCHIVE_URL)
     }
 
-    /** Not in Swift, which pins the RP ID in CLAUDE.md: changing it strands every passkey. */
+    /** Not in Swift, which pins the RP ID in AGENTS.md: changing it strands every passkey. */
     @Test
     fun theRelyingPartyIsTheAppSubdomain() {
         assertEquals("app.ftw.energy", Origin.RP_ID)

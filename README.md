@@ -130,7 +130,8 @@ LAN, WebRTC, push and the store listing.
 Fredrik, 11 November 2026: a native Android app with the iPhone's bar, built
 from scratch. The August prototype (Kotlin Multiplatform, Pair + Now) is
 gone from `main`; its source stays in the history. Android 13 (API 33) is
-the minimum. The work runs in steps A0 to A10; `CLAUDE.md` lists them.
+the minimum. The work runs in steps A0 to A10; `androidApp/AGENTS.md`
+lists them.
 
 **A0, the base (12 November 2026)**
 
