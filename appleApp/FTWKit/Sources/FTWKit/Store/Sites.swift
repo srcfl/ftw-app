@@ -58,25 +58,23 @@ public final class SiteList {
         all().first { $0.siteId == siteId }
     }
 
-    /// Adds or replaces one home. When the store cannot say which homes it
-    /// holds, nothing is written: a list written then would drop the others.
-    public func put(_ site: StoredSite) {
-        let held: Bytes?
-        do {
-            held = try store.read(Self.sitesKey)
-        } catch {
-            return
-        }
+    /// Adds or replaces one home. Throws `SecureStoreUnavailable` when the
+    /// store cannot say which homes it holds, and then writes nothing (a
+    /// list written then would drop the others), or when it did not keep
+    /// the list. A home that returns from here is stored.
+    public func put(_ site: StoredSite) throws {
+        let held = try store.read(Self.sitesKey)
         let existing = held.flatMap { try? JSONDecoder().decode([StoredSite].self, from: Data($0)) } ?? []
         var rows = existing.filter { $0.siteId != site.siteId }
         rows.append(site)
-        store.putJSON(Self.sitesKey, rows)
+        try store.writeJSON(Self.sitesKey, rows)
     }
 
-    public func update(_ siteId: String, _ change: (inout StoredSite) -> Void) {
+    /// Changes one home, if it is here. Throws as `put`.
+    public func update(_ siteId: String, _ change: (inout StoredSite) -> Void) throws {
         guard var row = get(siteId) else { return }
         change(&row)
-        put(row)
+        try put(row)
     }
 
     /// The home the app opens: the pointer, else the first row. A pointer

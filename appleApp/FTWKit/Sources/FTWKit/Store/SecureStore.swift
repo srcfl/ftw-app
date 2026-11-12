@@ -9,16 +9,21 @@ import Foundation
 /// which is this phone's identity. Clearing the store is signing out.
 @MainActor
 public protocol SecureStore: AnyObject {
-    /// The value, or nil when it is absent or could not be read.
+    /// The value, or nil when it is absent or could not be read. Fine for
+    /// showing something; never decide to create or replace a value on its
+    /// nil, since a store that cannot answer gives nil too. Use `read`.
     func get(_ key: String) -> Bytes?
     /// The value, nil only when it is absent, and an error when the store
     /// could not answer, as before the first unlock. Anything that would
     /// create a value on nil must use this: a store that cannot answer does
     /// not mean the value is gone.
     func read(_ key: String) throws -> Bytes?
+    /// Keeps the value, or silently does not. Only for what may be lost,
+    /// such as a choice the app can make again.
     func put(_ key: String, _ value: Bytes)
     /// As `put`, and an error when the store did not keep it: anything a
-    /// box will hold this phone to, such as an approval key, must know.
+    /// box will hold this phone to, such as an approval key, the device key,
+    /// its local wrap key or the list of homes, must know.
     func write(_ key: String, _ value: Bytes) throws
     func remove(_ key: String)
 }
@@ -57,8 +62,8 @@ extension SecureStore {
         return try? JSONDecoder().decode(T.self, from: Data(raw))
     }
 
-    func putJSON<T: Encodable>(_ key: String, _ value: T) {
-        guard let data = try? JSONEncoder().encode(value) else { return }
-        put(key, data.byteArray)
+    /// As `write`, for JSON.
+    func writeJSON<T: Encodable>(_ key: String, _ value: T) throws {
+        try write(key, JSONEncoder().encode(value).byteArray)
     }
 }

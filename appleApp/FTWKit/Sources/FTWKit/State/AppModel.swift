@@ -157,7 +157,9 @@ public final class AppModel {
     public private(set) var cloudPaused = false
     public func pauseCloud() {
         guard let id = site?.siteId else { return }
-        sites.update(id) { $0.cloudPaused = true }
+        // This session stays paused either way; the next start keeps it
+        // once the store has.
+        try? sites.update(id) { $0.cloudPaused = true }
         cloudPaused = true
         connectGeneration += 1
         site?.destroy()
@@ -165,7 +167,7 @@ public final class AppModel {
     }
     public func resumeCloud() {
         guard let id = site?.siteId else { return }
-        sites.update(id) { $0.cloudPaused = false }
+        try? sites.update(id) { $0.cloudPaused = false }
         cloudPaused = false
         open(id)
     }
@@ -188,11 +190,13 @@ public final class AppModel {
         let site = SiteModel(siteId: siteId, build: build, ua: ua, scheduler: scheduler, files: files, shared: shared)
         site.stepUp = { [weak self] in await self?.stepUp() ?? .unavailable }
         site.sharedWritten = sharedWritten
+        // The box names its home at every hello, so one not kept is learned
+        // again.
         site.learnedHome = { [weak self] home in
-            self?.sites.update(siteId) { $0.cloudHome = home }
+            try? self?.sites.update(siteId) { $0.cloudHome = home }
         }
         let models = HomeModels(site: site, cache: shared.map { CacheReader(sources: [$0]) })
-        if let stored = sites.get(siteId), let device = vault.deviceIDOnBox {
+        if let stored = sites.get(siteId), let device = try? vault.deviceIDOnBox {
             models.access = AccessModel(site: site, signedFor: SignedFor(boxKey: stored.boxStaticKey.byteArray, deviceID: device), keyring: approvalKeys,
                                         wallMs: { [scheduler] in scheduler.nowMs })
         }
@@ -227,7 +231,8 @@ public final class AppModel {
             guard let stored = sites.get(siteId) else {
                 throw ConnectError(kind: .notPaired, help: AppWords.text("This phone has no record of that home."))
             }
-            guard vault.isEnrolled else {
+            // A store that cannot answer throws here, and never reads as no key.
+            guard try vault.isEnrolled else {
                 throw ConnectError(kind: .notEnrolled, help: AppWords.text("This device has no key for that home."))
             }
             guard let cloudHomeID = stored.cloudHome, CloudWire.validHome(cloudHomeID) else {

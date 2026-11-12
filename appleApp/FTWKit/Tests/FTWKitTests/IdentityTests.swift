@@ -188,13 +188,13 @@ struct IdentityVectors: Decodable {
         #expect(wrapping.source == .prf)
         let pair = try vault.deviceKey(wrapping)
         try vault.ensureLocalCopy(wrapping)
-        #expect(vault.credentialIDs.sorted() == ["Y3JlZC0x", "local"])
-        #expect(vault.passkeyCredentialIDs == ["Y3JlZC0x"])
+        #expect(try vault.credentialIDs.sorted() == ["Y3JlZC0x", "local"])
+        #expect(try vault.passkeyCredentialIDs == ["Y3JlZC0x"])
 
         // Reading needs no prompt at all.
         let silent = try #require(try vault.silentWrappingKey())
         #expect(try vault.deviceKey(silent).publicKey == pair.publicKey)
-        #expect(vault.devicePublic == pair.publicKey)
+        #expect(try vault.devicePublic == pair.publicKey)
     }
 
     @Test func aDeclineIsRethrownAndAFailureFallsBack() async throws {
