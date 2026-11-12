@@ -1,6 +1,9 @@
+@file:OptIn(DebugBuildOnly::class)
+
 package energy.ftw.kit.carrier
 
 import energy.ftw.kit.support.ManualScheduler
+import energy.ftw.shared.DebugBuildOnly
 import energy.ftw.wire.carrier.CloudTiles
 import energy.ftw.wire.carrier.CloudWire
 import energy.ftw.wire.carrier.FakeCloudBox
@@ -444,7 +447,7 @@ class CloudEndpointTests {
      */
     @Test
     fun aServiceWithAnotherKeyIsNotTheCloud() = runTest {
-        val release = assertNotNull(CloudEndpoint.resolve(debug = false)).serviceKeys
+        val release = assertNotNull(CloudEndpoint.current).serviceKeys
         val rig = CloudRig(this) { svc -> CloudEndpoint(svc.endpoint.url, release) }
         rig.box.start = rig.at - 60_000
         rig.service.held = listOf(rig.box.fullLive(rig.at, age = 500))

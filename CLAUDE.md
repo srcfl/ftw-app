@@ -106,10 +106,36 @@ A0 delivered seven modules, an empty app that opens dark on the ground
 `#05080F`, R8 and resource shrinking on the release build, a cold-start
 benchmark, a Baseline Profile and Startup Profile generator, and
 `./gradlew verify` green. The release build is signed with the debug key
-until A10. A0's first cold-start figure (emulator) and first generated
-profile are in README Status; a phone figure comes with A2. Do not start a step
+until A10. A0's first cold-start figure and first generated profiles came
+from an emulator; A2 made the profiles again from the app with Now in it.
+README Status has the figures; a phone's figure is still open. Do not start a step
 before the one before it has its evidence. Wear OS and QUIC come later, as
 their own decisions.
+
+A1 delivered the wire in `:wire` (Noise IK, the transport, CBOR, frames,
+the app protocol's messages, `Contract`, cars, history and FTW Cloud's
+wire), the push check and prices in `:shared`, and the identity, stores
+and approvals in `:kit`. The shared vector files, the contract test and
+`:devicecheck` on Android 13 prove them.
+
+A2 so far: Now in `:app` (`energy.ftw.app.now`), the title, the status line
+and the ring, fed by a scripted demo home (`energy.ftw.app.demo`) until the
+simulated box in `:demo` takes its place; delete that package then. The
+ring follows the rules in Feel and speed above. How it runs on Android:
+
+- One Canvas (`FlowRing`) draws the tracks, two blurred glow layers for the
+  whole ring and the cores. `RingPainter` steps one `Flow.RingMotion` per
+  arc with `advance`, which keeps no frame, and reuses its paint, arrays and
+  path; each soft stroke's `SweepGradient` is the one object a frame makes.
+- A frame clock (`withFrameNanos`) writes one state that only the draw
+  phase reads: a frame redraws the Canvas and recomposes nothing. A
+  reading recomposes Now once. `Flow.ringRuns` and `Flow.ringFrameMs` hold
+  when the light runs and the 20 frames a second under Battery Saver.
+- Figures roll digit by digit (`RollingText`) on `Theme.spring`. The flow's
+  text grows to 1.35 times and the bar's to 1.25, then holds, as the
+  iPhone caps them; Now has no row layout for the largest sizes yet.
+- Launch extras mirror the iPhone's arguments: `appearance`, `language`,
+  `demoAt` (README, Android).
 
 iPhone: persist vault, site and last readings on the phone. Cold start
 paints the cache, then reconnects without a passkey. Android does the same
@@ -711,6 +737,15 @@ newer. `:shared` checks a push's P-256 signature the same way
 (`energy.ftw.shared.crypto.P256`), since it cannot see `:wire`.
 `:devicecheck` runs both modules' known answers and the shared vectors on
 a device, since the two platforms name and refuse things differently.
+
+The iPhone keeps every way to point the app elsewhere (another FTW Cloud
+address or Noise key, other offer keys, another offer lookup) behind
+`#if DEBUG`. Kotlin has no such switch, so on Android each of them is
+marked `@DebugBuildOnly` (`energy.ftw.shared`), an opt-in the compiler
+enforces as an error. Release code reaches the pinned values (`current`)
+alone. `:app` opts in only from its `debug` source set, never from `main`
+or `release`, and never with a value from outside the build, such as an
+intent extra. Tests opt in freely.
 
 ## RP ID
 

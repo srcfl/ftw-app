@@ -1,6 +1,9 @@
+@file:OptIn(DebugBuildOnly::class)
+
 package energy.ftw.kit.carrier
 
 import energy.ftw.kit.support.ManualScheduler
+import energy.ftw.shared.DebugBuildOnly
 import energy.ftw.wire.carrier.CloudWire
 import energy.ftw.wire.crypto.HandshakeState
 import energy.ftw.wire.crypto.NoiseTransport

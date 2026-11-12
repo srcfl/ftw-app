@@ -11,8 +11,9 @@ import energy.ftw.shared.Words
  * rest of the app shares.
  *
  * A slice of the iPhone's `FTWKit/State/NodeWords.swift`: the table holds
- * the words Now's nodes and status line use, copied exactly. The node
- * views, history and the plan bring the rest of it.
+ * the words Now's nodes, its status line and pairing with a code use,
+ * copied exactly but for the one sentence about the iPhone's settings. The
+ * node views, history and the plan bring the rest of it.
  */
 public object NodeWords {
     /** The word for [en] in the current language. */
@@ -64,6 +65,19 @@ public object NodeWords {
         "▲ %@ DEVICES NEED A LOOK" to "▲ %@ ENHETER BEHÖVER SES ÖVER",
         "SENDING…" to "SKICKAR…",
         "▲ NOT CONFIRMED" to "▲ EJ BEKRÄFTAT",
+        // Pairing with a short code (LocalPairingError). The iPhone's
+        // unreachable sentence names its Local Network setting; Android has
+        // none, so its sentence is its own.
+        "Enter the box address shown beside the pairing code, for example ftw.local:8080." to
+            "Ange boxens adress som står vid parkoden, till exempel ftw.local:8080.",
+        "That code has expired, was used or is incorrect. Make a new pairing code in Settings → FTW app." to
+            "Koden har gått ut, har använts eller stämmer inte. Skapa en ny parkod under Settings → FTW app.",
+        "Enter the house password you use in the box's dashboard." to
+            "Ange det huslösenord du använder i boxens webbgränssnitt.",
+        "Could not reach the box. Stay on your home Wi-Fi, check its address and pause any VPN on this phone." to
+            "Kunde inte nå boxen. Anslut till hemmets wifi, kontrollera adressen och pausa eventuell VPN i telefonen.",
+        "Could not pair with a code. Update the box, make a new code and try again, or use a picture of its QR." to
+            "Kunde inte parkoppla med kod. Uppdatera boxen, skapa en ny kod och försök igen, eller använd en bild av QR-koden.",
     )
 }
 

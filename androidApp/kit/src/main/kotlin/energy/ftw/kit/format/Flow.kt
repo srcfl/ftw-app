@@ -410,8 +410,40 @@ public object Flow {
         private var phase = 0.0
         private var last = at
 
+        // The beam as the last [advance] left it: the same values as the
+        // frame [step] returns, read without a new object each frame.
+
+        /** The core's width, in dp. */
+        public var frameWidth: Double = width.value
+            private set
+
+        /** Wavelengths the light has run, source to sink. */
+        public var framePhase: Double = 0.0
+            private set
+
+        /** The phosphor: the glow's strength and the lines' light. */
+        public var frameLight: Double = light.level(at)
+            private set
+
+        /** 0 for a beam, 1 for a node at rest. */
+        public var frameIdle: Double = idle.value
+            private set
+
+        /** The core's opacity, as [BeamFrame.alpha]. */
+        public val frameAlpha: Double get() = 0.35 + 0.65 * min(1.0, frameLight)
+
         /** The beam at [at]. Under Reduce Motion it snaps and its light does not run. */
         public fun step(target: BeamTarget, at: Double, reduceMotion: Boolean): BeamFrame {
+            advance(target, at, reduceMotion)
+            return BeamFrame(frameWidth, framePhase, frameLight, frameIdle)
+        }
+
+        /**
+         * Moves the beam to [at], as [step] does, and leaves the frame in
+         * [frameWidth], [framePhase], [frameLight] and [frameIdle]. For a
+         * draw loop that reads the values and keeps no frame.
+         */
+        public fun advance(target: BeamTarget, at: Double, reduceMotion: Boolean) {
             val dt = max(0.0, at - last)
             last = max(last, at)
             // A reading that stopped being live while nothing was drawn went
@@ -431,7 +463,10 @@ public object Flow {
                 idle.step(rest, dt, TAU / 2)
                 phase = (phase + speed.value * light.motion(at) * dt / WAVELENGTH) % 1_000.0
             }
-            return BeamFrame(width.value, phase, light.level(at), min(1.0, max(0.0, idle.value)))
+            frameWidth = width.value
+            framePhase = phase
+            frameLight = light.level(at)
+            frameIdle = min(1.0, max(0.0, idle.value))
         }
 
         public companion object {
@@ -447,6 +482,29 @@ public object Flow {
     }
 
     // The ring on Now
+
+    /**
+     * Seconds the ring keeps running after its arcs change with none live:
+     * long enough for an arc to grow (τ 0.4 s) and a glow to cool.
+     */
+    public const val RING_SETTLE: Double = 2.4
+
+    /** Frames a second while the phone saves power (Low Power Mode, Battery Saver). */
+    public const val RING_SAVER_FPS: Int = 20
+
+    /**
+     * Whether the ring's light runs: only while Now is on screen in an
+     * active app, motion is not reduced, and an arc is live and flowing or
+     * the arcs are still [settling] after a change. Otherwise nothing ticks.
+     */
+    public fun ringRuns(targets: List<BeamTarget>, onScreen: Boolean, reduceMotion: Boolean, settling: Boolean): Boolean =
+        onScreen && !reduceMotion && (settling || targets.any { it.live && it.flowing })
+
+    /**
+     * The least time between two of the ring's frames, in ms: none, so the
+     * display's rate, or a twentieth of a second while the phone saves power.
+     */
+    public fun ringFrameMs(powerSave: Boolean): Long = if (powerSave) 1_000L / RING_SAVER_FPS else 0L
 
     /**
      * How much of its quarter of the ring a node's arc lights, from its
@@ -507,15 +565,24 @@ public object Flow {
      * holds one line or none.
      */
     public fun ringLines(phase: Double, length: Double, towardHome: Boolean): List<Double> {
-        if (length <= 0 || !phase.isFinite()) return emptyList()
-        val f = phase - floor(phase)
         val out = ArrayList<Double>()
+        forEachRingLine(phase, length, towardHome) { out += it }
+        return out
+    }
+
+    /**
+     * [ringLines] one line at a time, with no list: a screen calls it in
+     * its draw loop each frame, where a list of boxed shares would be
+     * garbage sixty times a second.
+     */
+    public inline fun forEachRingLine(phase: Double, length: Double, towardHome: Boolean, each: (Double) -> Unit) {
+        if (length <= 0 || !phase.isFinite()) return
+        val f = phase - floor(phase)
         var s = f * WAVELENGTH
         while (s <= length) {
-            out += if (towardHome) s / length else 1 - s / length
+            each(if (towardHome) s / length else 1 - s / length)
             s += WAVELENGTH
         }
-        return out
     }
 
     /**
@@ -529,13 +596,28 @@ public object Flow {
      * arc and steps it each frame.
      */
     public class RingMotion(target: BeamTarget, reading: Double? = null, at: Double) {
-        private val beam = BeamMotion(target, at)
+        /** The arc's beam: after [advance], its frame values are this frame's. */
+        public val beam: BeamMotion = BeamMotion(target, at)
         private val fill = Follow(ringFill(target.kw))
         private var last = at
-        private var reading: Double? = reading
-        private var swell: Swell? = null
+        private var reading: Double = reading ?: Double.NaN
+        private var swellStart = 0.0
+        private var swellDuration = 0.0
+        private var swellRuns = false
 
-        private class Swell(val start: Double, val duration: Double)
+        // The arc as the last [advance] left it, the values [step]'s frame holds.
+
+        /** The share of its quarter the arc lights, 0 to 1. */
+        public var frameFill: Double = min(1.0, max(0.0, fill.value))
+            private set
+
+        /** How far the newest reading's swell has run, 0 to 1, while [frameSwells]. */
+        public var frameSwell: Double = 0.0
+            private set
+
+        /** Whether a swell runs this frame. */
+        public var frameSwells: Boolean = false
+            private set
 
         /**
          * The arc at [at], with [reading] the time of the newest reading from
@@ -552,24 +634,47 @@ public object Flow {
             reduceMotion: Boolean,
             animating: Boolean = true,
         ): RingFrame {
+            advance(target, reading ?: Double.NaN, at, reduceMotion, animating)
+            val b = beam
+            return RingFrame(
+                BeamFrame(b.frameWidth, b.framePhase, b.frameLight, b.frameIdle),
+                frameFill,
+                if (frameSwells) frameSwell else null,
+            )
+        }
+
+        /**
+         * Moves the arc to [at], as [step] does, with [reading] NaN for none,
+         * and leaves the frame in [frameFill], [frameSwell], [frameSwells]
+         * and [beam]'s frame values. For a draw loop that reads the values
+         * and keeps no frame, so a frame allocates nothing.
+         */
+        public fun advance(target: BeamTarget, reading: Double, at: Double, reduceMotion: Boolean, animating: Boolean = true) {
             val dt = max(0.0, at - last)
             last = max(last, at)
-            val f = beam.step(target, at, reduceMotion)
+            beam.advance(target, at, reduceMotion)
             val wanted = ringFill(target.kw)
             if (reduceMotion) fill.snap(wanted) else fill.step(wanted, dt, BeamMotion.TAU)
-            if (reading != null && reading != this.reading) {
+            if (!reading.isNaN() && reading != this.reading) {
                 val before = this.reading
-                if (before != null && target.live && target.flowing && !reduceMotion && animating && dt <= BeamMotion.GAP) {
-                    swell = Swell(at, ringSwellDuration((reading - before) / 1_000))
+                if (!before.isNaN() && target.live && target.flowing && !reduceMotion && animating && dt <= BeamMotion.GAP) {
+                    swellStart = at
+                    swellDuration = ringSwellDuration((reading - before) / 1_000)
+                    swellRuns = true
                 }
                 this.reading = reading
             }
-            var k: Double? = null
-            swell?.let { s ->
-                val p = (at - s.start) / s.duration
-                if (reduceMotion || !animating || p > 1) swell = null else k = max(0.0, p)
+            frameSwells = false
+            if (swellRuns) {
+                val p = (at - swellStart) / swellDuration
+                if (reduceMotion || !animating || p > 1) {
+                    swellRuns = false
+                } else {
+                    frameSwells = true
+                    frameSwell = max(0.0, p)
+                }
             }
-            return RingFrame(f, min(1.0, max(0.0, fill.value)), k)
+            frameFill = min(1.0, max(0.0, fill.value))
         }
     }
 

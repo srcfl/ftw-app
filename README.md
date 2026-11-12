@@ -50,7 +50,8 @@ The Android modules carry the iPhone's names, so a file finds its twin,
 and depend on each other as the Swift package's do: `:shared` stands
 alone, `:wire` uses `:shared`, `:kit` uses both and passes them on.
 `:demo` (FTWDemo) uses `:kit`, and `:benchmark` measures `:app`. The
-Layout table below lists each module. Today the Android app is empty.
+Layout table below lists each module. Today the Android app shows Now,
+fed by a scripted demo home.
 
 Two taps: scan the QR on the box, Face ID / biometrics, the house.
 
@@ -188,6 +189,32 @@ ceiling for a Pixel needs a run on a phone once the app has content (step A2).
 | `./gradlew :kit:test` (JDK 21) | Green: 57 tests |
 | `./gradlew :devicecheck:connectedDebugAndroidTest` | Green: 15 tests on the `FTW_Floor` emulator, Android 13 (API 33) |
 
+**A2, Now with the ring (12 November 2026, in progress)**
+
+- Now in `:app`: the home's name, the mono status line, the ring with its
+  four quarters, the corner labels and the home's use in the middle. The
+  plan, the price, the totals, the fuse and the tabs come later.
+- A scripted demo home feeds it: 64 seconds with a reading each second,
+  shown as `● DEMO · SIMULATED HOME`, never as a real home. It goes
+  silent from second 52 to 59, so live ends and the ring cools.
+- `:benchmark` measures ten seconds of Now with the ring running
+  (`NowFrameBenchmark`). The release build's Baseline Profile and Startup
+  Profile now come from the app with Now in it.
+
+| Check | Result |
+|---|---|
+| `./gradlew verify` (JDK 21), after the merge with A1 and its review fixes | Green: 332 JVM tests (`:wire` 123, `:shared` 51, `:kit` 135, `:demo` 1, `:charts` 10, `:app` 12), lint clean, debug APK built |
+| `./gradlew :app:assembleRelease` | R8 on, APK 1.76 MB; with no launch extras it opens cold on the demo home with the ring running |
+| What a frame redraws | The ring's Canvas alone: 60 draws a second, one composition of Now per reading |
+| Remove animations | 11 frames in 5 s, all from readings; still chevrons show the way |
+| `NowFrameBenchmark`, emulator, 5 runs | CPU frame P50 3.1–5.7 ms, P90 32–33 ms, P99 35–58 ms; overrun P50 −9 to −6 ms, P99 21–69 ms |
+| Cold start to first frame, emulator | 160 ms median with the profile, 190 ms without |
+
+The emulator's figures are a floor for the code, not a phone's: its GPU
+takes about 17 ms for a bare frame of tracks alone, and the light adds about
+1 ms to that. The main thread spends about 2 ms a frame. No phone has run
+these yet.
+
 **A2, the carriers and the session (12 November 2026)**
 
 - `:kit` holds the layer between the bytes and the models: the
@@ -205,8 +232,8 @@ ceiling for a Pixel needs a run on a phone once the app has content (step A2).
 
 | Check | Result |
 |---|---|
-| `./gradlew :kit:test` (JDK 21) | Green: 186 tests |
-| `./gradlew verify` (JDK 21) | Green |
+| `./gradlew :kit:test` (JDK 21) | Green: 204 tests |
+| `./gradlew verify` (JDK 21), after the merge with Now | Green: 401 JVM tests (`:wire` 123, `:shared` 51, `:kit` 204, `:demo` 1, `:charts` 10, `:app` 12), lint clean, debug APK built |
 
 **Pinned versions** (newest stable on 12 November 2026, in
 `androidApp/gradle/libs.versions.toml`)
@@ -307,11 +334,52 @@ To start a device from the command line, use
 Device Manager was used). With more than one device attached, set
 `ANDROID_SERIAL=<serial>` for Gradle and pass `adb -s <serial>`.
 
+**Launch extras.** The app reads three intent extras, the twins of the
+iPhone's launch arguments, for screenshots, recordings and benchmarks:
+
+| Extra | Values | Default |
+|---|---|---|
+| `appearance` | `dark`, `light`, `system` | `dark`, as the app opens |
+| `language` | `en`, `sv` | the phone's language |
+| `demoAt` | the second of the demo's 64 s loop to open on | `0` |
+
+```bash
+adb shell am start -S -n energy.ftw.app/.MainActivity \
+  --es appearance light --es language sv --ei demoAt 16
+```
+
+Second 16 has every arc live; the stream goes silent from 52 to 59, and
+live ends at 54.
+
 **Run on a phone.** Turn on Developer options and USB debugging on the
 phone, connect it and accept the key prompt. `adb devices` should list it.
 Then press Run in Android Studio, or run `./gradlew :app:installDebug`.
 The release build is closer to what users get: `./gradlew :app:installRelease`.
 It is signed with the debug key for now.
+
+**Install a test build.** You get a file such as
+`ftw-android-0.1.0-ring-demo.apk`. With the Pixel on USB debugging, run:
+
+```bash
+adb install -r ftw-android-0.1.0-ring-demo.apk
+```
+
+Or copy the file to the phone, open it, and let Android install apps from
+the app that opened it.
+
+The build shows Now for a scripted demo home: a 64-second loop of made-up
+readings. It needs no box, no pairing and no network. Look at:
+
+- the ring: does the light run smooth, with no stutter?
+- the figures: do they roll from one value to the next, with no jumps?
+- a large font size (Settings › Display › Font size): does the screen
+  still hold together?
+- light and dark: the app opens dark and has no switch yet. To see it
+  light, start it from the computer:
+  `adb shell am start -S -n energy.ftw.app/.MainActivity --es appearance light`.
+
+Each build is signed with a key. If the FTW app on the phone came from
+another key, Android refuses the new one: uninstall the old app first.
 
 **Measure** with one device or emulator connected (`ANDROID_SERIAL` picks
 one). On an emulator, the first command needs the `suppressErrors` argument;
@@ -324,10 +392,12 @@ without it the benchmark refuses to run:
   -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 ```
 
-The first command runs `StartupBenchmark` (add
+The first command runs the benchmarks; add
 `-Pandroid.testInstrumentationRunnerArguments.class=energy.ftw.benchmark.StartupBenchmark`
-to run that class alone). It measures cold start with and without the
-Baseline Profile, 10 iterations each, and writes
+(or `NowFrameBenchmark`) to run one class alone. `StartupBenchmark`
+measures cold start with and without the Baseline Profile, 10 iterations
+each. `NowFrameBenchmark` measures ten seconds of Now with the ring running
+(`FrameTimingMetric`). Both write their figures to
 `benchmark/build/outputs/connected_android_test_additional_output/benchmarkRelease/connected/<device>/energy.ftw.benchmark-benchmarkData.json`.
 The second command writes the Baseline Profile and Startup Profile under
 `androidApp/app/src/release/generated/baselineProfiles/`; commit them.
@@ -347,8 +417,8 @@ figure is a floor for the code, not a phone's figure.
 | `androidApp/` | The Android app's own Gradle root: wrapper, `settings.gradle.kts`, `gradle/libs.versions.toml` |
 | `androidApp/wire`, `shared`, `kit`, `demo` | Pure Kotlin on the JVM, twins of FTWWire, FTWShared, FTWKit and FTWDemo. `:shared` stands alone, `:wire` uses `:shared`, `:kit` uses both, `:demo` uses `:kit` |
 | `androidApp/charts` | Compose: palette, type and chart drawing, twin of FTWCharts. No module uses it but `:app` |
-| `androidApp/app` | The Android app, `energy.ftw.app`. Uses `:kit`, `:demo` and `:charts` |
-| `androidApp/benchmark` | Cold-start Macrobenchmark and the Baseline Profile generator |
+| `androidApp/app` | The Android app, `energy.ftw.app`: Now in `now/`, the scripted demo home in `demo/`. Uses `:kit`, `:demo` and `:charts` |
+| `androidApp/benchmark` | Cold start and Now's frames (Macrobenchmark), and the Baseline Profile generator |
 | `androidApp/devicecheck` | `:wire`'s and `:shared`'s known answers and shared vectors, run on a device |
 | `protocol/registry.yaml` | Names shared with the box |
 

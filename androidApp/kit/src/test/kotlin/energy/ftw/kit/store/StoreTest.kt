@@ -1,7 +1,12 @@
 package energy.ftw.kit.store
 
+import energy.ftw.kit.FakePasskeys
+import energy.ftw.kit.FlakyStore
 import energy.ftw.kit.LockedStore
+import energy.ftw.kit.identity.EnrollmentTest
+import energy.ftw.kit.identity.Pairing
 import energy.ftw.kit.identity.Vault
+import energy.ftw.kit.runNow
 import energy.ftw.kit.store.SealedFiles.Companion.KEY_NAME
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -11,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -32,8 +38,82 @@ class ReviewFixTest {
         val files = SealedFiles(Files.createTempDirectory("ftw-locked-").toFile(), store)
         files.write("snapshot-s1", byteArrayOf(1, 2, 3))
         assertNull(files.read("snapshot-s1"))
-        SiteList(store).put(StoredSite("s1", "Home", ByteArray(32) { 1 }, null, null, null, addedAtMs = 0, lastSeenAtMs = 0))
+        // The list of homes says so, rather than passing for stored.
+        assertFailsWith<SecureStoreUnavailable> {
+            SiteList(store).put(StoredSite("s1", "Home", ByteArray(32) { 1 }, null, null, null, addedAtMs = 0, lastSeenAtMs = 0))
+        }
         assertEquals(emptyList(), store.writes)
+    }
+}
+
+/**
+ * Not in Swift, whose Vault reads its record with `get`: a store that cannot
+ * answer, or did not keep a write, never passes for an empty vault or a
+ * stored key.
+ */
+class StoreFailureTest {
+    private val site = StoredSite("s1", "Home", ByteArray(32) { 1 }, null, null, null, addedAtMs = 0, lastSeenAtMs = 0)
+
+    /** The device key a box trusts is never written over because a read failed. */
+    @Test
+    fun anUnreadableStoreNeverReadsAsAnEmptyVault() {
+        val store = FlakyStore()
+        val vault = Vault(store)
+        val local = vault.localWrappingKey()
+        val trusted = vault.deviceKey(local).publicKey
+        store.unreadable = true
+        assertFailsWith<SecureStoreUnavailable> { vault.isEnrolled }
+        assertFailsWith<SecureStoreUnavailable> { vault.deviceKey(local) }
+        assertFailsWith<SecureStoreUnavailable> { vault.userHandle() }
+        assertFailsWith<SecureStoreUnavailable> { runNow { Pairing(vault, SiteList(store), FakePasskeys()).pair(EnrollmentTest.V3) } }
+        store.unreadable = false
+        assertContentEquals(trusted, vault.deviceKey(local).publicKey)
+        assertTrue(SiteList(store).all().isEmpty())
+    }
+
+    /** A record that is there but does not read is not absence: it stays until the phone signs out. */
+    @Test
+    fun aRecordThatDoesNotReadIsNotReplaced() {
+        val store = MemoryStore()
+        val vault = Vault(store)
+        val local = vault.localWrappingKey()
+        val broken = """{"publicKey":7}""".encodeToByteArray()
+        store.put(Vault.VAULT_KEY, broken)
+        assertEquals("E_VAULT_UNREADABLE", assertFailsWith<Vault.VaultError> { vault.deviceKey(local) }.code)
+        assertEquals("E_VAULT_UNREADABLE", assertFailsWith<Vault.VaultError> { vault.isEnrolled }.code)
+        assertContentEquals(broken, store.get(Vault.VAULT_KEY))
+        vault.reset()
+        assertFalse(vault.isEnrolled)
+        vault.deviceKey(vault.localWrappingKey())
+        assertTrue(vault.isEnrolled)
+    }
+
+    /** Each write a lost value would strand the person over throws when the store did not keep it. */
+    @Test
+    fun aWriteTheStoreDidNotKeepFails() {
+        fun refusing(key: String) = FlakyStore().apply { refuses = { it == key } }
+
+        val noRecord = refusing(Vault.VAULT_KEY)
+        val vault = Vault(noRecord)
+        assertFailsWith<SecureStoreUnavailable> { vault.deviceKey(vault.localWrappingKey()) }
+        assertFalse(vault.isEnrolled)
+
+        assertFailsWith<SecureStoreUnavailable> { Vault(refusing(Vault.LOCAL_WRAP_KEY)).localWrappingKey() }
+        assertFailsWith<SecureStoreUnavailable> { Vault(refusing(Vault.USER_HANDLE_KEY)).userHandle() }
+        assertFailsWith<SecureStoreUnavailable> { SiteList(refusing(SiteList.SITES_KEY)).put(site) }
+
+        // Pairing returns a home only once it is stored.
+        val noSites = refusing(SiteList.SITES_KEY)
+        assertFailsWith<SecureStoreUnavailable> { runNow { Pairing(Vault(noSites), SiteList(noSites), FakePasskeys()).pair(EnrollmentTest.V3) } }
+        assertTrue(SiteList(noSites).all().isEmpty())
+
+        // No cache key kept, so nothing is sealed under one that is gone.
+        val dir = Files.createTempDirectory("ftw-unkept-").toFile()
+        val files = SealedFiles(dir, refusing(KEY_NAME))
+        files.write("snapshot-s1", byteArrayOf(1, 2, 3))
+        assertNull(files.writeLater("snapshot-s2", byteArrayOf(1)))
+        assertNull(files.read("snapshot-s1"))
+        assertFalse(dir.resolve("sealed/snapshot-s1").exists())
     }
 }
 
@@ -94,15 +174,16 @@ class StoreTest {
         files.write("snapshot-s1", byteArrayOf(1, 2, 3))
         assertContentEquals(byteArrayOf(1, 2, 3), files.read("snapshot-s1"))
         assertEquals(32, store.get(KEY_NAME)?.size)
-        // On disk: nonce, ciphertext, tag; never the plaintext.
-        val raw = dir.resolve("snapshot-s1").readBytes()
+        // On disk, in sealed/: nonce, ciphertext, tag; never the plaintext.
+        val sealed = dir.resolve("sealed")
+        val raw = sealed.resolve("snapshot-s1").readBytes()
         assertEquals(12 + 3 + 16, raw.size)
         // A file renamed over another does not open: the name is sealed in.
-        dir.resolve("snapshot-s1").copyTo(dir.resolve("snapshot-s2"))
+        sealed.resolve("snapshot-s1").copyTo(sealed.resolve("snapshot-s2"))
         assertNull(files.read("snapshot-s2"))
         // A slash never leaves the directory.
         files.write("a/b", byteArrayOf(9))
-        assertTrue(dir.resolve("a_b").isFile)
+        assertTrue(sealed.resolve("a_b").isFile)
         assertContentEquals(byteArrayOf(9), files.read("a/b"))
         // A second instance on the same store reads the same files.
         assertContentEquals(byteArrayOf(1, 2, 3), SealedFiles(dir, store).read("snapshot-s1"))
@@ -111,8 +192,29 @@ class StoreTest {
         files.remove("snapshot-s1")
         assertNull(files.read("snapshot-s1"))
         files.clear()
-        assertTrue(!dir.exists())
+        assertTrue(!sealed.exists())
         assertNull(store.get(KEY_NAME))
+    }
+
+    /**
+     * The directory passed in may be `noBackupFilesDir` itself: clearing
+     * takes only `sealed/`, and opening sweeps what a crash cut short.
+     */
+    @Test
+    fun sealedFilesKeepToTheirOwnSubdirectory() {
+        val dir = Files.createTempDirectory("ftw-nobackup-").toFile()
+        val other = dir.resolve("other-part-of-the-app").apply { writeText("keep") }
+        val store = MemoryStore()
+        SealedFiles(dir, store).write("snapshot-s1", byteArrayOf(1, 2, 3))
+        val sealed = dir.resolve("sealed")
+        val leftover = sealed.resolve(".snapshot-s1-123456.tmp").apply { writeBytes(byteArrayOf(0)) }
+        val files = SealedFiles(dir, store)
+        assertFalse(leftover.exists())
+        assertContentEquals(byteArrayOf(1, 2, 3), files.read("snapshot-s1"))
+        files.clear()
+        assertFalse(sealed.exists())
+        assertTrue(dir.isDirectory)
+        assertEquals("keep", other.readText())
     }
 
     @Test

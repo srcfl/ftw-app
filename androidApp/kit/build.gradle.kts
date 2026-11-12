@@ -41,6 +41,8 @@ dependencies {
     // reads, so the runtime is part of :kit's API.
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.runtime)
+    // The models and the carriers run on coroutines, and LocalPairing.request
+    // stops when its coroutine is cancelled.
     api(libs.kotlinx.coroutines.core)
     testFixturesImplementation(kotlin("test"))
     testFixturesImplementation(libs.kotlinx.serialization.json)

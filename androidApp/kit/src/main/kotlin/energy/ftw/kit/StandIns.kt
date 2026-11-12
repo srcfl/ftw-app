@@ -39,22 +39,6 @@ internal object AboutWords {
 }
 
 /**
- * Stands for `AppWords.text` (FTWKit/Format/EV.swift). English only: the
- * Swedish table and the language come with the port of AppWords.
- */
-internal object AppWords {
-    fun text(en: String): String = en
-}
-
-/**
- * Stands for `NodeWords.text` (FTWKit/State/NodeWords.swift). English
- * only, as [AppWords].
- */
-internal object NodeWords {
-    fun text(en: String): String = en
-}
-
-/**
  * Stands for the parts of `AccessWire` (FTWKit/Access/AccessWire.swift)
  * that Offer.swift reads. The roles and scopes are names in
  * `protocol/registry.yaml`; the real port takes them from the wire's
@@ -89,6 +73,9 @@ internal data class Caps(val holdS: ULong = 0uL, val maxW: ULong = 0uL, val perM
 /** Stands for `Principal` (AccessWire.swift). */
 internal data class Principal(val client: String = "", val clientId: String = "", val ticket: String = "") {
     constructor(c: Cbor?) : this(c?.get("client")?.string ?: "", c?.get("clientId")?.string ?: "", c?.get("ticket")?.string ?: "")
+
+    /** Leaves out the ticket, as GrantOffer's does. */
+    override fun toString(): String = "Principal(client=$client, clientId=$clientId)"
 
     val cbor: Cbor get() = Cbor.map("client" to Cbor.Text(client), "clientId" to Cbor.Text(clientId), "ticket" to Cbor.Text(ticket))
 }
