@@ -243,6 +243,37 @@ class BoxAPITests {
     }
 
     /**
+     * New on Android: an ask that ends in a cancel not its own, such as a
+     * shared read whose first reader went away, fails like any other error
+     * and is asked again after the wait, as Swift's catch takes them all.
+     * Rethrown, it left the name on the wire for good.
+     */
+    @Test
+    fun aCancelledAskIsAskedAgainWhenDue() = runTest {
+        val home = Streaming(this)
+        val gone = CompletableDeferred<Unit>().apply { cancel() }
+        var asked = 0
+        val ask = LiveAsk(home.site, this, want = { "day" }, ask = {
+            asked += 1
+            if (asked == 1) gone.await()
+        })
+        ask.evaluate()
+        runCurrent()
+        assertEquals(1, asked)
+        home.scheduler.advance(LiveAsk.RETRY_MS - 1_000)
+        home.change()
+        runCurrent()
+        assertEquals(1, asked)
+        home.scheduler.advance(1_000.0)
+        runCurrent()
+        assertEquals(2, asked)
+        home.change()
+        runCurrent()
+        assertEquals(2, asked)
+        ask.stop()
+    }
+
+    /**
      * What was on the wire is settled with the carrier: the next live
      * moment asks again at once, and an answer from the old stream never
      * lands as this one's.

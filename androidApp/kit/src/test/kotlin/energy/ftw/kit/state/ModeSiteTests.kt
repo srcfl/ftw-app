@@ -21,6 +21,7 @@ import energy.ftw.wire.protocol.ModeInfo
 import energy.ftw.wire.protocol.Proto
 import energy.ftw.wire.support.get
 import energy.ftw.wire.support.string
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -397,6 +398,55 @@ class ModeSiteTests {
             assertFalse(mode.change?.waiting ?: true)
             assertTrue(home.box.commands.isEmpty())
         }
+    }
+
+    /**
+     * New on Android: a change outlives its caller. On iPhone the send
+     * waits on continuations a cancel never reaches, so a sheet whose scope
+     * closes before the box answers still leaves the change settled with
+     * the box's answer, and the next tap goes.
+     */
+    @Test
+    fun aChangeSettlesWhenItsCallerGoesAway() = runTest {
+        val home = ModeHome(this)
+        val mode = home.mode
+        home.stream()
+        val caller = launch { mode.set("idle") }
+        home.run(10.0)
+        assertTrue(mode.sending)
+        val cmd = home.box.commands.single()
+        caller.cancel()
+        home.run(10.0)
+        home.box.ack(cmd)
+        home.box.result(cmd, "applied")
+        home.run(10.0)
+        assertEquals(ModeModel.Change.Result.Applied, mode.change?.result)
+        assertFalse(mode.sending)
+        home.applyAll()
+        val again = task { mode.set("charge") }
+        home.run(2_000.0)
+        again.value
+        assertEquals(listOf("idle", "charge"), home.box.commands.map { it.args["mode"]?.string })
+        assertEquals(ModeModel.Change.Result.Applied, mode.change?.result)
+    }
+
+    /** New on Android: the same while the change waits for the stream. */
+    @Test
+    fun aChangeWaitingForTheStreamOutlivesItsCaller() = runTest {
+        val home = ModeHome(this)
+        val mode = home.mode
+        home.applyAll()
+        val caller = launch { mode.set("self_consumption") }
+        home.run(0.0)
+        assertEquals(true, mode.change?.waiting)
+        caller.cancel()
+        home.run(1_000.0)
+        home.stream()
+        home.run(2_000.0)
+        assertEquals(listOf(Contract.OP_SET_MODE), home.box.commands.map { it.op })
+        assertEquals(false, mode.change?.waiting)
+        assertEquals(ModeModel.Change.Result.Applied, mode.change?.result)
+        assertFalse(mode.sending)
     }
 
     @Test

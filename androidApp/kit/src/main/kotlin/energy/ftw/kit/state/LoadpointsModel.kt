@@ -34,6 +34,9 @@ import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -43,6 +46,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.floor
@@ -65,8 +69,9 @@ import kotlin.math.min
  * none: it is read each quarter while a car is plugged in, and every 15 s
  * while it says its plan is being made or a cable just moved.
  *
- * [scope] is the owner's, for the reads [LiveAsk] starts. `charging` is
- * taken and not read, as on iPhone.
+ * [scope] is the owner's, for the reads [LiveAsk] starts and for each
+ * command, goal and read of the chargers, which run to their end there.
+ * `charging` is taken and not read, as on iPhone.
  *
  * Left out, each with the step that brings it: the Live Activity and the
  * Control (`ChargeNowHost`, `chargeNowHost`, `sharedChargeNowHost`,
@@ -405,25 +410,26 @@ public class LoadpointsModel(
 
     /**
      * Read the chargers. A read already on the wire is waited for, not
-     * asked again. It runs in the first caller's coroutine, so it keeps
-     * that caller's [ReadOrder], as the iPhone's task keeps its task-local.
+     * asked again. It runs in the owner's scope, as the iPhone starts its
+     * own task for it, so a first caller that is cancelled leaves it to
+     * land for the others; it keeps that caller's [ReadOrder], as the
+     * iPhone's task keeps its task-local.
      */
     public suspend fun loadChargers() {
-        reading?.let {
-            it.await()
-            return
+        val read = reading ?: CompletableDeferred<Unit>().also { done ->
+            reading = done
+            scope.launch(currentCoroutineContext()[ReadOrder] ?: EmptyCoroutineContext, start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    readChargers()
+                    done.complete(Unit)
+                } catch (e: Throwable) {
+                    done.completeExceptionally(e)
+                } finally {
+                    if (reading === done) reading = null
+                }
+            }
         }
-        val done = CompletableDeferred<Unit>()
-        reading = done
-        try {
-            readChargers()
-            done.complete(Unit)
-        } catch (e: Throwable) {
-            done.completeExceptionally(e)
-            throw e
-        } finally {
-            reading = null
-        }
+        read.await()
     }
 
     /** `try? await loadChargers()`: the read's outcome is on screen either way. */
@@ -540,10 +546,10 @@ public class LoadpointsModel(
      * while one is on its way are folded into the next send, so ±5 pressed
      * three times sends the last value, not three.
      */
-    public suspend fun setLevel(lp: Loadpoint, pct: Double) {
+    public suspend fun setLevel(lp: Loadpoint, pct: Double): Unit = scope.runToEnd setLevel@{
         val id = lp.id
         levelWanted = levelWanted + (id to min(100.0, max(0.0, pct.rounded())))
-        if (id in levelSending) return
+        if (id in levelSending) return@setLevel
         levelSending += id
         try {
             var sent: Double? = null
@@ -633,9 +639,15 @@ public class LoadpointsModel(
         hold(lp, EVText.Step.Ask.Resume, listOf("id" to Cbor.Text(lp.id), "clear" to Cbor.Bool(true)), cmdId)
     }
 
-    private suspend fun hold(lp: Loadpoint, ask: EVText.Step.Ask, args: List<Pair<String, Cbor>>, cmdId: String? = null) {
+    /**
+     * Runs to its end in the owner's scope: on iPhone the command's wait
+     * never hears a cancel, so a caller that goes away still leaves the
+     * step settled, and the next Charge now, Pause or Back to the plan
+     * goes.
+     */
+    private suspend fun hold(lp: Loadpoint, ask: EVText.Step.Ask, args: List<Pair<String, Cbor>>, cmdId: String? = null): Unit = scope.runToEnd hold@{
         val step = holdStep[lp.id]
-        if (step != null && !step.settled) return
+        if (step != null && !step.settled) return@hold
         follow(lp.id, ask, Contract.OP_LOADPOINT_HOLD, args, Steps.HOLD, cmdId)
         tryLoadChargers()
     }
@@ -742,18 +754,18 @@ public class LoadpointsModel(
      * and as today's UTC minute: a box that reads the clock takes it, an
      * older one reads the minute on today's date, as Core does.
      */
-    public suspend fun saveGoal(lp: Loadpoint, socPct: Double, clock: Int, recurring: Boolean, days: Int, zone: ZoneId) {
+    public suspend fun saveGoal(lp: Loadpoint, socPct: Double, clock: Int, recurring: Boolean, days: Int, zone: ZoneId): Unit = scope.runToEnd save@{
         if (clock !in 0 until 1440) {
             goalSave = goalSave + (lp.id to GoalSave.Failed(AppWords.text("Choose a valid ready time.")))
-            return
+            return@save
         }
         if (socPct !in 10.0..100.0) {
             goalSave = goalSave + (lp.id to GoalSave.Failed(AppWords.text("Choose a charge target from 10 to 100 %.")))
-            return
+            return@save
         }
         if (recurring && days and 0x7f == 0) {
             goalSave = goalSave + (lp.id to GoalSave.Failed(AppWords.text("Choose at least one day.")))
-            return
+            return@save
         }
         val minuteUTC = EVText.minuteUTC(clock, Instant.ofEpochMilli(floor(site.nowMs).toLong()), zone)
         val mask = if (!recurring || days and 0x7f == 0x7f) 0 else days and 0x7f
@@ -785,7 +797,7 @@ public class LoadpointsModel(
         tryLoadChargers()
     }
 
-    public suspend fun removeGoal(lp: Loadpoint) {
+    public suspend fun removeGoal(lp: Loadpoint): Unit = scope.runToEnd {
         goalSave = goalSave + (lp.id to GoalSave.Saving)
         val removed = try {
             site.callBox(ApiMethod.DELETE, "/api/loadpoints/${escape(lp.id)}/schedule")
