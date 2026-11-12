@@ -249,7 +249,12 @@ public class SimulatedHouse(
         return String.format(Locale.ROOT, "%04d-%02d-%02d", d.year, d.monthValue, d.dayOfMonth)
     }
 
-    /** Deterministic wobble in [-1, 1], so two runs of a test agree. */
+    /**
+     * Deterministic wobble in [-1, 1], so two runs of a test agree. The
+     * JVM's `sin` and Apple's can differ in the last place, and the
+     * fraction taken here magnifies that: the same inputs wobble the same
+     * on one platform, not to the bit across the two.
+     */
     internal fun wobble(ms: Double, salt: Double): Double {
         val x = sin(ms / 7_919 + salt) * 43_758.5453
         return (x - floor(x)) * 2 - 1

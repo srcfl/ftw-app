@@ -341,7 +341,7 @@ public object EVText {
      * offset ("+01:00"), "Z", "UT" and "UT+1"; the iPhone does not, so
      * neither does this. Null when the iPhone would give nil.
      */
-    internal fun zone(id: String): ZoneId? {
+    public fun zone(id: String): ZoneId? {
         if (id.length > 3 && (id.startsWith("GMT") || id.startsWith("UTC")) && (id[3] == '+' || id[3] == '-')) return gmtOffset(id)
         if (id.startsWith("+") || id.startsWith("-") || id == "Z" || id == "UT" || id.startsWith("UT+") || id.startsWith("UT-")) return null
         return try {

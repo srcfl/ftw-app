@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sign
@@ -70,3 +71,14 @@ internal fun JsonElement.setting(key: String, value: JsonElement): JsonElement {
 
 /** Swift's `JSON.encoded()`: the compact text, as UTF-8. */
 internal fun JsonElement.encoded(): ByteArray = toString().encodeToByteArray()
+
+/**
+ * The zone's name as Foundation's `TimeZone.identifier` gives it: a tz
+ * database name as it is, and an offset from GMT as `GMT+0130`, where
+ * java.time writes `GMT+01:30`.
+ */
+internal val ZoneId.identifier: String
+    get() {
+        val m = Regex("""GMT([+-])(\d{2}):(\d{2})""").matchEntire(id) ?: return id
+        return "GMT" + m.groupValues[1] + m.groupValues[2] + m.groupValues[3]
+    }
