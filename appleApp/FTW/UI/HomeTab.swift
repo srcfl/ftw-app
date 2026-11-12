@@ -13,8 +13,8 @@ struct HomeTabView: View {
     /// Back to the tab's root, after this phone is removed.
     let popToRoot: () -> Void
     @AppStorage(Appearance.key) private var appearance = Appearance.standard
-    @AppStorage(PriceShown.feesKey) private var fees = true
-    @AppStorage(PriceShown.vatKey) private var vat = true
+    @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
+    @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
 
     var body: some View {
         List {
@@ -130,7 +130,7 @@ struct HomeTabView: View {
                 if unsaid, kind != PriceShown(fees: fees, vat: vat).kind(vatPermille: 250) {
                     Text(L("Your box does not say its VAT rate yet, so FTW shows the price it has and says which."))
                 }
-                Text(L("Now, the plan and the price on this phone. The widgets and the watch show the total with VAT."))
+                Text(L("Now, the plan, the price and the price widget on this phone. The watch shows the total with VAT."))
             }
         }
     }

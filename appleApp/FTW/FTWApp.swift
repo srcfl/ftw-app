@@ -10,6 +10,9 @@ struct FTWApp: App {
     @State private var app: AppModel
     /// Dark unless the person picks otherwise in Home.
     @AppStorage(Appearance.key) private var appearance = Appearance.standard
+    /// The price this phone shows, which the price widget shows too.
+    @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
+    @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
     @Environment(\.scenePhase) private var scenePhase
     /// Only for what SwiftUI has no door for: the push token, and buttons
     /// on a notification. It starts after `init`, so the runner is there.
@@ -17,6 +20,7 @@ struct FTWApp: App {
     private let network: NetworkWatch
 
     init() {
+        PriceShown.carryOver(from: .standard, to: PriceShown.defaults)
         let store = KeychainStore()
         let files = SealedFiles(directory: SealedFiles.defaultDirectory(), store: store)
         let model = AppModel(
@@ -98,6 +102,9 @@ struct FTWApp: App {
                 // same path as any other pairing link. An assistant's consent
                 // page links to https://app.ftw.energy/a#…, which opens its
                 // own sheet.
+                .onChange(of: PriceShown(fees: fees, vat: vat)) {
+                    WidgetCenter.shared.reloadTimelines(ofKind: PriceGlance.kind)
+                }
                 .onOpenURL { app.offer($0.absoluteString) }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     if let url = activity.webpageURL { app.offer(url.absoluteString) }

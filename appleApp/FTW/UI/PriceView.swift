@@ -104,8 +104,8 @@ struct PriceView: View {
 /// Reads the minute, the prices and the plan, and hands them on as values,
 /// so the page below redraws once a minute at most.
 private struct PriceBody: View {
-    @AppStorage(PriceShown.feesKey) private var fees = true
-    @AppStorage(PriceShown.vatKey) private var vat = true
+    @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
+    @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
     let site: SiteModel
     let prices: PriceModel
     let plan: PlanShare
@@ -389,8 +389,8 @@ private struct PriceReadout: View {
 /// nobody found the choice in a tab called Home). A menu of its two
 /// switches, named by what it shows.
 private struct PriceChoiceMenu: View {
-    @AppStorage(PriceShown.feesKey) private var fees = true
-    @AppStorage(PriceShown.vatKey) private var vat = true
+    @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
+    @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
     let vatPermille: Int?
 
     var body: some View {

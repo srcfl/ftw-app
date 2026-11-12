@@ -16,6 +16,35 @@ public struct PriceShown: Equatable, Sendable {
     public static let feesKey = "FTWPriceFees"
     public static let vatKey = "FTWPriceVAT"
 
+    /// The App Group's defaults, so the widgets show the price the app
+    /// shows. The phone's own when the process has no group: a test, or a
+    /// build without the entitlement. UserDefaults is thread-safe, as
+    /// Apple documents it, though the SDK does not mark it Sendable.
+    nonisolated(unsafe) public static let defaults: UserDefaults = shared(bundle: .main) ?? .standard
+
+    static func shared(bundle: Bundle) -> UserDefaults? {
+        guard let group = bundle.object(forInfoDictionaryKey: AppGroupFiles.infoKey) as? String, !group.isEmpty else { return nil }
+        return UserDefaults(suiteName: group)
+    }
+
+    /// The choice as kept in `defaults`: the total with VAT until someone
+    /// changes it.
+    public static func stored(in defaults: UserDefaults) -> PriceShown {
+        PriceShown(
+            fees: defaults.object(forKey: feesKey) as? Bool ?? true,
+            vat: defaults.object(forKey: vatKey) as? Bool ?? true
+        )
+    }
+
+    /// Up to 0.6.13 the choice sat in the app's own defaults, where no
+    /// widget sees it. Copy it to the group once, so nobody's choice is lost.
+    public static func carryOver(from old: UserDefaults, to new: UserDefaults) {
+        guard old !== new else { return }
+        for key in [feesKey, vatKey] where new.object(forKey: key) == nil {
+            if let value = old.object(forKey: key) as? Bool { new.set(value, forKey: key) }
+        }
+    }
+
     public init(fees: Bool = true, vat: Bool = true) {
         self.fees = fees
         self.vat = vat
@@ -64,6 +93,14 @@ public struct PriceShown: Equatable, Sendable {
         var out = prices
         out.slots = apply(prices.slots, vatPermille: prices.vatPermille)
         return out
+    }
+
+    /// The same for what a widget read, which keeps its age and source.
+    public func apply(_ read: CacheRead<PriceEntry>) -> CacheRead<PriceEntry> {
+        guard kind(vatPermille: read.value.prices.vatPermille) != .totalWithVAT else { return read }
+        var record = read.record
+        record.value.prices = apply(record.value.prices)
+        return CacheRead(record: record, origin: read.origin)
     }
 
     /// The same in a line's words: "spot price only", "incl. VAT".
