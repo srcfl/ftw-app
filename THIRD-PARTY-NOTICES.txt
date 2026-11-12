@@ -12,9 +12,19 @@ The protocol/ snapshots use Apache-2.0; see protocol/LICENSE.
 
 Android builds
 --------------
-Kotlin, kotlinx.coroutines, Compose, AndroidX, OkHttp and com.ionspin.kotlin
-bignum retain their Apache-2.0 licenses. The Apache-2.0 text is retained in
-NOTICE. Google ML Kit and Play Services retain Google's SDK terms. This
-client license does not replace any dependency's terms. Android publishers
-must retain the notices from their resolved dependency artifacts; these
-components are not linked into the Apple build.
+The Android release build ships these third-party libraries, all under
+Apache-2.0 (checked in each library's published POM, 12 November 2026;
+list from ./gradlew :app:dependencies --configuration releaseRuntimeClasspath):
+
+- Kotlin standard library
+- kotlinx.coroutines and kotlinx.serialization (pulled in by AndroidX)
+- Jetpack Compose: runtime, UI, foundation, animation and Material 3
+- AndroidX: activity, annotation, collection, core, emoji2, graphics-path,
+  lifecycle, navigationevent, savedstate, startup, tracing and window
+- AndroidX profileinstaller, which installs the app's Baseline Profile
+- JetBrains annotations, JSpecify and Guava's listenablefuture stub
+
+The Apache-2.0 text is retained in NOTICE. Android publishers must retain
+the notices from the resolved dependency artifacts. This client license does
+not replace any dependency's terms. These components are not linked into the
+Apple build.
