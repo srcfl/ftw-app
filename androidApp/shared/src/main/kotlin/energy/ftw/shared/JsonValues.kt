@@ -21,9 +21,11 @@ private val NUMBER = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
 /**
  * The JSON in [text], or null when it is not JSON. kotlinx's tree parser
  * takes an unquoted word as a value; Foundation refuses the whole text, so
- * this refuses it too. One difference stays: with a key twice in an object,
- * Foundation keeps the first and this keeps the last. `:wire` reads the
- * box's HTTP answers with it too, where the iPhone has its own `JSON` type.
+ * this refuses it too. Values nested deeper than [MAX_JSON_DEPTH] are
+ * refused, as the iPhone's `JSON` refuses them, so a deep answer never
+ * overflows the stack. One difference stays: for a key twice in an
+ * object, Swift keeps the first value and kotlinx the last. `:wire` and
+ * `:kit` read with it too, where the iPhone has its own `JSON` type.
  */
 public fun parseJson(text: String): JsonElement? {
     val tree = try {
@@ -31,8 +33,11 @@ public fun parseJson(text: String): JsonElement? {
     } catch (_: IllegalArgumentException) {
         return null
     }
-    return if (strict(tree)) tree else null
+    return if (strict(tree, 0)) tree else null
 }
+
+/** The deepest a value may sit, counting the outermost as 0: FTWWire's `JSON` refuses a value at 128. */
+public const val MAX_JSON_DEPTH: Int = 127
 
 /** The JSON in [bytes], which must be UTF-8, or null. */
 public fun parseJson(bytes: ByteArray): JsonElement? = try {
@@ -41,9 +46,9 @@ public fun parseJson(bytes: ByteArray): JsonElement? = try {
     null
 }
 
-private fun strict(e: JsonElement): Boolean = when (e) {
-    is JsonObject -> e.values.all(::strict)
-    is JsonArray -> e.all(::strict)
+private fun strict(e: JsonElement, depth: Int): Boolean = depth <= MAX_JSON_DEPTH && when (e) {
+    is JsonObject -> e.values.all { strict(it, depth + 1) }
+    is JsonArray -> e.all { strict(it, depth + 1) }
     JsonNull -> true
     is JsonPrimitive -> e.isString || e.content == "true" || e.content == "false" || NUMBER.matches(e.content)
 }
