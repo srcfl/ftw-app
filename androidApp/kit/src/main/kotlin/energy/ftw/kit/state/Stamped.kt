@@ -1,13 +1,20 @@
 package energy.ftw.kit.state
 
+import energy.ftw.kit.support.JsonShape
+import energy.ftw.kit.support.double
+import energy.ftw.kit.support.string
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
 /**
  * A value with when it was true and where it came from. Screens branch on
  * whether a value exists, never on whether it is loaded: a value from the
  * cache is drawn in its final place, dated, and replaced when the box
  * speaks.
  *
- * Swift's `Codable` conformance comes with the first stamped member of
- * [HomeCache] that is ported; none is yet.
+ * Stored as Swift's `Codable` writes it: `value`, `asOfMs` and `origin`.
  */
 public data class Stamped<Value>(
     val value: Value,
@@ -34,11 +41,29 @@ public data class Stamped<Value>(
         return next
     }
 
+    /** As JSONEncoder writes the Swift value, with [value] writing what it holds. */
+    internal fun json(value: (Value) -> JsonElement): JsonElement = buildJsonObject {
+        put("value", value(this@Stamped.value))
+        put("asOfMs", asOfMs)
+        put("origin", origin.raw)
+    }
+
     public companion object {
         /** [next] on top of what may be shown, by the rule above. */
         public fun <Value> taking(next: Stamped<Value>, over: Stamped<Value>?): Stamped<Value>? {
             if (over == null) return next
             return over.taking(next)
+        }
+
+        /** The stamp, or [JsonShape] for anything JSONDecoder would refuse. */
+        internal fun <Value> decode(e: JsonElement, value: (JsonElement) -> Value): Stamped<Value> {
+            val m = e as? JsonObject ?: throw JsonShape("a stamp is not an object")
+            val raw = m.string("origin")
+            return Stamped(
+                value = value(m["value"] ?: throw JsonShape("value is missing")),
+                asOfMs = m.double("asOfMs"),
+                origin = StampOrigin.entries.firstOrNull { it.raw == raw } ?: throw JsonShape("$raw is not an origin"),
+            )
         }
     }
 }

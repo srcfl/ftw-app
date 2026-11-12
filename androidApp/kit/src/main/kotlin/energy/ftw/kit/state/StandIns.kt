@@ -45,20 +45,6 @@ public interface ModeModel {
     }
 }
 
-/** Stand-in for the iPhone's `LoadpointsModel`: the chargers as the box last reported them. */
-public interface LoadpointsModel {
-    public val points: List<Loadpoint>
-
-    /** The last read is too old to stand for now. */
-    public val stale: Boolean
-
-    /** How fresh the chargers' own reading is. */
-    public val freshness: NodeFreshness
-
-    /** The car's level, when one is known. */
-    public val carLevel: EVText.Level?
-}
-
 /** Stand-in for the iPhone's `ControlCheck`: the box's answer to "Are we in control?". */
 public interface ControlCheck {
     /** Devices that need a look, as Core's warnings and alarms. */

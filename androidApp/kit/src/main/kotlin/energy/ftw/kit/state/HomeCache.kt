@@ -6,6 +6,7 @@ import energy.ftw.kit.support.long
 import energy.ftw.kit.support.optArray
 import energy.ftw.kit.support.optObject
 import energy.ftw.kit.support.optString
+import energy.ftw.kit.support.present
 import energy.ftw.kit.support.string
 import energy.ftw.kit.support.texts
 import energy.ftw.wire.protocol.BoxInfo
@@ -31,13 +32,14 @@ import kotlinx.serialization.json.put
  * Stored as the JSON Swift's `Codable` writes for it. Left out until their
  * types are ported, each with the model that fills it: `prefs`
  * (`ModeModel.Prefs`, A6), `plan` and `forecast` (`PlanModel`, A6),
- * `prices` (`PriceEntry`, A9), `chargers` (`LoadpointsModel.Chargers`, A4)
- * and `cars` (`CarsModel`, A4). A file with those keys reads without them.
+ * `prices` (`PriceEntry`, A9) and `cars` (`CarsModel`, A4). A file with
+ * those keys reads without them.
  */
 public data class HomeCache(
     val siteId: String,
     val version: Int = VERSION,
     val hello: Hello? = null,
+    val chargers: Stamped<LoadpointsModel.Chargers>? = null,
     /** The nodes Now drew, in its order. */
     val nodes: List<EnergyNode>? = null,
 ) {
@@ -104,16 +106,16 @@ public data class HomeCache(
 
     /**
      * As a later launch reads it: every stamp from the cache. Two files
-     * that read back the same say the same thing. No stamped member is
-     * ported yet, so it reads back as it is.
+     * that read back the same say the same thing.
      */
-    internal val asRead: HomeCache get() = this
+    internal val asRead: HomeCache get() = copy(chargers = chargers?.cached)
 
     internal val json: JsonElement
         get() = buildJsonObject {
             put("version", version)
             put("siteId", siteId)
             hello?.let { put("hello", it.json) }
+            chargers?.let { put("chargers", it.json { c -> c.json }) }
             nodes?.let { n -> put("nodes", JsonArray(n.map { JsonPrimitive(it.raw) })) }
         }
 
@@ -129,6 +131,7 @@ public data class HomeCache(
                 siteId = m.string("siteId"),
                 version = version.toInt(),
                 hello = m.optObject("hello")?.let(Hello::decode),
+                chargers = m.present("chargers")?.let { Stamped.decode(it, LoadpointsModel.Chargers::decode) },
                 nodes = m.optArray("nodes")?.texts("nodes")?.map { raw ->
                     EnergyNode.entries.firstOrNull { it.raw == raw } ?: throw JsonShape("$raw is not a node")
                 },
