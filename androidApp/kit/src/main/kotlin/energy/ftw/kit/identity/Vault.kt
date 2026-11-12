@@ -2,12 +2,13 @@ package energy.ftw.kit.identity
 
 import energy.ftw.kit.AppWords
 import energy.ftw.kit.store.SecureStore
-import energy.ftw.kit.store.getJson
-import energy.ftw.kit.store.putJson
+import energy.ftw.kit.store.SecureStoreUnavailable
+import energy.ftw.kit.store.writeJson
 import energy.ftw.kit.support.JsonShape
 import energy.ftw.kit.support.base64Encode
 import energy.ftw.kit.support.data
 import energy.ftw.kit.support.optArray
+import energy.ftw.kit.support.parseJson
 import energy.ftw.kit.support.string
 import energy.ftw.wire.crypto.Primitives
 import energy.ftw.wire.support.Base64url
@@ -41,6 +42,15 @@ import kotlin.coroutines.cancellation.CancellationException
  * The sealed plaintext is PKCS#8, the same bytes the web app seals, so a
  * record either one writes opens in the other given the same passkey.
  * Use it from one thread, the main one in the app.
+ *
+ * A store that cannot answer, such as a Keystore key not yet unlocked or
+ * invalidated, never reads as an empty vault: everything that reads the
+ * record throws [SecureStoreUnavailable] then, and a record that is there
+ * but does not read throws [VaultError] (`E_VAULT_UNREADABLE`). A new
+ * device key is made only when the store says there is none, so the key a
+ * box trusts is never written over. Everything a box holds this phone to is
+ * written with [SecureStore.write], so a write the store did not keep
+ * throws [SecureStoreUnavailable] rather than passing for done.
  */
 public class Vault(private val store: SecureStore) {
     /** An error with a sentence for the person holding the phone. */
@@ -91,7 +101,8 @@ public class Vault(private val store: SecureStore) {
         }
     }
 
-    // Reads that never prompt
+    // Reads that never prompt. Each throws SecureStoreUnavailable when the
+    // store cannot answer, and VaultError when the record does not read.
 
     public val isEnrolled: Boolean get() = record != null
 
@@ -114,7 +125,8 @@ public class Vault(private val store: SecureStore) {
     /**
      * The device key, created on first use. It is this phone's identity, so
      * pairing a second box reuses it rather than orphaning the first.
-     * Throws [VaultError].
+     * Throws [VaultError], and [SecureStoreUnavailable] when the store
+     * cannot answer or did not keep a new key.
      */
     public fun deviceKey(wrapping: WrappingKey): Primitives.KeyPair {
         val record = record ?: return create(wrapping)
@@ -217,7 +229,7 @@ public class Vault(private val store: SecureStore) {
         val existing = store.read(LOCAL_WRAP_KEY)
         if (existing != null && existing.size == 32) return WrappingKey(LOCAL_CREDENTIAL_ID, WrappingSource.LOCAL, existing)
         val key = randomBytes(32)
-        store.put(LOCAL_WRAP_KEY, key)
+        store.write(LOCAL_WRAP_KEY, key)
         return WrappingKey(LOCAL_CREDENTIAL_ID, WrappingSource.LOCAL, key)
     }
 
@@ -317,10 +329,20 @@ public class Vault(private val store: SecureStore) {
 
     // Private
 
-    private val record: Record? get() = Record.decode(store.getJson(VAULT_KEY))
+    /**
+     * The record, null only when the store says there is none. Swift reads
+     * it with `get`, where a store that cannot answer looks empty; here that
+     * throws [SecureStoreUnavailable]. A record that is there but does not
+     * decode is not absence either: it throws, and only [reset] clears it.
+     */
+    private val record: Record?
+        get() {
+            val bytes = store.read(VAULT_KEY) ?: return null
+            return Record.decode(parseJson(bytes)) ?: throw unreadable()
+        }
 
     private fun write(record: Record) {
-        store.putJson(VAULT_KEY, record.json)
+        store.writeJson(VAULT_KEY, record.json)
     }
 
     internal fun userHandle(): ByteArray {
@@ -328,7 +350,7 @@ public class Vault(private val store: SecureStore) {
         // Stable per install, so a second passkey replaces the first in the
         // platform's list instead of stacking up identical entries.
         val handle = randomBytes(16)
-        store.put(USER_HANDLE_KEY, handle)
+        store.write(USER_HANDLE_KEY, handle)
         return handle
     }
 
@@ -360,6 +382,11 @@ public class Vault(private val store: SecureStore) {
     private fun noCopy(credentialID: String): VaultError = VaultError(
         "E_VAULT_NO_COPY", "no wrapped copy for credential $credentialID",
         AppWords.text("This passkey has not been given access yet. Unlock with the one you set up first."),
+    )
+
+    private fun unreadable(): VaultError = VaultError(
+        "E_VAULT_UNREADABLE", "the stored device key does not decode",
+        AppWords.text("This phone can no longer read its key. Sign out of the home on this phone, then pair it again."),
     )
 
     private fun emptyVault(): VaultError = VaultError(
