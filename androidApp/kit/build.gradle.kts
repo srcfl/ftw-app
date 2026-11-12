@@ -21,6 +21,11 @@ kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
     }
+    // The tests step the test dispatcher by hand (runCurrent), which
+    // kotlinx-coroutines-test still marks experimental.
+    sourceSets.named("test") {
+        languageSettings.optIn("kotlinx.coroutines.ExperimentalCoroutinesApi")
+    }
 }
 
 // FTWKit re-exports FTWShared and FTWWire (Exports.swift), so :app reads
@@ -30,10 +35,20 @@ dependencies {
     api(project(":shared"))
     // The sealed files and the secure store keep JSON as JsonElement.
     api(libs.kotlinx.serialization.json)
+    // The models hold Compose snapshot state, as SwiftUI's @Observable
+    // models do: the runtime alone, no compiler plugin, so the module
+    // stays plain Kotlin on the JVM. The models are part of what :app
+    // reads, so the runtime is part of :kit's API.
+    api(platform(libs.androidx.compose.bom))
+    api(libs.androidx.compose.runtime)
+    api(libs.kotlinx.coroutines.core)
     testFixturesImplementation(kotlin("test"))
     testFixturesImplementation(libs.kotlinx.serialization.json)
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.kotlinx.coroutines.test)
+    // The signing cloud box and the vector files, shared with :wire's tests.
+    testImplementation(testFixtures(project(":wire")))
 }
 
 /**
