@@ -44,6 +44,7 @@ kotlin {
 dependencies {
     androidTestImplementation(testFixtures(project(":wire")))
     androidTestImplementation(testFixtures(project(":shared")))
+    androidTestImplementation(testFixtures(project(":kit")))
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
 }
