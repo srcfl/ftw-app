@@ -4,6 +4,7 @@ import energy.ftw.kit.carrier.Carrier
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.EVText.Outcome.Mark
 import energy.ftw.kit.format.EVText.Outcome.Tone
+import energy.ftw.kit.protocol.Plan
 import energy.ftw.kit.protocol.Session
 import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SealedFiles
@@ -733,6 +734,77 @@ class ControlCheckSiteTests {
         home.run(ControlCheck.RESPONDS_MS + 1_000, step = 500.0)
         assertEquals(2, reads())
         home.run(30_000.0, step = 500.0)
+        assertEquals(2, reads())
+        check.deactivate()
+    }
+
+    /**
+     * New on Android: the answer is named by the quarter and the plan's
+     * revision too. A new quarter asks again on the site's minute tick, a
+     * new plan asks again, and the same plan again asks nothing.
+     */
+    @Test
+    fun aNewQuarterOrANewPlanAsksAgain() = runTest {
+        val home = ModeHome(this)
+        val check = ControlCheck(home.site, backgroundScope)
+        home.status = status(following)
+        home.stream()
+        check.activate()
+        home.run(1_000.0)
+        fun reads() = home.asks.count { it == "GET /api/status" }
+        assertEquals(1, reads())
+        // A steady box up to a second before 10:15: the same quarter.
+        val quarter = 1_791_799_200_000.0 + 900_000
+        while (home.scheduler.nowMs < quarter - 11_000) {
+            home.frame()
+            home.run(10_000.0, step = 1_000.0)
+        }
+        home.run(quarter - 1_000 - home.scheduler.nowMs, step = 500.0)
+        assertEquals(1, reads())
+        home.run(2_000.0, step = 500.0)
+        assertEquals(2, reads())
+
+        fun plan(rev: Int) = Plan(rev = rev.toULong(), uptimeMs = home.uptime.toDouble(), slots = emptyList(), stale = false, ceilingW = null)
+        home.box.inner.say("plan", plan(1).wire)
+        home.run(100.0)
+        assertEquals(3, reads())
+        home.box.inner.say("plan", plan(1).wire)
+        home.run(100.0)
+        assertEquals(3, reads())
+        home.box.inner.say("plan", plan(2).wire)
+        home.run(100.0)
+        assertEquals(4, reads())
+        check.deactivate()
+    }
+
+    /**
+     * New on Android: the answer stands a minute for someone who looks
+     * again (LiveAsk's time to live). Back from a drop 59 s after the
+     * answer, nothing is asked; back at 60 s, it is asked again.
+     */
+    @Test
+    fun anAnswerStandsAMinuteAndNoLonger() = runTest {
+        val home = ModeHome(this)
+        val check = ControlCheck(home.site, backgroundScope)
+        home.status = status(following)
+        home.stream()
+        check.activate()
+        home.run(100.0)
+        fun reads() = home.asks.count { it == "GET /api/status" }
+        assertEquals(1, reads())
+        val answeredAt = assertNotNull(check.readAtMs)
+
+        home.box.inner.drop()
+        home.run(answeredAt + 59_000 - home.scheduler.nowMs, step = 500.0)
+        home.stream()
+        home.run(100.0)
+        assertTrue(home.site.session.phase == SessionPhase.STREAMING)
+        assertEquals(1, reads())
+
+        home.box.inner.drop()
+        home.run(answeredAt + 60_000 - home.scheduler.nowMs, step = 100.0)
+        home.stream()
+        home.run(100.0)
         assertEquals(2, reads())
         check.deactivate()
     }
