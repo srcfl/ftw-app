@@ -30,9 +30,13 @@ import energy.ftw.wire.protocol.Source
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import kotlin.io.path.createTempDirectory
 import kotlin.math.min
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -454,6 +458,25 @@ class SiteModelCloudTests {
         w.service.push(forged)
         w.run(50.0)
         assertEquals(1000.0, w.site.session.fields[Contract.FID.GRID_W])
+    }
+
+    /**
+     * New on Android: the file's home is read as written, as Swift's
+     * `Codable` reads `CloudIdentity.home`, and not worked out again from
+     * the key. One written from the key reads back the same.
+     */
+    @Test
+    fun theKeptHomeIsReadAsWritten() {
+        val identity = CloudIdentity(ByteArray(65) { (it + 4).toByte() }, ByteArray(16) { it.toByte() }, sources = mapOf("m" to "p1meter"))
+        val json = CloudCache(identity, null).json.jsonObject
+        val written = JsonObject(json + ("identity" to JsonObject(json.getValue("identity").jsonObject + ("home" to JsonPrimitive("h-kept")))))
+        val kept = assertNotNull(CloudCache.decode(written)).identity
+        assertEquals("h-kept", kept.home)
+        assertNotEquals(identity.home, kept.home)
+        assertContentEquals(identity.pk, kept.pk)
+        assertContentEquals(identity.boot, kept.boot)
+        assertEquals(identity.sources, kept.sources)
+        assertEquals(identity, CloudCache.decode(json)?.identity)
     }
 
     /** The background closes the session, as it closes the relay's. */

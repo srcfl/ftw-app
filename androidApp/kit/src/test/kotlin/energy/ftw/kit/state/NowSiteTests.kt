@@ -32,8 +32,8 @@ import kotlin.test.assertNull
  *
  * One expectation of the faked site is gone: "LIVE" with no field on
  * screen. The site model is never live without a reading (no field grades
- * as never), so it cannot be reached; StatusLineTests holds the line's own
- * rule for it.
+ * as never), so it cannot be reached; StatusLineTests'
+ * `liveWithNothingKnownSaysLiveAlone` holds the line's own rule for it.
  */
 class NowSiteTests {
 

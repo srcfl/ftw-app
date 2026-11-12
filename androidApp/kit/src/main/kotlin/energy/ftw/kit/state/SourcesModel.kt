@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import energy.ftw.kit.protocol.ReadOrder
 import energy.ftw.kit.rounded
+import energy.ftw.kit.swiftOrder
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
@@ -148,7 +149,7 @@ public class SourcesModel(private val site: SiteModel, private val scope: Corout
                 out.getOrPut(node) { mutableListOf() } += d
             }
             val drivers = status?.get("drivers")?.obj ?: emptyMap()
-            for ((name, d) in drivers.entries.sortedBy { it.key }) {
+            for ((name, d) in drivers.entries.sortedWith(compareBy(swiftOrder) { it.key })) {
                 val st = d["status"]?.string ?: ""
                 if (st == "offline" || st == "disabled" || d["not_running"]?.bool == true) continue
                 d["pv_w"]?.number?.let { p -> add(EnergyNode.SOLAR, Device(name, abs(p), -p, null)) }

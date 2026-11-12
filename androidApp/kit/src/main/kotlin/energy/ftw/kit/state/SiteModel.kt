@@ -1608,13 +1608,15 @@ internal data class CloudCache(val identity: CloudIdentity, val offset: CloudHom
         fun decode(e: JsonElement): CloudCache? = try {
             val m = e as? JsonObject ?: throw JsonShape("the cloud cache is not an object")
             val i = m.optObject("identity") ?: throw JsonShape("identity is missing")
-            i.string("home")
+            // The home as the file has it, not worked out again from the
+            // key: Swift's decoder reads every stored field as written.
             val identity = CloudIdentity(
                 pk = i.byteList("pk"),
                 boot = i.byteList("boot"),
                 sources = i.textMap("sources") ?: throw JsonShape("sources is missing"),
                 loadpoints = i.textMap("loadpoints") ?: throw JsonShape("loadpoints is missing"),
                 cars = i.textMap("cars"),
+                home = i.string("home"),
             )
             val offset = m.optObject("offset")?.let { o -> CloudHome.Offset(o.byteList("boot"), o.long("offsetMs"), o.long("learnedAtMs")) }
             CloudCache(identity, offset)

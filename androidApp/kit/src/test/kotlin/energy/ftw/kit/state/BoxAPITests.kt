@@ -170,6 +170,8 @@ class BoxAPITests {
     @Test
     fun anAnswerStandsWhileItsNameHolds() = runTest {
         val home = Streaming(this)
+        // The site's own timers, counted before the ask exists.
+        val pending = home.scheduler.pendingCount
         var name: String? = "quarter 1"
         var asked = 0
         val ask = LiveAsk(home.site, this, want = { name }, ask = { asked += 1 })
@@ -184,8 +186,8 @@ class BoxAPITests {
         home.change()
         runCurrent()
         assertEquals(2, asked)
-        // The ask holds no timer of its own: stopping it leaves the site's.
-        val pending = home.scheduler.pendingCount
+        // The ask holds no timer of its own: once stopped, the site's are
+        // all that wait, as many as before the ask was made.
         ask.stop()
         assertEquals(pending, home.scheduler.pendingCount)
     }
@@ -234,6 +236,37 @@ class BoxAPITests {
         home.change()
         home.scheduler.advance(31_000.0)
         looking = true
+        home.change()
+        runCurrent()
+        assertEquals(2, asked)
+        ask.stop()
+    }
+
+    /**
+     * New on Android: an ask that ends in a cancel not its own, such as a
+     * shared read whose first reader went away, fails like any other error
+     * and is asked again after the wait, as Swift's catch takes them all.
+     * Rethrown, it left the name on the wire for good.
+     */
+    @Test
+    fun aCancelledAskIsAskedAgainWhenDue() = runTest {
+        val home = Streaming(this)
+        val gone = CompletableDeferred<Unit>().apply { cancel() }
+        var asked = 0
+        val ask = LiveAsk(home.site, this, want = { "day" }, ask = {
+            asked += 1
+            if (asked == 1) gone.await()
+        })
+        ask.evaluate()
+        runCurrent()
+        assertEquals(1, asked)
+        home.scheduler.advance(LiveAsk.RETRY_MS - 1_000)
+        home.change()
+        runCurrent()
+        assertEquals(1, asked)
+        home.scheduler.advance(1_000.0)
+        runCurrent()
+        assertEquals(2, asked)
         home.change()
         runCurrent()
         assertEquals(2, asked)

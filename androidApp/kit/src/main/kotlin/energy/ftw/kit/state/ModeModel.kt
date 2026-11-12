@@ -51,7 +51,7 @@ import energy.ftw.wire.support.string as jsonString
  * because nothing here overrides what the box said.
  *
  * Confined to the models' thread. [scope] is the owner's, for the reads
- * [LiveAsk] makes.
+ * [LiveAsk] makes and for each change, which runs to its end there.
  */
 public class ModeModel(private val site: SiteModel, private val scope: CoroutineScope) {
     /**
@@ -365,19 +365,25 @@ public class ModeModel(private val site: SiteModel, private val scope: Coroutine
         send(Ask.Export(allowed), Contract.OP_PLANNER_PREFS_SET, listOf("battery_export" to Cbor.Text(if (allowed) "allowed" else "not_allowed")))
     }
 
-    private suspend fun send(ask: Ask, op: String, args: List<Pair<String, Cbor>>, cmdId: String? = null) {
-        if (sending) return
+    /**
+     * The change runs to its end in the owner's scope: on iPhone it waits
+     * on continuations a cancel never reaches, so a sheet that closes
+     * before the box answers still leaves the change settled, and the next
+     * tap goes.
+     */
+    private suspend fun send(ask: Ask, op: String, args: List<Pair<String, Cbor>>, cmdId: String? = null): Unit = scope.runToEnd send@{
+        if (sending) return@send
         clearing?.cancel()
         change = Change(ask)
         willSend?.invoke()
         if (!connected) {
             change = change?.copy(waiting = true)
             val up = stream(within = STREAM_WAIT_MS)
-            if (change?.ask != ask) return
+            if (change?.ask != ask) return@send
             change = change?.copy(waiting = false)
             if (!up) {
                 change = change?.copy(result = Change.Result.Refused(NodeWords.text("Not connected to your box right now. Try again when the connection is back.")))
-                return
+                return@send
             }
         }
         val result: Change.Result = try {
@@ -397,7 +403,7 @@ public class ModeModel(private val site: SiteModel, private val scope: Coroutine
         } catch (e: Exception) {
             Change.Result.Refused(failure(e))
         }
-        if (change?.ask != ask) return
+        if (change?.ask != ask) return@send
         val report = if (ask is Ask.Mode) site.lastFrameAtMs else prefsReadAtMs
         change = change?.copy(reportAtResult = report, result = result, settledAtMs = site.scheduler.nowMs)
         // The prefs move the mode too, so both are read again, after any
@@ -406,7 +412,7 @@ public class ModeModel(private val site: SiteModel, private val scope: Coroutine
             want += 1
             this.ask?.evaluate()
         }
-        if (result != Change.Result.Applied) return
+        if (result != Change.Result.Applied) return@send
         applied?.invoke()
         clearing = site.scheduler.after(DONE_SHOWN_MS) {
             if (change?.ask != ask || change?.result != Change.Result.Applied) return@after

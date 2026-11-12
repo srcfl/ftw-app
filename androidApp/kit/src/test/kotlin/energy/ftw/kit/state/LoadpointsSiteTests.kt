@@ -25,6 +25,7 @@ import energy.ftw.wire.protocol.Frame
 import energy.ftw.wire.support.get
 import energy.ftw.wire.support.number
 import energy.ftw.wire.support.string
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -60,11 +61,18 @@ class LoadpointsSiteTests {
         var ackAfterMs = 300.0
         var resultAfterMs = 900.0
 
+        /** How long the box takes over its HTTP API; 0 answers at once. */
+        var apiDelayMs = 0.0
+
         /** The state the box answers with, and the value it read back. */
         var answer: (Command) -> Pair<String, Double?> = { "applied" to null }
 
         override fun send(frame: ByteArray): Boolean {
             val f = runCatching { Frame.decode(frame) }.getOrNull() ?: return inner.send(frame)
+            if (f.envelope.t == "api.req" && apiDelayMs > 0 && status.isOpen) {
+                scheduler.after(apiDelayMs) { inner.send(frame) }
+                return true
+            }
             val b = f.envelope.b
             if (f.envelope.t != "cmd" || b == null) return inner.send(frame)
             if (!status.isOpen) return false
@@ -277,6 +285,25 @@ class LoadpointsSiteTests {
         assertEquals(3, home.reads)
     }
 
+    /**
+     * New on Android: a box that lists two chargers with one id gives the
+     * first one's windows, as the level kept across a read takes the
+     * first. Swift traps on it (`Dictionary(uniqueKeysWithValues:)` in
+     * readChargers), a fault reported for the iPhone app.
+     */
+    @Test
+    fun twoChargersWithOneIdTakeTheFirst() = runTest {
+        val home = Home(this)
+        val first = Loadpoint.Window(CarTextTests.t + 3_600_000, CarTextTests.t + 7_200_000, null, 7_400.0)
+        val later = CHARGER.replace("\"wh\":7400", "\"wh\":1000")
+        home.charger = "$CHARGER,$later"
+        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        model.activate()
+        settle(home)
+        assertEquals(2, model.points.size)
+        assertEquals(listOf(first), model.windows["garage"])
+    }
+
     // Charge now
 
     /**
@@ -361,6 +388,22 @@ class LoadpointsSiteTests {
         assertEquals(2, home.reads)
     }
 
+    /**
+     * New on Android: a charger's id as one path segment keeps what
+     * Foundation's `urlPathAllowed` without `/` keeps, `;` among it. Each
+     * expected string is what Swift's `addingPercentEncoding` gives.
+     */
+    @Test
+    fun aChargerIdKeepsWhatSwiftsPathSetKeeps() {
+        assertEquals("a;b", LoadpointsModel.escape("a;b"))
+        assertEquals("garage%20one", LoadpointsModel.escape("garage one"))
+        assertEquals("a%2Fb", LoadpointsModel.escape("a/b"))
+        assertEquals("%C3%A5", LoadpointsModel.escape("å"))
+        assertEquals("a%3Fb%23c%25d", LoadpointsModel.escape("a?b#c%d"))
+        assertEquals("%F0%9F%98%80", LoadpointsModel.escape("\uD83D\uDE00"))
+        assertEquals("!$&'()*+,-.:;=@_~", LoadpointsModel.escape("!$&'()*+,-.:;=@_~"))
+    }
+
     /** Three quick taps send the first and the last, not three. */
     @Test
     fun quickLevelTapsFoldIntoTheNextSend() = runTest {
@@ -385,6 +428,128 @@ class LoadpointsSiteTests {
         assertEquals(EVText.Step.Result.Applied(0.55), model.levelStep["garage"]?.result)
         assertEquals(EVText.LevelSet(55.0, model.levelSet.getValue("garage").atMs), model.levelSet["garage"])
         assertTrue(model.levelWanted.isEmpty())
+    }
+
+    // A caller that goes away
+
+    /**
+     * New on Android: on iPhone a command's wait never hears a cancel, so
+     * a tap whose caller goes away still settles with the box's answer,
+     * the chargers are read after it, and the next tap goes. In Kotlin the
+     * cancel used to leave the step sent, and `hold` refused every later
+     * Charge now, Pause and Back to the plan.
+     */
+    @Test
+    fun aCancelledTapStillSettlesAndTheNextGoes() = runTest {
+        val home = Home(this)
+        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        model.activate()
+        settle(home)
+        val car = assertNotNull(model.points.firstOrNull())
+        assertEquals(1, home.reads)
+
+        val caller = launch { model.chargeNow(car) }
+        runCurrent()
+        assertTrue(model.holdSending(car))
+        caller.cancel()
+        settle(home, ms = 1_000.0)
+        assertEquals(EVText.Step.Result.Applied(null), model.holdStep["garage"]?.result)
+        assertFalse(model.holdSending(car))
+        assertEquals(2, home.reads)
+
+        val pause = task { model.pause(car) }
+        settle(home, ms = 1_000.0)
+        assertTrue(pause.isDone)
+        assertEquals(listOf(11_000.0, 0.0), home.wire.commands.map { it.args["power_w"]?.double })
+        assertEquals(EVText.Step.Ask.Pause, model.holdStep["garage"]?.ask)
+        assertEquals(EVText.Step.Result.Applied(null), model.holdStep["garage"]?.result)
+    }
+
+    /**
+     * New on Android: a level that is not a number asks for 0, as Swift's
+     * `min(100, max(0, pct.rounded()))` gives, never NaN.
+     */
+    @Test
+    fun aLevelThatIsNotANumberAsksForNothing() = runTest {
+        val home = Home(this)
+        home.wire.answer = { cmd -> "applied" to cmd.args["soc"]?.double }
+        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        model.activate()
+        settle(home)
+        val car = assertNotNull(model.points.firstOrNull())
+
+        val tap = task { model.setLevel(car, Double.NaN) }
+        runCurrent()
+        assertEquals(0.0, model.chosenLevel(car))
+        settle(home, ms = 2_000.0)
+        assertTrue(tap.isDone)
+        assertEquals(listOf(0.0), home.wire.commands.map { it.args["soc"]?.double })
+        assertEquals(EVText.Step.Ask.Level(0.0), model.levelStep["garage"]?.ask)
+    }
+
+    /** New on Android: the same for the level, whose wanted chip goes once the box answers. */
+    @Test
+    fun aCancelledLevelTapStillSettles() = runTest {
+        val home = Home(this)
+        home.wire.answer = { cmd -> "applied" to cmd.args["soc"]?.double }
+        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        model.activate()
+        settle(home)
+        val car = assertNotNull(model.points.firstOrNull())
+
+        val caller = launch { model.setLevel(car, 60.0) }
+        runCurrent()
+        caller.cancel()
+        settle(home, ms = 2_000.0)
+        assertEquals(EVText.Step.Result.Applied(0.6), model.levelStep["garage"]?.result)
+        assertTrue(model.levelWanted.isEmpty())
+        assertEquals(60.0, model.levelSet["garage"]?.pct)
+    }
+
+    /**
+     * New on Android: the chargers' read runs in the owner's scope, as the
+     * iPhone starts its own task for it, so a first reader that is
+     * cancelled leaves it to land for the second, which gets the answer.
+     */
+    @Test
+    fun aCancelledFirstReaderLeavesTheReadToTheNext() = runTest {
+        val home = Home(this)
+        home.wire.apiDelayMs = 500.0
+        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+
+        val first = launch { model.loadChargers() }
+        runCurrent()
+        assertTrue(model.loading)
+        val second = task { model.loadChargers() }
+        runCurrent()
+        first.cancel()
+        settle(home, ms = 1_000.0)
+        assertTrue(second.isDone)
+        second.value
+        assertTrue(model.loaded)
+        assertFalse(model.loading)
+        assertEquals(listOf("garage"), model.points.map { it.id })
+        assertEquals(1, home.reads)
+    }
+
+    /** New on Android: a goal whose caller goes away is saved all the same, never left saving. */
+    @Test
+    fun aGoalSaveOutlivesItsCaller() = runTest {
+        val home = Home(this)
+        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        model.activate()
+        settle(home)
+        val car = assertNotNull(model.points.firstOrNull())
+        home.wire.apiDelayMs = 500.0
+
+        val caller = launch { model.saveGoal(car, socPct = 80.0, clock = 7 * 60, recurring = true, days = 0b0011111, zone = model.zone) }
+        runCurrent()
+        assertEquals(LoadpointsModel.GoalSave.Saving, model.goalSave["garage"])
+        caller.cancel()
+        settle(home, ms = 2_000.0)
+        assertEquals(LoadpointsModel.GoalSave.Saved, model.goalSave["garage"])
+        assertEquals(1, home.box.calls.count { it.method == "PUT" })
+        assertEquals(2, home.reads)
     }
 
     // Now's watches

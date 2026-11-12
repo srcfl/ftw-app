@@ -16,10 +16,15 @@ import energy.ftw.wire.protocol.Cbor
 import energy.ftw.wire.support.get
 import energy.ftw.wire.support.string
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.min
 
 /**
@@ -130,6 +135,28 @@ public fun SiteModel.Companion.statusHelp(status: Int, code: String?): String {
 }
 
 /**
+ * Runs [block] to its end in this scope, the owner's, and waits for it.
+ * On iPhone a command, its waits and a shared read wait on continuations
+ * a cancel never reaches, so they finish and settle the model whatever
+ * becomes of the task that asked. Here the same holds: a caller that is
+ * cancelled, such as a sheet's scope closing, stops only its own wait. The
+ * block starts at once, in the caller's turn and with its [ReadOrder], as
+ * a Swift task keeps its task-locals. What it throws goes to the caller,
+ * never to the owner's scope; ending that scope ends the block.
+ */
+internal suspend fun <T> CoroutineScope.runToEnd(block: suspend () -> T): T {
+    val done = CompletableDeferred<T>()
+    launch(currentCoroutineContext()[ReadOrder] ?: EmptyCoroutineContext, start = CoroutineStart.UNDISPATCHED) {
+        try {
+            done.complete(block())
+        } catch (e: Throwable) {
+            done.completeExceptionally(e)
+        }
+    }
+    return done.await()
+}
+
+/**
  * One rule for everything a screen asks the box for. [want] names the
  * data by its age: the five minutes for history, the quarter for the
  * plan, the day for prices. An answer stands while that name holds. When
@@ -227,7 +254,12 @@ public class LiveAsk(
                 withContext(order) { ask() }
                 true
             } catch (e: CancellationException) {
-                throw e
+                // The owner's scope ended: nothing is left to settle.
+                if (!isActive) throw e
+                // A cancel from elsewhere, such as a shared read whose
+                // first reader went away, fails like any other error, as
+                // Swift's catch takes them all.
+                false
             } catch (_: Exception) {
                 false
             }

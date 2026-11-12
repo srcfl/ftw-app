@@ -14,6 +14,7 @@ import energy.ftw.kit.support.double
 import energy.ftw.kit.support.long
 import energy.ftw.kit.support.optString
 import energy.ftw.kit.support.present
+import energy.ftw.kit.swiftOrder
 import energy.ftw.shared.PriceEntry
 import energy.ftw.shared.PriceSlot
 import energy.ftw.shared.Prices
@@ -25,6 +26,9 @@ import energy.ftw.wire.protocol.Source
 import energy.ftw.wire.support.array
 import energy.ftw.wire.support.get
 import energy.ftw.wire.support.obj
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -32,9 +36,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.time.Instant
-import java.time.ZoneId
-import kotlin.math.max
 
 /**
  * A screen that is on screen. Models only ask the box for what someone can
@@ -560,7 +561,7 @@ public object InControl {
                 AppWords.text("A meter stopped reporting. Your home runs on grid power as usual."),
             )
         }
-        val quiet = sources.values.filter { it.state == SourceState.STALE || it.state == SourceState.DOWN }.sortedBy { it.name }
+        val quiet = sources.values.filter { it.state == SourceState.STALE || it.state == SourceState.DOWN }.sortedWith(compareBy(swiftOrder) { it.name })
         val first = quiet.firstOrNull()
         if (first != null) {
             val title = if (quiet.size == 1) {
