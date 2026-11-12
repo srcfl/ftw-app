@@ -1,6 +1,6 @@
 package energy.ftw.kit.identity
 
-import energy.ftw.kit.AppWords
+import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.store.SecureStore
 import energy.ftw.kit.store.getJson
 import energy.ftw.kit.store.putJson

@@ -39,22 +39,6 @@ internal object AboutWords {
 }
 
 /**
- * Stands for `AppWords.text` (FTWKit/Format/EV.swift). English only: the
- * Swedish table and the language come with the port of AppWords.
- */
-internal object AppWords {
-    fun text(en: String): String = en
-}
-
-/**
- * Stands for `NodeWords.text` (FTWKit/State/NodeWords.swift). English
- * only, as [AppWords].
- */
-internal object NodeWords {
-    fun text(en: String): String = en
-}
-
-/**
  * Stands for the parts of `AccessWire` (FTWKit/Access/AccessWire.swift)
  * that Offer.swift reads. The roles and scopes are names in
  * `protocol/registry.yaml`; the real port takes them from the wire's

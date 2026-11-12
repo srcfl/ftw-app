@@ -3,7 +3,7 @@ package energy.ftw.kit.identity
 import energy.ftw.kit.HttpReply
 import energy.ftw.kit.HttpRequest
 import energy.ftw.kit.HttpSend
-import energy.ftw.kit.NodeWords
+import energy.ftw.kit.state.NodeWords
 import energy.ftw.kit.support.UrlParts
 import energy.ftw.kit.support.encoded
 import energy.ftw.kit.support.parseJson
