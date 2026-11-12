@@ -5,6 +5,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    // The known answers live in test fixtures, so a device can run the
+    // very same checks.
+    `java-test-fixtures`
 }
 
 // Java 17 bytecode, which the Android modules take as is.
@@ -21,6 +24,7 @@ kotlin {
 }
 
 dependencies {
+    testFixturesImplementation(kotlin("test"))
     testImplementation(kotlin("test"))
 }
 
