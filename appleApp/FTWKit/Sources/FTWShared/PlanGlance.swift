@@ -660,8 +660,12 @@ public enum PlanGlance {
 
     /// What a new plan moved, in one line: "New plan 16:53: stores 22:45
     /// instead of 03:45." The first move that changed, by when it starts:
-    /// the battery's charging, its giving power or the car's charge, moved,
-    /// new or gone. Nil when nothing a person would see moved.
+    /// a run of the battery's charging, its giving power or the car's
+    /// charge, moved, new or gone, or one that starts as before and ends
+    /// earlier or later inside the twelve hours. Every run of a kind
+    /// counts, not only the first: a run under way starts now in both
+    /// plans, so a later one, or its end, may be what moved. Nil when
+    /// nothing a person would see moved.
     public static func moved(from old: PlanEntry, to new: PlanEntry, atMs t: Double, calendar given: Calendar? = nil) -> String? {
         let calendar = given ?? .household(new.timeZone)
         let clock = Clock(calendar: calendar)
@@ -678,15 +682,29 @@ public enum PlanGlance {
         func at(_ e: Event) -> String { ahead(e.startMs, asEnd: false, from: t, clock: clock) }
         var lines: [(ms: Double, text: String)] = []
         for kind in [Kind.charge, .discharge, .car] {
-            let a = before.first { $0.kind == kind }, b = after.first { $0.kind == kind }
-            switch (a, b) {
-            case let (a?, b?) where abs(a.startMs - b.startMs) >= 60_000:
+            // The earliest run that left and the earliest that came: a run
+            // that starts within a minute of one in the other plan stayed.
+            let was = before.filter { $0.kind == kind }, now = after.filter { $0.kind == kind }
+            func stayed(_ e: Event, in other: [Event]) -> Bool { other.contains { abs($0.startMs - e.startMs) < 60_000 } }
+            let gone = was.first { !stayed($0, in: now) }, came = now.first { !stayed($0, in: was) }
+            switch (gone, came) {
+            case let (a?, b?):
                 lines.append((min(a.startMs, b.startMs), PlanWord.movedInstead.format(made, word(kind), at(b), at(a))))
             case let (nil, b?):
                 lines.append((b.startMs, PlanWord.movedNew.format(made, word(kind), at(b))))
             case let (a?, nil):
                 lines.append((a.startMs, PlanWord.movedGone.format(made, word(kind), at(a))))
-            default:
+            case (nil, nil):
+                break
+            }
+            // A run that stayed but ends at another time, where the twelve
+            // hours show its end.
+            for a in was {
+                guard let b = now.first(where: { abs($0.startMs - a.startMs) < 60_000 }), abs(a.endMs - b.endMs) >= 60_000 else { continue }
+                let first = min(a.endMs, b.endMs)
+                guard first < t + horizonMs else { continue }
+                func until(_ e: Event) -> String { ahead(e.endMs, asEnd: true, from: t, clock: clock) }
+                lines.append((first, PlanWord.movedUntil.format(made, word(kind), until(b), until(a))))
                 break
             }
         }
@@ -796,6 +814,7 @@ enum PlanWord: String, CaseIterable {
     case movedInstead = "New plan %@: %@ %@ instead of %@."
     case movedNew = "New plan %@: %@ %@."
     case movedGone = "New plan %@: no longer %@ %@."
+    case movedUntil = "New plan %@: %@ until %@ instead of %@."
     // Where a battery run leaves the battery.
     case levelDown = "%@, and leaves %@"
     case levelUp = "%@, and reaches %@"
