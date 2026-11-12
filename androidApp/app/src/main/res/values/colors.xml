@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dark ground, ftw.ground in Theme.xcassets. The window shows it
+         before Compose draws its first frame, so no light flash shows. -->
+    <color name="ground">#05080F</color>
+    <color name="ink">#EEF3FF</color>
+</resources>

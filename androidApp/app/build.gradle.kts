@@ -1,0 +1,80 @@
+// The FTW app: screens, platform parts and every pixel, the twin of FTW.
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.baselineprofile)
+}
+
+android {
+    namespace = "energy.ftw.app"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "energy.ftw.app"
+        minSdk = 33
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Signed with the debug key for now, so a release build installs
+            // on the emulator and on a test phone. The real release key comes
+            // with the release step (A10) and never lives in this repository.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    lint {
+        warningsAsErrors = true
+        abortOnError = true
+        // targetSdk stays at 36 by decision (plan A0) while compileSdk is 37.
+        // Moving it is its own change, tested on a phone.
+        disable += "OldTargetApi"
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
+// :benchmark writes the Baseline Profile and the Startup Profile into
+// src/release/generated/baselineProfiles; every release build carries them.
+// Run ./gradlew :app:generateBaselineProfile with a device or emulator on.
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    dexLayoutOptimization = true
+}
+
+dependencies {
+    implementation(project(":kit"))
+    implementation(project(":demo"))
+    implementation(project(":charts"))
+
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.profileinstaller)
+
+    baselineProfile(project(":benchmark"))
+}
