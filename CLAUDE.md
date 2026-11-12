@@ -671,9 +671,11 @@ sentence or a rule can be tested, it belongs in a pure module with a test.
 
 Noise_IK_25519_ChaChaPoly_SHA256, Cacophony-tested, must stay byte-identical
 to the TypeScript client and the Go box. Do not swap the primitives for a
-library that has not passed `NoiseTests` (Swift) or, from A1, the same
-vectors in `:wire`. FTWWire uses CryptoKit; `:wire` will use the
-platform's own primitives (X25519 and ChaCha20-Poly1305 from API 33).
+library that has not passed `NoiseTests` (Swift) or the same vectors in
+`:wire` (`NoiseTest`). FTWWire uses CryptoKit; `:wire` uses the platform's
+JCA and no crypto library: the JDK in tests, Conscrypt on Android 13 and
+newer. `:devicecheck` runs the RFC known answers and the shared vectors on
+a device, since the two platforms name and refuse things differently.
 
 ## RP ID
 
@@ -706,7 +708,9 @@ mini). A release is `appleApp/scripts/release.sh` on this Mac
 ([RELEASING.md](appleApp/RELEASING.md)).
 
 On Android the same holds: `./gradlew verify` in `androidApp/`, then the
-change seen on the emulator or a phone.
+change seen on the emulator or a phone. A change to `:wire`'s crypto also
+runs `./gradlew :devicecheck:connectedDebugAndroidTest` on an Android 13
+emulator or phone.
 
 Green before every handoff. New protocol code needs a vector, not only a
 round-trip against itself.

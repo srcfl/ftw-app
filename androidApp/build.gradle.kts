@@ -8,10 +8,11 @@ plugins {
 }
 
 // One command before every handoff: ./gradlew verify
-// Every JVM unit test, Android lint for :app and :charts, and a debug build.
+// Every JVM unit test, Android lint for :app and :charts, a debug build, and
+// the device check's test APK, so it compiles even when no device is near.
 tasks.register("verify") {
     group = "verification"
-    description = "Runs every JVM unit test, lint for :app and :charts, and a debug build of :app."
+    description = "Runs every JVM unit test, lint for :app and :charts, a debug build of :app, and builds :devicecheck's test APK."
     dependsOn(
         ":wire:test",
         ":shared:test",
@@ -22,5 +23,6 @@ tasks.register("verify") {
         ":charts:lintDebug",
         ":app:lintDebug",
         ":app:assembleDebug",
+        ":devicecheck:assembleDebugAndroidTest",
     )
 }

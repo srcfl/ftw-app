@@ -156,6 +156,21 @@ the minimum. The work runs in steps A0 to A10; `CLAUDE.md` lists them.
   running emulator or phone; the `FTW_Phone` emulator on the build Mac
   would not boot (its system image lacks `system.img`).
 
+**A1, the wire's base (12 November 2026)**
+
+- `:wire` holds Noise IK, the transport, CBOR, frames, base64url and the
+  primitives, each file named after its Swift twin. Crypto comes from the
+  platform's JCA: the JDK in tests, Conscrypt on the phone.
+- The JVM tests replay the Cacophony vector, `webapp-vectors.json` (read
+  in place under `appleApp/`) and the RFC known answers for X25519,
+  ChaCha20-Poly1305 and HKDF.
+- `:devicecheck` runs the same known answers and vectors on Android 13.
+
+| Check | Result |
+|---|---|
+| `./gradlew :wire:test` (JDK 21) | Green: 56 tests |
+| `./gradlew :devicecheck:connectedDebugAndroidTest` | Green: 8 tests on the `FTW_Floor` emulator, Android 13 (API 33) |
+
 **Pinned versions** (newest stable on 12 November 2026, in
 `androidApp/gradle/libs.versions.toml`)
 
@@ -171,6 +186,8 @@ the minimum. The work runs in steps A0 to A10; `CLAUDE.md` lists them.
 | benchmark | 1.5.0 | the same |
 | baselineprofile plugin | 1.5.0 | the same |
 | profileinstaller | 1.4.1 | the same |
+| androidx.test runner | 1.7.0 | the same |
+| kotlinx-serialization-json | 1.13.0, tests only | github.com/Kotlin/kotlinx.serialization/releases |
 
 `compileSdk` is 37, the highest AGP 9.5 supports; `targetSdk` is 36.
 
@@ -189,8 +206,13 @@ cd androidApp && ./gradlew verify
 ```
 
 `verify` runs every JVM unit test, Android lint on `:app` and `:charts`,
-and a debug build of `:app`. The pure modules test on the Mac in seconds,
-with no emulator.
+a debug build of `:app`, and builds the device check. The pure modules test
+on the Mac in seconds, with no emulator. The wire's crypto also runs on a
+device, with one emulator or phone attached:
+
+```bash
+cd androidApp && ./gradlew :devicecheck:connectedDebugAndroidTest
+```
 
 ## Native apps
 
@@ -277,6 +299,7 @@ Commit the profiles the second command writes under
 | `androidApp/charts` | Compose: palette, type and chart drawing, twin of FTWCharts |
 | `androidApp/app` | The Android app, `energy.ftw.app` |
 | `androidApp/benchmark` | Cold-start Macrobenchmark and the Baseline Profile generator |
+| `androidApp/devicecheck` | `:wire`'s known answers and shared vectors, run on a device |
 | `protocol/registry.yaml` | Names shared with the box |
 
 The Xcode project uses folders that Xcode keeps in step with the disk. A new

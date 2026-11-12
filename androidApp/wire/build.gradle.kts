@@ -5,8 +5,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
-    // The known answers and the vector checks live in test fixtures, so a
-    // device can run the very same checks.
+    // The known answers and the vector checks live in test fixtures, so
+    // :devicecheck runs the very same checks on Android.
     `java-test-fixtures`
 }
 
