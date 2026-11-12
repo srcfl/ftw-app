@@ -200,8 +200,11 @@ struct PlanStripView: View, Equatable {
         #endif
     }
 
-    /// The kicker and its chevron, and room for the price, which sits over
-    /// the strip as a link of its own. Beside the price where both fit; at
+    /// The kicker, and room for the price, which sits over the strip as a
+    /// link of its own with the header's one chevron: the price opens the
+    /// price, and the strip under it the plan (xorath, 11 Nov 2026: the
+    /// chevron beside the price's name opened the plan, and the price that
+    /// opened the price looked like plain text). Beside the price where both fit; at
     /// the largest sizes the price takes the first line and the kicker the
     /// next, so the two never overlap.
     private var header: some View {
@@ -219,7 +222,7 @@ struct PlanStripView: View, Equatable {
     }
 
     private var kickerLine: some View {
-        StripKicker(strip: strip, label: priceLabel.map { strip.kicker + " · " + $0 } ?? strip.kicker, opensPlan: opensPlan, model: scrub, mono: mono)
+        StripKicker(strip: strip, label: priceLabel.map { strip.kicker + " · " + $0 } ?? strip.kicker, model: scrub, mono: mono)
     }
 
     /// The price's line, never drawn: it gives the header the price's
@@ -228,9 +231,12 @@ struct PlanStripView: View, Equatable {
     private var priceRoom: some View {
         let figures = priceNow.map { AppWords.decimal($0) } ?? "0"
         let words = priceNow == nil ? unit : "\(unit) \(PlanGlance.nowWord)"
-        return Text("\(Text(verbatim: figures).font(Theme.figure(figure))) \(Text(verbatim: words).font(mono).tracking(0.5))")
-            .lineLimit(1)
-            .hidden()
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text("\(Text(verbatim: figures).font(Theme.figure(figure))) \(Text(verbatim: words).font(mono).tracking(0.5))")
+                .lineLimit(1)
+            if priceNow != nil { StripPrice.chevron }
+        }
+        .hidden()
     }
 
     private func follow(_ x: CGFloat) {
@@ -353,19 +359,30 @@ private struct StripPrice: View {
 
     var body: some View {
         let quarter = model.index.flatMap { strip.quarters.indices.contains($0) ? strip.quarters[$0] : nil }
-        Group {
-            if let quarter {
-                Text("\(Text(verbatim: "\(quarter.time) · ").font(mono).tracking(0.5).foregroundStyle(Theme.ink2))\(Text(verbatim: AppWords.decimal(quarter.price ?? "—")).font(Theme.figure(figure)).foregroundStyle(Theme.ink)) \(Text(verbatim: unit).font(mono).tracking(0.5).foregroundStyle(Theme.ink2))")
-            } else {
-                Text("\(Text(verbatim: AppWords.decimal(now)).font(Theme.figure(figure)).foregroundStyle(Theme.ink)) \(Text(verbatim: "\(unit) \(PlanGlance.nowWord)").font(mono).tracking(0.5).foregroundStyle(Theme.ink2))")
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Group {
+                if let quarter {
+                    Text("\(Text(verbatim: "\(quarter.time) · ").font(mono).tracking(0.5).foregroundStyle(Theme.ink2))\(Text(verbatim: AppWords.decimal(quarter.price ?? "—")).font(Theme.figure(figure)).foregroundStyle(Theme.ink)) \(Text(verbatim: unit).font(mono).tracking(0.5).foregroundStyle(Theme.ink2))")
+                } else {
+                    Text("\(Text(verbatim: AppWords.decimal(now)).font(Theme.figure(figure)).foregroundStyle(Theme.ink)) \(Text(verbatim: "\(unit) \(PlanGlance.nowWord)").font(mono).tracking(0.5).foregroundStyle(Theme.ink2))")
+                }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            // The price now rolls when its quarter turns; a finger's quarter
+            // swaps outside any animation.
+            .contentTransition(.numericText())
+            .animation(Theme.spring, value: now)
+            // It stays under a finger, so the header never moves.
+            Self.chevron
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        // The price now rolls when its quarter turns; a finger's quarter
-        // swaps outside any animation.
-        .contentTransition(.numericText())
-        .animation(Theme.spring, value: now)
+    }
+
+    /// The header's one chevron: the price opens the price.
+    static var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(Theme.ink3)
     }
 }
 
@@ -382,7 +399,6 @@ private struct StripPrice: View {
 private struct StripKicker: View {
     let strip: PlanStrip
     let label: String
-    let opensPlan: Bool
     let model: ScrubModel
     let mono: Font
 
@@ -396,11 +412,6 @@ private struct StripKicker: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .contentTransition(.opacity)
-            if opensPlan {
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Theme.ink3)
-            }
         }
         .opacity(doing == nil ? 1 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
