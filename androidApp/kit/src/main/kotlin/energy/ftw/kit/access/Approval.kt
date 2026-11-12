@@ -1,8 +1,5 @@
 package energy.ftw.kit.access
 
-import energy.ftw.kit.AgentAdd
-import energy.ftw.kit.AgentRequest
-import energy.ftw.kit.AgentWiden
 import energy.ftw.shared.crypto.P256
 import energy.ftw.wire.crypto.Primitives
 import energy.ftw.wire.protocol.Cbor
@@ -58,7 +55,8 @@ public object Approval {
      */
     public fun keySetBytes(f: SignedFor, atMs: Long, pub: ByteArray): ByteArray = bytes(KEY_SET, f, atMs, listOf(Cbor.Bytes(pub)))
 
-    internal fun addBytes(f: SignedFor, m: AgentAdd): ByteArray = bytes(
+    /** Throws [Unsorted] when the scopes or ops are not sorted. */
+    public fun addBytes(f: SignedFor, m: AgentAdd): ByteArray = bytes(
         ADD, f, m.atMs,
         listOf(
             Cbor.Bytes(m.key), Cbor.Text(m.role), sortedList(m.scopes), sortedList(m.ops), m.caps.array,
@@ -68,9 +66,10 @@ public object Approval {
 
     /**
      * [key] is the row's whole key from `agent.list`: an id and an epoch
-     * alone could name another row that took the same id.
+     * alone could name another row that took the same id. Throws
+     * [Unsorted] when the scopes or ops are not sorted.
      */
-    internal fun widenBytes(f: SignedFor, m: AgentWiden, key: ByteArray): ByteArray = bytes(
+    public fun widenBytes(f: SignedFor, m: AgentWiden, key: ByteArray): ByteArray = bytes(
         WIDEN, f, m.atMs,
         listOf(
             Cbor.Text(m.id), Cbor.Bytes(key), Cbor.Unsigned(m.epoch), sortedList(m.scopes), sortedList(m.ops), m.caps.array,
@@ -82,7 +81,7 @@ public object Approval {
      * What approving a request signs: the request, the agent that asked,
      * the op and the hash of its args as the phone received and showed them.
      */
-    internal fun confirmBytes(f: SignedFor, reqId: String, atMs: Long, request: AgentRequest): ByteArray =
+    public fun confirmBytes(f: SignedFor, reqId: String, atMs: Long, request: AgentRequest): ByteArray =
         bytes(CONFIRM, f, atMs, listOf(Cbor.Text(reqId), Cbor.Text(request.agent), Cbor.Text(request.op), Cbor.Bytes(argsHash(request.args))))
 
     /** SHA-256 over the deterministic CBOR of a request's args; null args count as an empty map. */

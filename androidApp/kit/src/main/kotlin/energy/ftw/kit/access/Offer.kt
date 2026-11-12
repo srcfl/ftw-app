@@ -1,7 +1,5 @@
 package energy.ftw.kit.access
 
-import energy.ftw.kit.AccessWire
-import energy.ftw.kit.Caps
 import energy.ftw.kit.HttpRequest
 import energy.ftw.kit.HttpSend
 import energy.ftw.kit.support.JsonShape
@@ -11,7 +9,6 @@ import energy.ftw.kit.support.long
 import energy.ftw.kit.support.parseJson
 import energy.ftw.kit.support.splitOnceOmittingEmpty
 import energy.ftw.kit.support.string
-import energy.ftw.kit.uint
 import energy.ftw.shared.DebugBuildOnly
 import energy.ftw.wire.crypto.Primitives
 import energy.ftw.wire.protocol.Cbor
@@ -29,12 +26,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * Cloud's consent page asks the owner to grant, signed by FTW Cloud's offer
  * key, which this app pins. The universal link carries it in its fragment;
  * the short code on the page finds it once at FTW Cloud.
- *
- * Its caps, and with them its constructor, stay internal until `Caps` is
- * ported (see StandIns.kt): outside this module an offer comes from
- * [SignedOffer.open].
  */
-public class GrantOffer internal constructor(
+public class GrantOffer(
     public val v: ULong = 0uL,
     /** Empty: the owner picks the home. */
     public val home: String = "",
@@ -49,7 +42,7 @@ public class GrantOffer internal constructor(
     public val verified: Boolean = false,
     scopes: List<String> = emptyList(),
     ops: List<String> = emptyList(),
-    internal val caps: Caps = Caps(),
+    public val caps: Caps = Caps(),
     public val ttlS: ULong = 0uL,
     public val ticket: String = "",
     /** What the consent page shows, for the owner to type or compare. */
@@ -64,7 +57,7 @@ public class GrantOffer internal constructor(
     public val scopes: List<String> = scopes.toList()
     public val ops: List<String> = ops.toList()
 
-    internal fun copy(
+    public fun copy(
         v: ULong = this.v,
         home: String = this.home,
         key: ByteArray = keyBytes,
@@ -95,7 +88,7 @@ public class GrantOffer internal constructor(
     public val isSupport: Boolean get() = role == AccessWire.ROLE_SUPPORT
 
     /** It asks to hold a charger or to ask for durable changes. */
-    public val asksControl: Boolean get() = scopes.any { it in AccessWire.controlScopes }
+    public val asksControl: Boolean get() = scopes.any { it in AccessWire.CONTROL_SCOPES }
 
     override fun equals(other: Any?): Boolean =
         other is GrantOffer && v == other.v && home == other.home && keyBytes.contentEquals(other.keyBytes) &&

@@ -1,6 +1,5 @@
 package energy.ftw.kit.access
 
-import energy.ftw.kit.Caps
 import energy.ftw.kit.Grant
 import energy.ftw.kit.VectorFiles
 import energy.ftw.wire.protocol.Cbor

@@ -15,8 +15,8 @@ import kotlin.test.assertTrue
  *
  * The twin of ContractTests.swift, with its small line reader rather than
  * a YAML library: protocol/registry.yaml is read in place through
- * `ftw.repoRoot`. `theDemoBoxSpeaksOnlyRegistryNames` comes with the demo
- * box's port.
+ * `ftw.repoRoot`. `theDemoBoxSpeaksOnlyRegistryNames` lives in `:demo`'s
+ * `ContractTests`, which holds the simulated box to [Contract].
  */
 class ContractTests {
     private val yaml: String by lazy {
