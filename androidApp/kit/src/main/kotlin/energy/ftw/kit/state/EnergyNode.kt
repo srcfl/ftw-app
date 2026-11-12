@@ -156,3 +156,25 @@ public data class NodeFreshness(
         }
     }
 }
+
+/** One node's freshness, from the stream as it stands. */
+public fun SiteModel.freshness(node: EnergyNode): NodeFreshness = freshness(fid = node.fid)
+
+public fun SiteModel.freshness(fid: Int): NodeFreshness {
+    val carrier = carrier
+    val cachedAt = cachedAtMs
+    val f = NodeFreshness.of(
+        fid = fid,
+        session = asCached(session),
+        carrier = carrier,
+        streamQuietMs = sinceLastFrameMs,
+        shelfMs = if (carrier == CarrierKind.CACHE && cachedAt != null) maxOf(0.0, nowMs - cachedAt) else null,
+        fallback = if (lastFrameAtMs == null) SourceState.STALE else srcState,
+    )
+    // Through FTW Cloud a reading is no fresher than the cloud's own
+    // grade for its field: anchored, and inside the age rules.
+    if (carrier != CarrierKind.CLOUD) return f
+    val cap = cloudGrade(fid) ?: return f
+    if (cap <= f.srcState) return f
+    return NodeFreshness(f.carrier, cap, f.ageMs, f.sourceName)
+}

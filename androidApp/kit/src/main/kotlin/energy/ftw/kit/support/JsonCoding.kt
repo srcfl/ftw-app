@@ -49,6 +49,71 @@ internal fun JsonObject.optLong(key: String): Long? {
 
 internal fun JsonObject.long(key: String): Long = optLong(key) ?: throw JsonShape("$key is missing")
 
+/**
+ * Swift's `Int(_:)` on text, as a dictionary with integer keys reads its
+ * keys: an optional `+` or `-`, then ASCII digits and nothing else.
+ * Kotlin's `toIntOrNull` also takes other scripts' digits.
+ */
+internal fun swiftInt(s: String): Int? {
+    val digits = if (s.startsWith('+') || s.startsWith('-')) s.substring(1) else s
+    if (digits.isEmpty() || !digits.all { it in '0'..'9' }) return null
+    return s.toIntOrNull()
+}
+
+internal fun JsonObject.optDouble(key: String): Double? {
+    val v = present(key) ?: return null
+    val p = (v as? JsonPrimitive)?.takeIf { !it.isString && NUMBER.matches(it.content) } ?: throw JsonShape("$key is not a number")
+    return p.content.toDouble()
+}
+
+internal fun JsonObject.double(key: String): Double = optDouble(key) ?: throw JsonShape("$key is missing")
+
+/** A whole number from 0 up, as JSONDecoder reads a UInt64. */
+internal fun JsonObject.uLong(key: String): ULong {
+    val v = present(key) ?: throw JsonShape("$key is missing")
+    val p = (v as? JsonPrimitive)?.takeIf { !it.isString && NUMBER.matches(it.content) } ?: throw JsonShape("$key is not a number")
+    return p.content.toULongOrNull() ?: throw JsonShape("$key is not a whole number from 0 up")
+}
+
+internal fun JsonObject.bool(key: String): Boolean = optBool(key) ?: throw JsonShape("$key is missing")
+
+internal fun JsonObject.optObject(key: String): JsonObject? {
+    val v = present(key) ?: return null
+    return v as? JsonObject ?: throw JsonShape("$key is not an object")
+}
+
+/** Text in a JSON array, as JSONDecoder reads `[String]`. */
+internal fun JsonArray.texts(key: String): List<String> =
+    map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: throw JsonShape("$key holds a value that is not text") }
+
+/** A text-to-text dictionary. */
+internal fun JsonObject.textMap(key: String): Map<String, String>? = optObject(key)?.let { m ->
+    m.mapValues { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw JsonShape("$key.$k is not text") }
+}
+
+/** `[UInt8]`, as JSONEncoder writes it: an array of numbers. */
+internal fun JsonObject.byteList(key: String): ByteArray {
+    val a = optArray(key) ?: throw JsonShape("$key is missing")
+    return ByteArray(a.size) { i ->
+        val p = (a[i] as? JsonPrimitive)?.takeIf { !it.isString } ?: throw JsonShape("$key holds a value that is not a byte")
+        val n = p.content.toIntOrNull()?.takeIf { it in 0..255 } ?: throw JsonShape("$key holds a value that is not a byte")
+        n.toByte()
+    }
+}
+
+/** `[UInt8]` as JSONEncoder writes it. */
+internal fun byteListJson(bytes: ByteArray): JsonArray = JsonArray(bytes.map { JsonPrimitive(it.toInt() and 0xff) })
+
+/**
+ * The same value with every object's keys in order, as JSONEncoder's
+ * `.sortedKeys` writes it, so equal values give equal bytes.
+ */
+internal fun JsonElement.sortedKeys(): JsonElement = when (this) {
+    is JsonObject -> JsonObject(entries.sortedBy { it.key }.associate { it.key to it.value.sortedKeys() })
+    is JsonArray -> JsonArray(map { it.sortedKeys() })
+    else -> this
+}
+
 internal fun JsonObject.optBool(key: String): Boolean? {
     val p = (present(key) ?: return null) as? JsonPrimitive ?: throw JsonShape("$key is not a Boolean")
     return when {

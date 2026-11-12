@@ -86,7 +86,7 @@ internal fun NowScreen(title: String, site: SiteModel, loadpoints: LoadpointsMod
 
 /** What the drawing shows: the stream's readings, or the bare shape of a home before the first one. */
 internal fun nowReadings(site: SiteModel, loadpoints: LoadpointsModel): List<NodeReading> =
-    if (site.session.fields.isEmpty() && site.keptNodes.isNullOrEmpty()) NowFlow.skeleton else NowFlow.readings(site, loadpoints)
+    if (site.session.fields.isEmpty() && site.kept?.nodes.isNullOrEmpty()) NowFlow.skeleton else NowFlow.readings(site, loadpoints)
 
 /** The bar: the home's name over the status line, at the leading edge. */
 @OptIn(ExperimentalMaterial3Api::class)
