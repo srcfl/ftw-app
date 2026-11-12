@@ -8,6 +8,7 @@ import energy.ftw.kit.format.Flow
 import energy.ftw.kit.format.Loadpoint
 import energy.ftw.kit.support.Cancellable
 import energy.ftw.kit.support.Scheduler
+import energy.ftw.kit.swiftOrder
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
 import energy.ftw.wire.protocol.ApiMethod
@@ -249,7 +250,7 @@ public object InControl {
                 AppWords.text("A meter stopped reporting. Your home runs on grid power as usual."),
             )
         }
-        val quiet = sources.values.filter { it.state == SourceState.STALE || it.state == SourceState.DOWN }.sortedBy { it.name }
+        val quiet = sources.values.filter { it.state == SourceState.STALE || it.state == SourceState.DOWN }.sortedWith(compareBy(swiftOrder) { it.name })
         val first = quiet.firstOrNull()
         if (first != null) {
             val title = if (quiet.size == 1) {

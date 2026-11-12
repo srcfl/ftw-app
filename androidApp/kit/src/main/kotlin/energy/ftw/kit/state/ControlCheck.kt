@@ -8,6 +8,7 @@ import energy.ftw.kit.format.ControlRow
 import energy.ftw.kit.format.PlanNow
 import energy.ftw.kit.protocol.ReadOrder
 import energy.ftw.kit.support.Cancellable
+import energy.ftw.kit.swiftOrder
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
 import energy.ftw.wire.protocol.ApiMethod
@@ -75,7 +76,7 @@ public class ControlCheck(private val site: SiteModel, private val scope: Corout
     public val key: String
         get() {
             val s = site.session
-            val quiet = s.sources.filter { it.value.state != SourceState.LIVE }.keys.sorted().joinToString(",")
+            val quiet = s.sources.filter { it.value.state != SourceState.LIVE }.keys.sortedWith(swiftOrder).joinToString(",")
             val mode = s.fields[Contract.FID.MODE]?.let { it.toInt().toString() } ?: "-"
             return "${s.phase == SessionPhase.STREAMING} ${s.dispatchBlockedBy.joinToString(",")} $quiet $mode"
         }
