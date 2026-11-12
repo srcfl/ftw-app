@@ -2,15 +2,19 @@ package energy.ftw.kit.format
 
 import energy.ftw.kit.protocol.CommandError
 import energy.ftw.kit.protocol.SessionError
+import energy.ftw.kit.state.InControl
+import energy.ftw.kit.state.LoadpointsModel
 import energy.ftw.shared.Words.Language
 import energy.ftw.shared.parseJson
 import energy.ftw.wire.protocol.Cbor
 import energy.ftw.wire.protocol.CmdResult
+import energy.ftw.wire.protocol.Source
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -21,8 +25,7 @@ import kotlin.test.assertTrue
  * whether the car makes it. In English unless a test says otherwise.
  *
  * FTWKitTests/CarTests.swift's `CarTextTests` suite, whose subject is
- * EV.swift's `EVText`. Its test of `InControl` comes with Now's models;
- * the file's `CarFlowTests` and `LoopbackTests` come with the demo box.
+ * EV.swift's `EVText`, with its test of `InControl` (NowModels.swift).
  */
 class CarTextTests {
     companion object {
@@ -408,6 +411,81 @@ class CarTextTests {
             assertNull(EVText.readiness(holding, level = level, shortfallWh = 0.0, nowMs = now, zone = z))
             val done = lp(json.replace("\"id\":\"a\",", "\"id\":\"a\",\"goal_complete\":true,"))
             assertEquals(EVText.Readiness.Reached, EVText.readiness(done, level = level, shortfallWh = null, nowMs = now, zone = z))
+        }
+    }
+
+    // Is FTW in control?
+
+    private fun source(kind: String, name: String, state: String): Source = checkNotNull(
+        Source.from(
+            Cbor.map(
+                "kind" to Cbor.Text(kind), "name" to Cbor.Text(name), "lastOkMs" to Cbor.int(0),
+                "staleAfterMs" to Cbor.int(10_000), "state" to Cbor.Text(state),
+            ),
+        ),
+    )
+
+    @Test
+    fun inControlComesFromTheStreamAndIsNeverGreenFromACache() {
+        AppWords.withLanguage(Language.EN) {
+            val live = mapOf("meter" to source("meter", "sdm630", "live"), "inverter" to source("inverter", "sungrow", "live"))
+            val ok = InControl.answer(streaming = true, lastKnownMs = null, dispatchBlockedBy = emptyList(), sources = live)
+            assertEquals(InControl.Tone.OK, ok.tone)
+            assertEquals("Yes, FTW is in control", ok.title)
+
+            // The same facts from a cache, or from a stream gone quiet, are not a yes.
+            val cached = InControl.answer(streaming = false, lastKnownMs = t, dispatchBlockedBy = emptyList(), sources = live, zone = utc)
+            assertEquals(InControl.Tone.STALE, cached.tone)
+            assertEquals("Not live right now", cached.title)
+            assertEquals("Last known 10:00.", cached.detail)
+
+            assertEquals(InControl.Tone.WARNING, InControl.answer(streaming = true, lastKnownMs = null, dispatchBlockedBy = listOf("meter"), sources = live).tone)
+
+            val quiet = live.toMutableMap()
+            quiet["inverter"] = source("inverter", "sungrow", "down")
+            val one = InControl.answer(streaming = true, lastKnownMs = null, dispatchBlockedBy = emptyList(), sources = quiet)
+            assertEquals(InControl.Tone.WARNING, one.tone)
+            assertEquals("The inverter is not reporting", one.title)
+            assertEquals("sungrow", one.detail)
+            quiet["meter"] = source("meter", "sdm630", "stale")
+            assertEquals("2 devices are not reporting", InControl.answer(streaming = true, lastKnownMs = null, dispatchBlockedBy = emptyList(), sources = quiet).title)
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals("Ja, FTW styr", InControl.answer(streaming = true, lastKnownMs = null, dispatchBlockedBy = emptyList(), sources = emptyMap()).title)
+            assertEquals("Styr FTW?", AppWords.text("Is FTW in control?"))
+        }
+    }
+}
+
+/**
+ * CarTests.swift's `CarFlowTests`: the car view against the simulated box.
+ * One test needs no box and is here. The rest drive `AppModel` and
+ * `SimulatedBox` and come with them: `plugInGiveALevelSetAGoalAndChargeNow`,
+ * `unpluggedTakesNoLevelAndSaysWhy`, `chargeNowWalksTheReceiptOnItsEvidence`,
+ * `aRefusedLevelSaysWhyInTheLastSlot`, `theDemoSaysFTWIsInControl`,
+ * `theChargersAreReadOnEventsNotOnATimer`,
+ * `aGoalSavesBothClocksAndEitherCoreKeepsTheTime` and `everyDemoCarOpens`.
+ * `aColdStartPaintsTheCarFromTheCache` reads the widgets' car record
+ * (`CacheReader`, `CarEntry`: A9). `LoopbackTests` comes with the demo box.
+ */
+class CarFlowTests {
+    /**
+     * MEASURED means lane 0 shows what was asked: drawing for Charge now,
+     * still for Pause, the plan's own for Back to the plan; never a level.
+     */
+    @Test
+    fun measuredMeansWhatWasAsked() {
+        AppWords.withLanguage(Language.EN) {
+            assertTrue(LoadpointsModel.measures(EVText.Step.Ask.ChargeNow, evW = 7_400.0, planCharges = false))
+            assertFalse(LoadpointsModel.measures(EVText.Step.Ask.ChargeNow, evW = 42.0, planCharges = false))
+            assertTrue(LoadpointsModel.measures(EVText.Step.Ask.Pause, evW = 0.0, planCharges = true))
+            assertFalse(LoadpointsModel.measures(EVText.Step.Ask.Pause, evW = 7_400.0, planCharges = false))
+            assertTrue(LoadpointsModel.measures(EVText.Step.Ask.Resume, evW = 0.0, planCharges = false))
+            assertTrue(LoadpointsModel.measures(EVText.Step.Ask.Resume, evW = 11_000.0, planCharges = true))
+            assertFalse(LoadpointsModel.measures(EVText.Step.Ask.Resume, evW = 0.0, planCharges = true))
+            assertFalse(LoadpointsModel.measures(EVText.Step.Ask.Level(60.0), evW = 7_400.0, planCharges = true))
+            val step = EVText.Step(EVText.Step.Ask.ChargeNow, acked = true, result = EVText.Step.Result.Superseded(null))
+            assertEquals("Something else changed charging first. Try again.", EVText.receipt(step, null).refused)
         }
     }
 }

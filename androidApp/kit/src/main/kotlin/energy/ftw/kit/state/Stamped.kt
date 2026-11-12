@@ -2,7 +2,6 @@ package energy.ftw.kit.state
 
 import energy.ftw.kit.support.JsonShape
 import energy.ftw.kit.support.double
-import energy.ftw.kit.support.present
 import energy.ftw.kit.support.string
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -57,15 +56,15 @@ public data class Stamped<Value>(
             return over.taking(next)
         }
 
-        /**
-         * A stamp as JSONDecoder reads one, with its value read by [read].
-         * Throws [JsonShape] for anything it would refuse.
-         */
-        internal fun <Value> decode(m: JsonObject, read: (JsonElement) -> Value): Stamped<Value> {
-            val value = m.present("value") ?: throw JsonShape("value is missing")
+        /** The stamp, or [JsonShape] for anything JSONDecoder would refuse. */
+        internal fun <Value> decode(e: JsonElement, value: (JsonElement) -> Value): Stamped<Value> {
+            val m = e as? JsonObject ?: throw JsonShape("a stamp is not an object")
             val raw = m.string("origin")
-            val origin = StampOrigin.entries.firstOrNull { it.raw == raw } ?: throw JsonShape("$raw is not an origin")
-            return Stamped(read(value), m.double("asOfMs"), origin)
+            return Stamped(
+                value = value(m["value"] ?: throw JsonShape("value is missing")),
+                asOfMs = m.double("asOfMs"),
+                origin = StampOrigin.entries.firstOrNull { it.raw == raw } ?: throw JsonShape("$raw is not an origin"),
+            )
         }
     }
 }

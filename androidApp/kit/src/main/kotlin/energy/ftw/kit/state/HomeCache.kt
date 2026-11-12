@@ -6,6 +6,7 @@ import energy.ftw.kit.support.long
 import energy.ftw.kit.support.optArray
 import energy.ftw.kit.support.optObject
 import energy.ftw.kit.support.optString
+import energy.ftw.kit.support.present
 import energy.ftw.kit.support.string
 import energy.ftw.kit.support.texts
 import energy.ftw.wire.protocol.BoxInfo
@@ -30,9 +31,8 @@ import kotlinx.serialization.json.put
  *
  * Stored as the JSON Swift's `Codable` writes for it. Left out until their
  * types are ported, each with the model that fills it: `plan` and
- * `forecast` (`PlanModel`, A6), `prices` (`PriceEntry`, A9), `chargers`
- * (`LoadpointsModel.Chargers`, A4) and `cars` (`CarsModel`, A4). A file
- * with those keys reads without them.
+ * `forecast` (`PlanModel`, A6), `prices` (`PriceEntry`, A9) and `cars`
+ * (`CarsModel`, A4). A file with those keys reads without them.
  */
 public data class HomeCache(
     val siteId: String,
@@ -40,6 +40,8 @@ public data class HomeCache(
     val hello: Hello? = null,
     /** The planner's preferences, which [ModeModel] keeps. */
     val prefs: Stamped<ModeModel.Prefs>? = null,
+    /** The chargers as last read, which [LoadpointsModel] keeps. */
+    val chargers: Stamped<LoadpointsModel.Chargers>? = null,
     /** The nodes Now drew, in its order. */
     val nodes: List<EnergyNode>? = null,
 ) {
@@ -108,7 +110,7 @@ public data class HomeCache(
      * As a later launch reads it: every stamp from the cache. Two files
      * that read back the same say the same thing.
      */
-    internal val asRead: HomeCache get() = copy(prefs = prefs?.cached)
+    internal val asRead: HomeCache get() = copy(prefs = prefs?.cached, chargers = chargers?.cached)
 
     internal val json: JsonElement
         get() = buildJsonObject {
@@ -116,6 +118,7 @@ public data class HomeCache(
             put("siteId", siteId)
             hello?.let { put("hello", it.json) }
             prefs?.let { put("prefs", it.json(ModeModel.Prefs::json)) }
+            chargers?.let { put("chargers", it.json { c -> c.json }) }
             nodes?.let { n -> put("nodes", JsonArray(n.map { JsonPrimitive(it.raw) })) }
         }
 
@@ -131,7 +134,8 @@ public data class HomeCache(
                 siteId = m.string("siteId"),
                 version = version.toInt(),
                 hello = m.optObject("hello")?.let(Hello::decode),
-                prefs = m.optObject("prefs")?.let { Stamped.decode(it, ModeModel.Prefs::decode) },
+                prefs = m.present("prefs")?.let { Stamped.decode(it, ModeModel.Prefs::decode) },
+                chargers = m.present("chargers")?.let { Stamped.decode(it, LoadpointsModel.Chargers::decode) },
                 nodes = m.optArray("nodes")?.texts("nodes")?.map { raw ->
                     EnergyNode.entries.firstOrNull { it.raw == raw } ?: throw JsonShape("$raw is not a node")
                 },

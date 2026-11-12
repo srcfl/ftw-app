@@ -2,15 +2,12 @@ package energy.ftw.kit.state
 
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.EVText
-import energy.ftw.kit.format.Loadpoint
 import energy.ftw.kit.protocol.CachedSnapshot
 import energy.ftw.kit.protocol.SessionState
 import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.support.ManualScheduler
 import energy.ftw.kit.task
-import energy.ftw.shared.CarrierKind
-import energy.ftw.shared.SourceState
 import energy.ftw.shared.Words.Language
 import energy.ftw.wire.protocol.BoxInfo
 import energy.ftw.wire.protocol.Cbor
@@ -18,6 +15,7 @@ import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.protocol.Contract.FID
 import energy.ftw.wire.protocol.Proto
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
@@ -26,11 +24,11 @@ import kotlin.test.assertNull
 
 /**
  * New on Android: NowFlow and StatusLine read through the real site model,
- * fed frame by frame by [ScriptedBox] or opened on what an earlier launch
- * sealed. The iPhone proves the same rules against the demo box over the
- * loopback (`StatusLineSiteTests`, `HomeCacheTests`, `CarsTests`); those
- * come back with the demo box. The mode is the real model; the chargers
- * are still a stand-in, so they stay faked.
+ * the real mode and the real chargers' model, fed frame by frame by
+ * [ScriptedBox] or opened on what an earlier launch sealed. The iPhone
+ * proves the same rules against the demo box over the loopback
+ * (`StatusLineSiteTests`, `HomeCacheTests`, `CarsTests`); those come back
+ * with the demo box.
  *
  * One expectation of the faked site is gone: "LIVE" with no field on
  * screen. The site model is never live without a reading (no field grades
@@ -38,12 +36,6 @@ import kotlin.test.assertNull
  * rule for it.
  */
 class NowSiteTests {
-    private data class FakeLoadpoints(
-        override val points: List<Loadpoint>,
-        override val stale: Boolean = false,
-        override val freshness: NodeFreshness = NodeFreshness(CarrierKind.RELAY, SourceState.STALE, 30_000.0, "easee"),
-        override val carLevel: EVText.Level? = null,
-    ) : LoadpointsModel
 
     /** 10:00 UTC, as the faked site's clock was. */
     private val ten = 1_791_799_200_000.0
@@ -52,8 +44,7 @@ class NowSiteTests {
      * A site that hears what [say] says through a scripted box, after an
      * ordinary hello unless [hello] is false.
      */
-    private fun TestScope.streaming(hello: Boolean = true, say: (ScriptedBox) -> Unit): SiteModel {
-        val scheduler = ManualScheduler(ten)
+    private fun TestScope.streaming(hello: Boolean = true, scheduler: ManualScheduler = ManualScheduler(ten), say: (ScriptedBox) -> Unit): SiteModel {
         val site = SiteModel("s1", "t", "t", scheduler, backgroundScope, files = null)
         site.start()
         val relay = ScriptedBox()
@@ -100,8 +91,24 @@ class NowSiteTests {
 
     @Test
     fun theChargerFillsInTheCarWhereTheStreamLeavesItOut() = runTest {
-        val site = streaming { it.snapWith(mapOf(FID.GRID_W to 9_000, FID.LOAD_W to 1_600)) }
-        val points = FakeLoadpoints(listOf(Loadpoint(powerW = 7_400.0)), carLevel = EVText.Level(55.0, EVText.Level.Origin.ASSUMED))
+        val scheduler = ManualScheduler(ten)
+        val site = streaming(scheduler = scheduler) { box ->
+            box.api = { _, path, _ ->
+                if (path == "/api/loadpoints") {
+                    200 to """{"loadpoints":[{"id":"garage","plugged_in":true,"current_power_w":7400,"soc_source":"assumed","current_soc":0.55,"plan_pending":false,"plan_outdated":false}]}"""
+                } else {
+                    404 to "{}"
+                }
+            }
+            box.snapWith(mapOf(FID.GRID_W to 9_000, FID.LOAD_W to 1_600))
+        }
+        val points = LoadpointsModel(site, backgroundScope, charging = null)
+        points.activate()
+        repeat(5) {
+            runCurrent()
+            scheduler.advance(20.0)
+        }
+        assertEquals(EVText.Level(55.0, EVText.Level.Origin.ASSUMED), points.carLevel)
         val car = NowFlow.readings(site, points).first { it.node == EnergyNode.CAR }
         assertEquals(7_400.0, car.watts)
         assertEquals(55.0, car.levelPct)
@@ -116,7 +123,7 @@ class NowSiteTests {
         val files = files(home = HomeCache("s1", nodes = listOf(EnergyNode.SOLAR, EnergyNode.BATTERY)))
         val cold = SiteModel("s1", "t", "t", ManualScheduler(ten), backgroundScope, files)
         cold.start()
-        val nodes = NowFlow.readings(cold, FakeLoadpoints(emptyList())).map { it.node }
+        val nodes = NowFlow.readings(cold, LoadpointsModel(cold, backgroundScope, charging = null)).map { it.node }
         assertEquals(listOf(EnergyNode.SOLAR, EnergyNode.BATTERY, EnergyNode.HOME, EnergyNode.GRID), nodes)
     }
 

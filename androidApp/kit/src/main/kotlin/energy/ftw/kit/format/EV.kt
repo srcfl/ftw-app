@@ -3,6 +3,14 @@ package energy.ftw.kit.format
 import energy.ftw.kit.protocol.CommandError
 import energy.ftw.kit.protocol.SessionError
 import energy.ftw.kit.rounded
+import energy.ftw.kit.support.JsonShape
+import energy.ftw.kit.support.optArray
+import energy.ftw.kit.support.optBool
+import energy.ftw.kit.support.optDouble
+import energy.ftw.kit.support.optLong
+import energy.ftw.kit.support.optObject
+import energy.ftw.kit.support.optString
+import energy.ftw.kit.support.texts
 import energy.ftw.shared.PowerFormat
 import energy.ftw.shared.ReceiptLog
 import energy.ftw.wire.protocol.ChargerCar
@@ -13,7 +21,12 @@ import energy.ftw.wire.support.get
 import energy.ftw.wire.support.number
 import energy.ftw.wire.support.obj
 import energy.ftw.wire.support.string
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
@@ -140,6 +153,23 @@ public data class Loadpoint(
     ) {
         /** A window is known by its start, as Swift's `Identifiable` has it. */
         val id: Double get() = fromMs
+
+        /** As JSONEncoder writes the Swift value: a nil optional left out. */
+        internal val json: JsonElement
+            get() = buildJsonObject {
+                put("fromMs", fromMs)
+                put("toMs", toMs)
+                peakW?.let { put("peakW", it) }
+                energyWh?.let { put("energyWh", it) }
+            }
+
+        internal companion object {
+            /** The window, or [JsonShape] for anything JSONDecoder would refuse. */
+            fun decode(e: JsonElement): Window {
+                val m = e as? JsonObject ?: throw JsonShape("a window is not an object")
+                return Window(m.real("fromMs"), m.real("toMs"), m.optDouble("peakW"), m.optDouble("energyWh"))
+            }
+        }
     }
 
     /**
@@ -155,7 +185,199 @@ public data class Loadpoint(
         return answeredAtMs
     }
 
+    /**
+     * As JSONEncoder writes the Swift value, for the home file: every
+     * stored property under its own name, a nil optional left out.
+     */
+    internal val json: JsonElement
+        get() = buildJsonObject {
+            put("id", id)
+            put("pluggedIn", pluggedIn)
+            put("powerW", powerW)
+            socPct?.let { put("socPct", it) }
+            put("socSource", socSource)
+            vehicleSocAgeS?.let { put("vehicleSocAgeS", it) }
+            vehicleSocPct?.let { put("vehicleSocPct", it) }
+            put("vehicleDriver", vehicleDriver)
+            put("vehicleStale", vehicleStale)
+            vehicleCapacityWh?.let { put("vehicleCapacityWh", it) }
+            put("capacitySource", capacitySource)
+            put("socRetention", socRetention)
+            put("chargingDeclined", chargingDeclined)
+            targetSocPct?.let { put("targetSocPct", it) }
+            targetTimeMs?.let { put("targetTimeMs", it) }
+            put("goalComplete", goalComplete)
+            put("sessionWh", sessionWh)
+            minChargeW?.let { put("minChargeW", it) }
+            maxChargeW?.let { put("maxChargeW", it) }
+            phases?.let { put("phases", it) }
+            voltageV?.let { put("voltageV", it) }
+            put("manualSaveError", manualSaveError)
+            put("manualRestoreUnconfirmed", manualRestoreUnconfirmed)
+            put("manualActive", manualActive)
+            manual?.let { m ->
+                put(
+                    "manual",
+                    buildJsonObject {
+                        m.state?.let { put("state", it) }
+                        m.requestedA?.let { put("requestedA", it) }
+                        m.requestedW?.let { put("requestedW", it) }
+                        m.commandedA?.let { put("commandedA", it) }
+                        m.chargerReason?.let { put("chargerReason", it) }
+                        m.limitReason?.let { put("limitReason", it) }
+                        m.chargerUpdatedAtMs?.let { put("chargerUpdatedAtMs", it) }
+                    },
+                )
+            }
+            charger?.let { c ->
+                put(
+                    "charger",
+                    buildJsonObject {
+                        put("known", c.known)
+                        c.available?.let { put("available", it) }
+                        c.updatedAtMs?.let { put("updatedAtMs", it) }
+                        c.reason?.let { put("reason", it) }
+                    },
+                )
+            }
+            commandedW?.let { put("commandedW", it) }
+            put("commandedReason", commandedReason)
+            put("commandedKnown", commandedKnown)
+            updatedAtMs?.let { put("updatedAtMs", it) }
+            put("gridDeferred", gridDeferred)
+            planStartMs?.let { put("planStartMs", it) }
+            planEndMs?.let { put("planEndMs", it) }
+            planTotalWh?.let { put("planTotalWh", it) }
+            put("planPending", planPending)
+            put("planOutdated", planOutdated)
+            put("inlinePlan", inlinePlan)
+            put("planWindows", JsonArray(planWindows.map { it.json }))
+            manualChargeW?.let { put("manualChargeW", it) }
+            put("surplusOnly", surplusOnly)
+            put("boostActive", boostActive)
+            boostExpiresAtMs?.let { put("boostExpiresAtMs", it) }
+            boostReservePct?.let { put("boostReservePct", it) }
+            boostStopReason?.let { put("boostStopReason", it) }
+            schedule?.let { s ->
+                put(
+                    "schedule",
+                    buildJsonObject {
+                        put("socPct", s.socPct)
+                        put("timeOfDayMinUTC", s.timeOfDayMinUTC)
+                        s.clockMin?.let { put("clockMin", it) }
+                        put("surplusUnlockPct", s.surplusUnlockPct)
+                        put("recurring", s.recurring)
+                        put("days", s.days)
+                        put("finishAtVehicleLimit", s.finishAtVehicleLimit)
+                    },
+                )
+            }
+            driverName?.let { put("driverName", it) }
+            chargerCar?.let { c ->
+                put(
+                    "chargerCar",
+                    buildJsonObject {
+                        put("session", c.session)
+                        put("carID", c.carId)
+                        put("identifiedBy", c.identifiedBy)
+                        put("corrected", c.corrected)
+                        put("correctedFrom", c.correctedFrom)
+                        put("choose", JsonArray(c.choose.map { JsonPrimitive(it) }))
+                    },
+                )
+            }
+        }
+
     public companion object {
+        /**
+         * A charger as the home file keeps it, or [JsonShape] for anything
+         * JSONDecoder would refuse: a stored property missing or of
+         * another type.
+         */
+        internal fun decode(e: JsonElement): Loadpoint {
+            val m = e as? JsonObject ?: throw JsonShape("a charger is not an object")
+            return Loadpoint(
+                id = m.text("id"),
+                pluggedIn = m.flag("pluggedIn"),
+                powerW = m.real("powerW"),
+                socPct = m.optDouble("socPct"),
+                socSource = m.text("socSource"),
+                vehicleSocAgeS = m.optDouble("vehicleSocAgeS"),
+                vehicleSocPct = m.optDouble("vehicleSocPct"),
+                vehicleDriver = m.text("vehicleDriver"),
+                vehicleStale = m.flag("vehicleStale"),
+                vehicleCapacityWh = m.optDouble("vehicleCapacityWh"),
+                capacitySource = m.text("capacitySource"),
+                socRetention = m.text("socRetention"),
+                chargingDeclined = m.flag("chargingDeclined"),
+                targetSocPct = m.optDouble("targetSocPct"),
+                targetTimeMs = m.optDouble("targetTimeMs"),
+                goalComplete = m.flag("goalComplete"),
+                sessionWh = m.real("sessionWh"),
+                minChargeW = m.optDouble("minChargeW"),
+                maxChargeW = m.optDouble("maxChargeW"),
+                phases = m.optDouble("phases"),
+                voltageV = m.optDouble("voltageV"),
+                manualSaveError = m.flag("manualSaveError"),
+                manualRestoreUnconfirmed = m.flag("manualRestoreUnconfirmed"),
+                manualActive = m.flag("manualActive"),
+                manual = m.optObject("manual")?.let { o ->
+                    Manual(
+                        state = o.optString("state"),
+                        requestedA = o.optDouble("requestedA"),
+                        requestedW = o.optDouble("requestedW"),
+                        commandedA = o.optDouble("commandedA"),
+                        chargerReason = o.optString("chargerReason"),
+                        limitReason = o.optString("limitReason"),
+                        chargerUpdatedAtMs = o.optDouble("chargerUpdatedAtMs"),
+                    )
+                },
+                charger = m.optObject("charger")?.let { o ->
+                    Charger(known = o.flag("known"), available = o.optBool("available"), updatedAtMs = o.optDouble("updatedAtMs"), reason = o.optString("reason"))
+                },
+                commandedW = m.optDouble("commandedW"),
+                commandedReason = m.text("commandedReason"),
+                commandedKnown = m.flag("commandedKnown"),
+                updatedAtMs = m.optDouble("updatedAtMs"),
+                gridDeferred = m.flag("gridDeferred"),
+                planStartMs = m.optDouble("planStartMs"),
+                planEndMs = m.optDouble("planEndMs"),
+                planTotalWh = m.optDouble("planTotalWh"),
+                planPending = m.flag("planPending"),
+                planOutdated = m.flag("planOutdated"),
+                inlinePlan = m.flag("inlinePlan"),
+                planWindows = (m.optArray("planWindows") ?: throw JsonShape("planWindows is missing")).map(Window::decode),
+                manualChargeW = m.optDouble("manualChargeW"),
+                surplusOnly = m.flag("surplusOnly"),
+                boostActive = m.flag("boostActive"),
+                boostExpiresAtMs = m.optDouble("boostExpiresAtMs"),
+                boostReservePct = m.optDouble("boostReservePct"),
+                boostStopReason = m.optString("boostStopReason"),
+                schedule = m.optObject("schedule")?.let { o ->
+                    Schedule(
+                        socPct = o.real("socPct"),
+                        timeOfDayMinUTC = o.whole("timeOfDayMinUTC"),
+                        clockMin = o.optLong("clockMin")?.let { o.whole("clockMin") },
+                        surplusUnlockPct = o.real("surplusUnlockPct"),
+                        recurring = o.flag("recurring"),
+                        days = o.whole("days"),
+                        finishAtVehicleLimit = o.flag("finishAtVehicleLimit"),
+                    )
+                },
+                driverName = m.optString("driverName"),
+                chargerCar = m.optObject("chargerCar")?.let { o ->
+                    ChargerCar(
+                        session = o.text("session"),
+                        carId = o.text("carID"),
+                        identifiedBy = o.text("identifiedBy"),
+                        corrected = o.flag("corrected"),
+                        correctedFrom = o.text("correctedFrom"),
+                        choose = (o.optArray("choose") ?: throw JsonShape("choose is missing")).texts("choose"),
+                    )
+                },
+            )
+        }
+
         /**
          * A state of charge off the wire, whole percent. The box stores
          * fractions and still reads a legacy percent; zero means unset.
@@ -996,4 +1218,19 @@ public object EVText {
 
     /** "16 A · 11.0 kW". */
     public fun readout(lp: Loadpoint, amps: Int): String = "$amps A · ${PowerFormat.fixed(watts(lp, amps) / 1000, 1)} kW"
+}
+
+// The home file's required fields, as JSONDecoder's `decode` reads them.
+
+private fun JsonObject.text(key: String): String = optString(key) ?: throw JsonShape("$key is missing")
+
+private fun JsonObject.flag(key: String): Boolean = optBool(key) ?: throw JsonShape("$key is missing")
+
+private fun JsonObject.real(key: String): Double = optDouble(key) ?: throw JsonShape("$key is missing")
+
+/** Swift's Int, within Kotlin's. */
+private fun JsonObject.whole(key: String): Int {
+    val v = optLong(key) ?: throw JsonShape("$key is missing")
+    if (v !in Int.MIN_VALUE..Int.MAX_VALUE) throw JsonShape("$key is past an Int")
+    return v.toInt()
 }
