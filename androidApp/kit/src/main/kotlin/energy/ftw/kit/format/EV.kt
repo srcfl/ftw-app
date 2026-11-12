@@ -330,16 +330,46 @@ public object EVText {
      */
     public fun householdZone(boxTZ: String?, phone: ZoneId = ZoneId.systemDefault()): ZoneId {
         if (boxTZ == null || boxTZ == "" || boxTZ == "Local") return phone
+        return zone(boxTZ) ?: phone
+    }
+
+    /**
+     * The zone a name gives, read as the iPhone's `TimeZone(identifier:)`
+     * reads it: a tz database name, one of the old three-letter names
+     * ("PST", "ECT"), or GMT or UTC with an offset of at most 18 hours
+     * ("GMT+1", "UTC+1:30", "GMT+0130"). java.time also takes a bare
+     * offset ("+01:00"), "Z", "UT" and "UT+1"; the iPhone does not, so
+     * neither does this. Null when the iPhone would give nil.
+     */
+    internal fun zone(id: String): ZoneId? {
+        if (id.length > 3 && (id.startsWith("GMT") || id.startsWith("UTC")) && (id[3] == '+' || id[3] == '-')) return gmtOffset(id)
+        if (id.startsWith("+") || id.startsWith("-") || id == "Z" || id == "UT" || id.startsWith("UT+") || id.startsWith("UT-")) return null
         return try {
-            ZoneId.of(boxTZ)
+            ZoneId.of(id, ZoneId.SHORT_IDS)
         } catch (_: DateTimeException) {
-            phone
+            null
         }
+    }
+
+    /** `GMT+h`, `GMT+hh`, `GMT+h:mm`, `GMT+hh:mm` or `GMT+hhmm`, and the same after UTC. */
+    private val gmtName = Regex("""(?:GMT|UTC)([+-])(?:(\d{1,2}):(\d{2})|(\d{2})(\d{2})|(\d{1,2}))""")
+
+    private fun gmtOffset(id: String): ZoneId? {
+        val g = gmtName.matchEntire(id)?.groupValues ?: return null
+        val hours = g[2].ifEmpty { g[4] }.ifEmpty { g[6] }.toInt()
+        val minutes = g[3].ifEmpty { g[5] }.ifEmpty { "0" }.toInt()
+        val seconds = hours * 3_600 + minutes * 60
+        if (minutes > 59 || seconds > 18 * 3_600) return null
+        if (seconds == 0) return ZoneId.of("GMT")
+        return ZoneId.ofOffset("GMT", ZoneOffset.ofTotalSeconds(if (g[1] == "-") -seconds else seconds))
     }
 
     /**
      * The household clock is UTC and the phone's is not: a box whose host
-     * names no zone. Times on it are said to be UTC.
+     * names no zone. Times on it are said to be UTC. Swift asks for the
+     * next daylight saving change and java.time for the next change of
+     * offset; for every zone at offset 0 they agree
+     * (`CarTextTests.onUTCAgreesWithIPhoneOnEveryKindOfZone`).
      */
     internal fun onUTC(zone: ZoneId, phone: ZoneId, at: Instant): Boolean =
         zone.rules.getOffset(at).totalSeconds == 0 && zone.rules.nextTransition(at) == null && phone.rules.getOffset(at).totalSeconds != 0

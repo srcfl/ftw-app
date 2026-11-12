@@ -294,6 +294,60 @@ class CarTextTests {
     }
 
     /**
+     * Android's own: a zone's name reads as on iPhone. Each expectation is
+     * what `TimeZone(identifier:)` gave on macOS 27 on 12 Nov 2026, as the
+     * offset at 15 June 2025, or nil, which leaves the phone's zone.
+     */
+    @Test
+    fun aZoneNameReadsAsOnIPhone() {
+        val phone = ZoneId.of("Pacific/Chatham")
+        val at = Instant.ofEpochSecond(1_750_000_000)
+        val cases = listOf(
+            "Europe/Stockholm" to 7_200, "UTC" to 0, "GMT" to 0, "GMT0" to 0, "Etc/GMT+1" to -3_600, "US/Pacific" to -25_200,
+            "PST" to -25_200, "EST" to -18_000, "MST" to -25_200, "HST" to -36_000, "BST" to 21_600, "ECT" to 7_200, "IST" to 19_800,
+            "JST" to 32_400, "EST5EDT" to -14_400,
+            "GMT+1" to 3_600, "GMT+01" to 3_600, "GMT+01:00" to 3_600, "GMT+0100" to 3_600, "GMT+1:30" to 5_400, "GMT+0130" to 5_400,
+            "GMT+0:30" to 1_800, "GMT+1:59" to 7_140, "GMT+18" to 64_800, "GMT+18:00" to 64_800, "GMT-5" to -18_000, "GMT-0" to 0,
+            "UTC+1" to 3_600, "UTC+1:30" to 5_400, "UTC+0130" to 5_400, "UTC-0:45" to -2_700, "UTC-12" to -43_200, "UTC-00:00" to 0,
+            "UT" to null, "Z" to null, "utc" to null, "europe/stockholm" to null, "CEST" to null, "+01:00" to null, "+0100" to null,
+            "-05:00" to null, "UT+1" to null, "UT+01:00" to null, "GMT+130" to null, "GMT+013" to null, "GMT+1:3" to null,
+            "GMT+1:60" to null, "GMT+18:01" to null, "GMT-18:30" to null, "GMT+19" to null, "GMT+01:00:00" to null, "GMT+" to null,
+            "GMT+1h" to null, "UTC0" to null, " Europe/Stockholm" to null, "Not/AZone" to null,
+        )
+        for ((name, offset) in cases) {
+            val zone = EVText.householdZone(boxTZ = name, phone = phone)
+            if (offset == null) {
+                assertEquals(phone, zone, name)
+            } else {
+                assertEquals(offset, zone.rules.getOffset(at).totalSeconds, name)
+            }
+        }
+    }
+
+    /**
+     * Android's own: `onUTC` asks java.time for the next change of offset
+     * where Swift asks for the next daylight saving change. Over every zone
+     * on both platforms, every third day of 2026 and 2027, the two gave the
+     * same answer (12 Nov 2026); these cases pin the kinds there are.
+     */
+    @Test
+    fun onUTCAgreesWithIPhoneOnEveryKindOfZone() {
+        fun at(s: Long) = Instant.ofEpochSecond(s)
+        val jan = at(1_767_225_600) // 1 January 2026
+        assertTrue(EVText.onUTC(ZoneId.of("UTC"), stockholm, jan))
+        assertTrue(EVText.onUTC(ZoneId.of("GMT"), stockholm, jan))
+        assertTrue(EVText.onUTC(ZoneId.of("Africa/Abidjan"), stockholm, jan))
+        assertTrue(EVText.onUTC(ZoneId.of("America/Danmarkshavn"), stockholm, jan))
+        // At 0 now, with a change ahead: not a box on UTC.
+        assertTrue(!EVText.onUTC(ZoneId.of("Europe/London"), stockholm, jan))
+        assertTrue(!EVText.onUTC(ZoneId.of("Antarctica/Troll"), stockholm, jan))
+        // Ramadan, when Morocco's clock stands at 0 until 22 March 2026.
+        assertTrue(!EVText.onUTC(ZoneId.of("Africa/Casablanca"), stockholm, at(1_771_372_800)))
+        // The phone on UTC too: nothing to say.
+        assertTrue(!EVText.onUTC(ZoneId.of("UTC"), ZoneId.of("Etc/UTC"), jan))
+    }
+
+    /**
      * A box whose host names no zone runs its clock on UTC: a goal of
      * 17:00 is 17:00 UTC, 18:00 in Stockholm in winter. The goal and the
      * next deadline say the same hour, and say it is UTC.
