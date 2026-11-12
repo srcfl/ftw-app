@@ -1,13 +1,22 @@
 package energy.ftw.kit.state
 
+import energy.ftw.kit.support.JsonShape
+import energy.ftw.kit.support.double
+import energy.ftw.kit.support.present
+import energy.ftw.kit.support.string
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
 /**
  * A value with when it was true and where it came from. Screens branch on
  * whether a value exists, never on whether it is loaded: a value from the
  * cache is drawn in its final place, dated, and replaced when the box
  * speaks.
  *
- * Swift's `Codable` conformance comes with the first stamped member of
- * [HomeCache] that is ported; none is yet.
+ * Stored as the JSON Swift's `Codable` writes for it ([json], [decode]):
+ * `value`, `asOfMs` and `origin`.
  */
 public data class Stamped<Value>(
     val value: Value,
@@ -34,11 +43,29 @@ public data class Stamped<Value>(
         return next
     }
 
+    /** The JSON Swift's `Codable` writes, with [value] written by [write]. */
+    internal fun json(write: (Value) -> JsonElement): JsonElement = buildJsonObject {
+        put("value", write(value))
+        put("asOfMs", asOfMs)
+        put("origin", origin.raw)
+    }
+
     public companion object {
         /** [next] on top of what may be shown, by the rule above. */
         public fun <Value> taking(next: Stamped<Value>, over: Stamped<Value>?): Stamped<Value>? {
             if (over == null) return next
             return over.taking(next)
+        }
+
+        /**
+         * A stamp as JSONDecoder reads one, with its value read by [read].
+         * Throws [JsonShape] for anything it would refuse.
+         */
+        internal fun <Value> decode(m: JsonObject, read: (JsonElement) -> Value): Stamped<Value> {
+            val value = m.present("value") ?: throw JsonShape("value is missing")
+            val raw = m.string("origin")
+            val origin = StampOrigin.entries.firstOrNull { it.raw == raw } ?: throw JsonShape("$raw is not an origin")
+            return Stamped(read(value), m.double("asOfMs"), origin)
         }
     }
 }

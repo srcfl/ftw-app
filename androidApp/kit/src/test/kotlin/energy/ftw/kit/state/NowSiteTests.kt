@@ -8,6 +8,7 @@ import energy.ftw.kit.protocol.SessionState
 import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.support.ManualScheduler
+import energy.ftw.kit.task
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.SourceState
 import energy.ftw.shared.Words.Language
@@ -28,8 +29,8 @@ import kotlin.test.assertNull
  * fed frame by frame by [ScriptedBox] or opened on what an earlier launch
  * sealed. The iPhone proves the same rules against the demo box over the
  * loopback (`StatusLineSiteTests`, `HomeCacheTests`, `CarsTests`); those
- * come back with the demo box. The mode and the chargers are still
- * stand-ins, so they stay faked.
+ * come back with the demo box. The mode is the real model; the chargers
+ * are still a stand-in, so they stay faked.
  *
  * One expectation of the faked site is gone: "LIVE" with no field on
  * screen. The site model is never live without a reading (no field grades
@@ -43,8 +44,6 @@ class NowSiteTests {
         override val freshness: NodeFreshness = NodeFreshness(CarrierKind.RELAY, SourceState.STALE, 30_000.0, "easee"),
         override val carLevel: EVText.Level? = null,
     ) : LoadpointsModel
-
-    private data class FakeMode(override val actual: String? = "planner_arbitrage", override val change: ModeModel.Change? = null) : ModeModel
 
     /** 10:00 UTC, as the faked site's clock was. */
     private val ten = 1_791_799_200_000.0
@@ -127,7 +126,11 @@ class NowSiteTests {
             val live = streaming { it.snap(uptimeMs = 60_000, gridW = 1) }
             assertEquals("LIVE · FTW IN CONTROL", line(live))
             // A manual mode is the household's own choice.
-            assertEquals("LIVE · YOU'RE IN CONTROL", line(live, FakeMode(actual = "idle")))
+            val manual = streaming(hello = false) {
+                it.helloWithModes()
+                it.snapMode(uptimeMs = 60_000, mode = DEMO_MODES.indexOfFirst { m -> m.key == "idle" })
+            }
+            assertEquals("LIVE · YOU'RE IN CONTROL", line(manual))
             // A cache: the oldest reading's clock time, on the household's
             // clock the last launch kept.
             val scheduler = ManualScheduler(ten)
@@ -159,22 +162,50 @@ class NowSiteTests {
         }
     }
 
+    /**
+     * The real mode model, followed from tap to answer: the receipt holds
+     * the line while the change is on its way and for four seconds after
+     * the box answered.
+     */
     @Test
-    fun aReceiptHoldsTheLineForFourSecondsAfterTheAnswer() {
-        val now = 10_000.0
-        fun receipt(change: ModeModel.Change?) = StatusLine.receipt(FakeMode(change = change), nowMs = now)
-        assertNull(receipt(null))
-        assertEquals(StatusLine.Receipt.WAITING, receipt(ModeModel.Change(waiting = true)))
-        assertEquals(StatusLine.Receipt.SENT, receipt(ModeModel.Change()))
-        assertEquals(StatusLine.Receipt.ACCEPTED, receipt(ModeModel.Change(acked = true)))
-        val applied = ModeModel.Change(acked = true, result = ModeModel.Change.Result.Applied, settledAtMs = now - 3_999)
-        assertEquals(StatusLine.Receipt.CONFIRMED, receipt(applied))
-        assertNull(receipt(applied.copy(settledAtMs = now - StatusLine.RECEIPT_SHOWN_MS)))
-        assertEquals(StatusLine.Receipt.REFUSED, receipt(ModeModel.Change(result = ModeModel.Change.Result.Refused("no"))))
-        assertEquals(StatusLine.Receipt.UNCONFIRMED, receipt(ModeModel.Change(result = ModeModel.Change.Result.Unconfirmed)))
-        assertNull(receipt(ModeModel.Change(result = ModeModel.Change.Result.Superseded)))
+    fun aReceiptHoldsTheLineForFourSecondsAfterTheAnswer() = runTest {
+        val home = ModeHome(this)
+        val mode = home.mode
+        fun receipt() = StatusLine.receipt(mode, nowMs = home.scheduler.nowMs)
+        assertNull(receipt())
+        // Not streaming yet: the change waits for the stream.
+        val first = task { mode.set("idle") }
+        home.run(0.0)
+        assertEquals(StatusLine.Receipt.WAITING, receipt())
+        home.stream()
+        assertEquals(StatusLine.Receipt.SENT, receipt())
+        val cmd = home.box.commands.single()
+        home.box.ack(cmd)
+        assertEquals(StatusLine.Receipt.ACCEPTED, receipt())
+        home.box.result(cmd, "applied")
+        home.run(0.0)
+        first.value
+        home.run(3_999.0, step = 1.0)
+        assertEquals(StatusLine.Receipt.CONFIRMED, receipt())
+        home.run(1.0)
+        assertNull(receipt())
+        // Each other answer, once the receipt has gone.
+        fun answer(state: String, error: String? = null, to: String = "charge"): StatusLine.Receipt? {
+            home.run(ModeModel.DONE_SHOWN_MS, step = 500.0)
+            val change = task { mode.set(to) }
+            home.run(0.0)
+            val c = home.box.commands.last()
+            home.box.ack(c)
+            home.box.result(c, state, error)
+            home.run(0.0)
+            change.value
+            return receipt()
+        }
+        assertEquals(StatusLine.Receipt.REFUSED, answer("rejected", "E_PRECONDITION"))
+        assertEquals(StatusLine.Receipt.UNCONFIRMED, answer("unconfirmed", to = "peak_shaving"))
+        assertNull(answer("superseded", to = "self_consumption"))
     }
 
-    private fun line(site: SiteModel, mode: ModeModel = FakeMode(), online: Boolean = true): String =
-        StatusLine.make(StatusLine.facts(site, mode, demo = false, online = online, noCarrier = false, receipt = null)).text
+    private fun TestScope.line(site: SiteModel, online: Boolean = true): String =
+        StatusLine.make(StatusLine.facts(site, ModeModel(site, backgroundScope), demo = false, online = online, noCarrier = false, receipt = null)).text
 }

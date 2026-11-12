@@ -29,15 +29,17 @@ import kotlinx.serialization.json.put
  * rest.
  *
  * Stored as the JSON Swift's `Codable` writes for it. Left out until their
- * types are ported, each with the model that fills it: `prefs`
- * (`ModeModel.Prefs`, A6), `plan` and `forecast` (`PlanModel`, A6),
- * `prices` (`PriceEntry`, A9), `chargers` (`LoadpointsModel.Chargers`, A4)
- * and `cars` (`CarsModel`, A4). A file with those keys reads without them.
+ * types are ported, each with the model that fills it: `plan` and
+ * `forecast` (`PlanModel`, A6), `prices` (`PriceEntry`, A9), `chargers`
+ * (`LoadpointsModel.Chargers`, A4) and `cars` (`CarsModel`, A4). A file
+ * with those keys reads without them.
  */
 public data class HomeCache(
     val siteId: String,
     val version: Int = VERSION,
     val hello: Hello? = null,
+    /** The planner's preferences, which [ModeModel] keeps. */
+    val prefs: Stamped<ModeModel.Prefs>? = null,
     /** The nodes Now drew, in its order. */
     val nodes: List<EnergyNode>? = null,
 ) {
@@ -104,16 +106,16 @@ public data class HomeCache(
 
     /**
      * As a later launch reads it: every stamp from the cache. Two files
-     * that read back the same say the same thing. No stamped member is
-     * ported yet, so it reads back as it is.
+     * that read back the same say the same thing.
      */
-    internal val asRead: HomeCache get() = this
+    internal val asRead: HomeCache get() = copy(prefs = prefs?.cached)
 
     internal val json: JsonElement
         get() = buildJsonObject {
             put("version", version)
             put("siteId", siteId)
             hello?.let { put("hello", it.json) }
+            prefs?.let { put("prefs", it.json(ModeModel.Prefs::json)) }
             nodes?.let { n -> put("nodes", JsonArray(n.map { JsonPrimitive(it.raw) })) }
         }
 
@@ -129,6 +131,7 @@ public data class HomeCache(
                 siteId = m.string("siteId"),
                 version = version.toInt(),
                 hello = m.optObject("hello")?.let(Hello::decode),
+                prefs = m.optObject("prefs")?.let { Stamped.decode(it, ModeModel.Prefs::decode) },
                 nodes = m.optArray("nodes")?.texts("nodes")?.map { raw ->
                     EnergyNode.entries.firstOrNull { it.raw == raw } ?: throw JsonShape("$raw is not a node")
                 },
