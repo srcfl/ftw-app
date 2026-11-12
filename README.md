@@ -203,7 +203,8 @@ ceiling for a Pixel needs a run on a phone once the app has content (step A2).
 
 | Check | Result |
 |---|---|
-| `./gradlew verify` (JDK 21) | Green: 106 JVM tests, lint clean, debug APK built |
+| `./gradlew verify` (JDK 21), after the merge with A1 | Green: 315 JVM tests (`:wire` 120, `:shared` 49, `:kit` 123, `:demo` 1, `:charts` 10, `:app` 12), lint clean, debug APK built |
+| `./gradlew :app:assembleRelease` | R8 on, APK 1.76 MB; with no launch extras it opens cold on the demo home with the ring running |
 | What a frame redraws | The ring's Canvas alone: 60 draws a second, one composition of Now per reading |
 | Remove animations | 11 frames in 5 s, all from readings; still chevrons show the way |
 | `NowFrameBenchmark`, emulator, 5 runs | CPU frame P50 3.1–5.7 ms, P90 32–33 ms, P99 35–58 ms; overrun P50 −9 to −6 ms, P99 21–69 ms |
@@ -334,6 +335,30 @@ phone, connect it and accept the key prompt. `adb devices` should list it.
 Then press Run in Android Studio, or run `./gradlew :app:installDebug`.
 The release build is closer to what users get: `./gradlew :app:installRelease`.
 It is signed with the debug key for now.
+
+**Install a test build.** You get a file such as
+`ftw-android-0.1.0-ring-demo.apk`. With the Pixel on USB debugging, run:
+
+```bash
+adb install -r ftw-android-0.1.0-ring-demo.apk
+```
+
+Or copy the file to the phone, open it, and let Android install apps from
+the app that opened it.
+
+The build shows Now for a scripted demo home: a 64-second loop of made-up
+readings. It needs no box, no pairing and no network. Look at:
+
+- the ring: does the light run smooth, with no stutter?
+- the figures: do they roll from one value to the next, with no jumps?
+- a large font size (Settings › Display › Font size): does the screen
+  still hold together?
+- light and dark: the app opens dark and has no switch yet. To see it
+  light, start it from the computer:
+  `adb shell am start -S -n energy.ftw.app/.MainActivity --es appearance light`.
+
+Each build is signed with a key. If the FTW app on the phone came from
+another key, Android refuses the new one: uninstall the old app first.
 
 **Measure** with one device or emulator connected (`ANDROID_SERIAL` picks
 one). On an emulator, the first command needs the `suppressErrors` argument;
