@@ -372,9 +372,12 @@ struct CarGoalBlock: View {
                             let g = EVText.suggestedGoal
                             Task { await cars.saveGoal(car, socPct: g.socPct, clock: g.clock, recurring: true, days: g.days) }
                         } label: {
+                            // Ground on ink, as every ink button: the system's
+                            // white vanished on dark mode's light ink.
                             Text(AppWords.format("Use %@", EVText.suggestedGoalText()))
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity)
+                                .foregroundStyle(Theme.ground)
                         }
                         .buttonStyle(.glassProminent)
                         .tint(Theme.ink)
