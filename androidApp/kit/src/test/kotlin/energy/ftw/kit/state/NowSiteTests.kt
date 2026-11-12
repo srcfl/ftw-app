@@ -72,7 +72,7 @@ class NowSiteTests {
     @Test
     fun theChargerFillsInTheCarWhereTheStreamLeavesItOut() {
         val site = FakeSite(SessionState(fields = mapOf(FID.GRID_W to 9_000.0, FID.LOAD_W to 1_600.0)), lastFrameAtMs = 1.0)
-        val points = FakeLoadpoints(listOf(Loadpoint(7_400.0)), carLevel = EVText.Level(55.0, EVText.Level.Origin.ASSUMED))
+        val points = FakeLoadpoints(listOf(Loadpoint(powerW = 7_400.0)), carLevel = EVText.Level(55.0, EVText.Level.Origin.ASSUMED))
         val car = NowFlow.readings(site, points).first { it.node == EnergyNode.CAR }
         assertEquals(7_400.0, car.watts)
         assertEquals(55.0, car.levelPct)

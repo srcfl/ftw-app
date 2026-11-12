@@ -225,7 +225,7 @@ public data class StatusLine(
                     c.rows.size != 1 -> listOf(alarm(NodeWords.format("▲ %@ DEVICES NEED A LOOK", c.rows.size.toString())))
                     else -> listOf(
                         alarm("▲ " + ControlFeedback.kind(row).uppercase()),
-                        alarm(ControlFeedback.statusTitle(row).uppercase()),
+                        alarm(ControlFeedback.status(row).title.uppercase()),
                     )
                 }
             }
