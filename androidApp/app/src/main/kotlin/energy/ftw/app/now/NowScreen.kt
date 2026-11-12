@@ -1,6 +1,6 @@
 package energy.ftw.app.now
 
-import androidx.activity.compose.ReportDrawnWhen
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -82,12 +82,15 @@ internal fun NowScreen(app: AppModel, home: HomeModels) {
     val content by remember(home) { derivedStateOf { site.session.fields.isNotEmpty() } }
     if (content) {
         val view = LocalView.current
+        val activity = LocalActivity.current
         DisposableEffect(view) {
-            val drawn = OneShotPreDrawListener.add(view) { LaunchClock.mark(LaunchClock.FIRST_CONTENT) }
+            val drawn = OneShotPreDrawListener.add(view) {
+                LaunchClock.mark(LaunchClock.FIRST_CONTENT)
+                LaunchClock.reportFullyDrawn { activity?.reportFullyDrawn() }
+            }
             onDispose { drawn.removeListener() }
         }
     }
-    ReportDrawnWhen { content }
     Column(Modifier.fillMaxSize().background(Theme.ground)) {
         TextCap(BAR_MOST) { NowBar(app.homeName) { HomeStatusLine(app, home) } }
         BoxWithConstraints(
