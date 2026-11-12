@@ -167,7 +167,7 @@ public object NowFlow {
                 CarLevel(it.pct, it.origin == EVText.Level.Origin.ASSUMED || it.origin == EVText.Level.Origin.UNCONFIRMED)
             },
             hasCar = points.isNotEmpty(),
-            known = if (site.lastFrameAtMs == null) site.keptNodes ?: emptyList() else emptyList(),
+            known = if (site.lastFrameAtMs == null) site.kept?.nodes ?: emptyList() else emptyList(),
         )
     }
 }

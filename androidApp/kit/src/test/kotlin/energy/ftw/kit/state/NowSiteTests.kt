@@ -3,63 +3,40 @@ package energy.ftw.kit.state
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Loadpoint
-import energy.ftw.kit.identity.StepUpOutcome
-import energy.ftw.kit.protocol.SessionError
+import energy.ftw.kit.protocol.CachedSnapshot
 import energy.ftw.kit.protocol.SessionState
+import energy.ftw.kit.store.MemoryStore
+import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.support.ManualScheduler
-import energy.ftw.kit.support.Scheduler
 import energy.ftw.shared.CarrierKind
-import energy.ftw.shared.Freshness
-import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
 import energy.ftw.shared.Words.Language
-import energy.ftw.wire.protocol.ApiRequest
-import energy.ftw.wire.protocol.ApiResponse
-import energy.ftw.wire.protocol.BootProgress
+import energy.ftw.wire.protocol.BoxInfo
+import energy.ftw.wire.protocol.Cbor
+import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.protocol.Contract.FID
-import energy.ftw.wire.protocol.Source
-import java.time.ZoneId
+import energy.ftw.wire.protocol.Proto
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * New on Android: NowFlow and StatusLine read through the stand-in models.
- * The iPhone proves the same rules against the demo box over the loopback
- * (`StatusLineSiteTests`, `HomeCacheTests`, `CarsTests`); those come back
- * with the site model and the demo box. These pin the reading of each
- * member, so the real models can take the stand-ins' place.
+ * New on Android: NowFlow and StatusLine read through the real site model,
+ * fed frame by frame by [ScriptedBox] or opened on what an earlier launch
+ * sealed. The iPhone proves the same rules against the demo box over the
+ * loopback (`StatusLineSiteTests`, `HomeCacheTests`, `CarsTests`); those
+ * come back with the demo box. The mode and the chargers are still
+ * stand-ins, so they stay faked.
+ *
+ * One expectation of the faked site is gone: "LIVE" with no field on
+ * screen. The site model is never live without a reading (no field grades
+ * as never), so it cannot be reached; StatusLineTests holds the line's own
+ * rule for it.
  */
 class NowSiteTests {
-    private data class FakeSite(
-        override val session: SessionState,
-        override val nowMs: Double = 1_791_799_200_000.0,
-        override val isLive: Boolean = false,
-        override val srcState: SourceState = SourceState.STALE,
-        override val ageMs: Double? = null,
-        override val readingAtMs: Double? = null,
-        override val cachedAtMs: Double? = null,
-        override val lastFrameAtMs: Double? = null,
-        override val householdZone: ZoneId = ZoneId.of("UTC"),
-        override val keptNodes: List<EnergyNode>? = null,
-        val tone: Freshness.Tone = Freshness.Tone.REACHING,
-        val live: NodeFreshness = NodeFreshness(CarrierKind.RELAY, SourceState.LIVE, 0.0, null),
-    ) : SiteModel {
-        override fun freshness(noCarrier: Boolean): Freshness.Band = Freshness.Band(tone, "", null, null)
-
-        override fun freshness(fid: Int): NodeFreshness = live
-
-        override val scheduler: Scheduler get() = ManualScheduler(nowMs)
-
-        override fun observe(listener: () -> Unit): Int = 0
-
-        override fun unobserve(token: Int) {}
-
-        override suspend fun api(req: ApiRequest): ApiResponse = throw SessionError.NoCarrier()
-
-        override val stepUp: (suspend () -> StepUpOutcome)? get() = null
-    }
-
     private data class FakeLoadpoints(
         override val points: List<Loadpoint>,
         override val stale: Boolean = false,
@@ -69,9 +46,62 @@ class NowSiteTests {
 
     private data class FakeMode(override val actual: String? = "planner_arbitrage", override val change: ModeModel.Change? = null) : ModeModel
 
+    /** 10:00 UTC, as the faked site's clock was. */
+    private val ten = 1_791_799_200_000.0
+
+    /**
+     * A site that hears what [say] says through a scripted box, after an
+     * ordinary hello unless [hello] is false.
+     */
+    private fun TestScope.streaming(hello: Boolean = true, say: (ScriptedBox) -> Unit): SiteModel {
+        val scheduler = ManualScheduler(ten)
+        val site = SiteModel("s1", "t", "t", scheduler, backgroundScope, files = null)
+        site.start()
+        val relay = ScriptedBox()
+        site.connect(relay)
+        relay.open(scheduler.nowMs)
+        if (hello) relay.helloOk(uptimeMs = 60_000, cloud = null)
+        say(relay)
+        scheduler.advance(20.0)
+        return site
+    }
+
+    /** A snap with the box's own source table, so a test can set what each says. */
+    private fun ScriptedBox.snapWith(
+        fields: Map<Int, Int>,
+        sources: Map<String, String> = mapOf("p1meter" to "live"),
+        dispatchBlockedBy: List<String> = emptyList(),
+    ) {
+        say(
+            "snap",
+            Cbor.map(
+                "uptimeMs" to Cbor.int(60_000), "controlRev" to Cbor.int(1),
+                "dict" to Cbor.map(fields.keys.map { it.toString() to Cbor.map("name" to Cbor.Text("f$it"), "unit" to Cbor.Text("W"), "srcId" to Cbor.Text("p1meter")) }),
+                "fields" to Cbor.map(fields.map { (k, v) -> k.toString() to Cbor.int(v) }),
+                "sources" to Cbor.map(
+                    sources.map { (id, state) ->
+                        id to Cbor.map(
+                            "kind" to Cbor.Text("driver"), "name" to Cbor.Text(id), "lastOkMs" to Cbor.int(59_800),
+                            "staleAfterMs" to Cbor.int(10_000), "state" to Cbor.Text(state),
+                        )
+                    },
+                ),
+                "dispatchBlockedBy" to Cbor.Array(dispatchBlockedBy.map { Cbor.Text(it) }),
+            ),
+        )
+    }
+
+    /** Sealed files as an earlier launch left them for home s1. */
+    private fun files(home: HomeCache? = null, snapshot: CachedSnapshot? = null): SealedFiles {
+        val files = SealedFiles(createTempDirectory("ftw-now-").toFile(), MemoryStore())
+        home?.let { files.writeJson("home-s1", it.json) }
+        snapshot?.let { files.writeJson("snapshot-s1", it.json) }
+        return files
+    }
+
     @Test
-    fun theChargerFillsInTheCarWhereTheStreamLeavesItOut() {
-        val site = FakeSite(SessionState(fields = mapOf(FID.GRID_W to 9_000.0, FID.LOAD_W to 1_600.0)), lastFrameAtMs = 1.0)
+    fun theChargerFillsInTheCarWhereTheStreamLeavesItOut() = runTest {
+        val site = streaming { it.snapWith(mapOf(FID.GRID_W to 9_000, FID.LOAD_W to 1_600)) }
         val points = FakeLoadpoints(listOf(Loadpoint(7_400.0)), carLevel = EVText.Level(55.0, EVText.Level.Origin.ASSUMED))
         val car = NowFlow.readings(site, points).first { it.node == EnergyNode.CAR }
         assertEquals(7_400.0, car.watts)
@@ -83,35 +113,49 @@ class NowSiteTests {
     }
 
     @Test
-    fun beforeTheFirstFrameTheLastLaunchsNodesKeepTheirPlaces() {
-        val cold = FakeSite(SessionState(), keptNodes = listOf(EnergyNode.SOLAR, EnergyNode.BATTERY))
+    fun beforeTheFirstFrameTheLastLaunchsNodesKeepTheirPlaces() = runTest {
+        val files = files(home = HomeCache("s1", nodes = listOf(EnergyNode.SOLAR, EnergyNode.BATTERY)))
+        val cold = SiteModel("s1", "t", "t", ManualScheduler(ten), backgroundScope, files)
+        cold.start()
         val nodes = NowFlow.readings(cold, FakeLoadpoints(emptyList())).map { it.node }
         assertEquals(listOf(EnergyNode.SOLAR, EnergyNode.BATTERY, EnergyNode.HOME, EnergyNode.GRID), nodes)
     }
 
     @Test
-    fun theFactsFollowTheSite() {
+    fun theFactsFollowTheSite() = runTest {
         AppWords.withLanguage(Language.EN) {
-            val live = FakeSite(SessionState(phase = SessionPhase.STREAMING, fields = mapOf(FID.GRID_W to 1.0)), isLive = true)
+            val live = streaming { it.snap(uptimeMs = 60_000, gridW = 1) }
             assertEquals("LIVE · FTW IN CONTROL", line(live))
             // A manual mode is the household's own choice.
             assertEquals("LIVE · YOU'RE IN CONTROL", line(live, FakeMode(actual = "idle")))
-            // A cache: the oldest reading's clock time.
-            val cached = FakeSite(SessionState(fields = mapOf(FID.GRID_W to 1.0)), ageMs = 60_000.0, tone = Freshness.Tone.REACHING)
+            // A cache: the oldest reading's clock time, on the household's
+            // clock the last launch kept.
+            val scheduler = ManualScheduler(ten)
+            val hello = HomeCache.Hello(emptyList(), emptyList(), BoxInfo("box", "t", "UTC"), Contract.ROLE_OWNER, emptyList())
+            val snapshot = CachedSnapshot("s1", ten - 60_000, SessionState(fields = mapOf(FID.GRID_W to 1.0)))
+            val cached = SiteModel("s1", "t", "t", scheduler, backgroundScope, files(HomeCache("s1", hello = hello), snapshot))
+            cached.start()
             assertEquals("NOT LIVE · AS OF 09:59 · FTW IN CONTROL", line(cached))
-            // Out of reach, with and without a network.
-            val lost = cached.copy(tone = Freshness.Tone.LOST)
-            assertEquals("AS OF 09:59 · CAN'T REACH THE BOX ›", line(lost))
-            assertEquals("AS OF 09:59 · PHONE OFFLINE", line(lost, online = false))
+            // Out of reach, with and without a network: the wait passes 20 s.
+            repeat(21) { scheduler.advance(1_000.0) }
+            assertEquals("AS OF 09:59 · CAN'T REACH THE BOX ›", line(cached))
+            assertEquals("AS OF 09:59 · PHONE OFFLINE", line(cached, online = false))
             // A quiet device and a blocked dispatch.
-            val quiet = live.copy(
-                session = live.session.copy(sources = mapOf("inv" to Source("inverter", "sungrow", 0.0, 10_000.0, SourceState.DOWN))),
-            )
+            val quiet = streaming { it.snapWith(mapOf(FID.GRID_W to 1), sources = mapOf("p1meter" to "live", "inv" to "down")) }
             assertEquals("LIVE · ▲ 1 DEVICE QUIET", line(quiet))
-            assertEquals("LIVE · ▲ PAUSED · METER STALE", line(live.copy(session = live.session.copy(dispatchBlockedBy = listOf("meter")))))
-            // Nothing heard: the line says only that it is live.
-            assertEquals("LIVE", line(live.copy(session = SessionState(phase = SessionPhase.STREAMING))))
-            assertEquals("BOX STARTING · 40 %", line(FakeSite(SessionState(phase = SessionPhase.BOOTING, boot = BootProgress("vacuum", 40, null)))))
+            val paused = streaming { it.snapWith(mapOf(FID.GRID_W to 1), dispatchBlockedBy = listOf("meter")) }
+            assertEquals("LIVE · ▲ PAUSED · METER STALE", line(paused))
+            val starting = streaming(hello = false) {
+                it.say(
+                    "hello_ok",
+                    Cbor.map(
+                        "proto" to Cbor.int(Proto.MAX), "mode" to Cbor.Text("booting"),
+                        "box" to Cbor.map("id" to Cbor.Text("box"), "build" to Cbor.Text("t"), "tz" to Cbor.Text("UTC")),
+                        "boot" to Cbor.map("phase" to Cbor.Text("vacuum"), "pct" to Cbor.int(40), "etaMs" to Cbor.Null),
+                    ),
+                )
+            }
+            assertEquals("BOX STARTING · 40 %", line(starting))
         }
     }
 

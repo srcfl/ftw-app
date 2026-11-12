@@ -5,7 +5,16 @@ import energy.ftw.kit.carrier.CarrierStatus
 import energy.ftw.kit.identity.HelpfulError
 import energy.ftw.kit.state.HomeCache
 import energy.ftw.kit.support.Cancellable
+import energy.ftw.kit.support.JsonShape
 import energy.ftw.kit.support.Scheduler
+import energy.ftw.kit.support.double
+import energy.ftw.kit.support.optArray
+import energy.ftw.kit.support.optObject
+import energy.ftw.kit.support.optString
+import energy.ftw.kit.support.string
+import energy.ftw.kit.support.swiftInt
+import energy.ftw.kit.support.texts
+import energy.ftw.kit.support.uLong
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.Prices
 import energy.ftw.shared.SessionPhase
@@ -40,6 +49,12 @@ import energy.ftw.wire.support.randomBytes
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
@@ -1003,4 +1018,78 @@ public data class CachedSnapshot(
         dispatchBlockedBy = dispatchBlockedBy,
         dict = dict,
     )
+
+    /** As JSONEncoder writes the Swift value: integer keys as text, a nil optional left out. */
+    internal val json: JsonElement
+        get() = buildJsonObject {
+            put("siteId", siteId)
+            put("savedAtMs", savedAtMs)
+            put("uptimeMs", uptimeMs)
+            put("controlRev", JsonPrimitive(controlRev.toString().toBigInteger()))
+            put("fields", JsonObject(fields.entries.associate { (k, v) -> k.toString() to JsonPrimitive(v) }))
+            put(
+                "sources",
+                JsonObject(
+                    sources.mapValues { (_, src) ->
+                        buildJsonObject {
+                            put("kind", src.kind)
+                            put("name", src.name)
+                            put("lastOkMs", src.lastOkMs)
+                            put("staleAfterMs", src.staleAfterMs)
+                            put("state", src.state.raw)
+                        }
+                    },
+                ),
+            )
+            put("dispatchBlockedBy", JsonArray(dispatchBlockedBy.map { JsonPrimitive(it) }))
+            put(
+                "dict",
+                JsonObject(
+                    dict.entries.associate { (k, d) ->
+                        k.toString() to buildJsonObject {
+                            put("name", d.name)
+                            d.unit?.let { put("unit", it) }
+                            d.srcId?.let { put("srcId", it) }
+                        }
+                    },
+                ),
+            )
+        }
+
+    internal companion object {
+        /** The snapshot, or null for anything JSONDecoder would refuse. */
+        fun decode(e: JsonElement): CachedSnapshot? = try {
+            val m = e as? JsonObject ?: throw JsonShape("a snapshot is not an object")
+            fun <T> intKeyed(key: String, value: (JsonElement) -> T): Map<Int, T> =
+                (m.optObject(key) ?: throw JsonShape("$key is missing")).entries.associate { (k, v) ->
+                    (swiftInt(k) ?: throw JsonShape("$key has a key that is not a number")) to value(v)
+                }
+            CachedSnapshot(
+                siteId = m.string("siteId"),
+                savedAtMs = m.double("savedAtMs"),
+                uptimeMs = m.double("uptimeMs"),
+                controlRev = m.uLong("controlRev"),
+                fields = intKeyed("fields") { v ->
+                    (v as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull() ?: throw JsonShape("a field is not a number")
+                },
+                sources = (m.optObject("sources") ?: throw JsonShape("sources is missing")).mapValues { (_, v) ->
+                    val o = v as? JsonObject ?: throw JsonShape("a source is not an object")
+                    Source(
+                        kind = o.string("kind"),
+                        name = o.string("name"),
+                        lastOkMs = o.double("lastOkMs"),
+                        staleAfterMs = o.double("staleAfterMs"),
+                        state = SourceState.of(o.string("state")) ?: throw JsonShape("a source state is not known"),
+                    )
+                },
+                dispatchBlockedBy = (m.optArray("dispatchBlockedBy") ?: throw JsonShape("dispatchBlockedBy is missing")).texts("dispatchBlockedBy"),
+                dict = intKeyed("dict") { v ->
+                    val o = v as? JsonObject ?: throw JsonShape("a field's definition is not an object")
+                    FieldDef(o.string("name"), o.optString("unit"), o.optString("srcId"))
+                },
+            )
+        } catch (_: JsonShape) {
+            null
+        }
+    }
 }
