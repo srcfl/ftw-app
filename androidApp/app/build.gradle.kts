@@ -89,6 +89,8 @@ dependencies {
     implementation(libs.androidx.profileinstaller)
 
     baselineProfile(project(":benchmark"))
+
+    testImplementation(kotlin("test-junit"))
 }
 
 // Same reason: the Compose Preview task wants unit tests in every variant.

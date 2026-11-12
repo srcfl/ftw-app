@@ -32,18 +32,43 @@ android {
         warningsAsErrors = true
         abortOnError = true
     }
+
+    // PaletteTests reads appleApp/FTWCharts/Theme.xcassets in place, the one
+    // palette source, never a copy. ThemeTests reads every module's main
+    // sources for a colour written in code.
+    testOptions {
+        unitTests.all { test ->
+            val repoRoot = rootDir.parentFile
+            test.systemProperty("ftw.repoRoot", repoRoot.path)
+            test.inputs.dir(repoRoot.resolve("appleApp/FTWCharts/Theme.xcassets"))
+                .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("themeAssets")
+            test.inputs.files(fileTree(rootDir) { include("*/src/main/**/*.kt", "*/src/main/**/*.kts", "*/src/main/**/*.xml") })
+                .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("mainSources")
+        }
+    }
 }
 
 kotlin {
+    explicitApi()
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
 dependencies {
+    api(project(":kit"))
+
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.runtime)
+    api(libs.androidx.compose.ui)
     api(libs.androidx.compose.ui.graphics)
+    api(libs.androidx.compose.animation.core)
+    implementation(libs.androidx.compose.material3)
+    constraints {
+        // Material 3 brings lifecycle 2.9, whose lint checks this lint cannot
+        // load. The app runs on the catalog's lifecycle anyway.
+        implementation("androidx.lifecycle:lifecycle-runtime:${libs.versions.lifecycle.get()}")
+    }
 
     testImplementation(kotlin("test-junit"))
 }

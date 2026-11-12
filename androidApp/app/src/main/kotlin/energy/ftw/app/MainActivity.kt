@@ -11,12 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import energy.ftw.charts.Palette
+import energy.ftw.charts.FtwTheme
 
 /** The one activity. Edge to edge, dark, and nothing that waits. */
 class MainActivity : ComponentActivity() {
@@ -32,21 +31,13 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * The app opens dark (Fredrik, 26 Oct 2026, for iPhone). The light ground
- * exists in [Palette]; a choice under Settings comes with that screen. No
- * dynamic colour: colour means energy here, so the phone's wallpaper never
- * tints it.
+ * The app opens dark (Fredrik, 26 Oct 2026, for iPhone). [FtwTheme] holds
+ * the light look too; the choice under Settings comes with that screen.
  */
 @Composable
 fun FtwApp() {
-    val scheme = darkColorScheme(
-        background = Palette.groundDark,
-        surface = Palette.groundDark,
-        onBackground = Palette.inkDark,
-        onSurface = Palette.inkDark,
-    )
-    MaterialTheme(colorScheme = scheme) {
-        Surface(modifier = Modifier.fillMaxSize(), color = scheme.background) {
+    FtwTheme {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(contentAlignment = Alignment.Center) {
                 Text(text = stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
             }

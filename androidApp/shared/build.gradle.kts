@@ -48,6 +48,9 @@ class RepoRoot(
 
 tasks.test {
     useJUnit()
+    // The tests read the vector files and protocol/registry.yaml in place,
+    // never a copy.
     val root = rootDir.parentFile
     jvmArgumentProviders += RepoRoot(root, root.resolve("appleApp/FTWKit/Tests/FTWSharedTests/Resources"))
+    inputs.file(root.resolve("protocol/registry.yaml")).withPathSensitivity(PathSensitivity.NONE).withPropertyName("registry")
 }
