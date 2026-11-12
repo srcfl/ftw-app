@@ -27,4 +27,8 @@ dependencies {
 
 tasks.test {
     useJUnit()
+    // The tests read protocol/registry.yaml in place, never a copy.
+    val repoRoot = rootDir.parentFile
+    systemProperty("ftw.repoRoot", repoRoot.path)
+    inputs.file(repoRoot.resolve("protocol/registry.yaml")).withPathSensitivity(PathSensitivity.NONE).withPropertyName("registry")
 }
