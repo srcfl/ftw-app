@@ -67,7 +67,7 @@ internal data class DemoHome(
                 householdZone = zone,
             )
             val car = if (reading.plugged) EVText.Level(20.0, EVText.Level.Origin.ASSUMED) else null
-            return DemoHome(site, DemoLoadpoints(listOf(Loadpoint(reading.evW)), site.nodeFreshness(), car))
+            return DemoHome(site, DemoLoadpoints(listOf(Loadpoint(powerW = reading.evW)), site.nodeFreshness(), car))
         }
 
         /**
