@@ -163,14 +163,21 @@ the minimum. The work runs in steps A0 to A10; `CLAUDE.md` lists them.
   primitives, each file named after its Swift twin. Crypto comes from the
   platform's JCA: the JDK in tests, Conscrypt on the phone.
 - The JVM tests replay the Cacophony vector, `webapp-vectors.json` (read
-  in place under `appleApp/`) and the RFC known answers for X25519,
-  ChaCha20-Poly1305 and HKDF.
+  in place under `appleApp/`) and the RFC and GCM known answers for
+  X25519, ChaCha20-Poly1305, AES-256-GCM and HKDF.
+- `:shared` holds what the wire needs from it, as FTWShared does: the
+  check of a push from the box (`PushAlert`, with its own strict CBOR
+  reader, `PushCbor`), `PushSeen`, `CloudKeys` and `Prices`, and a P-256
+  helper over the JCA. It stands alone; `:wire` depends on it. Its tests
+  replay `push-vectors.json` and `cloud-vectors.json` in place and the
+  RFC 6979 known answers for P-256.
 - `:devicecheck` runs the same known answers and vectors on Android 13.
 
 | Check | Result |
 |---|---|
-| `./gradlew :wire:test` (JDK 21) | Green: 56 tests |
-| `./gradlew :devicecheck:connectedDebugAndroidTest` | Green: 8 tests on the `FTW_Floor` emulator, Android 13 (API 33) |
+| `./gradlew :wire:test` (JDK 21) | Green: 59 tests |
+| `./gradlew :shared:test` (JDK 21) | Green: 32 tests, all 28 push vectors |
+| `./gradlew :devicecheck:connectedDebugAndroidTest` | Green: 15 tests on the `FTW_Floor` emulator, Android 13 (API 33) |
 
 **Pinned versions** (newest stable on 12 November 2026, in
 `androidApp/gradle/libs.versions.toml`)
@@ -188,7 +195,7 @@ the minimum. The work runs in steps A0 to A10; `CLAUDE.md` lists them.
 | baselineprofile plugin | 1.5.0 | the same |
 | profileinstaller | 1.4.1 | the same |
 | androidx.test runner | 1.7.0 | the same |
-| kotlinx-serialization-json | 1.13.0, tests only | github.com/Kotlin/kotlinx.serialization/releases |
+| kotlinx-serialization-json | 1.13.0; `:shared` reads JSON with its JsonElement, without the compiler plugin | github.com/Kotlin/kotlinx.serialization/releases |
 
 `compileSdk` is 37, the highest AGP 9.5 supports; `targetSdk` is 36.
 
@@ -300,7 +307,7 @@ Commit the profiles the second command writes under
 | `androidApp/charts` | Compose: palette, type and chart drawing, twin of FTWCharts |
 | `androidApp/app` | The Android app, `energy.ftw.app` |
 | `androidApp/benchmark` | Cold-start Macrobenchmark and the Baseline Profile generator |
-| `androidApp/devicecheck` | `:wire`'s known answers and shared vectors, run on a device |
+| `androidApp/devicecheck` | `:wire`'s and `:shared`'s known answers and shared vectors, run on a device |
 | `protocol/registry.yaml` | Names shared with the box |
 
 The Xcode project uses folders that Xcode keeps in step with the disk. A new

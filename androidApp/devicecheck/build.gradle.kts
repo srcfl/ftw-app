@@ -1,4 +1,4 @@
-// :wire's known answers and the shared vectors, run on a device, where
+// :wire's and :shared's known answers and the shared vectors, run on a device, where
 // Conscrypt rather than the JDK does the crypto. Its only content is an
 // instrumented test; nothing ships from here.
 //
@@ -29,6 +29,9 @@ android {
     // never copied: one file proves both apps.
     sourceSets.getByName("androidTest") {
         assets.directories.add(rootDir.resolve("../appleApp/FTWKit/Tests/FTWKitTests/Resources").normalize().path)
+        // FTWSharedTests' files go in as Java resources, not assets: both
+        // folders hold a cloud-vectors.json, and the two copies differ.
+        resources.directories.add(rootDir.resolve("../appleApp/FTWKit/Tests/FTWSharedTests/Resources").normalize().path)
     }
 }
 
@@ -40,6 +43,7 @@ kotlin {
 
 dependencies {
     androidTestImplementation(testFixtures(project(":wire")))
+    androidTestImplementation(testFixtures(project(":shared")))
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
 }

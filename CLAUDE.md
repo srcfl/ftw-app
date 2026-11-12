@@ -675,7 +675,9 @@ to the TypeScript client and the Go box. Do not swap the primitives for a
 library that has not passed `NoiseTests` (Swift) or the same vectors in
 `:wire` (`NoiseTest`). FTWWire uses CryptoKit; `:wire` uses the platform's
 JCA and no crypto library: the JDK in tests, Conscrypt on Android 13 and
-newer. `:devicecheck` runs the RFC known answers and the shared vectors on
+newer. `:shared` checks a push's P-256 signature the same way
+(`energy.ftw.shared.crypto.P256`), since it cannot see `:wire`.
+`:devicecheck` runs both modules' known answers and the shared vectors on
 a device, since the two platforms name and refuse things differently.
 
 ## RP ID
@@ -709,7 +711,7 @@ mini). A release is `appleApp/scripts/release.sh` on this Mac
 ([RELEASING.md](appleApp/RELEASING.md)).
 
 On Android the same holds: `./gradlew verify` in `androidApp/`, then the
-change seen on the emulator or a phone. A change to `:wire`'s crypto also
+change seen on the emulator or a phone. A change to `:wire`'s or `:shared`'s crypto also
 runs `./gradlew :devicecheck:connectedDebugAndroidTest` on an Android 13
 emulator or phone.
 
