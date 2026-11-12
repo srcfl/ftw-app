@@ -204,7 +204,7 @@ ceiling for a Pixel needs a run on a phone once the app has content (step A2).
 
 | Check | Result |
 |---|---|
-| `./gradlew verify` (JDK 21), after the merge with A1 | Green: 315 JVM tests (`:wire` 120, `:shared` 49, `:kit` 123, `:demo` 1, `:charts` 10, `:app` 12), lint clean, debug APK built |
+| `./gradlew verify` (JDK 21), after the merge with A1 and its review fixes | Green: 332 JVM tests (`:wire` 123, `:shared` 51, `:kit` 135, `:demo` 1, `:charts` 10, `:app` 12), lint clean, debug APK built |
 | `./gradlew :app:assembleRelease` | R8 on, APK 1.76 MB; with no launch extras it opens cold on the demo home with the ring running |
 | What a frame redraws | The ring's Canvas alone: 60 draws a second, one composition of Now per reading |
 | Remove animations | 11 frames in 5 s, all from readings; still chevrons show the way |
@@ -215,6 +215,26 @@ The emulator's figures are a floor for the code, not a phone's: its GPU
 takes about 17 ms for a bare frame of tracks alone, and the light adds about
 1 ms to that. The main thread spends about 2 ms a frame. No phone has run
 these yet.
+
+**A2, the carriers and the session (12 November 2026)**
+
+- `:kit` holds the layer between the bytes and the models: the
+  `Scheduler`, the Noise, FTW Cloud and tunnel carriers, the tile store,
+  the session with its one API slot in `ReadOrder`, the plan's shapes,
+  `LiveAsk` and `callBox`. Every timing, backoff and close code is the
+  iPhone's.
+- The models hold Compose snapshot state and run on the thread their
+  owner gives them; `androidApp/AGENTS.md` (Shared vs UI) has the rule.
+- The socket is a seam, `WebSocketFactory`. `:app` fills it with OkHttp
+  in a later step; the tests use fakes. No QUIC and no race yet.
+- SessionTests, CloudCarrierTests and TunnelCarrierTests run whole,
+  against a small test box that stands in for `SimulatedBox` until
+  `:demo` has it.
+
+| Check | Result |
+|---|---|
+| `./gradlew :kit:test` (JDK 21) | Green: 204 tests |
+| `./gradlew verify` (JDK 21), after the merge with Now | Green: 401 JVM tests (`:wire` 123, `:shared` 51, `:kit` 204, `:demo` 1, `:charts` 10, `:app` 12), lint clean, debug APK built |
 
 **Pinned versions** (newest stable on 12 November 2026, in
 `androidApp/gradle/libs.versions.toml`)
@@ -233,6 +253,7 @@ these yet.
 | profileinstaller | 1.4.1 | the same |
 | androidx.test runner | 1.7.0 | the same |
 | kotlinx-serialization-json | 1.13.0; `:shared` reads JSON with its JsonElement, without the compiler plugin | github.com/Kotlin/kotlinx.serialization/releases |
+| kotlinx-coroutines | 1.11.0 (core and test) | github.com/Kotlin/kotlinx.coroutines/releases |
 
 `compileSdk` is 37, the highest AGP 9.5 supports; `targetSdk` is 36.
 

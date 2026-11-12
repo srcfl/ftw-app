@@ -46,6 +46,12 @@ class CarsTests {
         assertEquals("Car 1", car.name)
         assertEquals(76_000.0, car.capacityWh)
         assertEquals(listOf("tesla-ha"), car.sources)
+        // The level as the box sent it, before any model reads it.
+        assertEquals(720, car.socPermille)
+        assertEquals("vehicle", car.socSource)
+        assertEquals(4067.0, car.socAgeS)
+        assertEquals(800, car.chargeLimitPermille)
+        assertEquals(0.0, car.energySinceWh)
         assertEquals(Car.Goal(targetPermille = 800, readyByMin = 420, days = 127, finishAtLimit = false), car.goal)
     }
 

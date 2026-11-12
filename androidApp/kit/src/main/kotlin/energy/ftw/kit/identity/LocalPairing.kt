@@ -7,12 +7,18 @@ import energy.ftw.kit.state.NodeWords
 import energy.ftw.kit.support.UrlParts
 import energy.ftw.kit.support.encoded
 import energy.ftw.kit.support.parseJson
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.Proxy
 import java.net.URL
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -21,7 +27,12 @@ import kotlin.coroutines.cancellation.CancellationException
  * Its full enrollment link then follows the same path as a camera scan.
  *
  * [send] is the platform's HTTP. Swift's default is [request]; here `:app`
- * passes it, run off the main thread, since [request] blocks.
+ * passes it, or its own sender that keeps the same rules ([HttpSend]).
+ *
+ * The box answers in plain HTTP on the home network, and Android refuses
+ * cleartext by default, so the app's network security config must allow
+ * cleartext to the box. Which hosts it allows, and how, is a decision for
+ * the app step (A3); nothing here makes it.
  */
 public class LocalPairing(private val send: HttpSend) {
     /**
@@ -30,6 +41,9 @@ public class LocalPairing(private val send: HttpSend) {
      */
     public suspend fun redeem(address: String, code: String, password: String = ""): String {
         val input = input(address, code)
+        // A header carries printable ASCII only. CR, LF or a letter outside
+        // ASCII would make the platform throw, which would read as no answer.
+        if (!password.all { it in ' '..'~' }) throw LocalPairingException(LocalPairingError.PASSWORD)
         val headers = LinkedHashMap<String, String>()
         headers["Content-Type"] = "application/json"
         if (password.isNotEmpty()) headers["Authorization"] = "Bearer $password"
@@ -38,7 +52,12 @@ public class LocalPairing(private val send: HttpSend) {
             put("code", input.code)
         }.encoded()
         val reply = try {
-            send.send(HttpRequest(input.url, "POST", headers, body, timeoutMs = 20_000))
+            send.send(
+                HttpRequest(
+                    input.url, "POST", headers, body,
+                    timeoutMs = 20_000, deadlineMs = DEADLINE_MS, maxReplyBytes = MAX_REPLY_BYTES,
+                ),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -58,11 +77,17 @@ public class LocalPairing(private val send: HttpSend) {
         return url
     }
 
-    internal data class Input(val url: String, val code: String)
+    internal data class Input(val url: String, val code: String) {
+        /** Leaves out the code, which pairs a phone with the box. */
+        override fun toString(): String = "Input(url=$url)"
+    }
 
     public companion object {
         /** A reply this long or longer is no pairing link. */
         public const val MAX_REPLY_BYTES: Int = 8_192
+
+        /** The whole exchange, start to end: Swift's `timeoutIntervalForResource`. */
+        public const val DEADLINE_MS: Long = 30_000
 
         private const val CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
@@ -88,19 +113,46 @@ public class LocalPairing(private val send: HttpSend) {
             if (canonical.length != 8 || !canonical.all { it in CODE_ALPHABET }) throw LocalPairingException(LocalPairingError.CODE)
             if (!host.contains("://")) host = "http://$host"
             val target = UrlParts.parse(host) ?: throw LocalPairingException(LocalPairingError.ADDRESS)
-            val hostname = target.host
+            val scheme = target.scheme?.lowercase()
+            val authority = target.rawAuthority
+            val raw = target.rawHost
             val port = target.port
             val path = target.path
-            if (target.scheme?.lowercase() !in setOf("http", "https") ||
-                hostname == null || !localHost(hostname) ||
+            if (scheme !in setOf("http", "https") || authority == null || raw == null ||
                 target.userInfo != null || target.rawQuery != null || target.rawFragment != null ||
                 !(path == "" || path == "/") ||
                 (port != null && port !in 1..65535)
             ) {
                 throw LocalPairingException(LocalPairingError.ADDRESS)
             }
-            return Input("${target.scheme}://${target.rawAuthority}/api/app-link/pairing", canonical)
+            val sent = sentHost(raw, bracketed = authority.startsWith("[")) ?: throw LocalPairingException(LocalPairingError.ADDRESS)
+            return Input("$scheme://$sent${port?.let { ":$it" } ?: ""}/api/app-link/pairing", canonical)
         }
+
+        /**
+         * The host as it goes out, or null when [localHost] does not approve
+         * it. The guard reads what is sent, never a decoded copy: a `%`
+         * escape is refused except as an IPv6 zone (`%25` and the zone's
+         * name), brackets hold an IPv6 literal and nothing else, and a name
+         * is plain ASCII letters, digits, `-`, `.` and `_`.
+         */
+        internal fun sentHost(raw: String, bracketed: Boolean): String? {
+            if (!bracketed) {
+                val name = raw.lowercase()
+                if (!name.all { it in 'a'..'z' || it in '0'..'9' || it in "-._" }) return null
+                return name.takeIf { localHost(it) }
+            }
+            val zoneAt = raw.indexOf('%')
+            val address = (if (zoneAt < 0) raw else raw.substring(0, zoneAt)).lowercase()
+            val zone = if (zoneAt < 0) null else raw.substring(zoneAt)
+            if (zone != null && (!zone.startsWith("%25") || zone.length == 3 || !zone.substring(3).all { it in ZONE_CHARS })) return null
+            val literal = address + (zone?.let { "%" + it.substring(3) } ?: "")
+            if (ipv6(literal) == null || !localHost(literal)) return null
+            return "[" + address + (zone ?: "") + "]"
+        }
+
+        /** RFC 6874: a zone's name is unreserved characters. */
+        private const val ZONE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
 
         /** Private, link-local and loopback addresses, and the names a home network gives itself. */
         internal fun localHost(host: String): Boolean {
@@ -187,44 +239,60 @@ public class LocalPairing(private val send: HttpSend) {
 
         /**
          * The plain HTTP request [redeem] needs, on the JDK's and Android's
-         * own `HttpURLConnection`, with the guards Swift's `request` has: no
-         * redirect is followed (a 3xx comes back as itself), no cache, and the
-         * request's time limit. It reads at most [MAX_REPLY_BYTES] bytes of
-         * the body, which is all [redeem] ever takes. It blocks: call it off
-         * the main thread. On Android the app's network security config must
-         * allow cleartext to the box.
+         * own `HttpURLConnection`, keeping every rule [HttpRequest] carries
+         * as Swift's `request` keeps them: no redirect is followed (a 3xx
+         * comes back as itself), no proxy, no cache, at most
+         * [HttpRequest.maxReplyBytes] plus one byte of the body, the time
+         * without bytes, and the deadline for the whole exchange. It stops
+         * when its coroutine is cancelled, closing the connection. The
+         * blocking part runs on [Dispatchers.IO]. Throws [IOException] when
+         * no answer came in time.
          */
-        public fun request(request: HttpRequest): HttpReply {
-            val connection = URL(request.url).openConnection() as? HttpURLConnection ?: throw IOException("not an HTTP URL")
+        public suspend fun request(request: HttpRequest): HttpReply {
+            val url = URL(request.url)
+            val opened = if (request.useProxy) url.openConnection() else url.openConnection(Proxy.NO_PROXY)
+            val connection = opened as? HttpURLConnection ?: throw IOException("not an HTTP URL")
             try {
-                connection.instanceFollowRedirects = false
-                connection.useCaches = false
-                connection.connectTimeout = request.timeoutMs.toInt()
-                connection.readTimeout = request.timeoutMs.toInt()
-                connection.requestMethod = request.method
-                for ((k, v) in request.headers) connection.setRequestProperty(k, v)
-                val body = request.body
-                if (body != null) {
-                    connection.doOutput = true
-                    connection.setFixedLengthStreamingMode(body.size)
-                    connection.outputStream.use { it.write(body) }
-                }
-                val status = connection.responseCode
-                val stream = if (status >= 400) connection.errorStream else connection.inputStream
-                val data = stream?.use { input ->
-                    val buffer = java.io.ByteArrayOutputStream()
-                    val chunk = ByteArray(4096)
-                    while (buffer.size() <= MAX_REPLY_BYTES) {
-                        val n = input.read(chunk)
-                        if (n < 0) break
-                        buffer.write(chunk, 0, n)
+                return withTimeoutOrNull(request.deadlineMs) {
+                    suspendCancellableCoroutine { done ->
+                        // Closing the connection is what unblocks a read in progress.
+                        done.invokeOnCancellation { connection.disconnect() }
+                        Dispatchers.IO.asExecutor().execute { done.resumeWith(runCatching { exchange(connection, request) }) }
                     }
-                    buffer.toByteArray()
-                } ?: ByteArray(0)
-                return HttpReply(status, data)
+                } ?: throw IOException("no answer within ${request.deadlineMs} ms")
             } finally {
                 connection.disconnect()
             }
+        }
+
+        /** Blocks on the network. */
+        private fun exchange(connection: HttpURLConnection, request: HttpRequest): HttpReply {
+            connection.instanceFollowRedirects = request.followRedirects
+            connection.useCaches = false
+            connection.connectTimeout = request.timeoutMs.toInt()
+            connection.readTimeout = request.timeoutMs.toInt()
+            connection.requestMethod = request.method
+            for ((k, v) in request.headers) connection.setRequestProperty(k, v)
+            val body = request.body
+            if (body != null) {
+                connection.doOutput = true
+                connection.setFixedLengthStreamingMode(body.size)
+                connection.outputStream.use { it.write(body) }
+            }
+            val status = connection.responseCode
+            val stream = if (status >= 400) connection.errorStream else connection.inputStream
+            val limit = request.maxReplyBytes + 1
+            val data = stream?.use { input ->
+                val buffer = ByteArrayOutputStream()
+                val chunk = ByteArray(4096)
+                while (buffer.size() < limit) {
+                    val n = input.read(chunk, 0, minOf(chunk.size, limit - buffer.size()))
+                    if (n < 0) break
+                    buffer.write(chunk, 0, n)
+                }
+                buffer.toByteArray()
+            } ?: ByteArray(0)
+            return HttpReply(status, data)
         }
     }
 }
@@ -244,7 +312,9 @@ public enum class LocalPairingError : HelpfulError {
                 ADDRESS -> "Enter the box address shown beside the pairing code, for example ftw.local:8080."
                 CODE -> "That code has expired, was used or is incorrect. Make a new pairing code in Settings → FTW app."
                 PASSWORD -> "Enter the house password you use in the box's dashboard."
-                UNREACHABLE -> "Could not reach the box. Stay on your home Wi-Fi, check its address and allow Local Network access for FTW in iPhone Settings."
+                // Android asks no permission to reach the home network; a VPN
+                // on the phone can still keep its traffic off it.
+                UNREACHABLE -> "Could not reach the box. Stay on your home Wi-Fi, check its address and pause any VPN on this phone."
                 UNAVAILABLE -> "Could not pair with a code. Update the box, make a new code and try again, or use a picture of its QR."
             },
         )

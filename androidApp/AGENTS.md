@@ -136,6 +136,38 @@ palette, the type and the chart drawing. `:app` owns the camera, the
 passkey ceremony, the Keystore and every pixel. The same rule: if a
 sentence or a rule can be tested, it belongs in a pure module with a test.
 
+**How a `:kit` model is watched, and where it runs** (12 November 2026).
+A model holds its state in Compose snapshot state, as an iPhone model is
+`@Observable`: `by mutableStateOf(…)` with a private setter, and a
+computed property as a plain getter. Compose then redraws what read the
+property that moved, in the draw phase too, with no Flow per field. `:kit`
+takes the Compose runtime alone (no compiler plugin), and its JVM tests
+read and write the state directly (`ObservationTests`). A model lives on
+one thread, as `@MainActor` has it: `:kit` never names `Dispatchers.Main`.
+Its owner passes the `CoroutineScope` (the app its main scope, a test the
+`runTest` scope); Swift's `async` is `suspend`, and `Task { }` is a launch
+in that scope. Time comes only from the `Scheduler` (`LiveScheduler` in
+the app, `ManualScheduler` in tests). A value one model hands another
+(`SessionState`, `CloudTileStore`) is immutable and replaced whole.
+
+```kotlin
+class ModeModel(private val site: SiteModel, scope: CoroutineScope) {
+    var actual: String? by mutableStateOf(null)
+        private set
+    val isPlanner: Boolean get() = actual?.startsWith("planner_") == true
+    var looking by mutableStateOf(false)
+
+    private val prefs = LiveAsk(site, scope, ReadOrder.PREFS, ttlMs = 5 * 60_000.0,
+        want = { if (looking) "prefs" else null },
+        ask = { actual = site.callBox(ApiMethod.GET, "/api/planner/prefs")?.get("mode")?.string })
+}
+```
+
+The socket is `WebSocketFactory`, which `:app` fills with OkHttp and
+which must deliver every event on the main thread. iPhone races QUIC
+against the WebSocket (`CloudSocketRace.swift`); Android dials the
+WebSocket alone, and a race would be one more factory around two others.
+
 ## Crypto on Android
 
 [Crypto](../AGENTS.md#crypto) in the base names the primitives and what
@@ -145,6 +177,15 @@ sentence or a rule can be tested, it belongs in a pure module with a test.
 (`energy.ftw.shared.crypto.P256`), since it cannot see `:wire`.
 `:devicecheck` runs both modules' known answers and the shared vectors on
 a device, since the two platforms name and refuse things differently.
+
+The iPhone keeps every way to point the app elsewhere (another FTW Cloud
+address or Noise key, other offer keys, another offer lookup) behind
+`#if DEBUG`. Kotlin has no such switch, so on Android each of them is
+marked `@DebugBuildOnly` (`energy.ftw.shared`), an opt-in the compiler
+enforces as an error. Release code reaches the pinned values (`current`)
+alone. `:app` opts in only from its `debug` source set, never from `main`
+or `release`, and never with a value from outside the build, such as an
+intent extra. Tests opt in freely.
 
 ## Tests on Android
 

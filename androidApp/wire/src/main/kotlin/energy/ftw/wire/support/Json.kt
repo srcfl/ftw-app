@@ -10,7 +10,9 @@ import kotlinx.serialization.json.JsonPrimitive
 // them: a missing or mistyped field is null, never a crash, so a newer
 // box's extra fields and an older box's missing ones are both ordinary.
 // The value itself is kotlinx's JsonElement; `parseJson` in `:shared`
-// reads the text. These are the iPhone type's accessors, no more.
+// reads the text and refuses a value nested past the iPhone's limit of
+// 128. For a key twice in an object, Swift keeps the first value and
+// kotlinx the last. These are the iPhone type's accessors, no more.
 
 /** The value under [key] in an object, or null. */
 public operator fun JsonElement.get(key: String): JsonElement? = (this as? JsonObject)?.get(key)

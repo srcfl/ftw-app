@@ -74,6 +74,9 @@ internal data class Caps(val holdS: ULong = 0uL, val maxW: ULong = 0uL, val perM
 internal data class Principal(val client: String = "", val clientId: String = "", val ticket: String = "") {
     constructor(c: Cbor?) : this(c?.get("client")?.string ?: "", c?.get("clientId")?.string ?: "", c?.get("ticket")?.string ?: "")
 
+    /** Leaves out the ticket, as GrantOffer's does. */
+    override fun toString(): String = "Principal(client=$client, clientId=$clientId)"
+
     val cbor: Cbor get() = Cbor.map("client" to Cbor.Text(client), "clientId" to Cbor.Text(clientId), "ticket" to Cbor.Text(ticket))
 }
 

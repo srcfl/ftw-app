@@ -1,5 +1,6 @@
 package energy.ftw.kit.state
 
+import energy.ftw.kit.protocol.SessionState
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.SourceState
 import energy.ftw.wire.protocol.Contract

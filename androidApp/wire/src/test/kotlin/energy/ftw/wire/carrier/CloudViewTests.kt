@@ -1,9 +1,7 @@
 package energy.ftw.wire.carrier
 
 import energy.ftw.shared.SourceState
-import energy.ftw.shared.crypto.P256
 import energy.ftw.wire.protocol.Cbor
-import energy.ftw.wire.protocol.encodeCbor
 import energy.ftw.wire.support.bytesFromHex
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -25,75 +23,6 @@ import kotlin.test.assertTrue
 
 private const val TRANSIT: Long = 100
 private const val HOUR: Long = 3_600_000
-
-/**
- * A box that signs what it sends. [start] is the phone time at which its
- * uptime was zero; [clockLead] moves its wall clock against the phone's.
- */
-class FakeCloudBox(boot: Int) {
-    val key: P256.SigningKey
-    val home: String
-    val pk: ByteArray
-    var boot: ByteArray = ByteArray(CloudWire.BOOT_BYTES) { boot.toByte() }
-    var seq: ULong = 0uL
-    var start: Long = 1_000_000
-    var clockLead: Long = 0
-    var noClock: Boolean = false
-
-    init {
-        val v = CloudVectors.load()
-        key = v.boxSigner()
-        home = v.home
-        pk = bytesFromHex(v.boxKey.pk)
-    }
-
-    fun header(at: Long): List<Pair<String, Cbor>> {
-        seq += 1uL
-        val h = mutableListOf("seq" to Cbor.Unsigned(seq), "boot" to Cbor.Bytes(boot), "uptimeMs" to Cbor.int(at - start))
-        if (!noClock) h += "wallMs" to Cbor.int(at + clockLead)
-        return h
-    }
-
-    fun seal(t: String, body: List<Pair<String, Cbor>>): CloudWire.Envelope {
-        val b = encodeCbor(CloudWire.deterministic(Cbor.map(body)))
-        return CloudWire.Envelope(t, b, cloudSign(key, home, t, b))
-    }
-
-    /** A full live with one source "m", S = 10 s, read [age] ms before [at]. */
-    fun fullLive(at: Long, age: Long, state: String = "live", srcRev: ULong = 1uL): CloudWire.Envelope {
-        val h = header(at)
-        val m = Cbor.map("kind" to Cbor.Text("driver"), "state" to Cbor.Text(state), "lastOkMs" to Cbor.int(at - start - age), "staleAfterMs" to Cbor.int(10_000))
-        return seal(
-            CloudWire.MSG_LIVE,
-            h + listOf(
-                "fields" to Cbor.map("2" to Cbor.int(1000), "1" to Cbor.int(0)),
-                "fieldSources" to Cbor.map("2" to Cbor.Array(listOf(Cbor.Text("m")))),
-                "sources" to Cbor.map("m" to m),
-                "srcRev" to Cbor.Unsigned(srcRev),
-                "ages" to Cbor.map("m" to Cbor.int(age)),
-                "dispatchBlockedBy" to Cbor.Array(emptyList()),
-            ),
-        )
-    }
-
-    fun hb(at: Long, age: Long, srcRev: ULong = 1uL, liveSeq: ULong, lpSeq: ULong = 0uL): CloudWire.Envelope {
-        val h = header(at)
-        return seal(
-            CloudWire.MSG_HB,
-            h + listOf(
-                "clock" to Cbor.Text("ntp"), "srcRev" to Cbor.Unsigned(srcRev), "liveSeq" to Cbor.Unsigned(liveSeq),
-                "lpSeq" to Cbor.Unsigned(lpSeq), "ages" to Cbor.map("m" to Cbor.int(age)),
-            ),
-        )
-    }
-
-    /** A message the service drops: it only uses up a seq. */
-    fun dropped(at: Long) {
-        header(at)
-    }
-
-    fun view(): CloudView = CloudView(home, pk)
-}
 
 private fun source(v: CloudView, at: Long): SourceState? = v.grade(at).sources["m"]
 
@@ -264,6 +193,9 @@ class CloudViewTests {
         val b = env.b.also { it[it.size - 1] = (it[it.size - 1].toInt() xor 1).toByte() }
         val changed = env.copy(b = b)
         assertEquals(CloudView.AcceptError.Signature, refused { v.accept(changed, 2_000_100) })
+        // Kept from the Swift test, but it cannot fail here: the view is
+        // immutable, and a refused accept hands back no view to hold. That
+        // the view is unchanged is structural now, not tested.
         assertTrue(v.live == null && v.boot == null)
     }
 
@@ -482,8 +414,43 @@ class CloudViewTests {
         val bad = y.seal(CloudWire.MSG_LIVE, h + listOf("fields" to Cbor.map("2" to Cbor.Text("1000"))))
         val held = v
         assertIs<CloudView.AcceptError.Undecodable>(refused { held.accept(bad, t0 + 1_000 + TRANSIT) })
+        // Kept from the Swift test, but these cannot fail here: the view is
+        // immutable, and a refused accept hands back no view to hold. That
+        // nothing changed is structural now, not tested.
         assertContentEquals(x.boot, v.boot)
         assertEquals(before, v.grade(t0 + 200))
+    }
+
+    /** ReviewFixTests.swift: the cloud's next grade change is when a reading's age passes S. */
+    @Test
+    fun theCloudSaysWhenItsGradeNextChanges() {
+        val box = FakeCloudBox(1)
+        val at = 2_000_000L
+        val view = box.view().accept(box.fullLive(at, age = 1_000), at + 100)
+        // Rule N: sent at `at`. S = 10 s, age 1 s: live until at + 9 s.
+        assertEquals(at + 9_001, view.nextGradeChange(at + 100))
+        assertEquals(SourceState.LAGGING, view.grade(at + 9_001).sources["m"])
+        assertEquals(SourceState.LIVE, view.grade(at + 9_000).sources["m"])
+    }
+
+    /**
+     * Not in Swift's tests, which reach it through SiteModel: the anchor's
+     * uptime and ages are the newest anchored message's, and nothing
+     * before one.
+     */
+    @Test
+    fun theAnchorReadingsAreTheNewestAnchoredMessages() {
+        val box = FakeCloudBox(1)
+        val at = 2_000_000L
+        val empty = box.view()
+        assertNull(empty.anchorReadings)
+        assertNull(empty.nextGradeChange(at))
+        val live = empty.accept(box.fullLive(at, age = 1_000), at + TRANSIT)
+        assertEquals(CloudView.AnchorReadings(at - box.start, mapOf("m" to 1_000L)), live.anchorReadings)
+        val hb = live.accept(box.hb(at + 5_000, age = 4_500, liveSeq = 1uL), at + 5_000 + TRANSIT)
+        assertEquals(CloudView.AnchorReadings(at + 5_000 - box.start, mapOf("m" to 4_500L)), hb.anchorReadings)
+        // The hb's 4.5 s reading reaches its 10 s at hb + 5.5 s.
+        assertEquals(at + 5_000 + 5_501, hb.nextGradeChange(at + 5_000 + TRANSIT))
     }
 
     @Test

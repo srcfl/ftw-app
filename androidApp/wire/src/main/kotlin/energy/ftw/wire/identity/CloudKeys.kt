@@ -1,5 +1,6 @@
 package energy.ftw.wire.identity
 
+import energy.ftw.shared.DebugBuildOnly
 import energy.ftw.wire.carrier.CloudWire
 import energy.ftw.wire.crypto.Noise
 import energy.ftw.wire.protocol.Cbor
@@ -13,10 +14,11 @@ import java.net.URI
  * The address is fixed: `wss://cloud.ftw.energy/v1/app`, as the relay's is.
  * The app carries up to two of the service's Noise keys so the service can
  * rotate across an app release. Only a debug build may point elsewhere,
- * for a local `ftwcloudd`. The iPhone reads that override and whether the
- * build is a debug one itself; here `:app` passes both to [resolve].
+ * for a local `ftwcloudd`: the iPhone keeps that behind `#if DEBUG`, and
+ * here the constructor and [debug] need [DebugBuildOnly]. Without it,
+ * [current] is the only endpoint a caller can reach.
  */
-public class CloudEndpoint(
+public class CloudEndpoint @DebugBuildOnly constructor(
     public val url: URI,
     serviceKeys: List<ByteArray>,
 ) {
@@ -51,22 +53,30 @@ public class CloudEndpoint(
         internal val RELEASE_KEYS: List<ByteArray> = RELEASE_KEY_TEXT.mapNotNull { runCatching { Base64url.decode(it) }.getOrNull() }
 
         /**
-         * The endpoint this build uses, or null when it has none. Only a
-         * [debug] build reads the override, a `ws` or `wss` [overrideUrl]
-         * with a 32-byte base64url [overrideKey]; every other build ignores
-         * it. The twin of Swift's `resolve(defaults:debug:)`, which
-         * `CloudEndpoint.current` calls with the build's own answers.
+         * The endpoint a release uses: [RELEASE_URL] with up to two of the
+         * keys it pins, or null when it pins none. Swift's `current` in a
+         * release build.
          */
-        public fun resolve(debug: Boolean, overrideUrl: String? = null, overrideKey: String? = null): CloudEndpoint? {
-            if (debug && overrideUrl != null && overrideKey != null) {
+        @OptIn(DebugBuildOnly::class)
+        public val current: CloudEndpoint? =
+            RELEASE_KEYS.filter { it.size == Noise.DH_BYTES }.take(2).takeIf { it.isNotEmpty() }?.let { CloudEndpoint(RELEASE_URL, it) }
+
+        /**
+         * A debug build's endpoint, for a local `ftwcloudd`: a `ws` or `wss`
+         * [overrideUrl] with a 32-byte base64url [overrideKey], as Swift's
+         * debug build reads `FTWCloudURL` and `FTWCloudKey`. [current] when
+         * either is missing or does not read.
+         */
+        @DebugBuildOnly
+        public fun debug(overrideUrl: String?, overrideKey: String?): CloudEndpoint? {
+            if (overrideUrl != null && overrideKey != null) {
                 val url = runCatching { URI(overrideUrl) }.getOrNull()
                 val key = runCatching { Base64url.decode(overrideKey) }.getOrNull()
                 if (url != null && (url.scheme == "wss" || url.scheme == "ws") && key != null && key.size == Noise.DH_BYTES) {
                     return CloudEndpoint(url, listOf(key))
                 }
             }
-            val keys = RELEASE_KEYS.filter { it.size == Noise.DH_BYTES }.take(2)
-            return if (keys.isEmpty()) null else CloudEndpoint(RELEASE_URL, keys)
+            return current
         }
     }
 }

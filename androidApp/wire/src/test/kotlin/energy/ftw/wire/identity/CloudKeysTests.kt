@@ -1,5 +1,8 @@
+@file:OptIn(DebugBuildOnly::class)
+
 package energy.ftw.wire.identity
 
+import energy.ftw.shared.DebugBuildOnly
 import energy.ftw.wire.carrier.CloudVectors
 import energy.ftw.wire.carrier.CloudWire
 import energy.ftw.wire.crypto.Noise
@@ -8,6 +11,7 @@ import energy.ftw.wire.protocol.Cbor
 import energy.ftw.wire.support.Base64url
 import energy.ftw.wire.support.bytesFromHex
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -16,20 +20,37 @@ import kotlin.test.assertTrue
 
 /**
  * The twin of CloudEndpointTests in CloudCarrierTests.swift.
- * `aServiceWithAnotherKeyIsNotTheCloud` drives the cloud carrier and comes
- * with `:kit`'s port.
+ * `aServiceWithAnotherKeyIsNotTheCloud` drives the cloud carrier, so it is
+ * `:kit`'s (CloudCarrierTests.kt).
  */
 class CloudKeysTests {
-    /** Release builds read the fixed address and ignore any override. */
+    /**
+     * Without an opt-in, the release address and keys are all a caller can
+     * reach; only the debug entry, behind DebugBuildOnly, points elsewhere,
+     * and one that does not read falls back to them whole.
+     */
     @Test
     fun onlyADebugBuildMayPointElsewhere() {
-        val key = Base64url.encode(Primitives.generateKeyPair().publicKey)
+        val release = assertNotNull(CloudEndpoint.current)
+        assertEquals("wss://cloud.ftw.energy/v1/app", release.url.toString())
+        assertEquals(listOf("6-1WbbDzKvbwODSwhUN24MPemfLNRhcbMP2tpU_QAEk"), release.serviceKeys.map { Base64url.encode(it) })
+
+        val pub = Primitives.generateKeyPair().publicKey
         val local = "wss://127.0.0.1:18443/v1/app"
-        val debug = assertNotNull(CloudEndpoint.resolve(debug = true, overrideUrl = local, overrideKey = key))
+        val debug = assertNotNull(CloudEndpoint.debug(local, Base64url.encode(pub)))
         assertEquals(local, debug.url.toString())
-        assertEquals(CloudEndpoint.RELEASE_URL, CloudEndpoint.resolve(debug = false, overrideUrl = local, overrideKey = key)?.url ?: CloudEndpoint.RELEASE_URL)
-        assertEquals("wss://cloud.ftw.energy/v1/app", CloudEndpoint.RELEASE_URL.toString())
-        assertNotEquals(debug.url, CloudEndpoint.resolve(debug = true, overrideUrl = local, overrideKey = "not a key")?.url)
+        assertEquals(1, debug.serviceKeys.size)
+        assertContentEquals(pub, debug.serviceKeys[0])
+        assertNotEquals(release, debug)
+
+        for ((url, key) in listOf(local to "not a key", "https://127.0.0.1:18443" to Base64url.encode(pub), null to Base64url.encode(pub), local to null)) {
+            val fallback = assertNotNull(CloudEndpoint.debug(url, key), "$url $key")
+            assertEquals(CloudEndpoint.RELEASE_URL, fallback.url, "$url $key")
+            assertEquals(release, fallback, "$url $key")
+        }
+        // Each call hands out copies, so no caller can change the pinned key.
+        release.serviceKeys[0].fill(0)
+        assertEquals(listOf("6-1WbbDzKvbwODSwhUN24MPemfLNRhcbMP2tpU_QAEk"), assertNotNull(CloudEndpoint.current).serviceKeys.map { Base64url.encode(it) })
     }
 
     /**
@@ -41,8 +62,8 @@ class CloudKeysTests {
         assertEquals(1, CloudEndpoint.RELEASE_KEYS.size)
         assertEquals(CloudEndpoint.RELEASE_KEY_TEXT, CloudEndpoint.RELEASE_KEYS.map { Base64url.encode(it) })
         assertTrue(CloudEndpoint.RELEASE_KEYS.all { it.size == Noise.DH_BYTES })
-        for (debug in listOf(false, true)) {
-            val e = assertNotNull(CloudEndpoint.resolve(debug))
+        for (e in listOf(CloudEndpoint.current, CloudEndpoint.debug(null, null))) {
+            assertNotNull(e)
             assertEquals(CloudEndpoint.RELEASE_URL, e.url)
             assertEquals(CloudEndpoint(CloudEndpoint.RELEASE_URL, CloudEndpoint.RELEASE_KEYS), e)
         }

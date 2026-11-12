@@ -2,18 +2,25 @@ package energy.ftw.app.demo
 
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Loadpoint
+import energy.ftw.kit.identity.StepUpOutcome
+import energy.ftw.kit.protocol.SessionError
+import energy.ftw.kit.protocol.SessionState
 import energy.ftw.kit.state.EnergyNode
 import energy.ftw.kit.state.LoadpointsModel
 import energy.ftw.kit.state.ModeModel
 import energy.ftw.kit.state.NodeFreshness
-import energy.ftw.kit.state.SessionState
 import energy.ftw.kit.state.SiteModel
+import energy.ftw.kit.support.LiveScheduler
+import energy.ftw.kit.support.Scheduler
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.Freshness
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
 import energy.ftw.shared.Words
+import energy.ftw.wire.protocol.ApiRequest
+import energy.ftw.wire.protocol.ApiResponse
 import java.time.ZoneId
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -102,10 +109,27 @@ internal data class DemoSite(
 
     fun nodeFreshness(): NodeFreshness = NodeFreshness(CARRIER, srcState, ageMs, SOURCE)
 
+    /** The wall clock on the main thread, as the app's own models run; the demo sets no timer of its own. */
+    override val scheduler: Scheduler get() = clock
+
+    /** A snapshot never changes: [DemoHome.feed] hands Now the next home instead, so no listener is ever called. */
+    override fun observe(listener: () -> Unit): Int = 0
+
+    override fun unobserve(token: Int) {}
+
+    /** The scripted home has no box behind it, so nothing answers its API. */
+    override suspend fun api(req: ApiRequest): ApiResponse = throw SessionError.NoCarrier()
+
+    /** Nothing in the demo needs a passkey. */
+    override val stepUp: (suspend () -> StepUpOutcome)? get() = null
+
     private companion object {
         /** The demo runs in this process; this is the carrier the simulated box's readings would take. */
         val CARRIER = CarrierKind.RELAY
         const val SOURCE = "Demo"
+
+        /** Made on first use, so a JVM test that never asks needs no main thread. */
+        val clock: Scheduler by lazy { LiveScheduler(MainScope()) }
     }
 }
 

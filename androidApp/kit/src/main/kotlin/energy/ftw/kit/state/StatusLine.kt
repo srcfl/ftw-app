@@ -276,7 +276,7 @@ public data class StatusLine(
             } else if (s.phase == SessionPhase.TERMINATED) {
                 Reach.Ended
             } else if (s.phase == SessionPhase.BOOTING) {
-                Reach.Starting(s.bootPct)
+                Reach.Starting(s.boot?.pct)
             } else if (site.isLive) {
                 Reach.Live
             } else {

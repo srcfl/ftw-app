@@ -3,11 +3,19 @@ package energy.ftw.kit.state
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Loadpoint
+import energy.ftw.kit.identity.StepUpOutcome
+import energy.ftw.kit.protocol.SessionError
+import energy.ftw.kit.protocol.SessionState
+import energy.ftw.kit.support.ManualScheduler
+import energy.ftw.kit.support.Scheduler
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.Freshness
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
 import energy.ftw.shared.Words.Language
+import energy.ftw.wire.protocol.ApiRequest
+import energy.ftw.wire.protocol.ApiResponse
+import energy.ftw.wire.protocol.BootProgress
 import energy.ftw.wire.protocol.Contract.FID
 import energy.ftw.wire.protocol.Source
 import java.time.ZoneId
@@ -40,6 +48,16 @@ class NowSiteTests {
         override fun freshness(noCarrier: Boolean): Freshness.Band = Freshness.Band(tone, "", null, null)
 
         override fun freshness(fid: Int): NodeFreshness = live
+
+        override val scheduler: Scheduler get() = ManualScheduler(nowMs)
+
+        override fun observe(listener: () -> Unit): Int = 0
+
+        override fun unobserve(token: Int) {}
+
+        override suspend fun api(req: ApiRequest): ApiResponse = throw SessionError.NoCarrier()
+
+        override val stepUp: (suspend () -> StepUpOutcome)? get() = null
     }
 
     private data class FakeLoadpoints(
@@ -93,7 +111,7 @@ class NowSiteTests {
             assertEquals("LIVE · ▲ PAUSED · METER STALE", line(live.copy(session = live.session.copy(dispatchBlockedBy = listOf("meter")))))
             // Nothing heard: the line says only that it is live.
             assertEquals("LIVE", line(live.copy(session = SessionState(phase = SessionPhase.STREAMING))))
-            assertEquals("BOX STARTING · 40 %", line(FakeSite(SessionState(phase = SessionPhase.BOOTING, bootPct = 40))))
+            assertEquals("BOX STARTING · 40 %", line(FakeSite(SessionState(phase = SessionPhase.BOOTING, boot = BootProgress("vacuum", 40, null)))))
         }
     }
 

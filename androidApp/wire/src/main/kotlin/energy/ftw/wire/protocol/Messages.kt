@@ -158,11 +158,21 @@ internal fun decodeFields(c: Cbor?): Map<Int, Double> {
     val out = LinkedHashMap<Int, Double>()
     for (e in c?.entries ?: emptyList()) {
         val k = e.key
-        val key = if (k is Cbor.Text) k.value.toIntOrNull() else k.int32
+        val key = if (k is Cbor.Text) swiftInt(k.value) else k.int32
         val v = e.value.double
         if (key != null && v != null) out[key] = v
     }
     return out
+}
+
+/**
+ * Swift's `Int(_:)` on text: an optional `+` or `-`, then ASCII digits and
+ * nothing else. Kotlin's `toIntOrNull` also takes other scripts' digits.
+ */
+internal fun swiftInt(s: String): Int? {
+    val digits = if (s.startsWith('+') || s.startsWith('-')) s.substring(1) else s
+    if (digits.isEmpty() || !digits.all { it in '0'..'9' }) return null
+    return s.toIntOrNull()
 }
 
 internal fun decodeSources(c: Cbor?): Map<String, Source> {
@@ -177,7 +187,7 @@ internal fun decodeSources(c: Cbor?): Map<String, Source> {
 internal fun decodeDict(c: Cbor?): Map<Int, FieldDef> {
     val out = LinkedHashMap<Int, FieldDef>()
     for (e in c?.entries ?: emptyList()) {
-        val k = e.key.string?.toIntOrNull() ?: e.key.int32 ?: continue
+        val k = e.key.string?.let(::swiftInt) ?: e.key.int32 ?: continue
         out[k] = FieldDef(name = e.value["name"]?.string ?: "", unit = e.value["unit"]?.string, srcId = e.value["srcId"]?.string)
     }
     return out

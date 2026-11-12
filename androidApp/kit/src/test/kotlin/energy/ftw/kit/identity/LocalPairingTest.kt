@@ -4,11 +4,26 @@ import com.sun.net.httpserver.HttpServer
 import energy.ftw.kit.HttpReply
 import energy.ftw.kit.HttpRequest
 import energy.ftw.kit.HttpSend
+import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.runNow
+import energy.ftw.shared.Words
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import java.io.IOException
 import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -29,6 +44,26 @@ class LocalPairingTest {
         assertEquals("K7M29QRT", input.code)
         assertEquals("00000011", LocalPairing.input("ftw.local:8080", "0000-OOIL").code)
         assertEquals("http://[fd00::1]:8080/api/app-link/pairing", LocalPairing.input("http://[fd00::1]:8080", "K7M2-9QRT").url)
+        // What goes out is the host the guard approved, in its plain form.
+        assertEquals("http://ftw.local:8080/api/app-link/pairing", LocalPairing.input("HTTP://FTW.Local:8080/", "K7M2-9QRT").url)
+        assertEquals("http://[fe80::1%25en0]:8080/api/app-link/pairing", LocalPairing.input("http://[FE80::1%25en0]:8080", "K7M2-9QRT").url)
+        // The code never shows when the input is printed.
+        assertFalse("K7M29QRT" in LocalPairing.input("ftw.local", "K7M2-9QRT").toString())
+    }
+
+    /**
+     * Not in Swift's tests: the guard reads the host that is sent. Each of
+     * these decodes to a local name or sits in brackets around one, and
+     * each once passed.
+     */
+    @Test
+    fun refusesAHostThatIsNotWhatItSeems() {
+        for (address in listOf(
+            "http://%31%30.0.0.1", "http://evil.com%2Elocal", "http://evil.com%0d%0a.local", "http://[box.local]:80", "http://[10.0.0.1]",
+            "http://[fe80::1%25]", "http://[fe80::1%en0]", "http://[fe80::1%25en%30]", "http://evil.com&x.local", "http://[v1.fe80::1]",
+        )) {
+            assertEquals(LocalPairingError.ADDRESS, error { LocalPairing.input(address, "K7M2-9QRT") }, address)
+        }
     }
 
     @Test
@@ -82,6 +117,36 @@ class LocalPairingTest {
         }
         assertEquals(null, sent!!.header("Authorization"))
         assertEquals(20_000, sent!!.timeoutMs)
+        // The rules a sender must keep travel with the request.
+        assertEquals(LocalPairing.DEADLINE_MS, sent!!.deadlineMs)
+        assertEquals(LocalPairing.MAX_REPLY_BYTES, sent!!.maxReplyBytes)
+        assertFalse(sent!!.followRedirects)
+        assertFalse(sent!!.useProxy)
+    }
+
+    /** Not in Swift: a password a header cannot carry is the password's fault, not the network's, and is never sent. */
+    @Test
+    fun aPasswordAHeaderCannotCarryIsRefused() {
+        for (password in listOf("house\r\nX-Evil: 1", "house\n", "hus\u00e5", "tab\there", "\u007f")) {
+            var sent = false
+            val client = LocalPairing { sent = true; HttpReply(200, ByteArray(0)) }
+            assertEquals(LocalPairingError.PASSWORD, error { runNow { client.redeem("ftw.local", "K7M2-9QRT", password) } }, password)
+            assertFalse(sent, password)
+        }
+    }
+
+    /** Android has no Local Network setting to send anyone to, in either language. */
+    @Test
+    fun theUnreachableSentenceIsTrueOnAndroid() {
+        val en = LocalPairingError.UNREACHABLE.help
+        assertEquals("Could not reach the box. Stay on your home Wi-Fi, check its address and pause any VPN on this phone.", en)
+        val sv = AppWords.withLanguage(Words.Language.SV) { LocalPairingError.UNREACHABLE.help }
+        assertEquals("Kunde inte nå boxen. Anslut till hemmets wifi, kontrollera adressen och pausa eventuell VPN i telefonen.", sv)
+        for (e in LocalPairingError.entries) {
+            val words = AppWords.withLanguage(Words.Language.SV) { e.help }
+            assertFalse("iPhone" in e.help || "iPhone" in words, e.name)
+            assertTrue(words != e.help, "${e.name} has no Swedish")
+        }
     }
 
     /** Not in Swift: the private hosts, and the near misses that are public. */
@@ -103,8 +168,74 @@ class LocalPairingTest {
 
     /** Not in Swift's tests: the platform request it ships follows no redirect and reads a capped body. */
     @Test
-    fun thePlainRequestFollowsNoRedirect() {
+    fun thePlainRequestFollowsNoRedirect() = withServer { base ->
+        val reply = LocalPairing.request(HttpRequest("$base/api/app-link/pairing", "POST", mapOf("Content-Type" to "application/json"), "{}".encodeToByteArray(), 5_000))
+        assertEquals(302, reply.status)
+        val big = LocalPairing.request(HttpRequest("$base/big", timeoutMs = 5_000, maxReplyBytes = LocalPairing.MAX_REPLY_BYTES))
+        assertEquals(200, big.status)
+        assertEquals(LocalPairing.MAX_REPLY_BYTES + 1, big.body.size)
+        // Through redeem, the redirect is the box saying no.
+        val client = LocalPairing(HttpSend { LocalPairing.request(it) })
+        assertEquals(LocalPairingError.UNAVAILABLE, assertFailsWith<LocalPairingException> { client.redeem(base.removePrefix("http://"), "K7M2-9QRT") }.error)
+    }
+
+    /** Not in Swift's tests: a box that never answers is given up on at the deadline, not at the read timeout. */
+    @Test
+    fun theRequestEndsAtItsDeadline() = withServer { base ->
+        val started = System.nanoTime()
+        assertFailsWith<IOException> { LocalPairing.request(HttpRequest("$base/silent", timeoutMs = 10_000, deadlineMs = 300)) }
+        assertTrue(elapsedMs(started) < 3_000, "took ${elapsedMs(started)} ms")
+    }
+
+    /** Not in Swift's tests: cancelling the coroutine closes the connection at once. */
+    @Test
+    fun theRequestStopsWhenCancelled() = withServer { base ->
+        var ended: Throwable? = null
+        val job = launch(Dispatchers.Default) {
+            try {
+                LocalPairing.request(HttpRequest("$base/silent", timeoutMs = 10_000))
+            } catch (e: Throwable) {
+                ended = e
+                throw e
+            }
+        }
+        delay(300)
+        val started = System.nanoTime()
+        job.cancelAndJoin()
+        assertTrue(elapsedMs(started) < 3_000, "took ${elapsedMs(started)} ms")
+        assertTrue(job.isCancelled)
+        assertTrue(ended is kotlinx.coroutines.CancellationException, "$ended")
+    }
+
+    /** Not in Swift's tests: a proxy the platform would choose is never used. */
+    @Test
+    fun theRequestUsesNoProxy() = withServer { base ->
+        val before = ProxySelector.getDefault()
+        var asked = 0
+        // A proxy that is not there: going through it would fail.
+        ProxySelector.setDefault(object : ProxySelector() {
+            override fun select(uri: URI?): List<Proxy> {
+                asked += 1
+                return listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 9)))
+            }
+
+            override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {}
+        })
+        try {
+            assertEquals(200, LocalPairing.request(HttpRequest("$base/big", timeoutMs = 5_000)).status)
+            assertEquals(0, asked)
+        } finally {
+            ProxySelector.setDefault(before)
+        }
+    }
+
+    private fun elapsedMs(since: Long): Long = (System.nanoTime() - since) / 1_000_000
+
+    /** A box on 127.0.0.1: a redirect, a long body, and one that never answers until the test ends. */
+    private fun withServer(block: suspend kotlinx.coroutines.CoroutineScope.(String) -> Unit) {
+        val release = CountDownLatch(1)
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
         server.createContext("/api/app-link/pairing") { ex ->
             ex.responseHeaders.add("Location", "http://example.com/")
             ex.sendResponseHeaders(302, -1)
@@ -115,18 +246,15 @@ class LocalPairingTest {
             ex.sendResponseHeaders(200, body.size.toLong())
             ex.responseBody.use { it.write(body) }
         }
+        server.createContext("/silent") { ex ->
+            release.await(20, TimeUnit.SECONDS)
+            ex.close()
+        }
         server.start()
         try {
-            val base = "http://127.0.0.1:${server.address.port}"
-            val reply = LocalPairing.request(HttpRequest("$base/api/app-link/pairing", "POST", mapOf("Content-Type" to "application/json"), "{}".encodeToByteArray(), 5_000))
-            assertEquals(302, reply.status)
-            val big = LocalPairing.request(HttpRequest("$base/big", timeoutMs = 5_000))
-            assertEquals(200, big.status)
-            assertTrue(big.body.size in (LocalPairing.MAX_REPLY_BYTES + 1)..(LocalPairing.MAX_REPLY_BYTES + 4096))
-            // Through redeem, the redirect is the box saying no.
-            val client = LocalPairing(HttpSend { LocalPairing.request(it) })
-            assertEquals(LocalPairingError.UNAVAILABLE, error { runNow { client.redeem("127.0.0.1:${server.address.port}", "K7M2-9QRT") } })
+            runBlocking { block("http://127.0.0.1:${server.address.port}") }
         } finally {
+            release.countDown()
             server.stop(0)
         }
     }
