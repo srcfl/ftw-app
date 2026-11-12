@@ -1,5 +1,7 @@
 package energy.ftw.wire
 
+import energy.ftw.shared.Shared
+
 /**
  * The wire the phone speaks, the twin of FTWWire on iPhone: Noise IK,
  * frames, CBOR, the app protocol's messages and FTW Cloud's envelopes.
@@ -10,4 +12,7 @@ package energy.ftw.wire
 public object Wire {
     public const val MODULE: String = "wire"
     public const val TWIN: String = "FTWWire"
+
+    /** The modules this one may read. */
+    public val reads: List<String> = listOf(Shared.MODULE)
 }

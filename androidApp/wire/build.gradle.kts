@@ -24,6 +24,9 @@ kotlin {
 }
 
 dependencies {
+    // FTWWire depends on FTWShared (PushAlert.verify), and the Swift
+    // package's users see both; :wire exposes :shared the same way.
+    api(project(":shared"))
     testFixturesImplementation(kotlin("test"))
     testFixturesImplementation(libs.kotlinx.serialization.json)
     testImplementation(kotlin("test"))

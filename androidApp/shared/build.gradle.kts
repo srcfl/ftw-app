@@ -20,8 +20,8 @@ kotlin {
     }
 }
 
+// FTWShared stands alone, as in Package.swift: no project dependency.
 dependencies {
-    implementation(project(":wire"))
     testImplementation(kotlin("test"))
 }
 

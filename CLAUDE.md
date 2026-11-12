@@ -659,8 +659,9 @@ entitlements and Info.plists read it from there.
 
 On Android, `androidApp/` splits the same way. `:wire`, `:shared`, `:kit`
 and `:demo` are pure Kotlin on the JVM with no Android dependency, so their
-tests run on the Mac in seconds. `:shared` and `:kit` may use `:wire`,
-`:kit` uses `:shared`, and `:demo` uses `:kit`. `:kit` reaches the platform
+tests run on the Mac in seconds. They depend on each other as the Swift
+modules do: `:shared` stands alone, `:wire` uses `:shared`, `:kit` uses
+both and passes them on (`api`), and `:demo` uses `:kit`. `:kit` reaches the platform
 (socket, sealed storage, passkey, approval key, clock, network watch)
 through narrow interfaces that `:app` fills in. `:charts` holds the
 palette, the type and the chart drawing. `:app` owns the camera, the

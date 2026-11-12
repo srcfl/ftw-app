@@ -5,8 +5,8 @@ import kotlin.test.assertEquals
 
 class SharedTest {
     @Test
-    fun readsTheWire() {
+    fun standsAlone() {
         assertEquals("FTWShared", Shared.TWIN)
-        assertEquals(listOf("wire"), Shared.reads)
+        assertEquals(emptyList(), Shared.reads)
     }
 }

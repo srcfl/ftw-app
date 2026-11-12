@@ -20,6 +20,8 @@ kotlin {
     }
 }
 
+// FTWKit re-exports FTWShared and FTWWire (Exports.swift), so :app reads
+// all three through :kit.
 dependencies {
     api(project(":wire"))
     api(project(":shared"))

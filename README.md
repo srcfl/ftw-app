@@ -30,15 +30,14 @@ Core and the Lua drivers take public contributions in their own repos.
 ```
  iPhone (appleApp/)                         Android (androidApp/)
  SwiftUI app ── widgets                     Compose :app ── :charts
-     │            │                             │
-     ▼            ▼                             ▼
- FTWKit ──► FTWShared ◄── App Group         :kit ──► :shared
- session,     cache records,                    │        │
- Noise, vault formatters                        ▼        ▼
-     │                                         :wire   (pure Kotlin, JVM)
-     │                                          ┆
-     │                                          ┆ from step A3
-     └──────────────────┬───────────────────────┘
+     │            │                           │
+     ▼            ▼                           ▼
+ FTWKit ──► FTWShared ◄── App Group         :kit ──► :wire ──► :shared
+ session,     cache records,                  │ │                 ▲
+ Noise, vault formatters                      │ └─────────────────┘
+     │                                        ┆   (pure Kotlin, JVM)
+     │                                        ┆ from step A3
+     └──────────────────┬─────────────────────┘
                         ▼
    iPhone: wss://cloud.ftw.energy/v1/app, the box session inside as tun
    The iPhone has no relay fallback.
@@ -48,8 +47,10 @@ Core and the Lua drivers take public contributions in their own repos.
                      FTW box
 ```
 
-The Android modules carry the iPhone's names, so a file finds its twin.
-`:demo` (FTWDemo) sits beside `:kit`, and `:benchmark` measures `:app`.
+The Android modules carry the iPhone's names, so a file finds its twin,
+and depend on each other as the Swift package's do: `:shared` stands
+alone, `:wire` uses `:shared`, `:kit` uses both and passes them on.
+`:demo` (FTWDemo) uses `:kit`, and `:benchmark` measures `:app`.
 Today the Android app is empty; it reaches the box from step A3 on.
 
 Two taps: scan the QR on the box, Face ID / biometrics, the house.
