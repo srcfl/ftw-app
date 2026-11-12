@@ -8,7 +8,8 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.FTW">
 
-        <!-- Lets Macrobenchmark measure a release build. -->
+        <!-- Lets adb shell profile the release build, for Macrobenchmark and the
+             Baseline Profile. It exposes nothing else. -->
         <profileable android:shell="true" />
 
         <activity

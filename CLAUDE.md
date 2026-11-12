@@ -106,8 +106,8 @@ A0 delivered seven modules, an empty app that opens dark on the ground
 `#05080F`, R8 and resource shrinking on the release build, a cold-start
 benchmark, a Baseline Profile and Startup Profile generator, and
 `./gradlew verify` green. The release build is signed with the debug key
-until A10. Still open in A0: the first cold-start figure and the first
-generated profile, which need a running emulator or phone. Do not start a step
+until A10. A0's first cold-start figure (emulator) and first generated
+profile are in README Status; a phone figure comes with A2. Do not start a step
 before the one before it has its evidence. Wear OS and QUIC come later, as
 their own decisions.
 

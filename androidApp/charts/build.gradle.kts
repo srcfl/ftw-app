@@ -14,6 +14,11 @@ android {
         minSdk = 33
     }
 
+    testOptions {
+        // AGP's Compose Preview task fails ./gradlew tasks without this.
+        unitTests.isIncludeAndroidResources = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -41,4 +46,9 @@ dependencies {
     api(libs.androidx.compose.ui.graphics)
 
     testImplementation(kotlin("test-junit"))
+}
+
+// Same reason: the Compose Preview task wants unit tests in every variant.
+androidComponents {
+    beforeVariants { it.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true }
 }

@@ -28,30 +28,29 @@ Core and the Lua drivers take public contributions in their own repos.
 ## Shape
 
 ```
- iPhone (appleApp/)                         Android (androidApp/)
- SwiftUI app ── widgets                     Compose :app ── :charts
-     │            │                           │
-     ▼            ▼                           ▼
- FTWKit ──► FTWShared ◄── App Group         :kit ──► :wire ──► :shared
- session,     cache records,                  │ │                 ▲
- Noise, vault formatters                      │ └─────────────────┘
-     │                                        ┆   (pure Kotlin, JVM)
-     │                                        ┆ from step A3
-     └──────────────────┬─────────────────────┘
-                        ▼
-   iPhone: wss://cloud.ftw.energy/v1/app, the box session inside as tun
+ iPhone (appleApp/)                     Android (androidApp/)
+ SwiftUI app, widgets                   Compose :app
+        |                                      |
+        v                                      v
+ FTWKit, FTWShared, FTWDemo             :kit, :shared, :wire, :demo, :charts
+ session, Noise, cache, formatters      (the same layers, in Kotlin)
+        |                                      |
+        +------------------+-------------------+
+                           v
+   wss://cloud.ftw.energy/v1/app, the box session inside as tun
    The iPhone has no relay fallback.
-   The session stays encrypted end to end to the box
-                        │
-                        ▼
-                     FTW box
+   The session stays encrypted end to end to the box.
+   Android reaches the box from step A3 on.
+                           |
+                           v
+                        FTW box
 ```
 
 The Android modules carry the iPhone's names, so a file finds its twin,
 and depend on each other as the Swift package's do: `:shared` stands
 alone, `:wire` uses `:shared`, `:kit` uses both and passes them on.
-`:demo` (FTWDemo) uses `:kit`, and `:benchmark` measures `:app`.
-Today the Android app is empty; it reaches the box from step A3 on.
+`:demo` (FTWDemo) uses `:kit`, and `:benchmark` measures `:app`. The
+Layout table below lists each module. Today the Android app is empty.
 
 Two taps: scan the QR on the box, Face ID / biometrics, the house.
 
@@ -150,12 +149,12 @@ the minimum. The work runs in steps A0 to A10; `CLAUDE.md` lists them.
 |---|---|
 | `./gradlew verify` (JDK 21) | Green: 5 JVM tests, lint clean on `:app` and `:charts`, debug APK built |
 | `./gradlew :app:assembleRelease` | Builds; R8 leaves one dex, APK 1.25 MB |
+| Empty app on the emulator | Opens dark on `#05080F` and shows "FTW" |
+| Cold start, `benchmarkRelease` build | Time to initial display, 10 iterations per run, on one emulator (Android 17, API 37, Apple M5 host). Before the profile existed: median 84 ms (min 76, max 122). With the Baseline Profile installed: median 97 ms (min 82, max 124), and 105 ms (min 85, max 166) on a second run. With no ahead-of-time compilation: median 86 to 89 ms. The profile shows no gain on an empty app, and runs differ by about 10 ms. |
+| `./gradlew :app:generateBaselineProfile` | Writes `baseline-prof.txt` and `startup-prof.txt` (8,661 rules each) under `androidApp/app/src/release/generated/baselineProfiles/`; committed |
 
-**Not yet done in A0**
-
-- The first cold-start figure and the first generated profile. They need a
-  running emulator or phone; the `FTW_Phone` emulator on the build Mac
-  would not boot (its system image lacks `system.img`).
+An emulator figure is a floor for the code, not a phone figure. The 400 ms
+ceiling for a Pixel needs a run on a phone once the app has content (step A2).
 
 **A1, the wire's base (12 November 2026)**
 
@@ -264,13 +263,18 @@ cd androidApp
 ```
 
 **Run on an emulator.** Create a device in Device Manager (a Pixel,
-Android 13 or newer) and press Run, or from the command line:
+Android 13 or newer) and press Run, or from the command line, with a device
+already running:
 
 ```bash
-"$ANDROID_HOME/emulator/emulator" -avd <name> &
 ./gradlew :app:installDebug
 adb shell am start -n energy.ftw.app/.MainActivity
 ```
+
+To start a device from the command line, use
+`"$ANDROID_HOME/emulator/emulator" -avd <name> &` (not run for this README;
+Device Manager was used). With more than one device attached, set
+`ANDROID_SERIAL=<serial>` for Gradle and pass `adb -s <serial>`.
 
 **Run on a phone.** Turn on Developer options and USB debugging on the
 phone, connect it and accept the key prompt. `adb devices` should list it.
@@ -278,19 +282,26 @@ Then press Run in Android Studio, or run `./gradlew :app:installDebug`.
 The release build is closer to what users get: `./gradlew :app:installRelease`.
 It is signed with the debug key for now.
 
-**Measure** with one device or emulator connected:
+**Measure** with one device or emulator connected (`ANDROID_SERIAL` picks
+one). On an emulator, the first command needs the `suppressErrors` argument;
+without it the benchmark refuses to run:
 
 ```bash
 ./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=energy.ftw.benchmark.StartupBenchmark
-./gradlew :app:generateBaselineProfile
+  -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+./gradlew :app:generateBaselineProfile \
+  -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 ```
 
-On an emulator, add
-`-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR`.
-An emulator's figure is a floor for the code, not a phone's figure.
-Commit the profiles the second command writes under
-`app/src/release/generated/baselineProfiles/`.
+The first command runs `StartupBenchmark` (add
+`-Pandroid.testInstrumentationRunnerArguments.class=energy.ftw.benchmark.StartupBenchmark`
+to run that class alone). It measures cold start with and without the
+Baseline Profile, 10 iterations each, and writes
+`benchmark/build/outputs/connected_android_test_additional_output/benchmarkRelease/connected/<device>/energy.ftw.benchmark-benchmarkData.json`.
+The second command writes the Baseline Profile and Startup Profile under
+`androidApp/app/src/release/generated/baselineProfiles/`; commit them.
+`./gradlew tasks` lists it under "Baseline profile tasks". An emulator's
+figure is a floor for the code, not a phone's figure.
 
 ## Layout
 
@@ -303,9 +314,9 @@ Commit the profiles the second command writes under
 | `appleApp/FTWWidgets/` | WidgetKit extension. Reads the cache; no key, no relay. |
 | `appleApp/FTW.xcconfig` | Settings app and widget share: the App Group, versions, signing |
 | `androidApp/` | The Android app's own Gradle root: wrapper, `settings.gradle.kts`, `gradle/libs.versions.toml` |
-| `androidApp/wire`, `shared`, `kit`, `demo` | Pure Kotlin on the JVM, twins of FTWWire, FTWShared, FTWKit and FTWDemo |
-| `androidApp/charts` | Compose: palette, type and chart drawing, twin of FTWCharts |
-| `androidApp/app` | The Android app, `energy.ftw.app` |
+| `androidApp/wire`, `shared`, `kit`, `demo` | Pure Kotlin on the JVM, twins of FTWWire, FTWShared, FTWKit and FTWDemo. `:shared` stands alone, `:wire` uses `:shared`, `:kit` uses both, `:demo` uses `:kit` |
+| `androidApp/charts` | Compose: palette, type and chart drawing, twin of FTWCharts. No module uses it but `:app` |
+| `androidApp/app` | The Android app, `energy.ftw.app`. Uses `:kit`, `:demo` and `:charts` |
 | `androidApp/benchmark` | Cold-start Macrobenchmark and the Baseline Profile generator |
 | `androidApp/devicecheck` | `:wire`'s and `:shared`'s known answers and shared vectors, run on a device |
 | `protocol/registry.yaml` | Names shared with the box |
