@@ -1,0 +1,129 @@
+package energy.ftw.charts
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import energy.ftw.kit.format.Flow
+import energy.ftw.shared.PriceStrip
+
+/**
+ * FTW's palette: the Phosphor roles, one set per look, in Display P3 with
+ * the exact components of the iPhone's `appleApp/FTWCharts/Theme.xcassets`.
+ * That catalog is the one source; PaletteTests reads it in place and fails
+ * when any role here differs from it.
+ *
+ * Light means live: only a reading the box has confirmed live may glow or
+ * move. Colour is energy and the interface is ink. Each energy kind has one
+ * hue, the battery two ([gives] and [stores]). [live] and [alarm] are
+ * states, never levels.
+ */
+@Immutable
+public data class Palette(
+    /** Every screen, and the body of every sheet: a blue-black void in dark. */
+    val ground: Color,
+    /** Sheets, menus and list rows. */
+    val raised: Color,
+    /** Only where two lists meet. */
+    val hairline: Color,
+    /** Figures, chrome, the system tint and the home. */
+    val ink: Color,
+    /** Units, words and second lines. */
+    val ink2: Color,
+    /** Axes, footers and idle strokes. Increase contrast makes it ink2. */
+    val ink3: Color,
+    /** The sun. */
+    val solar: Color,
+    /** The battery giving power. */
+    val gives: Color,
+    /** The battery storing power, and its level. */
+    val stores: Color,
+    /** The grid, both ways. The side of zero and the word say buying or selling. */
+    val grid: Color,
+    /** The car. */
+    val car: Color,
+    /** A state: live, or confirmed. */
+    val live: Color,
+    /** A state: dispatch blocked, refused, failed. */
+    val alarm: Color,
+) {
+    /** One hue per energy kind. The grid is magenta both ways and the home is ink. */
+    public fun color(tone: Flow.Tone): Color = when (tone) {
+        Flow.Tone.MUTED -> ink3
+        Flow.Tone.IMPORTING, Flow.Tone.EXPORTING -> grid
+        Flow.Tone.SOLAR -> solar
+        Flow.Tone.BATTERY, Flow.Tone.CHARGING -> stores
+        Flow.Tone.DISCHARGING -> gives
+        Flow.Tone.EV -> car
+        Flow.Tone.HOUSE -> ink
+    }
+
+    /**
+     * A price by its level against the hours around it, in ink: the dearer,
+     * the stronger (0.32, 0.50, 0.80). No red and no green: a price is a
+     * level, not a state.
+     */
+    public fun price(tone: PriceStrip.Tone): Color = when (tone) {
+        PriceStrip.Tone.CHEAP, PriceStrip.Tone.NEGATIVE -> ink.copy(alpha = 0.32f)
+        PriceStrip.Tone.FLAT -> ink.copy(alpha = 0.5f)
+        PriceStrip.Tone.DEAR -> ink.copy(alpha = 0.8f)
+    }
+
+    /** An old plan's marks, or one the box could not make: ink3, weaker than a plan's. */
+    public val oldPlan: Color get() = ink3.copy(alpha = 0.45f)
+
+    public companion object {
+        /** The light look. */
+        public val Light: Palette = Palette(
+            ground = p3(0xF5, 0xF6, 0xF8),
+            raised = p3(0xFF, 0xFF, 0xFF),
+            hairline = p3(0xDC, 0xE0, 0xE7),
+            ink = p3(0x0A, 0x0F, 0x1A),
+            ink2 = p3(0x54, 0x5E, 0x70),
+            ink3 = p3(0x67, 0x71, 0x84),
+            solar = p3(0x8A, 0x6C, 0x00),
+            gives = p3(0xA3, 0x57, 0x00),
+            stores = p3(0x00, 0x73, 0x9A),
+            grid = p3(0xC2, 0x18, 0x6F),
+            car = p3(0x6A, 0x48, 0xD8),
+            live = p3(0x2F, 0x7A, 0x00),
+            alarm = p3(0xD7, 0x00, 0x15),
+        )
+
+        /** The dark look, the one the app opens in. */
+        public val Dark: Palette = Palette(
+            ground = p3(0x05, 0x08, 0x0F),
+            raised = p3(0x0B, 0x11, 0x1C),
+            hairline = p3(0x1B, 0x24, 0x33),
+            ink = p3(0xEE, 0xF3, 0xFF),
+            ink2 = p3(0x9A, 0xA5, 0xB8),
+            ink3 = p3(0x72, 0x7D, 0x90),
+            solar = p3(0xFF, 0xE1, 0x4D),
+            gives = p3(0xFF, 0xB0, 0x00),
+            stores = p3(0x18, 0xD9, 0xFF),
+            grid = p3(0xFF, 0x5F, 0xA8),
+            car = p3(0xB6, 0x9C, 0xFF),
+            live = p3(0x83, 0xF5, 0x2C),
+            alarm = p3(0xFF, 0x45, 0x3A),
+        )
+
+        /** Light with increased contrast: ink3 becomes ink2. */
+        public val LightHighContrast: Palette = Light.copy(ink3 = p3(0x54, 0x5E, 0x70))
+
+        /** Dark with increased contrast: ink3 becomes ink2. */
+        public val DarkHighContrast: Palette = Dark.copy(ink3 = p3(0x9A, 0xA5, 0xB8))
+
+        /**
+         * The palette for a look. A colour in a fixed look, for a place that
+         * draws in one whatever the phone's, is read off that look's palette.
+         */
+        public fun of(dark: Boolean, highContrast: Boolean = false): Palette = when {
+            dark && highContrast -> DarkHighContrast
+            dark -> Dark
+            highContrast -> LightHighContrast
+            else -> Light
+        }
+
+        private fun p3(red: Int, green: Int, blue: Int): Color =
+            Color(red / 255f, green / 255f, blue / 255f, 1f, ColorSpaces.DisplayP3)
+    }
+}
