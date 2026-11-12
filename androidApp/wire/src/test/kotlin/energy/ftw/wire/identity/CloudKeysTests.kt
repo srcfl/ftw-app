@@ -16,8 +16,8 @@ import kotlin.test.assertTrue
 
 /**
  * The twin of CloudEndpointTests in CloudCarrierTests.swift.
- * `aServiceWithAnotherKeyIsNotTheCloud` drives the cloud carrier and comes
- * with `:kit`'s port.
+ * `aServiceWithAnotherKeyIsNotTheCloud` drives the cloud carrier, so it is
+ * `:kit`'s (CloudCarrierTests.kt).
  */
 class CloudKeysTests {
     /** Release builds read the fixed address and ignore any override. */
