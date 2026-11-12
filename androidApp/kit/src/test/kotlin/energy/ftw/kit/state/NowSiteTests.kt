@@ -27,8 +27,8 @@ import kotlin.test.assertNull
  * the real mode and the real chargers' model, fed frame by frame by
  * [ScriptedBox] or opened on what an earlier launch sealed. The iPhone
  * proves the same rules against the demo box over the loopback
- * (`StatusLineSiteTests`, `HomeCacheTests`, `CarsTests`); those come back
- * with the demo box.
+ * (`StatusLineSiteTests`, `HomeCacheTests`, `CarsTests`); the first two
+ * are ported, and `CarsTests` comes with the cars (A4).
  *
  * One expectation of the faked site is gone: "LIVE" with no field on
  * screen. The site model is never live without a reading (no field grades

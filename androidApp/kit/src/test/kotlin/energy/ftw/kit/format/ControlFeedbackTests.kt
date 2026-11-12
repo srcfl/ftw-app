@@ -1,8 +1,12 @@
 package energy.ftw.kit.format
 
+import energy.ftw.kit.state.ControlCheck
+import energy.ftw.kit.state.DemoRig
 import energy.ftw.kit.state.NodeWords
+import energy.ftw.kit.task
 import energy.ftw.shared.Words.Language
 import energy.ftw.shared.parseJson
+import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.time.ZoneId
 import kotlin.test.Test
@@ -17,8 +21,7 @@ private typealias StepState = ControlFeedback.StepState
 /**
  * The control sheet says what the box's own page says. These follow the
  * box's web/control-feedback.test.mjs, case for case where they overlap.
- * FTWKitTests/ControlFeedbackTests.swift; its test against the demo box
- * comes with the control check and the demo box.
+ * FTWKitTests/ControlFeedbackTests.swift.
  */
 class ControlFeedbackTests {
     companion object {
@@ -323,5 +326,29 @@ class ControlFeedbackTests {
             assertTrue(sv.isNotEmpty())
             assertEquals(en.split("%@").size, sv.split("%@").size, en)
         }
+    }
+
+    /** The demo box answers with rows of the same shape as a real box. */
+    @Test
+    fun theDemoBoxAnswersWithControlRows() = runTest {
+        val rig = DemoRig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        rig.run(3_000.0)
+        val check = ControlCheck(home.site, backgroundScope)
+        assertTrue(check.canRead)
+        val read = task { check.read() }
+        rig.run(1_000.0)
+        read.value
+        assertEquals(listOf("sungrow:battery", "easee:ev"), check.rows.map { it.id })
+        assertTrue(check.live)
+        AppWords.withLanguage(Language.EN) {
+            assertEquals("Yes, FTW is in control", ControlFeedback.summary(check.rows).title)
+            assertTrue(ControlFeedback.status(check.rows[0]).text.isNotEmpty())
+        }
+        // A new key only when something about control changed.
+        val key = check.key
+        rig.run(5_000.0)
+        assertEquals(key, check.key)
     }
 }

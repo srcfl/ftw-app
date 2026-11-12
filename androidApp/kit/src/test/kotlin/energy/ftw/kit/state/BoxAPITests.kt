@@ -26,15 +26,14 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 /**
- * New on Android: `LiveAsk` and `callBox` against the real site model. On
- * iPhone LiveAskTests (SecondOpenTests.swift) prove the same rules through
- * the home's models and the demo box, and the step-up runs in
- * AppModelTests; those come with the models. These pin the rules the
- * models will lean on.
+ * New on Android: `LiveAsk` and `callBox` against the real site model.
+ * LiveAskTests (SecondOpenTests.kt) prove the same rules through the
+ * home's models and the demo box, as on iPhone, and the step-up runs in
+ * AppModelTests. These pin the rules the models lean on.
  *
  * `LiveAsk` reads a site that [ScriptedBox] streams to. `callBox` reads one
- * whose box answers each request as the test says ([ApiBox]): the kit's
- * `TestBox` answers fixed JSON and cannot refuse, then answer. Two
+ * whose box answers each request as the test says ([ApiBox]): the
+ * simulated box cannot be told to refuse a call, then answer it. Two
  * expectations take the real site's form. The site keeps its own clock
  * timer, so "no timer asks by itself" is now "the ask holds no timer of
  * its own". The box's one API slot serves one call at a time, so the call

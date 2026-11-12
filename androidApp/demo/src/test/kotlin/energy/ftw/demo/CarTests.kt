@@ -7,7 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 // The demo's part of CarTests.swift. The rest of that file drives the car
-// view's models (`AppModel`, `LoadpointsModel`), which come with them.
+// view's models (`AppModel`, `LoadpointsModel`), in `:kit`'s CarTests.kt.
 
 /**
  * Timers that fire in the reverse of the order they were set, as the live

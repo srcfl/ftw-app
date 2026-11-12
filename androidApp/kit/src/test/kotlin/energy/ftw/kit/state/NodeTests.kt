@@ -1,20 +1,78 @@
 package energy.ftw.kit.state
 
+import energy.ftw.demo.LoopbackCarrier
+import energy.ftw.demo.SimulatedBox
+import energy.ftw.demo.SimulatedHouse
 import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.format.CarTextTests
+import energy.ftw.kit.format.EVText.Outcome.Mark
+import energy.ftw.kit.format.EVText.Outcome.Tone
+import energy.ftw.kit.protocol.Session
+import energy.ftw.kit.store.MemoryStore
+import energy.ftw.kit.support.ManualScheduler
+import energy.ftw.kit.task
+import energy.ftw.shared.CarrierKind
+import energy.ftw.shared.SourceState
 import energy.ftw.shared.Words.Language
 import energy.ftw.shared.parseJson
+import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.protocol.ModeInfo
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.min
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-// From FTWKitTests/NodeTests.swift: the tests of the mode, the sources and
-// their words that need no demo box. The rest of the file is the nodes',
-// history's and the plan's.
+// From FTWKitTests/NodeTests.swift: the mode, the sources, the demo's
+// balance and their words, and the demo rig the other files share. Left
+// out, each with what it needs: `RingBufferTests` (`RingBuffer` and
+// `LiveTrace`, A5), `NodeFreshnessTests` (in NodeFreshnessTests.kt),
+// `HistoryGeometryTests`, `HistoryPlotTests`, `HistoryGapTests`,
+// `OpenStepTests`, `ReadoutTests` and `HistoryWireTests` (history, A5),
+// `PlanTests` and `PlanShareTests` (the plan, A6, and the widgets' plan
+// record, A9), `HomeTabTests` (`HomeTab`, `TimelineLabel`, `DayWords`,
+// `HistoryModel`: A5; `CarText.goalPct`: A4) and
+// `NodeWordsTests.timelineNamesTheReturnedHistoryResolution` (A5).
 
-/** Several devices behind one node. `theSplitIsReadWhenAViewOpensAndNotOnATimer` and `aViewOpenedBeforeTheStreamReadsOnceItFlows` run the demo box; SourcesSiteTests holds them against a scripted box. */
+/**
+ * The demo home in an [AppModel], on a clock the test moves: noon on a
+ * Monday in October, in Stockholm. Each model's work runs in [test]'s
+ * background scope; [run] lets it run between steps of the clock.
+ */
+class DemoRig(private val test: TestScope, nowMs: Double = CarTextTests.t) {
+    val scheduler = ManualScheduler(nowMs)
+    var box: SimulatedBox? = null
+        private set
+    val app: AppModel = AppModel(
+        MemoryStore(), files = null, passkeys = null, scope = test.backgroundScope, scheduler = scheduler,
+        build = "test", ua = "test", makeSocket = noSockets,
+        demo = { s ->
+            val box = SimulatedBox(s, SimulatedHouse(timeZone = CarTextTests.stockholm))
+            box.resultDelayMs = 900.0
+            this.box = box
+            LoopbackCarrier(box, s)
+        },
+    )
+
+    fun run(ms: Double, step: Double = 50.0) {
+        var left = ms
+        while (left > 0) {
+            test.runCurrent()
+            scheduler.advance(min(step, left))
+            left -= step
+        }
+        test.runCurrent()
+    }
+}
+
+/** Several devices behind one node. */
 class SourcesTests {
     @Test
     fun twoInvertersAreTwoDevices() {
@@ -36,21 +94,94 @@ class SourcesTests {
         assertEquals(-900.0, devices[EnergyNode.BATTERY]?.first()?.shownW)
         assertEquals(1, devices[EnergyNode.CAR]?.size)
     }
+
+    @Test
+    fun theSplitIsReadWhenAViewOpensAndNotOnATimer() = runTest {
+        val rig = DemoRig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        val box = assertNotNull(rig.box)
+        rig.run(1_500.0)
+        home.nodes.sources.activate(EnergyNode.SOLAR)
+        rig.run(1_000.0)
+        val split = assertNotNull(home.nodes.sources.split(EnergyNode.SOLAR))
+        assertEquals(listOf("fronius", "sungrow"), split.map { it.name })
+        // One battery is no split worth showing.
+        assertNull(home.nodes.sources.split(EnergyNode.BATTERY))
+        // A steady total asks nothing more, however long the view is open.
+        val reads = box.receivedRequests.count { it == "GET /api/status" }
+        assertEquals(1, reads)
+        rig.run(30_000.0, step = 250.0)
+        val later = box.receivedRequests.count { it == "GET /api/status" }
+        assertTrue(later - reads <= 3, "the split was read ${later - reads} times in 30 s")
+        home.nodes.sources.deactivate(EnergyNode.SOLAR)
+    }
+
+    @Test
+    fun aViewOpenedBeforeTheStreamReadsOnceItFlows() = runTest {
+        val rig = DemoRig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        // Opened at launch, as `-FTWNode solar` does: nothing streams yet.
+        home.nodes.sources.activate(EnergyNode.SOLAR)
+        assertNull(home.nodes.sources.readAtMs)
+        rig.run(2_000.0)
+        assertEquals(2, home.nodes.sources.split(EnergyNode.SOLAR)?.size)
+    }
 }
 
-/**
- * Changing the mode. Every test here but the scale's stops runs the demo
- * box (`sentReceivedThenWhatTheBoxDid`, `aRefusalSnapsBack`,
- * `takenButNeverConfirmedIsItsOwnAnswer`,
- * `anAppliedChoiceStandsUntilTheBoxReportsAgain`, `aTapWaitsForTheStream`,
- * `neverReachingTheBoxSaysSo`, `aPlanningStyleIsAPreference`); ModeSiteTests
- * holds their rules against a scripted box until `:demo` brings it.
- */
+/** Changing the mode. */
 class ModeTests {
+    @Test
+    fun sentReceivedThenWhatTheBoxDid() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = DemoRig(this)
+            rig.app.startDemo()
+            val home = assertNotNull(rig.app.home)
+            val box = assertNotNull(rig.box)
+            val mode = home.nodes.mode
+            mode.activate()
+            rig.run(1_500.0)
+            assertEquals("planner_passive_arbitrage", mode.actual)
+            assertTrue(mode.canControl)
+            assertEquals("Plan · Balanced", mode.label)
+            val rev = box.house.planRev
+
+            val change = task { mode.set("self_consumption") }
+            rig.run(50.0)
+            // At once: the choice, and "Sent". Nothing the box has not said.
+            assertEquals("self_consumption", mode.shown)
+            assertEquals("planner_passive_arbitrage", mode.actual)
+            assertEquals(Mark.DONE, mode.outcome?.sent)
+            assertEquals(Mark.ACTIVE, mode.outcome?.received)
+            assertEquals("Sending Own use to your box…", mode.outcome?.text)
+            rig.run(300.0)
+            // The box's receipt, then its result.
+            assertEquals(true, mode.change?.acked)
+            assertEquals(Mark.DONE, mode.outcome?.received)
+            assertEquals(Mark.ACTIVE, mode.outcome?.done)
+            rig.run(1_000.0)
+            change.value
+            assertEquals(ModeModel.Change.Result.Applied, mode.change?.result)
+            assertEquals(Mark.DONE, mode.outcome?.done)
+            assertEquals(Tone.DONE, mode.outcome?.tone)
+            assertEquals("Your box now runs Own use.", mode.outcome?.text)
+            rig.run(1_500.0)
+            assertEquals("self_consumption", mode.actual)
+            assertTrue(box.house.planRev > rev)
+            assertEquals(Contract.OP_SET_MODE, box.receivedCommands.last())
+            // The receipt goes once the screen shows the effect.
+            rig.run(ModeModel.DONE_SHOWN_MS)
+            assertNull(mode.change)
+            assertEquals("self_consumption", mode.shown)
+        }
+    }
+
     /**
-     * The tail of `aChangeShowsWhatThePlanMoved`: the stops of the style's
-     * scale sit at even steps. Its first half, the plan set beside the one
-     * before it, needs the plan model (A6) and the demo box.
+     * A change of the person's own sets the new plan beside the one
+     * before it, until the next plan; the stops of the style's scale sit
+     * at even steps. Left out (A6): the first half, the plan set beside
+     * the one before it, which needs the plan model.
      */
     @Test
     fun aChangeShowsWhatThePlanMoved() {
@@ -59,9 +190,183 @@ class ModeTests {
         assertTrue(ModeModel.stop(-1.0) == 0 && ModeModel.stop(Double.NaN) == 2)
         assertTrue(ModeModel.fraction(2) == 0.5 && ModeModel.fraction(9) == 1.0)
     }
+
+    @Test
+    fun aRefusalSnapsBack() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = DemoRig(this)
+            rig.app.startDemo()
+            val mode = assertNotNull(rig.app.home).nodes.mode
+            rig.run(1_500.0)
+            val change = task { mode.set("no_such_mode") }
+            rig.run(2_000.0)
+            change.value
+            assertEquals(ModeModel.Change.Result.Refused("Something changed at home while this was sending. Try again."), mode.change?.result)
+            assertEquals(Tone.FAILED, mode.outcome?.tone)
+            assertEquals(Mark.FAILED, mode.outcome?.done)
+            assertEquals("planner_passive_arbitrage", mode.shown)
+        }
+    }
+
+    @Test
+    fun takenButNeverConfirmedIsItsOwnAnswer() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = DemoRig(this)
+            rig.app.startDemo()
+            val mode = assertNotNull(rig.app.home).nodes.mode
+            val box = assertNotNull(rig.box)
+            mode.activate()
+            rig.run(1_500.0)
+            box.neverConfirm = true
+            val change = task { mode.set("idle") }
+            rig.run(Session.CMD_CONFIRM_TIMEOUT_MS + 1_000, step = 250.0)
+            change.value
+            assertEquals(ModeModel.Change.Result.Unconfirmed, mode.change?.result)
+            assertEquals(Mark.WAITING, mode.outcome?.done)
+            assertEquals(Tone.WARNING, mode.outcome?.tone)
+            // A frame with the box's own mode: that is what shows, with the
+            // ask beside it, never the ask as the mode.
+            rig.run(1_500.0)
+            assertEquals("planner_passive_arbitrage", mode.actual)
+            assertEquals("planner_passive_arbitrage", mode.shown)
+            assertEquals("Plan · Balanced", mode.label)
+            assertEquals("Asked for Stop batteries. Your box has not confirmed it.", mode.doubt)
+        }
+    }
+
+    /**
+     * Between the box's "applied" and its next frame the old mode is still
+     * on lane 0. The choice stands until that frame, so nothing flicks back.
+     */
+    @Test
+    fun anAppliedChoiceStandsUntilTheBoxReportsAgain() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = DemoRig(this)
+            rig.app.startDemo()
+            val mode = assertNotNull(rig.app.home).nodes.mode
+            rig.run(1_500.0)
+            val change = task { mode.set("self_consumption") }
+            val seen = mutableSetOf<String>()
+            repeat(80) {
+                rig.run(50.0)
+                mode.shown?.let { seen += it }
+            }
+            change.value
+            assertEquals(ModeModel.Change.Result.Applied, mode.change?.result)
+            assertEquals("self_consumption", mode.shown)
+            assertNull(mode.doubt)
+            // Never back to the old mode on the way.
+            assertEquals(setOf("self_consumption"), seen)
+        }
+    }
+
+    /**
+     * A tap while the session is not streaming waits for it, says so, and
+     * sends once it is up: nothing goes into a gap.
+     */
+    @Test
+    fun aTapWaitsForTheStream() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = DemoRig(this)
+            rig.app.startDemo()
+            val mode = assertNotNull(rig.app.home).nodes.mode
+            val box = assertNotNull(rig.box)
+            assertFalse(mode.connected)
+            val change = task { mode.set("self_consumption") }
+            rig.run(0.0)
+            assertEquals(true, mode.change?.waiting)
+            assertEquals("Waiting for the connection…", mode.outcome?.text)
+            assertFalse(Contract.OP_SET_MODE in box.receivedCommands)
+            rig.run(3_000.0)
+            change.value
+            assertTrue(Contract.OP_SET_MODE in box.receivedCommands)
+            assertEquals(ModeModel.Change.Result.Applied, mode.change?.result)
+        }
+    }
+
+    @Test
+    fun neverReachingTheBoxSaysSo() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = DemoRig(this)
+            rig.app.startDemo()
+            val mode = assertNotNull(rig.app.home).nodes.mode
+            val box = assertNotNull(rig.box)
+            rig.run(1_500.0)
+            box.mute = true
+            val change = task { mode.set("charge") }
+            rig.run(Session.CMD_ACK_TIMEOUT_MS + 500, step = 250.0)
+            change.value
+            assertEquals(ModeModel.Change.Result.Refused("That did not reach your box. Try again."), mode.change?.result)
+            assertEquals(Mark.FAILED, mode.outcome?.received)
+            assertEquals("planner_passive_arbitrage", mode.shown)
+        }
+    }
+
+    @Test
+    fun aPlanningStyleIsAPreference() = runTest {
+        AppWords.withLanguage(Language.SV) {
+            val rig = DemoRig(this)
+            rig.app.startDemo()
+            val mode = assertNotNull(rig.app.home).nodes.mode
+            val box = assertNotNull(rig.box)
+            mode.activate()
+            rig.run(1_500.0)
+            assertEquals(0.3, mode.prefs?.safetyK)
+            assertEquals("Plan · Balanserad", mode.label)
+            val careful = assertNotNull(ModeModel.styles.firstOrNull { it.key == "careful" })
+            val change = task { mode.setStyle(careful) }
+            rig.run(50.0)
+            assertEquals(careful, mode.shownStyle)
+            rig.run(2_500.0)
+            change.value
+            assertEquals(0.6, box.house.safetyK)
+            assertEquals(Contract.OP_PLANNER_PREFS_SET, box.receivedCommands.last())
+            assertEquals("Planeringsstilen är nu Försiktig.", mode.outcome?.text)
+            assertEquals(0.6, mode.prefs?.safetyK)
+            assertEquals("Plan · Försiktig", mode.label)
+
+            val sell = task { mode.setExport(true) }
+            rig.run(2_500.0)
+            sell.value
+            assertEquals("allowed", box.house.batteryExport)
+            assertEquals("planner_arbitrage", mode.actual)
+        }
+    }
 }
 
-/** Words. `timelineNamesTheReturnedHistoryResolution` is history's (A5). */
+/** The demo's balance. */
+class DemoBalanceTests {
+    /**
+     * Core sends the house without the car: grid = house + battery +
+     * solar + car. The demo does the same on lane 0 and in /api/status, so
+     * Now never counts a charging car twice.
+     */
+    @Test
+    fun theHouseLeavesTheCarOut() = runTest {
+        val rig = DemoRig(this)
+        rig.app.startDemo()
+        val box = assertNotNull(rig.box)
+        val site = assertNotNull(rig.app.home).site
+        box.house.plugIn()
+        box.house.boostUntilMs = rig.scheduler.nowMs + 3_600_000
+        rig.run(3_000.0)
+        val f = site.session.fields
+        val ev = assertNotNull(f[Contract.FID.EV_W])
+        assertTrue(ev > 1_000)
+        val grid = assertNotNull(f[Contract.FID.GRID_W])
+        val house = assertNotNull(f[Contract.FID.LOAD_W])
+        val battery = f[Contract.FID.BATTERY_W] ?: 0.0
+        val solar = f[Contract.FID.PV_W] ?: 0.0
+        assertTrue(abs(grid - (house + battery + solar + ev)) <= 1)
+        assertEquals(box.house.baseLoadW, house)
+        // The house node shows the house, not the house and the car.
+        val readings = NowFlow.readings(f, freshness = { NodeFreshness(CarrierKind.RELAY, SourceState.LIVE, 0.0, null) }, hasCar = true)
+        assertEquals(house, readings.firstOrNull { it.node == EnergyNode.HOME }?.watts)
+        assertEquals(ev, readings.firstOrNull { it.node == EnergyNode.CAR }?.watts)
+    }
+}
+
+/** Words. */
 class NodeWordsTests {
     /**
      * Every sentence the mode and Now hand to `NodeWords` or `AppWords` has
@@ -108,9 +413,8 @@ class NodeWordsTests {
         AppWords.withLanguage(Language.SV) {
             assertEquals("Future plan", ModeWords.name(unknown))
             assertEquals("Something new.", ModeWords.help(unknown))
-            // SimulatedBox.modes, as DEMO_MODES lists them.
-            assertEquals("Plan", ModeWords.name(DEMO_MODES[0]))
-            assertEquals("Stoppa batterierna", ModeWords.name(DEMO_MODES[2]))
+            assertEquals("Plan", ModeWords.name(SimulatedBox.MODES[0]))
+            assertEquals("Stoppa batterierna", ModeWords.name(SimulatedBox.MODES[2]))
         }
     }
 }

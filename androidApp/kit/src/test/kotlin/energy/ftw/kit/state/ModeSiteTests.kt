@@ -227,10 +227,10 @@ internal class ModeHome(val test: TestScope, val files: SealedFiles? = null) {
 }
 
 /**
- * New on Android: ModeModel against the real site model and a scripted box.
- * The iPhone proves the same rules through the demo box (ModeTests in
- * NodeTests.swift, HomeCacheTests and SecondOpenTests); those come with
- * `:demo`. These pin the model's own rules until then.
+ * New on Android: ModeModel against the real site model and a scripted box,
+ * beside the iPhone's tests through the demo box (ModeTests in
+ * NodeTests.kt, HomeCacheTests and SecondOpenTests). These pin the
+ * model's own rules frame by frame.
  */
 class ModeSiteTests {
     @Test
@@ -597,9 +597,8 @@ class ModeSiteTests {
 
 /**
  * New on Android: ControlCheck against the real site model and a scripted
- * box. The iPhone's `aBatteryThatDoesNotFollowIsAskedForAndShown` and
- * `theDemoBoxAnswersWithControlRows` run the demo box; they come with
- * `:demo`.
+ * box, beside the iPhone's `aBatteryThatDoesNotFollowIsAskedForAndShown`
+ * and `theDemoBoxAnswersWithControlRows`, which run the demo box.
  */
 class ControlCheckSiteTests {
     private val following =

@@ -1,17 +1,34 @@
 package energy.ftw.kit.format
 
+import energy.ftw.demo.DemoCar
+import energy.ftw.demo.LoopbackCarrier
+import energy.ftw.demo.SimulatedBox
+import energy.ftw.demo.SimulatedHouse
 import energy.ftw.kit.protocol.CommandError
 import energy.ftw.kit.protocol.SessionError
+import energy.ftw.kit.state.AppModel
 import energy.ftw.kit.state.InControl
 import energy.ftw.kit.state.LoadpointsModel
+import energy.ftw.kit.state.noSockets
+import energy.ftw.kit.store.MemoryStore
+import energy.ftw.kit.support.ManualScheduler
+import energy.ftw.kit.task
+import energy.ftw.shared.ReceiptLog
 import energy.ftw.shared.Words.Language
 import energy.ftw.shared.parseJson
 import energy.ftw.wire.protocol.Cbor
 import energy.ftw.wire.protocol.CmdResult
+import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.protocol.Source
+import energy.ftw.wire.support.get
+import energy.ftw.wire.support.number
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlin.math.min
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -458,17 +475,235 @@ class CarTextTests {
 }
 
 /**
- * CarTests.swift's `CarFlowTests`: the car view against the simulated box.
- * One test needs no box and is here. The rest drive `AppModel` and
- * `SimulatedBox` and come with them: `plugInGiveALevelSetAGoalAndChargeNow`,
- * `unpluggedTakesNoLevelAndSaysWhy`, `chargeNowWalksTheReceiptOnItsEvidence`,
- * `aRefusedLevelSaysWhyInTheLastSlot`, `theDemoSaysFTWIsInControl`,
- * `theChargersAreReadOnEventsNotOnATimer`,
- * `aGoalSavesBothClocksAndEitherCoreKeepsTheTime` and `everyDemoCarOpens`.
- * `aColdStartPaintsTheCarFromTheCache` reads the widgets' car record
- * (`CacheReader`, `CarEntry`: A9). `LoopbackTests` comes with the demo box.
+ * CarTests.swift's `CarFlowTests`: the car view against the simulated box:
+ * plug in, give a level, set a goal, Charge now and back to the plan, and
+ * every receipt on the way. Left out: `aColdStartPaintsTheCarFromTheCache`,
+ * which reads the widgets' car record (`CacheReader`, `CarEntry`: A9).
+ * `LoopbackTests` is in `:demo`'s tests.
  */
 class CarFlowTests {
+    /** The demo home with a charger that ramps over four seconds. */
+    class Rig(val test: TestScope, nowMs: Double = CarTextTests.t) {
+        val scheduler = ManualScheduler(nowMs)
+        var box: SimulatedBox? = null
+            private set
+        val app: AppModel = AppModel(
+            MemoryStore(), files = null, passkeys = null, scope = test.backgroundScope, scheduler = scheduler,
+            build = "test", ua = "test", makeSocket = noSockets,
+            demo = { s ->
+                val box = SimulatedBox(s, SimulatedHouse(timeZone = CarTextTests.stockholm))
+                box.resultDelayMs = 900.0
+                box.house.chargerRampMs = 4_000.0
+                this.box = box
+                LoopbackCarrier(box, s)
+            },
+        )
+
+        fun run(ms: Double, step: Double = 50.0) {
+            var left = ms
+            while (left > 0) {
+                test.runCurrent()
+                scheduler.advance(min(step, left))
+                left -= step
+            }
+            test.runCurrent()
+        }
+    }
+
+    @Test
+    fun plugInGiveALevelSetAGoalAndChargeNow() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = Rig(this)
+            rig.app.startDemo()
+            val home = assertNotNull(rig.app.home)
+            val box = assertNotNull(rig.box)
+            home.loadpoints.activate()
+            rig.run(1_500.0)
+            val car = assertNotNull(home.loadpoints.points.firstOrNull())
+            assertTrue(car.pluggedIn)
+            assertEquals(CarTextTests.stockholm, home.loadpoints.zone)
+            assertEquals(EVText.Level.Origin.ASSUMED, home.loadpoints.level(car)?.origin)
+            assertEquals(20.0, home.loadpoints.level(car)?.pct)
+
+            // The level: sent, received, done, and then "you set".
+            val level = task { home.loadpoints.setLevel(car, pct = 40.0) }
+            rig.run(100.0)
+            assertEquals(EVText.Step(EVText.Step.Ask.Level(40.0)), home.loadpoints.levelStep[car.id])
+            // The tap shows as the chosen chip, never as the level: only the
+            // box's answer moves the number.
+            assertEquals(40.0, home.loadpoints.chosenLevel(car))
+            assertEquals(20.0, home.loadpoints.level(car)?.pct)
+            assertEquals(EVText.Level.Origin.ASSUMED, home.loadpoints.level(car)?.origin)
+            rig.run(300.0)
+            assertEquals(true, home.loadpoints.levelStep[car.id]?.acked)
+            assertNull(home.loadpoints.levelStep[car.id]?.result)
+            rig.run(1_500.0)
+            level.value
+            assertEquals(EVText.Step.Result.Applied(0.4), home.loadpoints.levelStep[car.id]?.result)
+            assertEquals(Contract.OP_LOADPOINT_SOC_SET, box.receivedCommands.last())
+            val after = assertNotNull(home.loadpoints.points.firstOrNull())
+            assertEquals(EVText.Level.Origin.YOU, home.loadpoints.level(after)?.origin)
+            assertEquals(40.0, home.loadpoints.level(after)?.pct)
+
+            // Three quick taps send the last one, not three.
+            val sent = box.receivedCommands.size
+            val a = task { home.loadpoints.setLevel(after, pct = 45.0) }
+            val b = task { home.loadpoints.setLevel(after, pct = 50.0) }
+            val c = task { home.loadpoints.setLevel(after, pct = 55.0) }
+            rig.run(5_000.0)
+            a.value
+            b.value
+            c.value
+            assertEquals(2, box.receivedCommands.size - sent)
+            assertEquals(0.55, box.house.carSocFraction)
+
+            // The goal, saved as the household clock, read back on it.
+            home.loadpoints.saveGoalAndWait(car, rig, socPct = 90.0, clock = 6 * 60 + 30, recurring = true, days = 0b0011111)
+            assertEquals(390, box.house.schedule?.clockMin)
+            assertEquals(LoadpointsModel.GoalSave.Saved, home.loadpoints.goalSave[car.id])
+            val goal = assertNotNull(home.loadpoints.points.firstOrNull()?.schedule)
+            assertEquals("90\u00A0% by 06:30 on weekdays", EVText.goal(goal, at = Instant.ofEpochMilli(CarTextTests.t.toLong()), zone = home.loadpoints.zone))
+
+            // Whether it makes it comes from the plan's shortfall.
+            home.loadpoints.watchPlan()
+            rig.run(6_000.0, step = 100.0)
+            assertNotNull(home.loadpoints.shortfallWh[car.id])
+            val withGoal = assertNotNull(home.loadpoints.points.firstOrNull())
+            assertNotNull(home.loadpoints.readiness(withGoal))
+            home.loadpoints.unwatchPlan()
+
+            // Charge now: no time limit, the charger's full current.
+            val charge = task { home.loadpoints.chargeNow(withGoal) }
+            rig.run(400.0)
+            assertEquals(true, home.loadpoints.holdStep[car.id]?.acked)
+            assertTrue(home.loadpoints.holdSending(withGoal))
+            rig.run(1_500.0)
+            charge.value
+            assertEquals(EVText.Step.Result.Applied(11_000.0), home.loadpoints.holdStep[car.id]?.result)
+            assertEquals(11_000.0, box.house.manualHoldW)
+            rig.run(5_000.0, step = 100.0)
+            home.loadpoints.reread()
+            rig.run(500.0)
+            val charging = assertNotNull(home.loadpoints.points.firstOrNull())
+            assertTrue(charging.manualActive)
+            assertEquals(11_000.0, charging.powerW)
+            assertEquals("Charging at 11\u00A0kW. The plan waits until you go back to it.", home.loadpoints.holdOutcome(charging)?.text)
+            // A plan set aside says nothing about the goal.
+            assertNull(home.loadpoints.readiness(charging))
+
+            val back = task { home.loadpoints.backToPlan(charging) }
+            rig.run(2_000.0)
+            back.value
+            assertEquals("Back to the plan. FTW decides when to charge.", home.loadpoints.holdOutcome(charging)?.text)
+            assertEquals(false, home.loadpoints.points.firstOrNull()?.manualActive)
+            // A success fades once its effect is on screen.
+            rig.run(LoadpointsModel.DONE_SHOWN_MS + 1_000, step = 500.0)
+            assertNull(home.loadpoints.holdStep[car.id])
+        }
+    }
+
+    @Test
+    fun unpluggedTakesNoLevelAndSaysWhy() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = Rig(this)
+            rig.app.startDemo()
+            val home = assertNotNull(rig.app.home)
+            val box = assertNotNull(rig.box)
+            home.loadpoints.activate()
+            rig.run(1_500.0)
+            val car = assertNotNull(home.loadpoints.points.firstOrNull())
+            val set = task { home.loadpoints.setLevel(car, pct = 60.0) }
+            rig.run(2_000.0)
+            set.value
+            assertNotNull(home.loadpoints.levelSet[car.id])
+
+            box.setCarPluggedIn(false)
+            home.loadpoints.reread()
+            rig.run(1_000.0)
+            val out = assertNotNull(home.loadpoints.points.firstOrNull())
+            assertFalse(out.pluggedIn)
+            assertNull(home.loadpoints.level(out))
+            assertNull(home.loadpoints.levelSet[car.id])
+
+            // The view offers no level now; if one is sent anyway, the box's
+            // refusal reads as what to do.
+            val refused = task { home.loadpoints.setLevel(out, pct = 60.0) }
+            rig.run(2_000.0)
+            refused.value
+            assertEquals("Plug the car in first. FTW takes a level only while the car is plugged in.", home.loadpoints.levelOutcome(out)?.text)
+            assertEquals(EVText.Outcome.Tone.FAILED, home.loadpoints.levelOutcome(out)?.tone)
+
+            // Plugging in again starts over: FTW assumes 20 %.
+            box.setCarPluggedIn(true)
+            home.loadpoints.reread()
+            rig.run(1_000.0)
+            val back = assertNotNull(home.loadpoints.points.firstOrNull())
+            assertEquals(EVText.Level.Origin.ASSUMED, home.loadpoints.level(back)?.origin)
+            assertEquals(20.0, home.loadpoints.level(back)?.pct)
+        }
+    }
+
+    /**
+     * Charge now walks the receipt log in the order its evidence comes:
+     * SENT at the tap, ACCEPTED on the box's ack, CONFIRMED on its result,
+     * and MEASURED only once lane 0 shows the car drawing, here four
+     * seconds later as the charger ramps. It fades 20 s after its last
+     * slot lit.
+     */
+    @Test
+    fun chargeNowWalksTheReceiptOnItsEvidence() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = Rig(this)
+            rig.app.startDemo()
+            val home = assertNotNull(rig.app.home)
+            val box = assertNotNull(rig.box)
+            box.setCarPluggedIn(true)
+            home.loadpoints.activate()
+            rig.run(1_500.0)
+            val car = assertNotNull(home.loadpoints.points.firstOrNull())
+            assertTrue(car.pluggedIn)
+            assertEquals(0.0, box.house.evWatts)
+            fun marks(): List<ReceiptLog.Mark.State>? = home.loadpoints.holdReceipt(car)?.marks?.map { it.state }
+            val (lit, waiting) = ReceiptLog.Mark.State.LIT to ReceiptLog.Mark.State.WAITING
+
+            val charge = task { home.loadpoints.chargeNow(car) }
+            runCurrent()
+            assertEquals(listOf(lit, waiting, waiting, waiting), marks())
+            rig.run(400.0)
+            assertEquals(listOf(lit, lit, waiting, waiting), marks())
+            rig.run(1_500.0)
+            charge.value
+            assertEquals(listOf(lit, lit, waiting, lit), marks())
+            rig.run(5_000.0, step = 100.0)
+            assertEquals(listOf(lit, lit, lit, lit), marks())
+            assertEquals("SENT ▸ ACCEPTED ▸ MEASURED ▸ CONFIRMED", home.loadpoints.holdReceipt(car)?.line)
+            rig.run(LoadpointsModel.DONE_SHOWN_MS + 1_500, step = 500.0)
+            assertNull(home.loadpoints.holdStep[car.id])
+        }
+    }
+
+    /** The box's refusal takes the last slot with its reason, and a level's receipt has no MEASURED. */
+    @Test
+    fun aRefusedLevelSaysWhyInTheLastSlot() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = Rig(this)
+            rig.app.startDemo()
+            val home = assertNotNull(rig.app.home)
+            val box = assertNotNull(rig.box)
+            box.setCarPluggedIn(false)
+            home.loadpoints.activate()
+            rig.run(1_500.0)
+            val out = assertNotNull(home.loadpoints.points.firstOrNull())
+            val refused = task { home.loadpoints.setLevel(out, pct = 60.0) }
+            rig.run(2_000.0)
+            refused.value
+            val receipt = assertNotNull(home.loadpoints.levelReceipt(out))
+            assertEquals("SENT ▸ ACCEPTED ▸ REFUSED", receipt.line)
+            assertEquals("Plug the car in first. FTW takes a level only while the car is plugged in.", receipt.refused)
+            assertEquals(ReceiptLog.Mark.State.REFUSED, receipt.marks.lastOrNull()?.state)
+        }
+    }
+
     /**
      * MEASURED means lane 0 shows what was asked: drawing for Charge now,
      * still for Pause, the plan's own for Back to the plan; never a level.
@@ -488,4 +723,138 @@ class CarFlowTests {
             assertEquals("Something else changed charging first. Try again.", EVText.receipt(step, null).refused)
         }
     }
+
+    /** The demo answers "Is FTW in control?" from the stream alone. */
+    @Test
+    fun theDemoSaysFTWIsInControl() = runTest {
+        val rig = Rig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        rig.run(3_000.0)
+        val site = home.site
+        val answer = InControl.answer(
+            streaming = site.isLive, lastKnownMs = site.lastFrameAtMs, dispatchBlockedBy = site.session.dispatchBlockedBy, sources = site.session.sources,
+        )
+        assertEquals(InControl.Tone.OK, answer.tone)
+        // No request was needed for it.
+        assertTrue(assertNotNull(rig.box).receivedRequests.isEmpty())
+    }
+
+    /**
+     * No timer reads the chargers, and no screen appearing while the
+     * last read stands. A command does, and the stream saying the car
+     * started drawing does.
+     */
+    @Test
+    fun theChargersAreReadOnEventsNotOnATimer() = runTest {
+        val rig = Rig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        val box = assertNotNull(rig.box)
+        fun reads(): Int = box.receivedRequests.count { it == "GET /api/loadpoints" }
+        home.loadpoints.activate()
+        rig.run(1_000.0)
+        assertEquals(1, reads())
+        rig.run(60_000.0, step = 500.0)
+        assertEquals(1, reads())
+
+        // A second screen appearing is no reason to look again: what the
+        // first one shows is the box's answer.
+        home.loadpoints.activate()
+        rig.run(1_000.0)
+        assertEquals(1, reads())
+        home.loadpoints.deactivate()
+
+        // Charge now: one read after the box's answer, one when the stream
+        // shows the car drawing power.
+        val car = assertNotNull(home.loadpoints.points.firstOrNull())
+        val charge = task { home.loadpoints.chargeNow(car) }
+        rig.run(2_000.0)
+        charge.value
+        assertEquals(2, reads())
+        assertEquals(0.0, home.loadpoints.points.firstOrNull()?.powerW)
+        rig.run(5_000.0, step = 250.0)
+        assertEquals(3, reads())
+        assertEquals(11_000.0, home.loadpoints.points.firstOrNull()?.powerW)
+        rig.run(60_000.0, step = 500.0)
+        assertEquals(3, reads())
+
+        // The plan's shortfall: read when the car view opens and when the
+        // car's plan changes, not once a minute.
+        val back = task { home.loadpoints.backToPlan(car) }
+        rig.run(3_000.0)
+        back.value
+        fun plans(): Int = box.receivedRequests.count { it == "GET /api/mpc/plan" }
+        home.loadpoints.watchPlan()
+        rig.run(1_000.0)
+        assertEquals(1, plans())
+        rig.run(180_000.0, step = 1_000.0)
+        assertEquals(1, plans())
+    }
+
+    /**
+     * A save sends the household clock and today's UTC minute, built from
+     * nothing read. A Core with srcfl/ftw#1586 takes the clock; an older
+     * one reads the minute on today's date. Either way 07:00 is kept.
+     */
+    @Test
+    fun aGoalSavesBothClocksAndEitherCoreKeepsTheTime() = runTest {
+        for ((day, utc) in listOf(24 to 300, 26 to 360)) {
+            for (household in listOf(true, false)) {
+                val rig = Rig(this, nowMs = CarTextTests.noon(day).toEpochMilli().toDouble())
+                rig.app.startDemo()
+                val home = assertNotNull(rig.app.home)
+                val box = assertNotNull(rig.box)
+                box.readsHouseholdClock = household
+                home.loadpoints.activate()
+                rig.run(1_500.0)
+                val car = assertNotNull(home.loadpoints.points.firstOrNull())
+                home.loadpoints.saveGoalAndWait(car, rig, socPct = 80.0, clock = 7 * 60, recurring = true, days = 0b0011111)
+                val body = assertNotNull(box.lastScheduleBody)
+                assertEquals(420.0, body["time_of_day_min"]?.number)
+                assertEquals(utc.toDouble(), body["time_of_day_min_utc"]?.number)
+                assertEquals(420, box.house.schedule?.clockMin)
+                // Read back: the clock when the box sends it, the minute otherwise.
+                val back = assertNotNull(home.loadpoints.points.firstOrNull()?.schedule)
+                assertEquals(if (household) 420 else null, back.clockMin)
+                assertEquals(utc, back.timeOfDayMinUTC)
+                assertEquals(420, EVText.goalClock(back, at = CarTextTests.noon(day), zone = home.loadpoints.zone))
+            }
+        }
+    }
+
+    /** Every demo situation opens, so each screen can be shown without a box. */
+    @Test
+    fun everyDemoCarOpens() = runTest {
+        for (situation in DemoCar.entries) {
+            val rig = Rig(this)
+            rig.app.startDemo()
+            val home = assertNotNull(rig.app.home)
+            situation.apply(assertNotNull(rig.box).house, nowMs = rig.scheduler.nowMs)
+            home.loadpoints.activate()
+            rig.run(1_500.0)
+            val car = assertNotNull(home.loadpoints.points.firstOrNull())
+            when (situation) {
+                DemoCar.UNPLUGGED -> assertFalse(car.pluggedIn)
+                DemoCar.CAR -> assertEquals(EVText.Level.Origin.CAR, home.loadpoints.level(car)?.origin)
+                DemoCar.CAR_OLD -> assertEquals(EVText.Level.Origin.CAR_EARLIER, home.loadpoints.level(car)?.origin)
+                DemoCar.ASSUMED -> assertEquals(EVText.Level.Origin.ASSUMED, home.loadpoints.level(car)?.origin)
+                DemoCar.ESTIMATED, DemoCar.LATE -> assertEquals(EVText.Level.Origin.ESTIMATED, home.loadpoints.level(car)?.origin)
+                DemoCar.NO_GOAL -> assertNull(car.schedule)
+                DemoCar.CHARGING -> assertTrue(car.manualActive)
+                DemoCar.STEPS -> {
+                    // A quarter now, then the night, toward one goal.
+                    assertEquals(EVText.Level.Origin.ESTIMATED, home.loadpoints.level(car)?.origin)
+                    assertTrue(car.planWindows.size == 2 && car.targetSocPct == 100.0)
+                }
+            }
+        }
+    }
+}
+
+/** Save a goal and let the box answer, as the car view's sheet does. */
+fun LoadpointsModel.saveGoalAndWait(lp: Loadpoint, rig: CarFlowTests.Rig, socPct: Double, clock: Int, recurring: Boolean, days: Int) {
+    val task = rig.test.task { saveGoal(lp, socPct = socPct, clock = clock, recurring = recurring, days = days, zone = zone) }
+    rig.run(1_500.0)
+    task.value
 }

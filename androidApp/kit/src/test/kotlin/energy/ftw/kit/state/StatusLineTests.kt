@@ -1,5 +1,6 @@
 package energy.ftw.kit.state
 
+import energy.ftw.demo.SimulatedBox
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.ControlRow
 import energy.ftw.kit.state.StatusLine.Control
@@ -13,13 +14,17 @@ import energy.ftw.kit.strideTo
 import energy.ftw.shared.ReceiptLog
 import energy.ftw.shared.ReceiptLog.Slot
 import energy.ftw.shared.Words.Language
+import energy.ftw.kit.task
 import energy.ftw.wire.protocol.Contract.FID
+import kotlinx.coroutines.test.runTest
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * The status line under Now's title: whether this is now, and who controls
@@ -237,14 +242,157 @@ class StatusLineTests {
 }
 
 /**
- * From `StatusLineSiteTests`: the one test that needs no home. The others
- * run the line against the demo box (`aLiveHomeSaysLiveAndFTWInControl`,
- * `aModeChangeHoldsTheLineUntilTheBoxAnswersThenLetsGo`, `aQuietDemoGoesHollow`,
- * `aQuietStreamSaysAsOfAndHoldsStill`, `aBatteryThatDoesNotFollowIsAskedForAndShown`,
- * `aManualModeSaysYoureInControl`) and come with `:demo`. NowSiteTests and
- * ControlCheckSiteTests hold their rules against a scripted box until then.
+ * The line against a home: the simulated box over the loopback, a mode
+ * change from tap to answer, and the line coming back afterwards.
  */
 class StatusLineSiteTests {
+    @Test
+    fun aLiveHomeSaysLiveAndFTWInControl() = runTest {
+        val rig = DemoRig(this)
+        val site = SiteModel("home", "test", "test", rig.scheduler, backgroundScope, files = null)
+        site.start()
+        val mode = ModeModel(site, backgroundScope)
+        AppWords.withLanguage(Language.EN) {
+            val before = StatusLine.make(StatusLine.facts(site, mode, demo = false, online = true, noCarrier = false, receipt = null))
+            assertEquals("CONNECTING…", before.text)
+            assertEquals(Dot.HOLLOW, before.dot)
+        }
+        site.connect(SimulatedBox.loopback(rig.scheduler))
+        rig.run(3_000.0)
+        AppWords.withLanguage(Language.EN) {
+            val live = StatusLine.make(StatusLine.facts(site, mode, demo = false, online = true, noCarrier = false, receipt = null))
+            assertEquals("LIVE · FTW IN CONTROL", live.text)
+            assertEquals(Dot.LIT, live.dot)
+            // Readings arriving now outrank an old sentence of help.
+            val stillLive = StatusLine.make(StatusLine.facts(site, mode, demo = false, online = true, noCarrier = true, receipt = null))
+            assertEquals("LIVE · FTW IN CONTROL", stillLive.text)
+        }
+    }
+
+    @Test
+    fun aModeChangeHoldsTheLineUntilTheBoxAnswersThenLetsGo() = runTest {
+        val rig = DemoRig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        val mode = home.nodes.mode
+        rig.run(3_000.0)
+        fun now(): StatusLine = AppWords.withLanguage(Language.EN) {
+            StatusLine.make(
+                StatusLine.facts(
+                    home.site, mode, demo = true, online = true, noCarrier = false,
+                    receipt = StatusLine.receipt(mode, nowMs = home.site.scheduler.nowMs),
+                ),
+            )
+        }
+        assertEquals("DEMO · SIMULATED HOME", now().text)
+        // The clock moves only when the test moves it, so the command runs
+        // beside it; the box answers 0.9 s after the tap.
+        val task = task { mode.set("idle") }
+        rig.run(100.0)
+        assertTrue(now().text in listOf("DEMO · SENT ▸", "DEMO · SENT ▸ ACCEPTED ▸"), now().text)
+        rig.run(1_500.0)
+        task.value
+        assertEquals("DEMO · SENT ▸ CONFIRMED", now().text)
+        rig.run(StatusLine.RECEIPT_SHOWN_MS)
+        assertEquals("DEMO · SIMULATED HOME", now().text)
+    }
+
+    /**
+     * The demo's stream goes quiet: the dot goes out and the line says
+     * when, as a real home's does; it lights again when the stream is back.
+     */
+    @Test
+    fun aQuietDemoGoesHollow() = runTest {
+        val rig = DemoRig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        val box = assertNotNull(rig.box)
+        rig.run(3_000.0)
+        fun now(): StatusLine = AppWords.withLanguage(Language.EN) {
+            StatusLine.make(StatusLine.facts(home.site, home.nodes.mode, demo = true, online = true, noCarrier = false, receipt = null))
+        }
+        assertEquals("DEMO · SIMULATED HOME", now().text)
+        assertEquals(Dot.LIT, now().dot)
+        box.mute = true
+        rig.run(5_000.0)
+        assertEquals(Dot.HOLLOW, now().dot)
+        assertTrue(now().text in listOf("DEMO · NOT LIVE · AS OF 11:59", "DEMO · NOT LIVE · AS OF 12:00"), now().text)
+        box.mute = false
+        rig.run(3_000.0)
+        assertEquals("DEMO · SIMULATED HOME", now().text)
+    }
+
+    /**
+     * The stream goes quiet: the dot goes out, and the line says the clock
+     * time of the last reading and holds it while the clock runs.
+     */
+    @Test
+    fun aQuietStreamSaysAsOfAndHoldsStill() = runTest {
+        val rig = DemoRig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        val box = assertNotNull(rig.box)
+        rig.run(3_000.0)
+        fun now(): StatusLine = AppWords.withLanguage(Language.EN) {
+            StatusLine.make(StatusLine.facts(home.site, home.nodes.mode, demo = false, online = true, noCarrier = false, receipt = null))
+        }
+        assertEquals("LIVE · FTW IN CONTROL", now().text)
+        box.mute = true
+        rig.run(5_000.0)
+        val quiet = now()
+        assertEquals(Dot.HOLLOW, quiet.dot)
+        // The oldest reading on screen: the box read its devices a moment
+        // before the last frame, which left at 12:00:03.
+        assertTrue(quiet.text in listOf("NOT LIVE · AS OF 11:59 · FTW IN CONTROL", "NOT LIVE · AS OF 12:00 · FTW IN CONTROL"), quiet.text)
+        rig.run(20_000.0)
+        assertEquals(quiet, now())
+        box.mute = false
+        rig.run(3_000.0)
+        assertEquals("LIVE · FTW IN CONTROL", now().text)
+    }
+
+    /**
+     * A manual mode is the household's own choice: the line says so.
+     * The box's answer is read while a bar is on screen, and only again
+     * when it may have changed: a steady home asks a few times a minute
+     * at most, never on a timer.
+     */
+    @Test
+    fun aBatteryThatDoesNotFollowIsAskedForAndShown() = runTest {
+        val rig = DemoRig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        val box = assertNotNull(rig.box)
+        box.batteryNotFollowing = true
+        rig.run(1_500.0)
+        home.control.activate()
+        rig.run(1_500.0)
+        assertTrue(home.control.attention.map { it.reason }.any { it == "power_wrong_direction" || it == "no_power_response" })
+        val control = StatusLine.control(home.site, home.nodes.mode, attention = home.control.attention)
+        if (control is Control.Attention) {
+            assertEquals(1, control.rows.size)
+        } else {
+            fail("the line does not say the battery needs a look")
+        }
+        val reads = box.receivedRequests.count { it == "GET /api/status" }
+        assertTrue(reads >= 1)
+        rig.run(30_000.0, step = 250.0)
+        val later = box.receivedRequests.count { it == "GET /api/status" }
+        assertTrue(later - reads <= 3, "the answer was read ${later - reads} times in 30 s")
+        // Looking again a minute on asks again, and a battery that follows
+        // gives the line back.
+        home.control.deactivate()
+        // Nobody looks: the answer no longer speaks for now.
+        assertTrue(home.control.attention.isEmpty())
+        box.batteryNotFollowing = false
+        rig.run(61_000.0, step = 500.0)
+        home.control.activate()
+        rig.run(1_500.0)
+        assertTrue(home.control.attention.isEmpty())
+        assertEquals(Control.Ftw, StatusLine.control(home.site, home.nodes.mode, attention = home.control.attention))
+        home.control.deactivate()
+    }
+
     @Test
     fun movedPowerAndAWaitingDeviceAskAgain() {
         val bat = FID.BATTERY_W
@@ -260,5 +408,18 @@ class StatusLineSiteTests {
         assertNull(ControlCheck.followUpMs(listOf(idle)))
         assertEquals(ControlCheck.RESPONDS_MS, ControlCheck.followUpMs(listOf(idle, waiting)))
         assertEquals(ControlCheck.CAR_RESPONDS_MS, ControlCheck.followUpMs(listOf(waiting, car)))
+    }
+
+    @Test
+    fun aManualModeSaysYoureInControl() = runTest {
+        val rig = DemoRig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        rig.run(3_000.0)
+        assertEquals(Control.Ftw, StatusLine.control(home.site, home.nodes.mode))
+        val task = task { home.nodes.mode.set("idle") }
+        rig.run(2_000.0)
+        task.value
+        assertEquals(Control.You, StatusLine.control(home.site, home.nodes.mode))
     }
 }

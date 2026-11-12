@@ -39,9 +39,9 @@ import kotlin.test.assertTrue
 
 /**
  * New on Android: the chargers' model and Now's two watches against
- * [ScriptedBox], until the simulated box brings the iPhone's CarFlowTests,
- * PlanPushTests and AppModelTests. These hold what those prove that a
- * scripted box can show: what the home file keeps and a cold start paints,
+ * [ScriptedBox], beside the iPhone's CarFlowTests, PlanPushTests and
+ * AppModelTests through the demo box. These hold what a scripted box can
+ * show frame by frame: what the home file keeps and a cold start paints,
  * a pushed plan taken without a read, the receipt walked on its evidence,
  * the goal's body, folded level taps, and the watches' periods.
  */
