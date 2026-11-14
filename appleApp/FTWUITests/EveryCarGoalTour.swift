@@ -31,6 +31,12 @@ final class EveryCarGoalTour: XCTestCase {
         if let look { args += ["-appearance", look] }
         app.launchArguments = args + more
         app.launch()
+        // A launch has at times opened on pairing, as if without its
+        // arguments: once more.
+        if !app.tabBars.firstMatch.waitForExistence(timeout: 15) {
+            app.terminate()
+            app.launch()
+        }
         return app
     }
 
