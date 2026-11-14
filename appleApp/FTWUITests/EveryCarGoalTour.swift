@@ -2,8 +2,8 @@ import XCTest
 
 /// Every car's goal, also for a car that is away (xorath, 14 Nov 2026: his
 /// wife's car, off the charger, had no way to its goal). With two cars the
-/// car view's title lists them, and each car's page in Settings › Cars
-/// opens its goal. The tour that photographs it is skipped unless asked
+/// car's name over the ring is a menu of them, and each car's page in
+/// Settings › Cars opens its goal. The tour that photographs it is skipped unless asked
 /// for:
 ///
 ///     TEST_RUNNER_FTW_SHOTS=1 TEST_RUNNER_FTW_LOOK=light xcodebuild test … \
@@ -51,19 +51,17 @@ final class EveryCarGoalTour: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
     }
 
-    /// The car view's title, which opens the list of cars.
+    /// The car's name over the ring, which opens the list of cars.
     @MainActor
-    private func title(_ app: XCUIApplication) -> XCUIElement {
-        let bar = app.navigationBars.firstMatch
-        XCTAssertTrue(bar.waitForExistence(timeout: 15))
-        let button = bar.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Car", "Bilen")).firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 10), "the title opens no list of cars")
+    private func names(_ app: XCUIApplication) -> XCUIElement {
+        let button = app.buttons["car.pick"]
+        XCTAssertTrue(button.waitForExistence(timeout: 15), "the car's name opens no list of cars")
         return button
     }
 
     @MainActor
     private func pick(_ app: XCUIApplication, _ name: String) {
-        title(app).tap()
+        names(app).tap()
         let item = app.buttons["car.pick.\(Self.zoe)"].exists ? app.buttons["car.pick.\(Self.zoe)"] : app.buttons[name]
         XCTAssertTrue(item.waitForExistence(timeout: 5), "\(name) is not in the list")
         item.tap()
@@ -74,10 +72,10 @@ final class EveryCarGoalTour: XCTestCase {
     @MainActor
     func testTheTitlePicksTheCarThatIsAwayAndItsGoal() throws {
         let app = launch(["-FTWTab", "car"])
-        XCTAssertTrue(app.staticTexts["car.name"].waitForExistence(timeout: 15))
-        XCTAssertEqual(app.staticTexts["car.name"].label, "Model Y")
+        XCTAssertEqual(names(app).label, "Model Y")
         pick(app, "Zoe")
-        XCTAssertTrue(text(app, "Zoe").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["car.pick"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["car.pick"].label, "Zoe")
         XCTAssertTrue(app.staticTexts["car.charger"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["car.charger"].label, "Not plugged in")
         // Zoe has no goal: the suggested one, in one tap.
@@ -118,9 +116,9 @@ final class EveryCarGoalTour: XCTestCase {
         let tag = "\(look ?? "dark")\(large ? "-large" : "")\(lang == "sv" ? "-sv" : "")"
 
         var app = launch(["-FTWTab", "car"], lang: lang, look: look, large: large)
-        XCTAssertTrue(app.staticTexts["car.name"].waitForExistence(timeout: 15))
+        let menu = names(app)
         Thread.sleep(forTimeInterval: 3)
-        title(app).tap()
+        menu.tap()
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "1-title-lists-cars-\(tag)")
         let item = app.buttons["car.pick.\(Self.zoe)"].exists ? app.buttons["car.pick.\(Self.zoe)"] : app.buttons["Zoe"]

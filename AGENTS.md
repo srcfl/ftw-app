@@ -199,10 +199,10 @@ native, and smooth enough to impress.
   a cog; named Home it read as the start page, xorath, 11 Nov 2026). Each keeps its own
   stack, and a second tap on a tab takes it to its top. The car on the ring
   opens the car view, with Charge now at its foot (xorath, 6 Nov 2026).
-  With more than one car, the car view's title lists them all, so a car
-  that is away is one tap from its goal, and each car's page in Settings ›
-  Cars opens its goal too (xorath, 14 Nov 2026: his wife's car, away,
-  had no way to its goal).
+  With more than one car, the car's name over the ring is a menu of them
+  all, so a car that is away is one tap from its goal, and each car's page
+  in Settings › Cars opens its goal too (xorath, 14 Nov 2026: his wife's
+  car, away, had no way to its goal).
   History tells today: the savings, then a row per node with its energy in
   words and its day drawn midnight to midnight on one shared axis, each
   into that node's view on Today. Settings holds what the title's menu and the

@@ -19,8 +19,8 @@ struct CarView: View {
     let home: HomeModels
     let id: String?
     @State private var editingGoal = false
-    /// A car picked from the title's menu, also one that is away, so every
-    /// car's goal is a tap away.
+    /// A car picked by its name over the ring, also one that is away, so
+    /// every car's goal is a tap away.
     @State private var picked: String?
     /// The plan pans, reads or zooms: the page holds still.
     @State private var chartHolds = false
@@ -66,7 +66,9 @@ struct CarView: View {
                         .padding(.bottom, 28)
                 }
                 if let car {
-                    CarHero(car: car, cars: cars, site: home.site, zone: model.zone, editGoal: editGoal)
+                    CarHero(car: car, cars: cars, site: home.site, zone: model.zone, editGoal: editGoal) { id in
+                        withAnimation(Theme.spring) { picked = id }
+                    }
                         .padding(.horizontal, 20)
                     // What the car does now, and when it is ready or why not.
                     ChargerLine(car: car, lp: lp, model: model, cars: cars, site: home.site)
@@ -155,24 +157,6 @@ struct CarView: View {
         .animation(Theme.spring, value: cars.cars)
         .navigationTitle(L("Car"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarTitleMenu {
-            // Every car the box keeps, the one shown ticked. Empty with one
-            // car, so the title is plain.
-            if cars.keepsCars, cars.cars.count > 1 {
-                ForEach(cars.ordered) { other in
-                    Button {
-                        withAnimation(Theme.spring) { picked = other.id }
-                    } label: {
-                        if other.id == car?.id {
-                            Label(other.shownName, systemImage: "checkmark")
-                        } else {
-                            Text(other.shownName)
-                        }
-                    }
-                    .accessibilityIdentifier("car.pick.\(other.id)")
-                }
-            }
-        }
         .refreshable {
             try? await model.loadChargers()
             if cars.keepsCars { try? await cars.load() }
