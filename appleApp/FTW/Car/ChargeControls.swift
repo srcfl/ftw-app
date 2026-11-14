@@ -97,6 +97,9 @@ struct SpeedBlock: View {
             }
             .font(.footnote.monospacedDigit())
             .foregroundStyle(Theme.ink2)
+            // Its ends stay small, so the track keeps its length; the figure
+            // over it says the speed at full size.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .tint(Theme.ink)
             .disabled(model.holdSending(lp))
             .accessibilityValue(ChargeText.speed(lp, amps: amps))
@@ -127,6 +130,7 @@ struct BatteryBlock: View {
     let nowMs: Double
     @State private var reservePct = ChargeText.reserveStart
     @State private var durationS = ChargeText.durationStart
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let on = lp.boostActive
@@ -146,6 +150,7 @@ struct BatteryBlock: View {
                 } else {
                     HStack(spacing: 10) {
                         Text(AppWords.percent(Double(reservePct)))
+                            .fixedSize()
                             .contentTransition(.numericText(value: Double(reservePct)))
                         Stepper(ChargeWords.text("Keep at least"), value: $reservePct, in: (ChargeText.reserves.first ?? 5)...(ChargeText.reserves.last ?? 95), step: 5)
                             .labelsHidden()
@@ -203,19 +208,22 @@ struct BatteryBlock: View {
         .sensoryFeedback(trigger: model.outcome(boost: lp)?.tone) { _, tone in LevelBlock.feedback(tone) }
     }
 
-    /// A label and its value or control, the same height either way.
+    /// A label and its value or control, the same height either way; at
+    /// the accessibility sizes the label stands over it, so neither wraps.
     private func row<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return layout {
             Text(label)
                 .font(.subheadline)
                 .foregroundStyle(Theme.ink2)
                 .contentTransition(.opacity)
-            Spacer(minLength: 8)
+            if !stacked { Spacer(minLength: 8) }
             content()
                 .font(.subheadline.weight(.semibold).monospacedDigit())
                 .foregroundStyle(Theme.ink)
         }
-        .frame(minHeight: 44)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
