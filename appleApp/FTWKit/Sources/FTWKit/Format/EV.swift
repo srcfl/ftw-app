@@ -1015,6 +1015,18 @@ public enum EVText {
         public enum Ask: Equatable, Sendable {
             case level(Double)
             case chargeNow, pause, resume
+            /// The car's "Only spare solar", on or off.
+            case surplusOnly(Bool)
+            /// The home battery's help for the car, started or stopped.
+            case boost(Bool)
+
+            /// Whether lane 0 can show it done: the car drawing or still.
+            public var measurable: Bool {
+                switch self {
+                case .chargeNow, .pause, .resume: return true
+                case .level, .surplusOnly, .boost: return false
+                }
+            }
         }
 
         public enum Result: Equatable, Sendable {
@@ -1093,10 +1105,11 @@ public enum EVText {
     /// The receipt log for one command: SENT at once, ACCEPTED on the box's
     /// `cmd.ack`, MEASURED once lane 0 shows the car doing what was asked,
     /// CONFIRMED on `cmd.result`. A refusal, or a change that came first,
-    /// takes the last slot with the reason. A level has no MEASURED.
+    /// takes the last slot with the reason. A level, the solar switch and
+    /// the battery have no MEASURED.
     public static func receipt(_ step: Step, _ lp: Loadpoint?) -> ReceiptLog {
         var r = ReceiptLog(accepted: step.acked, measured: step.measured)
-        if case .level = step.ask { r.slots = [.sent, .accepted, .confirmed] }
+        if !step.ask.measurable { r.slots = [.sent, .accepted, .confirmed] }
         switch step.result {
         case .applied?: r.confirmed = true
         case .refused(let why)?: r.refused = why
@@ -1109,6 +1122,8 @@ public enum EVText {
     static func outcomeText(_ step: Step, _ lp: Loadpoint?) -> String {
         if case .refused(let why)? = step.result { return why }
         switch step.ask {
+        case .surplusOnly, .boost:
+            return ChargeText.outcomeText(step, lp)
         case .level(let asked):
             let pct = AppWords.percent(asked)
             switch step.result {

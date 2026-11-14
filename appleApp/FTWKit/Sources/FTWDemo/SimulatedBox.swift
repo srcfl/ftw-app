@@ -69,6 +69,8 @@ public final class SimulatedBox {
     /// car in or out). Nil outside the demo.
     public private(set) static weak var current: SimulatedBox?
     public private(set) var receivedCommands: [String] = []
+    /// The last command's arguments, as sent.
+    public private(set) var lastCommandArgs: CBOR?
     /// Every API request, as "METHOD /path", so a test can count reads.
     public private(set) var receivedRequests: [String] = []
     /// Every request frame in the order it came: `hist.query`, `plan.get`,
@@ -410,6 +412,7 @@ public final class SimulatedBox {
         let op = body["op"]?.string ?? ""
         let args = body["args"] ?? CBOR.emptyMap
         receivedCommands.append(op)
+        lastCommandArgs = args
         if let notAfter = body["notValidAfterMs"]?.double, notAfter < uptimeMs {
             result(cmdId, "expired", error: ("E_CMD_EXPIRED", []))
             return
@@ -483,11 +486,16 @@ public final class SimulatedBox {
             } else if house.manualHoldW != nil || house.surplusOnly {
                 result(cmdId, "rejected", error: ("E_UNAVAILABLE", [("op", .text(op))]))
                 return
+            } else if !house.carPluggedIn {
+                result(cmdId, "rejected", error: ("E_UNAVAILABLE", [("op", .text(op))]))
+                return
             } else {
                 house.boostReserve = (args["min_battery_soc_pct"]?.double ?? 30) / 100
                 house.boostUntilMs = scheduler.nowMs + (args["duration_s"]?.double ?? 3_600) * 1000
+                house.lastBoostStop = nil
             }
-            result(cmdId, "applied")
+            // Read back, as Core does: 1 while it runs, 0 once stopped.
+            result(cmdId, "applied", observed: house.boostUntilMs == nil ? 0 : 1)
         case Contract.opLoadpointSocSet:
             guard house.carPluggedIn else {
                 result(cmdId, "rejected", error: ("E_UNAVAILABLE", [("op", .text(op)), ("reason", .text("unplugged"))]))
