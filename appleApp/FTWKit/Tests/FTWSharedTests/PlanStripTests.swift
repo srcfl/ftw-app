@@ -405,6 +405,57 @@ import Testing
         #expect(PlanGlance.moved(from: old, to: none, atMs: at(12, 20, 5), calendar: calendar) == "New plan 20:05: no longer car charges 01:00.")
     }
 
+    /// At 20:05 the battery is discharging, so that run starts now in
+    /// both plans. The morning's run is the one that moved, and the line
+    /// says so (the demo at 08:00: a bolder style moved the evening's run
+    /// from 16:15 to 16:00 and nothing said it).
+    @Test func aLaterRunThatMovedIsSaidToo() {
+        let old = glance.night()
+        func discharging(_ from: Double, _ to: Double) -> PlanEntry {
+            var entry = old
+            entry.battery = entry.battery?.map { s in
+                var s = s
+                if s.startMs >= from && s.startMs < to { s.batteryW = -1_500 }
+                return s
+            }
+            return entry
+        }
+        let earlier = discharging(at(13, 5, 30), at(13, 6))
+        #expect(PlanGlance.moved(from: old, to: earlier, atMs: at(12, 20, 5), calendar: calendar) == "New plan 20:05: discharges 05:30 instead of 06:00.")
+        #expect(PlanGlance.moved(from: earlier, to: old, atMs: at(12, 20, 5), calendar: calendar) == "New plan 20:05: discharges 06:00 instead of 05:30.")
+        // A run added after the one under way is new; the one under way
+        // and the morning's stayed.
+        let added = discharging(at(13, 3), at(13, 3, 30))
+        #expect(PlanGlance.moved(from: old, to: added, atMs: at(12, 20, 5), calendar: calendar) == "New plan 20:05: discharges 03:00.")
+        #expect(PlanGlance.moved(from: added, to: old, atMs: at(12, 20, 5), calendar: calendar) == "New plan 20:05: no longer discharges 03:00.")
+    }
+
+    /// A run that starts as before and ends at another time moved too (the
+    /// demo on 15 September at 14:00: a bolder style ran the evening's
+    /// discharge to 21:30 instead of 21:00). An end past the twelve hours
+    /// is not on screen, so it says nothing.
+    @Test func aRunThatEndsAtAnotherTimeIsSaid() {
+        func night(dischargingFrom from: Double, to: Double) -> PlanEntry {
+            var entry = glance.night()
+            entry.battery = entry.battery?.map { s in
+                var s = s
+                if s.startMs >= from && s.startMs < to { s.batteryW = -1_500 }
+                return s
+            }
+            return entry
+        }
+        let old = glance.night()
+        // The run under way, 20:00–21:15, now runs to 21:45.
+        let longer = night(dischargingFrom: at(12, 21, 15), to: at(12, 21, 45))
+        #expect(PlanGlance.moved(from: old, to: longer, atMs: at(12, 20, 5), calendar: calendar) == "New plan 20:05: discharges until 21:45 instead of 21:15.")
+        #expect(PlanGlance.moved(from: longer, to: old, atMs: at(12, 20, 5), calendar: calendar) == "New plan 20:05: discharges until 21:15 instead of 21:45.")
+        // The morning's run ends 08:15 or 08:30, both after 08:05, where
+        // the twelve hours from 20:05 end.
+        let late = night(dischargingFrom: at(13, 8), to: at(13, 8, 15))
+        let later = night(dischargingFrom: at(13, 8), to: at(13, 8, 30))
+        #expect(PlanGlance.moved(from: late, to: later, atMs: at(12, 20, 5), calendar: calendar) == nil)
+    }
+
     /// Only the quarters a new plan changed cross-fade; a strip that moved
     /// on by a quarter is the clock, not a new plan.
     @Test func onlyTheMovedQuartersChange() {
