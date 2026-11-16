@@ -33,7 +33,7 @@ final class BoxUpdateTour: XCTestCase {
         let row = app.buttons["settings.version"]
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no version row in Settings")
         // The row is one button; its label carries the newer version.
-        let ready = sv ? "v0.165.0-beta.1 finns" : "v0.165.0-beta.1 is ready"
+        let ready = sv ? "v0.165.0\u{2011}beta.1 finns" : "v0.165.0\u{2011}beta.1 is ready"
         if state.isEmpty || state == "fails" {
             let offered = expectation(for: NSPredicate(format: "label CONTAINS %@", ready), evaluatedWith: row)
             wait(for: [offered], timeout: 15)
@@ -48,19 +48,19 @@ final class BoxUpdateTour: XCTestCase {
             Thread.sleep(forTimeInterval: 3)
             shoot(app, "\(prefix(state, lang))page")
             if state == "askFirst" {
-                XCTAssertTrue(app.buttons["version.check"].exists, "no button to check with Face ID")
+                XCTAssertTrue(reveal(app.buttons["version.check"], in: app, timeout: 10, up: true), "no button to check with Face ID")
             } else {
                 XCTAssertFalse(update.exists, "a box that does not take the update shows the button")
             }
             return
         }
-        XCTAssertTrue(update.waitForExistence(timeout: 15), "no Update FTW button")
+        XCTAssertTrue(reveal(update, in: app, timeout: 20, up: true), "no Update FTW button")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "\(prefix(state, lang))page")
         app.swipeUp()
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "\(prefix(state, lang))notes")
-        app.swipeDown()
+        XCTAssertTrue(reveal(update, in: app, timeout: 10, up: false), "the Update FTW button went away")
         update.tap()
 
         Thread.sleep(forTimeInterval: 3.5)
@@ -71,27 +71,44 @@ final class BoxUpdateTour: XCTestCase {
             ? ["Boxen startar om. Telefonen ansluter igen av sig själv.", "Väntar på boxen. Telefonen ansluter igen av sig själv."]
             : ["Your box is restarting. This phone reconnects by itself.", "Waiting for your box. This phone reconnects by itself."]
         let away = app.staticTexts.matching(NSPredicate(format: "label IN %@", gone)).firstMatch
-        XCTAssertTrue(away.waitForExistence(timeout: 30), "the page never said the box is away")
+        XCTAssertTrue(reveal(away, in: app, timeout: 30, up: false), "the page never said the box is away")
         shoot(app, "\(prefix(state, lang))restarting")
 
         if state == "fails" {
-            let back = app.staticTexts[sv ? "v0.165.0-beta.1 startade inte, så boxen gick tillbaka till v0.164.0-beta.1."
-                                          : "v0.165.0-beta.1 did not start, so your box went back to v0.164.0-beta.1."]
-            XCTAssertTrue(back.waitForExistence(timeout: 40), "the page never said the box went back")
+            // Versions in a sentence carry a non-breaking hyphen.
+            let back = app.staticTexts[sv ? "v0.165.0\u{2011}beta.1 startade inte, så boxen gick tillbaka till v0.164.0\u{2011}beta.1."
+                                          : "v0.165.0\u{2011}beta.1 did not start, so your box went back to v0.164.0\u{2011}beta.1."]
+            XCTAssertTrue(reveal(back, in: app, timeout: 40, up: false), "the page never said the box went back")
             Thread.sleep(forTimeInterval: 2)
             shoot(app, "\(prefix(state, lang))failed")
-            XCTAssertTrue(update.waitForExistence(timeout: 10), "no button to try the version again")
+            XCTAssertTrue(reveal(update, in: app, timeout: 15, up: true), "no button to try the version again")
             update.tap()
         }
-        let done = app.staticTexts[sv ? "v0.165.0-beta.1 körs på boxen." : "v0.165.0-beta.1 runs on your box."]
-        XCTAssertTrue(done.waitForExistence(timeout: 60), "the page never said the new version runs")
+        let done = app.staticTexts[sv ? "v0.165.0\u{2011}beta.1 körs på boxen." : "v0.165.0\u{2011}beta.1 runs on your box."]
+        XCTAssertTrue(reveal(done, in: app, timeout: 60, up: false), "the page never said the new version runs")
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "\(prefix(state, lang))done")
         XCTAssertFalse(update.exists, "the button stays after the update")
     }
 
+    /// Wait for an element, scrolling now and then: a list builds only the
+    /// rows on screen, and at the largest text size most are not.
+    @MainActor
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, timeout: TimeInterval, up: Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        var tries = 0
+        while Date() < end {
+            if element.exists, element.isHittable { return true }
+            tries += 1
+            if tries % 2 == 0 { up ? app.swipeUp() : app.swipeDown() }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        return element.exists
+    }
+
     private func prefix(_ state: String, _ lang: String) -> String {
         (state.isEmpty ? "" : "\(state)-") + (lang == "en" ? "" : "\(lang)-")
+            + (ProcessInfo.processInfo.environment["FTW_TEXT"].map { _ in "large-" } ?? "")
     }
 
     @MainActor

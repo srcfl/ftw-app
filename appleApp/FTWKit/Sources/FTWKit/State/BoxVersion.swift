@@ -570,9 +570,16 @@ public enum UpdateWords {
         var out = text(en)
         for a in args {
             guard let r = out.range(of: "%@") else { break }
-            out.replaceSubrange(r, with: a)
+            out.replaceSubrange(r, with: whole(a))
         }
         return out
+    }
+
+    /// A version keeps to one line: "v0.164.0-beta.1" breaks nowhere,
+    /// with a non-breaking hyphen.
+    public static func whole(_ a: String) -> String {
+        guard a.first == "v" || a.first?.isNumber == true, a.contains(where: \.isNumber) else { return a }
+        return a.replacingOccurrences(of: "-", with: "\u{2011}")
     }
 
     static let sv: [String: String] = [

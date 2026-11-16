@@ -88,6 +88,14 @@ import FTWShared
         }
     }
 
+    /// A version in a sentence breaks nowhere; other words keep theirs.
+    @Test func aVersionKeepsToOneLine() {
+        #expect(UpdateWords.whole("v0.164.0-beta.1") == "v0.164.0\u{2011}beta.1")
+        #expect(UpdateWords.whole("0.164.0-beta.1") == "0.164.0\u{2011}beta.1")
+        #expect(UpdateWords.whole("Home-made") == "Home-made")
+        #expect(UpdateWords.whole("12.3\u{00A0}MB") == "12.3\u{00A0}MB")
+    }
+
     @Test func releaseNotesJoinWrappedLines() {
         let md = "## Changes in this beta\n\n### Patch Changes\n\n- A battery boost keeps running while the main fuse\n  holds the car back.\n- Second item.\n\nA closing paragraph\nover two lines."
         #expect(ReleaseNotes.blocks(md) == [
@@ -184,7 +192,7 @@ import FTWShared
         #expect(version.offer == .current)
         #expect(version.steps.map(\.mark) == [.done, .done, .done])
         AppWords.$language.withValue(.en) {
-            #expect(version.headline == "v0.165.0-beta.1 runs on your box.")
+            #expect(version.headline == "v0.165.0\u{2011}beta.1 runs on your box.")
         }
         // The box was asked once, and its status no longer read.
         #expect(box.receivedRequests.filter { $0 == "POST /api/version/update" }.count == 1)
@@ -204,7 +212,7 @@ import FTWShared
         #expect(version.running == "v0.164.0-beta.1")
         #expect(version.offer == .retry("v0.165.0-beta.1"))
         AppWords.$language.withValue(.en) {
-            #expect(version.headline == "v0.165.0-beta.1 did not start, so your box went back to v0.164.0-beta.1.")
+            #expect(version.headline == "v0.165.0\u{2011}beta.1 did not start, so your box went back to v0.164.0\u{2011}beta.1.")
         }
 
         // "Try this version again" sends retry, and the box takes it.

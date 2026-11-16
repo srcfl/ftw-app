@@ -11,7 +11,7 @@ struct BoxVersionRow: View {
     var body: some View {
         NavigationLink { BoxVersionView(version: version) } label: {
             LabeledContent {
-                Text(verbatim: version.running ?? "v0.000.0")
+                Text(verbatim: UpdateWords.whole(version.running ?? "v0.000.0"))
                     .redacted(reason: version.running == nil ? .placeholder : [])
                     .contentTransition(.opacity)
             } label: {
@@ -65,12 +65,12 @@ struct BoxVersionView: View {
     private var runs: some View {
         Section {
             LabeledContent(U("Runs now")) {
-                Text(verbatim: version.running ?? "v0.000.0")
+                Text(verbatim: UpdateWords.whole(version.running ?? "v0.000.0"))
                     .redacted(reason: version.running == nil ? .placeholder : [])
                     .contentTransition(.numericText())
             }
             if let newer = version.offer?.newer, version.run?.outcome == nil {
-                LabeledContent(U("Newer version"), value: newer)
+                LabeledContent(U("Newer version"), value: UpdateWords.whole(newer))
             }
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
