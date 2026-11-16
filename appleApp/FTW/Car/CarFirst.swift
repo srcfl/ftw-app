@@ -361,6 +361,15 @@ struct CarGoalBlock: View {
                 if cars.fromCache, let at = cars.readAtMs {
                     Hint(AppWords.format("Last known %@.", AppWords.clock(at, zone: zone)), tone: Theme.ink2)
                 }
+                // The car's own choice, with its goal, wherever it is
+                // plugged in. Without a goal FTW charges from spare solar
+                // anyway, so the switch stands only beside one.
+                if site.canConfigure {
+                    SurplusSwitch(on: cars.surplusOnly(car), sending: cars.surplusSending(car), receipt: cars.receipt(surplus: car), outcome: cars.outcome(surplus: car)) { on in
+                        Task { await cars.setSurplusOnly(car, on) }
+                    }
+                    .disabled(!site.heardFromBox)
+                }
             } else {
                 Text(L("No goal yet. Without one, FTW only charges from spare solar."))
                     .font(.subheadline)

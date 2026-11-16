@@ -298,18 +298,32 @@ extension SimulatedBox {
                 cars = list
             }
             result(cmdId, "applied", observed: soc, extra: [("car", Self.cbor(car(list[i])))])
+        case Contract.opCarGoalSet where id.isEmpty && args["charger_id"] != nil:
+            // A session whose car the box does not know: its own choice,
+            // until unplug, never a car's.
+            guard args["charger_id"]?.string == "garage" else { return refuse("E_NOT_FOUND", "charger") }
+            guard house.carPluggedIn, pluggedCarID == nil else { return refuse("E_PRECONDITION", "session") }
+            if let surplus = args["surplus_only"]?.bool { house.surplusOnly = surplus }
+            result(cmdId, "applied", extra: [("charger", chargerCBOR())])
+            replan()
         case Contract.opCarGoalSet:
             guard let i = list.firstIndex(where: { $0.id == id }) else { return refuse("E_NOT_FOUND", "car") }
+            // As Core: the goal moves only when one is given or cleared, so
+            // `surplus_only` alone leaves it as it is.
             var goal = list[i].goal
-            if args["clear"]?.bool == true { goal = nil }
+            var setsGoal = false
+            if args["clear"]?.bool == true { goal = nil; setsGoal = true }
             if let target = args["target"]?.double, let ready = args["ready_by_min"]?.int {
                 goal = Car.Goal(targetPermille: Int((target * 1000).rounded()), readyByMin: ready, days: args["days"]?.int ?? 0, finishAtLimit: args["finish_at_limit"]?.bool ?? false)
+                setsGoal = true
             }
             if let surplus = args["surplus_only"]?.bool { list[i].surplusOnly = surplus }
-            list[i].goal = goal
+            if setsGoal { list[i].goal = goal }
             cars = list
             if id == pluggedCarID {
-                house.schedule = goal.map { (Double($0.targetPermille) / 1000, $0.readyByMin, $0.days != 0, $0.days == Car.Goal.everyDay ? 0 : $0.days, house.schedule?.surplusUnlock ?? 0) }
+                if setsGoal {
+                    house.schedule = goal.map { (Double($0.targetPermille) / 1000, $0.readyByMin, $0.days != 0, $0.days == Car.Goal.everyDay ? 0 : $0.days, house.schedule?.surplusUnlock ?? 0) }
+                }
                 if let surplus = args["surplus_only"]?.bool { house.surplusOnly = surplus }
                 replan()
             }

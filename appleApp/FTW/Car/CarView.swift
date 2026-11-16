@@ -13,7 +13,9 @@ import SwiftUI
 /// the thumb is and in the same places whatever the car does, with the
 /// receipt log under them: SENT ▸ ACCEPTED ▸ MEASURED ▸ CONFIRMED, each
 /// slot lit on its own evidence. The screen shows intent at once and a
-/// result only once the box has confirmed it.
+/// result only once the box has confirmed it. On an owner's phone "Only
+/// spare solar" stands with the goal, and the page ends, just over the bar,
+/// with Charge now's speed and the home battery's help (`ChargeControls`).
 struct CarView: View {
     let app: AppModel
     let home: HomeModels
@@ -78,6 +80,12 @@ struct CarView: View {
                     CarLevelBlock(car: car, cars: cars, canControl: cars.canControl)
                         .padding(.horizontal, 20)
                         .padding(.top, 28)
+                    if let lp, lp.pluggedIn, home.site.canConfigure {
+                        ChargeControls(lp: lp, model: model, surplusOnly: cars.surplusOnly(car), hasBattery: home.site.socPercent != nil, nowMs: home.site.minuteMs)
+                            .disabled(!home.site.heardFromBox)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 28)
+                    }
                     if app.isDemo, let demo = lp ?? model.points.first {
                         DemoBlock(lp: demo, model: model)
                             .padding(.horizontal, 20)
@@ -111,6 +119,12 @@ struct CarView: View {
                         .disabled(!home.site.heardFromBox)
                         .padding(.horizontal, 20)
                         .padding(.top, 28)
+                    if lp.pluggedIn, home.site.canConfigure {
+                        ChargeControls(lp: lp, model: model, surplusOnly: model.surplusOnly(lp), hasBattery: home.site.socPercent != nil, nowMs: home.site.minuteMs)
+                            .disabled(!home.site.heardFromBox)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 28)
+                    }
                     if app.isDemo {
                         DemoBlock(lp: lp, model: model)
                             .padding(.horizontal, 20)
@@ -431,6 +445,10 @@ private struct GoalBlock: View {
                 if canControl {
                     Button(L("Change")) { editing = true }
                         .buttonStyle(.glass)
+                    SurplusSwitch(on: model.surplusOnly(lp), sending: model.surplusSending(lp), receipt: model.receipt(surplus: lp), outcome: model.outcome(surplus: lp)) { on in
+                        Task { await model.setSurplusOnly(lp, on) }
+                    }
+                    .padding(.top, 8)
                 }
             } else {
                 Text(L("No goal yet. Without one, FTW only charges from spare solar."))
@@ -530,7 +548,7 @@ struct ControlBar: View {
         case .chargeNow: return .chargeNow
         case .pause: return .pause
         case .resume: return .plan
-        case .level: return nil
+        case .level, .surplusOnly, .boost: return nil
         }
     }
 
@@ -678,7 +696,7 @@ struct CommandReceipt: View {
 
 /// The room a receipt takes, its line and two lines of text, laid out as
 /// `CommandReceipt` lays them out and left empty.
-private struct ReceiptSpace: View {
+struct ReceiptSpace: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             ReceiptRow(receipt: ReceiptLog())
