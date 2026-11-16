@@ -21,6 +21,9 @@ struct CarView: View {
     let home: HomeModels
     let id: String?
     @State private var editingGoal = false
+    /// A car picked by its name over the ring, also one that is away, so
+    /// every car's goal is a tap away.
+    @State private var picked: String?
     /// The plan pans, reads or zooms: the page holds still.
     @State private var chartHolds = false
     @State private var chartTouch = DialTouch()
@@ -35,6 +38,7 @@ struct CarView: View {
     /// which car is on it. Nil for a plug-in the box cannot name.
     private var car: Car? {
         guard cars.keepsCars else { return nil }
+        if let c = cars.car(picked) { return c }
         if let c = cars.car(id) { return c }
         if let id, let lp = model.points.first(where: { $0.id == id }) { return cars.car(on: lp) }
         guard id == nil, cars.asking.isEmpty else { return nil }
@@ -64,7 +68,9 @@ struct CarView: View {
                         .padding(.bottom, 28)
                 }
                 if let car {
-                    CarHero(car: car, cars: cars, site: home.site, zone: model.zone, editGoal: editGoal)
+                    CarHero(car: car, cars: cars, site: home.site, zone: model.zone, editGoal: editGoal) { id in
+                        withAnimation(Theme.spring) { picked = id }
+                    }
                         .padding(.horizontal, 20)
                     // What the car does now, and when it is ready or why not.
                     ChargerLine(car: car, lp: lp, model: model, cars: cars, site: home.site)

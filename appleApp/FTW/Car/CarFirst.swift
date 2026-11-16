@@ -14,24 +14,71 @@ func C(_ en: String) -> String { CarWords.text(en) }
 /// the level comes from and how old it is, and the limit the car reported.
 /// The level is a reading, never live: violet without glow, held still,
 /// ink when FTW assumes it. A tap on it opens the goal, where a tester
-/// first looked for it.
+/// first looked for it. With more than one car the name is a menu of them
+/// all, so a car that is away is one tap from its goal (xorath, 14 Nov
+/// 2026).
 struct CarHero: View {
     let car: Car
     let cars: CarsModel
     let site: SiteModel
     let zone: TimeZone
     var editGoal: (() -> Void)?
+    /// Show another car, by its id.
+    var pick: ((String) -> Void)?
     @ScaledMetric(relativeTo: .largeTitle) private var ringSize: CGFloat = 196
     @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 52
 
     var body: some View {
-        if let editGoal {
-            Button(action: editGoal) { hero }
-                .buttonStyle(.plain)
-                .accessibilityHint(C("Change the goal"))
-                .accessibilityIdentifier("car.ring")
+        VStack(spacing: 12) {
+            name
+            if let editGoal {
+                Button(action: editGoal) { hero }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(C("Change the goal"))
+                    .accessibilityIdentifier("car.ring")
+            } else {
+                hero
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    /// The name, or with more than one car a menu of them all, the one
+    /// shown ticked.
+    @ViewBuilder private var name: some View {
+        let title = Text(car.shownName)
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(Theme.ink)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+        if let pick, cars.cars.count > 1 {
+            Menu {
+                ForEach(cars.ordered) { other in
+                    Button { pick(other.id) } label: {
+                        if other.id == car.id {
+                            Label(other.shownName, systemImage: "checkmark")
+                        } else {
+                            Text(other.shownName)
+                        }
+                    }
+                    .accessibilityIdentifier("car.pick.\(other.id)")
+                }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    title
+                    Image(systemName: "chevron.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.ink2)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(car.shownName)
+            .accessibilityHint(C("Show another car"))
+            .accessibilityIdentifier("car.pick")
         } else {
-            hero
+            title.accessibilityIdentifier("car.name")
         }
     }
 
@@ -44,12 +91,6 @@ struct CarHero: View {
         // size grows the words, not the ring past the screen.
         let ring = min(ringSize, 260)
         VStack(spacing: 12) {
-            Text(car.shownName)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Theme.ink)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .accessibilityIdentifier("car.name")
             LevelRing(pct: level?.pct ?? 0, goalPct: goalPct, goalLabel: goalPct.map(AppWords.percent), tint: Theme.car, lit: !faint, glows: false, thickness: max(9, ring * 0.06)) {
                 VStack(spacing: 2) {
                     Text(level.map(CarText.percent) ?? "—")
@@ -95,7 +136,6 @@ struct CarHero: View {
             .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .combine)
     }
 }

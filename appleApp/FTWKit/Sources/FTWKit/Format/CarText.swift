@@ -87,6 +87,7 @@ public enum CarWords {
         "Goal %@": "Mål %@",
         "Set a goal": "Sätt ett mål",
         "Change the goal": "Ändra målet",
+        "Show another car": "Visa en annan bil",
         "goal %@": "mål %@",
         "On %@ · %@ max": "På %@ · max %@",
         "On %@": "På %@",
