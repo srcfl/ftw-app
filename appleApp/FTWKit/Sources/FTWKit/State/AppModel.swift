@@ -28,6 +28,8 @@ public final class HomeModels {
     public let journal: ControlJournal
     /// Which notifications the box sends, for Home's switches.
     public let notify: NotifyRules
+    /// The box's version, and the update an owner can start from Settings.
+    public let version: BoxVersion
 
     /// `cache` is what the app left for its widgets. Each model opens on
     /// the sealed home file first, and on these records where it has none.
@@ -44,6 +46,7 @@ public final class HomeModels {
         control = ControlCheck(site: site)
         journal = ControlJournal(site: site)
         notify = NotifyRules(site: site)
+        version = BoxVersion(site: site)
         // The nodes Now drew, so the next launch draws them in their places
         // before its first reading.
         site.keep { [weak site, weak loadpoints] home in

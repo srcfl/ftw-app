@@ -12,7 +12,13 @@ public final class SimulatedBox {
     public let house: SimulatedHouse
     let scheduler: Scheduler
     private let requireStepUp: Bool
-    private let bootedAtMs: Double
+    private var bootedAtMs: Double
+    /// Its updater, and how it is installed.
+    public let update = SimulatedUpdate()
+    /// Set by the carrier: the box goes away for a restart and comes back.
+    var onRestart: (@MainActor (Double, @escaping @MainActor () -> Void) -> Void)?
+    /// Away for a restart: it hears nothing and sends nothing.
+    public private(set) var down = false
 
     /// Frames to the app.
     public var send: (@MainActor (Bytes) -> Void)?
@@ -172,7 +178,7 @@ public final class SimulatedBox {
     // MARK: Frames in
 
     public func receive(_ bytes: Bytes) {
-        if mute { return }
+        if mute || down { return }
         guard let frame = try? Frame.decode(bytes) else { return }
         let env = frame.envelope
         let body = env.b ?? CBOR.emptyMap
@@ -253,7 +259,7 @@ public final class SimulatedBox {
         var pairs: [(String, CBOR)] = [
             ("proto", .int(Proto.max)),
             ("mode", .text(booting ? "booting" : "full")),
-            ("box", .map([("id", .text("demo-box")), ("build", .text("0.131.0-demo")), ("tz", .text(house.timeZone.identifier))])),
+            ("box", .map([("id", .text("demo-box")), ("build", .text(update.current)), ("tz", .text(house.timeZone.identifier))])),
             ("clock", .map([("source", .text("ntp")), ("syncedAtMs", .number(scheduler.nowMs - 60_000)), ("uptimeMs", .number(uptimeMs))])),
             ("caps", .array((Self.caps + [Contract.capCloudLink] + moreCaps + (cars == nil ? [] : [Contract.capDerCar])).map { .text($0) })),
             ("capsHash", .text("demo")),
@@ -556,6 +562,10 @@ public final class SimulatedBox {
         ("POST", "/api/mode", .actuate, Contract.opSetMode),
         ("GET", "/api/config", .local, nil),
         ("GET", "/api/support/dump", .local, nil),
+        ("GET", "/api/version/check", .configure, nil),
+        ("POST", "/api/version/update", .configure, nil),
+        ("GET", "/api/version/update/status", .read, nil),
+        ("GET", "/api/components", .read, nil),
     ]
 
     static func match(_ method: String, _ path: String) -> (tier: Tier, op: String?, pattern: String, id: String?)? {
@@ -596,7 +606,10 @@ public final class SimulatedBox {
             return
         case .configure:
             if stepUp { stepUpsSeen += 1 }
-            if requireStepUp && !stepUp {
+            // Core reads the version check without a ceremony since
+            // srcfl/ftw#2027; an older Core asks for one.
+            let needsStepUp = route.pattern == "/api/version/check" ? update.checkNeedsStepUp : requireStepUp
+            if needsStepUp && !stepUp {
                 refuse(id, "E_NEEDS_STEP_UP", [])
                 return
             }
@@ -729,6 +742,14 @@ public final class SimulatedBox {
             cloudTermsAccepted = false
             statisticsOn = false
             return (200, cloudConsentState())
+        case ("GET", "/api/version/check"):
+            return update.check()
+        case ("GET", "/api/version/update/status"):
+            return update.statusAnswer()
+        case ("POST", "/api/version/update"):
+            return update.start(body, scheduler: scheduler) { [weak self] ms, boot in self?.restartForUpdate(ms, boot: boot) }
+        case ("GET", "/api/components"):
+            return update.components()
         case ("GET", "/api/notifications/rules"):
             return (200, notifyState())
         case ("PUT", "/api/notifications/rules"):
@@ -932,6 +953,22 @@ public final class SimulatedBox {
 
     // MARK: Frames out
 
+    /// The box restarts for an update: away for `ms`, then back on the
+    /// version its updater left, with a new uptime.
+    func restartForUpdate(_ ms: Double, boot: @escaping @MainActor () -> Void) {
+        telemetry?.cancel()
+        telemetry = nil
+        subscription = nil
+        down = true
+        let back: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            boot()
+            self.bootedAtMs = self.scheduler.nowMs
+            self.down = false
+        }
+        if let onRestart { onRestart(ms, back) } else { scheduler.after(ms, back) }
+    }
+
     private func refuse(_ id: UInt32?, _ code: String, _ args: [(String, CBOR)]) {
         sendBulk(Envelope(t: "error", id: id, b: .map([("code", .text(code)), ("retryable", .bool(Contract.isRetryable(code))), ("args", .map(args))])))
     }
@@ -979,19 +1016,22 @@ public final class LoopbackCarrier: Carrier {
     // the oldest frame rather than its own.
     private var toApp: [Bytes] = []
     private var toBox: [Bytes] = []
+    /// The box is away for a restart.
+    private var restarting = false
 
     public init(box: SimulatedBox, scheduler: Scheduler, latencyMs: Double = 120) {
         self.box = box
         self.scheduler = scheduler
         self.latencyMs = latencyMs
         box.send = { [weak self] frame in
-            guard let self else { return }
+            guard let self, !self.restarting else { return }
             self.toApp.append(frame)
             self.scheduler.after(self.latencyMs) { [weak self] in
-                guard let self, !self.closed, !self.toApp.isEmpty else { return }
+                guard let self, !self.closed, !self.restarting, !self.toApp.isEmpty else { return }
                 self.onFrame(self.toApp.removeFirst())
             }
         }
+        box.onRestart = { [weak self] ms, back in self?.restart(offMs: ms, back: back) }
         scheduler.after(latencyMs) { [weak self] in
             guard let self, !self.closed else { return }
             self.status = .open(sinceMs: scheduler.nowMs)
@@ -1013,6 +1053,24 @@ public final class LoopbackCarrier: Carrier {
             self.box.receive(self.toBox.removeFirst())
         }
         return true
+    }
+
+    /// The box restarts: the socket goes and comes back, as a real carrier
+    /// reconnects inside itself and keeps its handlers.
+    func restart(offMs: Double, back: @escaping @MainActor () -> Void) {
+        guard !closed else { return }
+        restarting = true
+        toApp.removeAll()
+        toBox.removeAll()
+        status = .closed(reason: "box restarting", retryable: true)
+        onStatus(status)
+        scheduler.after(offMs) { [weak self] in
+            guard let self, !self.closed else { return }
+            back()
+            self.restarting = false
+            self.status = .open(sinceMs: self.scheduler.nowMs)
+            self.onStatus(self.status)
+        }
     }
 
     /// Pull to refresh in the demo: the house moves on a second.
@@ -1050,6 +1108,20 @@ extension SimulatedBox {
         // For UI tests that look while a command waits: `-FTWDemoResultDelayMs
         // 2500` answers later than XCTest's wait for the app to settle.
         if UserDefaults.standard.object(forKey: "FTWDemoResultDelayMs") != nil { box.resultDelayMs = UserDefaults.standard.double(forKey: "FTWDemoResultDelayMs") }
+        // For the update's pictures: `-FTWDemoUpdate current`, `failed`,
+        // `fails`, `storedData`, `notReady`, `askFirst`, `docker` or
+        // `homeAssistant`. With none, a newer version waits.
+        switch UserDefaults.standard.string(forKey: "FTWDemoUpdate") {
+        case "current"?: box.update.latest = box.update.current
+        case "failed"?: box.update.lastFailed = box.update.latest
+        case "fails"?: box.update.failsToStart = true
+        case "storedData"?: box.update.fullBackupRequired = true
+        case "notReady"?: box.update.installReady = false
+        case "askFirst"?: box.update.checkNeedsStepUp = true
+        case "docker"?: box.update.install = .docker
+        case "homeAssistant"?: box.update.install = .homeAssistant
+        default: break
+        }
         // For the removal test: `-FTWDemoAccess grok` adds the four Grok
         // grants a tester was left with, and `-FTWDemoAccessDelayMs 600`
         // answers about agents as late as a box behind FTW Cloud.
