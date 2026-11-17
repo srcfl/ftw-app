@@ -104,6 +104,8 @@ public final class LoadpointsModel: Activatable {
     @ObservationIgnored private var reading: Task<Void, Error>?
     @ObservationIgnored private var levelSending: Set<String> = []
     @ObservationIgnored private var clearing: [String: Cancellable] = [:]
+    /// One read just after the earliest boost's time is up.
+    @ObservationIgnored private var boostEnd: Cancellable?
     /// Bumped by `reread`: a person asked to look again.
     @ObservationIgnored private var rereads = 0
     /// Bumped when FTW Cloud or a pushed plan says a cable went in or out,
@@ -419,6 +421,7 @@ public final class LoadpointsModel: Activatable {
             }
             if !loaded { loaded = true }
             readAtMs = now
+            watchBoostEnd()
             if error != nil { error = nil }
             shareOutside()
             cars?.chargersRead(points)
@@ -685,6 +688,29 @@ public final class LoadpointsModel: Activatable {
         }
         try? await loadChargers()
     }
+
+    /// Core ends a boost when its time is up and says so on no stream, and
+    /// a car that charges on by the plan draws as before. So read the
+    /// chargers once, just after the earliest boost's time, and the block
+    /// goes back to Start with the box's reason. A boost the box still
+    /// calls running after its time waits for the next read.
+    private func watchBoostEnd() {
+        boostEnd?.cancel()
+        boostEnd = nil
+        guard let wait = Self.boostEndsInMs(points, nowMs: site.scheduler.nowMs) else { return }
+        boostEnd = site.scheduler.after(wait) { [weak self] in self?.reread() }
+    }
+
+    /// How long until the read after the earliest running boost's time,
+    /// or nil when no boost runs or its time and slack have passed.
+    nonisolated static func boostEndsInMs(_ points: [Loadpoint], nowMs: Double) -> Double? {
+        guard let end = points.compactMap({ $0.boostActive ? $0.boostExpiresAtMs : nil }).min() else { return nil }
+        let wait = end + boostEndSlackMs - nowMs
+        return wait > 0 ? wait : nil
+    }
+
+    /// Core checks a lease each control tick, so give it a few seconds.
+    nonisolated static let boostEndSlackMs: Double = 3_000
 
     public func boostSending(_ lp: Loadpoint) -> Bool {
         boostStep[lp.id].map { !$0.settled } ?? false

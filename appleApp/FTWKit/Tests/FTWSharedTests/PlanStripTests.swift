@@ -456,6 +456,24 @@ import Testing
         #expect(PlanGlance.moved(from: late, to: later, atMs: at(12, 20, 5), calendar: calendar) == nil)
     }
 
+    /// Two cars that start together and end apart are two runs, each held
+    /// against its own: a plan that did not move says nothing (Codex on
+    /// srcfl/ftw-app#184: both matched the first car, and the second read
+    /// as ending an hour early).
+    @Test func twoCarsThatStartTogetherKeepTheirOwnEnds() {
+        func night(driveTo: Double) -> PlanEntry {
+            var entry = glance.night()
+            entry.charges = [
+                PlanEntry.Charge(loadpointID: "garage", fromMs: at(13, 1), toMs: at(13, 3), energyWh: 22_000, targetPct: 80),
+                PlanEntry.Charge(loadpointID: "drive", fromMs: at(13, 1), toMs: driveTo, energyWh: 33_000, targetPct: 80),
+            ]
+            return entry
+        }
+        let old = night(driveTo: at(13, 4))
+        #expect(PlanGlance.moved(from: old, to: old, atMs: at(12, 20, 5), calendar: calendar) == nil)
+        #expect(PlanGlance.moved(from: old, to: night(driveTo: at(13, 4, 30)), atMs: at(12, 20, 5), calendar: calendar) == "New plan 20:05: car charges until 04:30 instead of 04:00.")
+    }
+
     /// Only the quarters a new plan changed cross-fade; a strip that moved
     /// on by a quarter is the clock, not a new plan.
     @Test func onlyTheMovedQuartersChange() {

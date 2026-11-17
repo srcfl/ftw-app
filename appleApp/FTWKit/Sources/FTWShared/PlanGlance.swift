@@ -698,9 +698,20 @@ public enum PlanGlance {
                 break
             }
             // A run that stayed but ends at another time, where the twelve
-            // hours show its end.
-            for a in was {
-                guard let b = now.first(where: { abs($0.startMs - a.startMs) < 60_000 }), abs(a.endMs - b.endMs) >= 60_000 else { continue }
+            // hours show its end. Runs pair one to one, those that kept
+            // their end first, so two cars that start together each keep
+            // their own.
+            var free = Array(now.indices)
+            func take(_ a: Event, sameEnd: Bool) -> Event? {
+                guard let k = free.firstIndex(where: { i in
+                    abs(now[i].startMs - a.startMs) < 60_000 && (!sameEnd || abs(now[i].endMs - a.endMs) < 60_000)
+                }) else { return nil }
+                return now[free.remove(at: k)]
+            }
+            var ended: [Event] = []
+            for a in was where take(a, sameEnd: true) == nil { ended.append(a) }
+            for a in ended {
+                guard let b = take(a, sameEnd: false) else { continue }
                 let first = min(a.endMs, b.endMs)
                 guard first < t + horizonMs else { continue }
                 func until(_ e: Event) -> String { ahead(e.endMs, asEnd: true, from: t, clock: clock) }

@@ -134,6 +134,31 @@ import FTWShared
         }
     }
 
+    /// A boost the box ends when its time is up says so on no stream, and
+    /// a car that charges on draws as before: the phone reads the chargers
+    /// once just after the time, so Start comes back with the reason
+    /// (Codex on srcfl/ftw-app#194).
+    @Test func aBoostWhoseTimeIsUpGoesBackToStart() async throws {
+        try await AppWords.$language.withValue(.en) {
+            let rig = Rig(.one, car: .car)
+            let (home, box) = try rig.start()
+            await rig.run(2_000)
+            let model = home.loadpoints
+            // The plan charges the car this quarter, so it draws on when the
+            // battery's time is up and the stream gives no reason to read.
+            box.house.carTopUpAtMs = rig.scheduler.nowMs
+            let lp = try #require(model.points.first)
+            await rig.settle { await model.startBoost(lp, reservePct: 5, durationS: 60) }
+            #expect(model.points.first?.boostActive == true)
+            #expect(model.drawing == "on")
+            await rig.run(65_000)
+            #expect(model.drawing == "on")
+            let after = try #require(model.points.first)
+            #expect(!after.boostActive)
+            #expect(ChargeText.batteryHint(after, surplusOnly: false).text == "Last time it stopped because its time was up.")
+        }
+    }
+
     /// Only spare solar is the car's own choice: a car that is away keeps
     /// it for its next plug-in, and the goal stays as it was.
     @Test func onlySpareSolarIsTheCarsOwnChoice() async throws {

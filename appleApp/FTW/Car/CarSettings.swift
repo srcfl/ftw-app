@@ -148,6 +148,15 @@ struct CarSettingsView: View {
                 .disabled(!cars.canControl)
                 .accessibilityHint(cars.canControl ? C("Change the goal") : "")
                 .accessibilityIdentifier("car.settings.goal")
+                // A goal from the cache or a read that failed is the box's
+                // last word, dated, as the car view says it.
+                if let note = cars.staleNote {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.alarm)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("car.settings.stale")
+                }
                 if let save = cars.goalSave[car.id], !editingGoal {
                     Text(LoadpointsModel.goalText(save))
                         .font(.footnote)
