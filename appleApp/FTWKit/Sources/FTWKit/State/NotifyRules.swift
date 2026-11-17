@@ -145,7 +145,7 @@ public final class NotifyRules {
     /// What a notification is about.
     public nonisolated static func group(_ kind: String) -> Group {
         if kind.hasPrefix("charging.") || kind == PushKind.carWhich { return .car }
-        if [PushKind.updateInstalled, PushKind.driverOffline, PushKind.fuseOverLimit, PushKind.controlNotFollowing].contains(kind) { return .home }
+        if [PushKind.updateAvailable, PushKind.updateInstalled, PushKind.driverOffline, PushKind.fuseOverLimit, PushKind.controlNotFollowing].contains(kind) { return .home }
         return .access
     }
 
@@ -161,7 +161,8 @@ public final class NotifyRules {
         PushKind.chargingGoalAtRisk: "If the car may not be ready in time",
         PushKind.chargingInterrupted: "If charging stops before it is done",
         PushKind.carWhich: "When the box asks which car is plugged in",
-        PushKind.updateInstalled: "When your box updates itself",
+        PushKind.updateAvailable: "When a newer FTW is ready to install",
+        PushKind.updateInstalled: "When an update is done",
         PushKind.driverOffline: "If a device goes quiet",
         PushKind.fuseOverLimit: "If the house draws more than the fuse allows",
         PushKind.controlNotFollowing: "If a device does not do what FTW asks",

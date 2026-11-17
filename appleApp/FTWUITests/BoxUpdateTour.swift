@@ -91,6 +91,28 @@ final class BoxUpdateTour: XCTestCase {
         XCTAssertFalse(update.exists, "the button stays after the update")
     }
 
+    /// What a tap on "A newer FTW is ready" does: the app opens on
+    /// Settings › Version, with the newer version and its button.
+    /// `-FTWOpenVersion YES` sets the same flag the tap sets.
+    @MainActor
+    func testTheNoticeOpensTheVersion() throws {
+        let env = ProcessInfo.processInfo.environment
+        let lang = env["FTW_LANG"] ?? "en"
+        let sv = lang == "sv"
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-FTWDemo", "YES", "-FTWOpenVersion", "YES", "-appearance", "system",
+            "-AppleLanguages", "(\(lang))", "-AppleLocale", sv ? "sv_SE" : "en_US",
+        ]
+        app.launch()
+
+        let update = app.buttons["version.update"]
+        XCTAssertTrue(reveal(update, in: app, timeout: 20, up: true), "the notice did not open the version page")
+        XCTAssertTrue(app.tabBars.buttons.element(boundBy: 3).isSelected, "the notice did not open Settings")
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "\(lang)-from-notice")
+    }
+
     /// Wait for an element, scrolling now and then: a list builds only the
     /// rows on screen, and at the largest text size most are not.
     @MainActor

@@ -18,6 +18,9 @@ public enum PushKind {
     public static let chargingSessionComplete = "charging.session_complete"
     public static let chargingGoalAtRisk = "charging.goal_at_risk"
     public static let chargingInterrupted = "charging.interrupted"
+    /// A newer FTW an owner can install from the app. Owners alone get it:
+    /// an event needs `ftw.events.read`, which a viewer does not have.
+    public static let updateAvailable = "update.available"
     public static let updateInstalled = "update.installed"
     public static let driverOffline = "driver.offline"
     public static let fuseOverLimit = "fuse.over_limit"
@@ -43,7 +46,7 @@ public enum PushKind {
 
     /// In the catalogue's order.
     public static let all = [
-        chargingConnected, chargingSessionComplete, chargingGoalAtRisk, chargingInterrupted, updateInstalled,
+        chargingConnected, chargingSessionComplete, chargingGoalAtRisk, chargingInterrupted, updateAvailable, updateInstalled,
         driverOffline, fuseOverLimit, controlNotFollowing, boxUnreachable, cloudGranted, cloudRevoked,
         agentAdded, agentRequest, agentExpiring, approvalKeySet, ownerAdded, carWhich,
     ]
