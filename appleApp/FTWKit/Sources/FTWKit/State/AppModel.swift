@@ -94,6 +94,9 @@ public final class AppModel {
     /// A link from an assistant's consent page, shown before anything is
     /// granted.
     public var accessLink: OfferLink?
+    /// A tap on "A newer FTW is ready": Settings opens the box's version.
+    /// The home's view clears it once it has.
+    public var versionAsked = false
     /// This phone's approval keys, behind Face ID. The app supplies them.
     @ObservationIgnored public var approvalKeys: ApprovalKeyring?
     /// Where Get help opens a ticket. There is no help desk behind the app

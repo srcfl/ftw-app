@@ -668,7 +668,8 @@ public final class SimulatedBox {
     }
 
     /// The box's notification rules, as Core seeds them: off, apart from
-    /// FTW Cloud, access, which car and a device that does not follow. A
+    /// FTW Cloud, access, which car, a device that does not follow and a
+    /// newer FTW (srcfl/ftw#2033). A
     /// template rule the phone does not name rides along untouched.
     public private(set) var notifyOn = false
     public private(set) var notifyRules: [JSON] = [
@@ -677,6 +678,7 @@ public final class SimulatedBox {
         ["type": "charging.session_complete", "enabled": false, "priority": 3],
         ["type": "charging.interrupted", "enabled": false, "priority": 4, "cooldown_s": 3600],
         ["type": "charging.goal_at_risk", "enabled": false, "priority": 4],
+        ["type": "update.available", "enabled": true, "priority": 3],
         ["type": "update.installed", "enabled": false, "priority": 2],
         ["type": "driver.offline", "enabled": false, "threshold_s": 600, "priority": 4, "cooldown_s": 3600],
         ["type": "fuse.over_limit", "enabled": false, "threshold_s": 30, "priority": 5, "cooldown_s": 900],

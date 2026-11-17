@@ -217,7 +217,10 @@ native, and smooth enough to impress.
   notes and one Update FTW button (xorath, 16 Nov 2026; Fredrik: "just a
   button"). Only a native box gets the button (Fredrik, 16 Nov 2026: an
   update inside Docker can go wrong); Docker and Home Assistant say who
-  updates FTW instead. Now's title is the home's name and opens nothing. The
+  updates FTW instead. Nothing updates by itself; the owners hear once per
+  version that a newer FTW is ready (`update.available`, on by default),
+  and a tap opens this page (Fredrik, 17 Nov 2026). Now's title is the
+  home's name and opens nothing. The
   mode and the planning style change in Plan alone (Fredrik, 25 October
   2026): its mode row opens the mode sheet, and its scale runs from
   Careful to Bold.
