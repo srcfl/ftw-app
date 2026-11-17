@@ -37,11 +37,11 @@ struct HomeTabView: View {
         .background(Theme.ground)
     }
 
-    /// The home's name over its cars. How it is run is changed in Plan, the
-    /// one place for the mode and the planning style.
-    @ViewBuilder private var thisHome: some View {
-        if home.cars.keepsCars {
-            Section {
+    /// The home's name over its cars and the box's version. How it is run
+    /// is changed in Plan, the one place for the mode and the planning style.
+    private var thisHome: some View {
+        Section {
+            if home.cars.keepsCars {
                 NavigationLink { CarsSettingsView(cars: home.cars) } label: {
                     LabeledContent {
                         Text(home.cars.cars.map(\.shownName).joined(separator: ", "))
@@ -51,9 +51,10 @@ struct HomeTabView: View {
                     }
                 }
                 .accessibilityIdentifier("settings.cars")
-            } header: {
-                Text(app.homeName)
             }
+            BoxVersionRow(version: home.version)
+        } header: {
+            Text(app.homeName)
         }
     }
 

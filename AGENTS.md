@@ -151,6 +151,11 @@ native, and smooth enough to impress.
   notices under what needs a look now, in the live rows' words. Only what
   still holds takes the alarm colour. A box that answers 404 shows
   nothing new.
+  One poll is allowed, because no push carries it: while an update the
+  owner started runs, the phone reads the box's saved status
+  (GET /api/version/update/status) every 2 s as the box's own page does,
+  only while the session streams, and stops when the box says done or
+  failed. The restart drops the session, which comes back by itself.
 - **Ask by the data's age.** `LiveAsk` names what it wants by how old the
   data is (the five minutes, the quarter, the day) and keeps an answer
   while that name holds. A view appearing or a redial asks only when the
@@ -207,7 +212,12 @@ native, and smooth enough to impress.
   words and its day drawn midnight to midnight on one shared axis, each
   into that node's view on Today. Settings holds what the title's menu and the
   settings sheet held: the cars, assistants, the watch, the homes, this
-  phone and About. Now's title is the home's name and opens nothing. The
+  phone and About. Under the home's name sits the box's version, from the
+  box's hello; on a native box an owner's phone shows a newer version, its
+  notes and one Update FTW button (xorath, 16 Nov 2026; Fredrik: "just a
+  button"). Only a native box gets the button (Fredrik, 16 Nov 2026: an
+  update inside Docker can go wrong); Docker and Home Assistant say who
+  updates FTW instead. Now's title is the home's name and opens nothing. The
   mode and the planning style change in Plan alone (Fredrik, 25 October
   2026): its mode row opens the mode sheet, and its scale runs from
   Careful to Bold.
