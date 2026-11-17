@@ -187,6 +187,15 @@ public final class BoxVersion {
     public private(set) var busy = false
 
     static let followMs: Double = 2_000
+    /// Reads of the box's status, with the session up, that show no run of
+    /// this request before it counts as one the box never started. The box
+    /// writes the run's status before it answers, so the first read after a
+    /// reconnect already shows it; three allow for a read that overtook it.
+    static let unseenReads = 3
+    /// The first wait before reading again after the box could not answer,
+    /// doubled each time up to the last.
+    static let retryFirstMs: Double = 5_000
+    static let retryLastMs: Double = 60_000
 
     @ObservationIgnored private unowned let site: SiteModel
     @ObservationIgnored private var readAtMs: Double?
@@ -195,6 +204,10 @@ public final class BoxVersion {
     @ObservationIgnored private var wasStreaming = false
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var loading = false
+    /// Status reads since the request that showed no run of it.
+    @ObservationIgnored private var unseen = 0
+    @ObservationIgnored private var retry: Cancellable?
+    @ObservationIgnored private var retryMs = BoxVersion.retryFirstMs
 
     public init(site: SiteModel) {
         self.site = site
@@ -236,6 +249,12 @@ public final class BoxVersion {
         loading = true
         defer { loading = false }
         await read(proof: false)
+        await followRunning()
+    }
+
+    /// Follow an update the box already runs, from its page or another
+    /// phone, once the check says the box updates itself.
+    private func followRunning() async {
         guard run == nil, case .native = phase, let status = try? await status(), status.inFlight else { return }
         run = Run(target: status.target, from: running ?? "", startedAt: status.startedAt, status: status, sending: false)
         follow()
@@ -252,6 +271,7 @@ public final class BoxVersion {
             return
         }
         await read(proof: true)
+        await followRunning()
     }
 
     private func read(proof: Bool) async {
@@ -270,10 +290,13 @@ public final class BoxVersion {
                 phase = .oldBox
                 problem = nil
             default:
-                // Starting, or a handler that failed: the next look asks again.
+                // Starting, or a handler that failed: read again in a while.
                 readAtMs = nil
                 problem = SiteModel.statusHelp(status, nil)
+                retryLater()
+                return
             }
+            answered()
         } catch let refusal as BoxRefusal {
             switch refusal.detail.code {
             case "E_NEEDS_STEP_UP" where !proof:
@@ -287,6 +310,28 @@ public final class BoxVersion {
             }
         } catch {
             problem = AppWords.text("Your box didn't answer. Still trying.")
+            retryLater()
+        }
+    }
+
+    /// The box answered: the next failure waits the shortest time again.
+    private func answered() {
+        retry?.cancel()
+        retry = nil
+        retryMs = Self.retryFirstMs
+    }
+
+    /// Read again once the box may answer, while the session streams; the
+    /// page reads anyway when the session comes back.
+    private func retryLater() {
+        guard retry == nil else { return }
+        let wait = retryMs
+        retryMs = min(wait * 2, Self.retryLastMs)
+        retry = site.scheduler.after(wait) { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.retry = nil
+                await self?.load()
+            }
         }
     }
 
@@ -319,6 +364,7 @@ public final class BoxVersion {
         defer { busy = false }
         problem = nil
         generation += 1
+        unseen = 0
         run = Run(target: target, from: running ?? "", sending: true)
         // The box's run before this one, so the one this starts is told
         // from it. A run already under way, from the box's page or another
@@ -357,7 +403,15 @@ public final class BoxVersion {
                 problem = UpdateWords.text(e.help)
                 return
             }
-            if e.status == 503 { phase = .host(await host()); return }
+            if e.status == 503 {
+                // Only "self-update disabled" says something else updates
+                // FTW; any other 503 is a native box whose API is starting.
+                // The check tells the two apart.
+                await read(proof: false)
+                if case .host = phase { return }
+                problem = UpdateWords.text("Your box is still starting. Nothing has changed. Try again in a moment.")
+                return
+            }
             // 409 or 502: read again, so the row says why from the box's
             // own state; a run that started meanwhile is followed.
             await read(proof: false)
@@ -402,6 +456,19 @@ public final class BoxVersion {
             if run.outcome != nil {
                 // What the box offers now: nothing newer, or a retry.
                 await self.read(proof: false)
+                return
+            }
+        } else if read != nil, run.startedAt == nil, !run.sending {
+            unseen += 1
+            if unseen >= Self.unseenReads {
+                // The box answers, and no run of this request is there: it
+                // never got it, or refused it with the answer lost. Nothing
+                // is sent again; the button is back for the owner to press.
+                self.run = nil
+                await self.read(proof: false)
+                if mine == generation, self.run == nil {
+                    problem = UpdateWords.text("Your box did not start the update. Nothing has changed.")
+                }
                 return
             }
         }
@@ -614,6 +681,7 @@ public enum UpdateWords {
         "FTW does not update itself on this box. With Docker, change FTW_VERSION in .env and run docker compose up -d --build.":
             "FTW uppdaterar inte sig själv på den här boxen. Med Docker ändrar du FTW_VERSION i .env och kör docker compose up -d --build.",
         "Your box did not start the update. Nothing has changed.": "Boxen startade inte uppdateringen. Inget har ändrats.",
+        "Your box is still starting. Nothing has changed. Try again in a moment.": "Boxen startar fortfarande. Inget har ändrats. Försök igen om en stund.",
         "Download": "Hämta",
         "Unpack and check": "Packa upp och kontrollera",
         "Start the new version": "Starta den nya versionen",

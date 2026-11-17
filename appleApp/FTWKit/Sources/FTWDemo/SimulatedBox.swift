@@ -590,6 +590,11 @@ public final class SimulatedBox {
         var query = [String: String]()
         for e in body["query"]?.entries ?? [] { if let k = e.key.string, let v = e.value.string { query[k] = v } }
         let requestBody = body["body"]?.byteString.flatMap { try? JSON(parsing: $0) }
+        if update.losesNextRequest, method == "POST", path == "/api/version/update" {
+            update.losesNextRequest = false
+            onRestart?(1_000) {}
+            return
+        }
         receivedRequests.append("\(method) \(path)")
         asks.append("\(method) \(path)")
 
