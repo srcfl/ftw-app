@@ -49,14 +49,29 @@ public final class SimulatedUpdate {
     public var status: UpdateStatus { UpdateStatus(record) }
     /// How many update requests the box accepted.
     public private(set) var accepted = 0
+    /// The wire drops as the next update request goes out, so the box never
+    /// gets it, and comes back a second later: the phone hears no answer.
+    public var losesNextRequest = false
+    /// How many more version requests answer a bare 503, as a route does in
+    /// the seconds after Core starts. Not "self-update disabled": the box is
+    /// native, just not ready to answer.
+    public var unavailable = 0
 
     public init() {}
 
     var updateAvailable: Bool { !latest.isEmpty && latest != current }
 
     var disabled: (Int, JSON) { (503, ["error": "self-update disabled"]) }
+    var starting: (Int, JSON) { (503, ["error": "the box is still starting"]) }
+
+    private func notYet() -> Bool {
+        guard unavailable > 0 else { return false }
+        unavailable -= 1
+        return true
+    }
 
     func check() -> (Int, JSON) {
+        if notYet() { return starting }
         guard install == .native else { return disabled }
         return (200, [
             "current": .string(current), "native": true, "channel": "beta", "channels": ["beta", "stable"],
@@ -69,6 +84,7 @@ public final class SimulatedUpdate {
     }
 
     func statusAnswer() -> (Int, JSON) {
+        if notYet() { return starting }
         guard install == .native else { return disabled }
         return (200, record)
     }
@@ -81,6 +97,7 @@ public final class SimulatedUpdate {
 
     /// The POST, refused as Core refuses it, or accepted with 202 and run.
     func start(_ body: JSON?, scheduler: Scheduler, restart: @escaping @MainActor (Double, @escaping @MainActor () -> Void) -> Void) -> (Int, JSON) {
+        if notYet() { return starting }
         guard install == .native else { return disabled }
         guard updateAvailable else { return (409, ["error": "no newer native release is available on this channel"]) }
         if !lastFailed.isEmpty, lastFailed == latest, body?["retry"]?.bool != true {

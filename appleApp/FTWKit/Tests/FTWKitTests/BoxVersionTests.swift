@@ -283,6 +283,91 @@ import FTWShared
         #expect(home.version.offer == .update("v0.165.0-beta.1"))
     }
 
+    /// The wire dropped before the request reached the box. The phone
+    /// follows the status, finds no run of it once the box answers again,
+    /// and gives the button back without sending the request again.
+    @MainActor
+    @Test func aRequestTheBoxNeverGotGivesTheButtonBack() async throws {
+        let (rig, home, box) = try await Self.open()
+        let version = home.version
+        await Self.drive(rig) { await version.load() }
+        box.update.losesNextRequest = true
+        await Self.drive(rig, 20_000) { await version.update() }
+        await rig.run(10_000)
+        #expect(box.update.accepted == 0)
+        #expect(box.receivedRequests.filter { $0 == "POST /api/version/update" }.isEmpty)
+        #expect(version.run == nil)
+        #expect(version.offer == .update("v0.165.0-beta.1"))
+        AppWords.$language.withValue(.en) {
+            #expect(version.problem == "Your box did not start the update. Nothing has changed.")
+        }
+        // The status poll stopped with it.
+        let reads = box.receivedRequests.filter { $0 == "GET /api/version/update/status" }.count
+        await rig.run(10_000)
+        #expect(box.receivedRequests.filter { $0 == "GET /api/version/update/status" }.count == reads)
+
+        // The owner presses again, and this time the box gets it.
+        await Self.drive(rig, 16_000) { await version.update() }
+        await rig.run(2_000)
+        #expect(box.update.accepted == 1)
+        #expect(version.run?.outcome == .done)
+    }
+
+    /// On a Core that wants Face ID for the check, the update the box's own
+    /// page started is found once the check is read, as `load` finds it.
+    @MainActor
+    @Test func theCheckWithProofFindsAnUpdateUnderWay() async throws {
+        let (rig, home, box) = try await Self.open {
+            $0.checkNeedsStepUp = true
+            $0.downloadMs = 6_000
+        }
+        home.site.stepUp = { .done }
+        let version = home.version
+        await Self.drive(rig) { await version.load() }
+        #expect(version.phase == .askFirst)
+        // Started on the box's own page.
+        _ = box.update.start(nil, scheduler: rig.scheduler) { [weak box] ms, boot in box?.restartForUpdate(ms, boot: boot) }
+        await Self.drive(rig) { await version.checkWithProof() }
+        #expect(version.run != nil, "the page offered the update the box already runs")
+        #expect(version.run?.startedAt == box.update.status.startedAt)
+        var waited = 0.0
+        while version.run?.outcome == nil, waited < 30_000 { await rig.run(250); waited += 250 }
+        #expect(version.run?.outcome == .done)
+        #expect(box.update.accepted == 1)
+    }
+
+    /// A 503 other than "self-update disabled" is a native box whose API is
+    /// starting, not Docker: the button stays, and nothing was sent again.
+    @MainActor
+    @Test func aStartingBoxKeepsItsButton() async throws {
+        let (rig, home, box) = try await Self.open()
+        let version = home.version
+        await Self.drive(rig) { await version.load() }
+        // The status read before the request, then the request itself.
+        box.update.unavailable = 2
+        await Self.drive(rig, 3_000) { await version.update() }
+        #expect(box.update.accepted == 0)
+        #expect(version.run == nil)
+        #expect(version.offer == .update("v0.165.0-beta.1"))
+        AppWords.$language.withValue(.en) {
+            #expect(version.problem == "Your box is still starting. Nothing has changed. Try again in a moment.")
+        }
+    }
+
+    /// The first read found the box starting. The page reads again by
+    /// itself instead of saying "Still trying" for ever.
+    @MainActor
+    @Test func aFirstReadThatFindsTheBoxStartingIsTriedAgain() async throws {
+        let (rig, home, _) = try await Self.open { $0.unavailable = 1 }
+        let version = home.version
+        await Self.drive(rig) { await version.load() }
+        #expect(version.phase == .unknown)
+        #expect(version.problem != nil)
+        await rig.run(10_000)
+        #expect(version.offer == .update("v0.165.0-beta.1"))
+        #expect(version.problem == nil)
+    }
+
     @MainActor
     @Test func aRecentAnswerStands() async throws {
         let (rig, home, box) = try await Self.open()
