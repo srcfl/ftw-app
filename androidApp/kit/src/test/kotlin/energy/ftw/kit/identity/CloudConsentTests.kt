@@ -1,0 +1,257 @@
+package energy.ftw.kit.identity
+
+import energy.ftw.kit.state.CloudSite
+import energy.ftw.kit.store.MemoryDefaults
+import energy.ftw.kit.task
+import energy.ftw.shared.parseJson
+import energy.ftw.wire.protocol.Contract
+import energy.ftw.wire.support.array
+import energy.ftw.wire.support.get
+import energy.ftw.wire.support.string
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The twin of CloudConsentTests.swift. */
+class CloudConsentTests {
+    private fun defaults() = MemoryDefaults()
+
+    private fun TestScope.home(
+        role: String = Contract.ROLE_OWNER,
+        caps: List<String> = listOf(Contract.CAP_CLOUD_LINK, Contract.CAP_API_PASSTHROUGH),
+        cloud: Boolean = false,
+    ): CloudSite {
+        val w = CloudSite(this)
+        w.open()
+        w.site.connect(w.relay)
+        w.relay.api = { method, path, _ ->
+            when (method to path) {
+                "GET" to "/api/cloud/stats-policy" -> 200 to CURRENT_POLICY
+                "POST" to "/api/cloud/grant" -> 200 to GRANTED
+                "DELETE" to "/api/cloud" -> 200 to """{"state":"revoking","link":"ending"}"""
+                "GET" to "/api/cloud" -> 200 to """{"state":"off","purgedAtMs":1791821000000}"""
+                else -> 404 to """{"code":"E_NOT_FOUND"}"""
+            }
+        }
+        w.relay.open(w.scheduler.nowMs)
+        w.relay.helloOk(uptimeMs = w.uptime, cloud = if (cloud) w.identity else null, role = role, caps = caps)
+        w.run(20.0)
+        return w
+    }
+
+    /** Swift's `await`: the call runs beside the site's clock until it lands. */
+    private fun <T> TestScope.done(w: CloudSite, block: suspend () -> T): T {
+        val t = task(block)
+        w.run(50.0)
+        return t.value
+    }
+
+    @Test
+    fun oldAnswersAndCheckboxesDoNotAcceptTheNewCloudTerms() = runTest {
+        val d = defaults()
+        d.set(CloudConsent.Keys.ANSWERED, "ftw-cloud-2026-10")
+        d.set("FTWCloudStats", "true")
+        val c = CloudConsent(d)
+        val w = home()
+        assertFalse(c.answered)
+        assertTrue(c.shouldAsk(w.site))
+        c.shouldAsk(w.site)
+        assertTrue(w.relay.calls.isEmpty())
+    }
+
+    @Test
+    fun acceptingCloudUsesOneBundledGrantAndNoSeparateStatisticsRequest() = runTest {
+        val w = home()
+        val d = defaults()
+        val c = CloudConsent(d)
+        assertTrue(done(w) { c.accept(w.site) })
+        assertTrue(c.answered && c.box?.stats == true && c.box?.termsAccepted == true)
+        val posts = w.relay.calls.filter { it.method == "POST" }
+        assertEquals(listOf("/api/cloud/grant"), posts.map { it.path })
+        val body = assertNotNull(parseJson(posts[0].body.encodeToByteArray()))
+        assertEquals(CloudConsent.POLICY, body["policy"]?.string)
+        assertEquals(Contract.CLOUD_SCOPES, body["scopes"]?.array?.mapNotNull { it.string })
+        assertEquals(CloudConsent.POLICY, d.string(CloudConsent.Keys.asked(w.site.siteId!!)))
+        assertFalse(c.statisticsReady) // approval gate off; only the choice is saved
+    }
+
+    @Test
+    fun aLegacyCloudHomeMustAcceptEvenWhenItWasAlreadyOn() = runTest {
+        val w = home(cloud = true)
+        val d = defaults()
+        d.set(CloudConsent.Keys.asked(w.site.siteId!!), "true")
+        val c = CloudConsent(d)
+        assertTrue(done(w) { c.accept(w.site) })
+        assertTrue(w.relay.calls.any { it.path == "/api/cloud/grant" })
+    }
+
+    @Test
+    fun unknownOrOlderPolicyIsNotAccepted() = runTest {
+        for (p in listOf(
+            """{"policy":"ftw-project-stats-2026-10-v1","available":true}""",
+            """{"policy":"future-policy","cloud_policy":"future","cloud_includes_statistics":true}""",
+        )) {
+            val w = home()
+            w.relay.api = { _, _, _ -> 200 to p }
+            val c = CloudConsent(defaults())
+            assertFalse(done(w) { c.accept(w.site) })
+            assertFalse(c.answered)
+            assertTrue(w.relay.calls.all { it.method == "GET" })
+        }
+    }
+
+    @Test
+    fun aFailedGrantDoesNotSaveAnAcceptedAnswer() = runTest {
+        val w = home()
+        w.relay.api = { _, path, _ -> if (path == "/api/cloud/stats-policy") 200 to CURRENT_POLICY else 503 to """{"code":"E_UNAVAILABLE"}""" }
+        val d = defaults()
+        val c = CloudConsent(d)
+        assertFalse(done(w) { c.accept(w.site) })
+        assertTrue(!c.answered && c.box?.stats != true)
+        assertNull(d.string(CloudConsent.Keys.asked(w.site.siteId!!)))
+    }
+
+    @Test
+    fun anAcceptedHomeIsNotGrantedAgainOnEveryFrame() = runTest {
+        val w = home()
+        val c = CloudConsent(defaults())
+        done(w) { c.accept(w.site) }
+        c.shouldAsk(w.site)
+        assertEquals(1, w.relay.calls.count { it.method == "POST" })
+    }
+
+    @Test
+    fun turningCloudOffDoesNotTurnItBackOnAtRestart() = runTest {
+        val d = defaults()
+        val w = home()
+        val c = CloudConsent(d)
+        done(w) { c.accept(w.site) }
+        assertTrue(done(w) { c.turnOff(w.site) })
+        assertEquals("/api/cloud", w.relay.calls.last().path)
+        val later = home()
+        CloudConsent(d).shouldAsk(later.site)
+        assertTrue(later.relay.calls.isEmpty())
+    }
+
+    @Test
+    fun acceptingAnotherHomeDoesNotSilentlyEnableThisOne() = runTest {
+        val d = defaults()
+        d.set(CloudConsent.Keys.ANSWERED, CloudConsent.POLICY)
+        d.set(CloudConsent.Keys.asked("another-home"), CloudConsent.POLICY)
+        val w = home()
+        val c = CloudConsent(d)
+        assertTrue(c.shouldAsk(w.site))
+        assertTrue(w.relay.calls.isEmpty())
+    }
+
+    @Test
+    fun aViewerCannotGrantTheHomeScope() = runTest {
+        val w = home(role = Contract.ROLE_VIEWER)
+        val c = CloudConsent(defaults())
+        assertTrue(done(w) { c.accept(w.site) })
+        assertTrue(c.answered)
+        assertTrue(w.relay.calls.isEmpty())
+    }
+
+    @Test
+    fun anOldBoxWaitsForAnUpdate() = runTest {
+        val w = home(caps = listOf(Contract.CAP_API_PASSTHROUGH))
+        val c = CloudConsent(defaults())
+        assertFalse(done(w) { c.accept(w.site) })
+        assertTrue(!c.answered && w.relay.calls.isEmpty())
+    }
+
+    @Test
+    fun oldStatisticsStateIsNeverShownAsTheNewScope() {
+        val old = CloudConsent.BoxState(assertNotNull(parseJson("""{"state":"on","purposes":["serve","stats"]}""".encodeToByteArray())))
+        assertTrue(!old.stats && !old.termsAccepted)
+    }
+
+    @Test
+    fun theNewTermsCanBeReviewedAgain() {
+        val d = defaults()
+        d.set(CloudConsent.Keys.ANSWERED, CloudConsent.POLICY)
+        val c = CloudConsent(d)
+        assertTrue(c.answered)
+        c.review()
+        assertFalse(c.answered)
+    }
+
+    @Test
+    fun readingTermsCreatesNoReconnectIntentAndNoGrant() = runTest {
+        val w = home()
+        val c = CloudConsent(defaults())
+        c.review()
+        done(w) { c.finishPendingAcceptance(w.site) }
+        assertTrue(w.relay.calls.isEmpty())
+    }
+
+    @Test
+    fun onlyExplicitPerHomeReconnectAcceptanceCanFinishAGrant() = runTest {
+        val w = home()
+        val c = CloudConsent(defaults())
+        c.prepareReconnect("another-home")
+        done(w) { c.finishPendingAcceptance(w.site) }
+        assertTrue(w.relay.calls.isEmpty())
+        c.prepareReconnect(w.site.siteId!!)
+        assertTrue(w.relay.calls.isEmpty())
+        done(w) { c.finishPendingAcceptance(w.site) }
+        done(w) { c.finishPendingAcceptance(w.site) }
+        assertEquals(1, w.relay.calls.count { it.method == "POST" })
+        assertTrue(c.answered)
+    }
+
+    @Test
+    fun decliningAgainCancelsThePendingReconnectGrant() = runTest {
+        val w = home()
+        val c = CloudConsent(defaults())
+        c.prepareReconnect(w.site.siteId!!)
+        c.cancelReconnect(w.site.siteId!!)
+        done(w) { c.finishPendingAcceptance(w.site) }
+        assertTrue(w.relay.calls.isEmpty())
+    }
+
+    @Test
+    fun theWordsAreInBothLanguages() {
+        for (key in listOf(
+            CloudConsent.INCLUDED, CloudConsent.STATISTICS_DETAILS, CloudConsent.STATISTICS_PRIVACY, CloudConsent.STATISTICS_WAITING,
+            "Accept Cloud terms", "Use the box locally", "Review Cloud terms",
+        )) {
+            assertNotNull(CloudWords.sv[key], "Missing translation: $key")
+        }
+    }
+
+    /**
+     * Not in Swift: every sentence the FTW Cloud screens hand to
+     * `CloudWords` has Swedish, read from the sources as the other word
+     * tables are.
+     */
+    @Test
+    fun everyCloudSentenceHasSwedish() {
+        val files = RepoFiles.list("androidApp/app/src/main/kotlin/energy/ftw/app/cloud") +
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/identity/CloudGrant.kt"
+        val pattern = Regex("""CloudWords\.(?:text|format)\(\s*"((?:[^"\\]|\\.)*)"""")
+        var seen = 0
+        for (file in files) {
+            for (match in pattern.findAll(RepoFiles.read(file))) {
+                seen += 1
+                assertNotNull(CloudWords.sv[match.groupValues[1].replace("\\\"", "\"")], "no Swedish for \"${match.groupValues[1]}\" in $file")
+            }
+        }
+        assertTrue(seen > 15, "$seen sentences")
+        assertNotEquals(0, CloudWords.sv.size)
+    }
+
+    private companion object {
+        const val CURRENT_POLICY =
+            """{"policy":"ftw-project-stats-2026-10-v3","cloud_policy":"ftw-cloud-2026-10-v3","cloud_includes_statistics":true,"available":false}"""
+        const val GRANTED =
+            """{"state":"on","policy":"ftw-cloud-2026-10-v3","cloudPolicy":"ftw-cloud-2026-10-v3","cloudTermsAccepted":true,"statisticsPolicy":"ftw-project-stats-2026-10-v3","statisticsActive":true,"connected":true}"""
+    }
+}

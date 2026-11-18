@@ -386,7 +386,7 @@ public class Vault(private val store: SecureStore) {
 
     private fun unreadable(): VaultError = VaultError(
         "E_VAULT_UNREADABLE", "the stored device key does not decode",
-        AppWords.text("This phone can no longer read its key. Sign out of the home on this phone, then pair it again."),
+        AppWords.text(UNREADABLE_HELP),
     )
 
     private fun emptyVault(): VaultError = VaultError(
@@ -413,6 +413,13 @@ public class Vault(private val store: SecureStore) {
          */
         internal const val LOCKED_HELP =
             "This device can no longer unlock its key. Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan a new QR."
+
+        /**
+         * What to do when the stored key no longer reads: Settings' Remove
+         * this phone, then a new pairing (the iPhone's words since
+         * srcfl/ftw-app#190).
+         */
+        internal const val UNREADABLE_HELP = "This phone can no longer read its key. Choose Remove this phone, then pair it again."
     }
 }
 

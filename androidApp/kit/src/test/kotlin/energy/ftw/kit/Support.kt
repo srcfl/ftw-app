@@ -101,11 +101,16 @@ class LockedStore : SecureStore {
 class FlakyStore : SecureStore {
     private val held = MemoryStore()
     var unreadable = false
+
+    /** Keys that do not answer, as [unreadable] makes them all. */
+    var unreadableKeys: Set<String> = emptySet()
     var refuses: (String) -> Boolean = { false }
 
-    override fun get(key: String): ByteArray? = if (unreadable) null else held.get(key)
+    private fun answers(key: String): Boolean = !unreadable && key !in unreadableKeys
 
-    override fun read(key: String): ByteArray? = if (unreadable) throw SecureStoreUnavailable(-25308) else held.get(key)
+    override fun get(key: String): ByteArray? = if (answers(key)) held.get(key) else null
+
+    override fun read(key: String): ByteArray? = if (answers(key)) held.get(key) else throw SecureStoreUnavailable(-25308)
 
     override fun put(key: String, value: ByteArray) {
         if (!refuses(key)) held.put(key, value)

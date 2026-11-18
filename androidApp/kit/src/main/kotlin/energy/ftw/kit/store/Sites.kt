@@ -150,11 +150,13 @@ public class SiteList(private val store: SecureStore) {
 
     /**
      * Changes one home, if it is here. Swift's closure changes the row in
-     * place; here it returns the new row. Throws as [put].
+     * place; here it returns the new row. Throws as [put], so a store that
+     * cannot answer never passes for a home that is not here (the iPhone's
+     * since srcfl/ftw-app#190).
      */
     @Throws(SecureStoreUnavailable::class)
     public fun update(siteId: String, change: (StoredSite) -> StoredSite) {
-        val row = get(siteId) ?: return
+        val row = (StoredSite.decodeList(store.read(SITES_KEY)) ?: emptyList()).firstOrNull { it.siteId == siteId } ?: return
         put(change(row))
     }
 

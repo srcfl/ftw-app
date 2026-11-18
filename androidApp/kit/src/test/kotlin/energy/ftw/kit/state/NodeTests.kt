@@ -37,8 +37,8 @@ import kotlin.test.assertTrue
 // `HistoryGeometryTests`, `HistoryPlotTests`, `HistoryGapTests`,
 // `OpenStepTests`, `ReadoutTests` and `HistoryWireTests` (history, A5),
 // `PlanTests` and `PlanShareTests` (the plan, A6, and the widgets' plan
-// record, A9), `HomeTabTests` (`HomeTab`, `TimelineLabel`, `DayWords`,
-// `HistoryModel`: A5; `CarText.goalPct`: A4) and
+// record, A9), all of `HomeTabTests` but `theTabsInBothLanguages`
+// (`TimelineLabel`, `DayWords`, `HistoryModel`: A5; `CarText.goalPct`: A4) and
 // `NodeWordsTests.timelineNamesTheReturnedHistoryResolution` (A5).
 
 /**
@@ -415,6 +415,27 @@ class NodeWordsTests {
             assertEquals("Something new.", ModeWords.help(unknown))
             assertEquals("Plan", ModeWords.name(SimulatedBox.MODES[0]))
             assertEquals("Stoppa batterierna", ModeWords.name(SimulatedBox.MODES[2]))
+        }
+    }
+}
+
+/** Tabs and History's day: the tabs alone so far. */
+class HomeTabTests {
+    /**
+     * The tab bar reads Now, Plan, History, Settings. The last one holds
+     * settings, and named Home it read as the start page (xorath, 11 Nov
+     * 2026).
+     */
+    @Test
+    fun theTabsInBothLanguages() {
+        assertEquals(listOf(HomeTab.NOW, HomeTab.PLAN, HomeTab.HISTORY, HomeTab.HOME), HomeTab.entries)
+        AppWords.withLanguage(Language.EN) {
+            assertEquals(listOf("Now", "Plan", "History", "Settings"), HomeTab.entries.map { it.title })
+            assertEquals("gearshape", HomeTab.HOME.symbol)
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals(listOf("Nu", "Plan", "Historik", "Inställningar"), HomeTab.entries.map { it.title })
+            assertTrue(EnergyNode.HOME.title != HomeTab.HOME.title)
         }
     }
 }

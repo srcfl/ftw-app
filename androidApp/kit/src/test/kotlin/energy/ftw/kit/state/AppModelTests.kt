@@ -324,6 +324,7 @@ class ShellTests {
         }
         assertTrue(seen >= 7)
         assertNotNull(AppWords.sv[Vault.LOCKED_HELP])
+        assertNotNull(AppWords.sv[Vault.UNREADABLE_HELP])
         AppWords.withLanguage(Language.SV) {
             assertTrue(AppWords.text(Vault.LOCKED_HELP).startsWith("Enheten kan inte längre"))
         }

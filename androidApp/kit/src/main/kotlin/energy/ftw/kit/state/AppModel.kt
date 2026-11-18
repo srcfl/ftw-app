@@ -72,6 +72,9 @@ public class HomeModels internal constructor(public val site: SiteModel, scope: 
      */
     public val control: ControlCheck = ControlCheck(site, scope)
 
+    /** The box's version, and the update an owner can start from Settings. */
+    public val version: BoxVersion = BoxVersion(site, scope)
+
     init {
         // The nodes Now drew, so the next launch draws them in their places
         // before its first reading. Swift's closure holds the site and the
@@ -147,6 +150,13 @@ public class AppModel(
 
     /** A link from an assistant's consent page, shown before anything is granted. */
     public var accessLink: OfferLink? by mutableStateOf(null)
+
+    /**
+     * A tap on "A newer FTW is ready": Settings opens the box's version.
+     * The home's view clears it once it has. Nothing sets it on Android
+     * until notifications come (A8); a launch extra does, for pictures.
+     */
+    public var versionAsked: Boolean by mutableStateOf(false)
     public var isDemo: Boolean by mutableStateOf(false)
         private set
 
@@ -169,9 +179,22 @@ public class AppModel(
     public var cloudPaused: Boolean by mutableStateOf(false)
         private set
 
+    /**
+     * A choice about FTW Cloud this phone could not keep, for where the
+     * choice was made. Null once one is kept.
+     */
+    public var cloudChoiceHelp: String? by mutableStateOf(null)
+        private set
+
+    /**
+     * Stopping FTW Cloud is a privacy choice. One the store did not keep
+     * would end at the next start, and the phone would use FTW Cloud again
+     * unasked, so it is not taken: the earlier choice stands and the person
+     * is told to try again (the iPhone's since srcfl/ftw-app#190).
+     */
     public fun pauseCloud() {
         val id = site?.siteId ?: return
-        updateSite(id) { it.copy(cloudPaused = true) }
+        if (!keepCloudChoice(id, paused = true)) return
         cloudPaused = true
         connectGeneration += 1
         site?.destroy()
@@ -180,9 +203,18 @@ public class AppModel(
 
     public fun resumeCloud() {
         val id = site?.siteId ?: return
-        updateSite(id) { it.copy(cloudPaused = false) }
+        if (!keepCloudChoice(id, paused = false)) return
         cloudPaused = false
         open(id)
+    }
+
+    private fun keepCloudChoice(id: String, paused: Boolean): Boolean = try {
+        sites.update(id) { it.copy(cloudPaused = paused) }
+        cloudChoiceHelp = null
+        true
+    } catch (_: SecureStoreUnavailable) {
+        cloudChoiceHelp = CloudWords.text("Not saved. Your earlier choice stands. Try again.")
+        false
     }
 
     /** Nothing paired and nothing to show: the only screen is pairing. */
@@ -201,6 +233,7 @@ public class AppModel(
     /** Point the app at a home and connect to it. */
     public fun open(siteId: String) {
         cloudPaused = sites.get(siteId)?.cloudPaused ?: false
+        cloudChoiceHelp = null
         exitDemo()
         home?.site?.destroy()
         val site = SiteModel(siteId, build, ua, scheduler, scope, files)

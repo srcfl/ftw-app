@@ -1,11 +1,18 @@
 package energy.ftw.kit.store
 
 import energy.ftw.kit.FakePasskeys
+import kotlinx.coroutines.test.runTest
+import energy.ftw.kit.support.ManualScheduler
+import energy.ftw.kit.identity.CloudWords
+import energy.ftw.kit.state.noSockets
+import energy.ftw.kit.state.AppModel
 import energy.ftw.kit.FlakyStore
 import energy.ftw.kit.LockedStore
 import energy.ftw.kit.identity.EnrollmentTest
 import energy.ftw.kit.identity.Pairing
 import energy.ftw.kit.identity.Vault
+import energy.ftw.kit.format.AppWords
+import energy.ftw.shared.Words.Language
 import energy.ftw.kit.runNow
 import energy.ftw.kit.store.SealedFiles.Companion.KEY_NAME
 import kotlinx.serialization.json.JsonPrimitive
@@ -56,6 +63,20 @@ class StoreFailureTest {
         store.put(Vault.VAULT_KEY, broken)
         assertEquals("E_VAULT_UNREADABLE", assertFailsWith<Vault.VaultError> { vault.deviceKey(local) }.code)
         assertEquals("E_VAULT_UNREADABLE", assertFailsWith<Vault.VaultError> { vault.isEnrolled }.code)
+        // The way out is Settings' Remove this phone, in the iPhone's words
+        // (srcfl/ftw-app#190).
+        AppWords.withLanguage(Language.EN) {
+            assertEquals(
+                "This phone can no longer read its key. Choose Remove this phone, then pair it again.",
+                assertFailsWith<Vault.VaultError> { vault.deviceKey(local) }.help,
+            )
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals(
+                "Telefonen kan inte längre läsa sin nyckel. Välj Ta bort den här telefonen och parkoppla den sedan igen.",
+                assertFailsWith<Vault.VaultError> { vault.deviceKey(local) }.help,
+            )
+        }
         assertContentEquals(broken, store.get(Vault.VAULT_KEY))
         vault.reset()
         assertFalse(vault.isEnrolled)
@@ -203,5 +224,39 @@ class StoreTest {
         files.writeJson("json2", buildJsonObject { put("b", "x") })
         assertEquals(JsonPrimitive("x"), (files.readJson("json2") as kotlinx.serialization.json.JsonObject)["b"])
         assertNull(SealedFiles(dir, LockedStore()).writeLater("x", byteArrayOf(1)))
+    }
+
+    /**
+     * Stopping FTW Cloud is a privacy choice. One the store did not keep,
+     * or could not read the homes to keep, is not claimed: what this
+     * session shows is what the next start keeps. From the iPhone's
+     * StoreFailureTests (srcfl/ftw-app#190).
+     */
+    @Test
+    fun aCloudChoiceTheStoreDidNotKeepIsNotClaimed() = runTest {
+        for (unreadable in listOf(false, true)) {
+            val store = FlakyStore()
+            fun app() = AppModel(store, null, null, backgroundScope, ManualScheduler(), build = "test", ua = "test", makeSocket = noSockets)
+            val app = app()
+            runNow { app.pairing.pair(EnrollmentTest.V3) }
+            app.launch()
+            if (unreadable) store.unreadableKeys = setOf(SiteList.SITES_KEY) else store.refuses = { it == SiteList.SITES_KEY }
+            app.pauseCloud()
+            store.unreadableKeys = emptySet()
+            val restarted = app()
+            restarted.launch()
+            assertNotNull(restarted.home)
+            assertEquals(restarted.cloudPaused, app.cloudPaused, "unreadable: $unreadable")
+            assertEquals(CloudWords.text("Not saved. Your earlier choice stands. Try again."), app.cloudChoiceHelp)
+
+            // Tried again once the store keeps it, the choice holds and
+            // survives the next start.
+            store.refuses = { false }
+            app.pauseCloud()
+            assertTrue(app.cloudPaused && app.cloudChoiceHelp == null)
+            val again = app()
+            again.launch()
+            assertTrue(again.cloudPaused)
+        }
     }
 }
