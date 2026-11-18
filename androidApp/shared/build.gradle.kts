@@ -54,4 +54,6 @@ tasks.test {
     val root = rootDir.parentFile
     jvmArgumentProviders += RepoRoot(root, root.resolve("appleApp/FTWKit/Tests/FTWSharedTests/Resources"))
     inputs.file(root.resolve("protocol/registry.yaml")).withPathSensitivity(PathSensitivity.NONE).withPropertyName("registry")
+    // WordTablesTest holds the Swedish word tables to the iPhone's .strings.
+    inputs.dir(root.resolve("appleApp/FTWKit/Sources/FTWShared/Resources")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("wordTables")
 }

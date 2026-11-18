@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The formatters a widget needs, pinned to the web app's own cases. Ported
@@ -34,6 +35,22 @@ class SharedFormatTests {
         assertEquals("1 min ago", PowerFormat.age(90_000.0))
         assertEquals("1 h ago", PowerFormat.age(3_600_000.0))
         assertEquals("unknown", PowerFormat.age(null))
+    }
+
+    @Test
+    fun pricesInTheChartsUnit() = Words.withLanguage(Language.EN) {
+        assertEquals("144.0", PriceUnits.text(144.0, "SEK"))
+        assertEquals("cent/kWh", PriceUnits.unit("EUR").perKwh)
+        assertEquals("4.00", PriceUnits.text(400.0, "CZK"))
+        assertEquals("XYZ/kWh", PriceUnits.unit("XYZ").perKwh)
+        val day = 1_750_000_000_000.0
+        val slots = listOf(
+            PriceSlot(startMs = day, durationMs = 3_600_000.0, spotMinor = 1.0, totalMinor = 1.0),
+            PriceSlot(startMs = day + 7_200_000, durationMs = 3_600_000.0, spotMinor = 1.0, totalMinor = 1.0),
+        )
+        assertTrue(PriceUnits.hasHole(slots, fromMs = day))
+        assertTrue(PriceUnits.hasHole(slots.takeLast(1), fromMs = day))
+        assertFalse(PriceUnits.hasHole(slots.take(1), fromMs = day))
     }
 
     private fun band(
@@ -110,5 +127,34 @@ class SharedFormatTests {
             phase = SessionPhase.STREAMING, waitMs = 0.0, bootPct = null, noCarrier = false, busy = true,
         )
         assertEquals(Freshness.Tone.LIVE, live.tone)
+    }
+
+    @Test
+    fun thePriceCardFindsTheCheapestTwoHoursAhead() = Words.withLanguage(Language.EN) {
+        val hour = 3_600_000.0
+        val day = 1_750_000_000_000.0
+        val totals = listOf(100.0, 120.0, 40.0, 30.0, 35.0, 200.0, -5.0, 90.0)
+        val slots = totals.mapIndexed { i, t -> PriceSlot(startMs = day + i * hour, durationMs = hour, spotMinor = t, totalMinor = t) }
+        val prices = Prices("SE3", "SEK", slots, stale = false)
+        val s = PriceStrip.summary(prices, nowMs = day + 1.5 * hour)
+        assertEquals(120.0, s.current?.totalMinor)
+        // The slot already over is not ahead.
+        assertEquals(7, s.bars.size)
+        assertEquals(true, s.bars.firstOrNull()?.current)
+        assertEquals(PriceStrip.Tone.NEGATIVE, s.bars.firstOrNull { it.minor == -5.0 }?.tone)
+        assertEquals(PriceStrip.Tone.DEAR, s.bars.firstOrNull { it.minor == 200.0 }?.tone)
+        assertEquals(PriceStrip.Tone.CHEAP, s.bars.firstOrNull { it.minor == 30.0 }?.tone)
+        // 30 then 35 beats 40 then 30: two whole hours in a row, the lowest mean.
+        assertEquals(PriceStrip.Block(meanMinor = 32.5, startMs = day + 3 * hour, endMs = day + 5 * hour), s.cheapest)
+        assertEquals("144", PriceStrip.text(144.4, "SEK"))
+        assertEquals("14.4", PriceStrip.text(14.44, "SEK"))
+        assertEquals("—", PriceStrip.text(null, "SEK"))
+        // Now's figure: whole öre, and the decimals of a currency counted
+        // in whole units.
+        assertEquals("14", PriceStrip.whole(14.44, "SEK"))
+        assertEquals("88", PriceStrip.whole(87.6, "SEK"))
+        assertEquals("144", PriceStrip.whole(144.4, "EUR"))
+        assertEquals("3.52", PriceStrip.whole(352.0, "CZK"))
+        assertEquals("—", PriceStrip.whole(null, "SEK"))
     }
 }
