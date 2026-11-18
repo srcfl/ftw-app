@@ -31,6 +31,8 @@ public final class CarsModel: Activatable {
     /// A level tapped and not yet answered.
     public private(set) var levelWanted: [String: Double] = [:]
     public private(set) var goalSave: [String: LoadpointsModel.GoalSave] = [:]
+    /// The last "Only spare solar" per car, from the tap to the box's answer.
+    public private(set) var surplusStep: [String: EVText.Step] = [:]
     /// The last "Which car?" answer per charger.
     public private(set) var choice: [String: Choice] = [:]
     /// The last change to the list per car; `newCarKey` while a car is
@@ -482,15 +484,16 @@ public final class CarsModel: Activatable {
         levelStep[car.id].map { EVText.outcome($0, nil) }
     }
 
-    private func follow(_ id: String, ask: EVText.Step.Ask, op: String, args: [(String, CBOR)]) async {
-        let key = "level \(id)"
+    private func follow(_ id: String, ask: EVText.Step.Ask, op: String, args: [(String, CBOR)],
+                        into path: ReferenceWritableKeyPath<CarsModel, [String: EVText.Step]> = \.levelStep, tag: String = "level") async {
+        let key = "\(tag) \(id)"
         clearing[key]?.cancel()
-        levelStep[id] = EVText.Step(ask: ask)
+        self[keyPath: path][id] = EVText.Step(ask: ask)
         let result: EVText.Step.Result
         do {
             let r = try await site.core.command(op, args: args, onAck: { [weak self] in
-                guard let self, self.levelStep[id]?.ask == ask else { return }
-                self.levelStep[id]?.acked = true
+                guard let self, self[keyPath: path][id]?.ask == ask else { return }
+                self[keyPath: path][id]?.acked = true
             })
             switch r.state {
             case .applied: result = .applied(observed: r.observedValue)
@@ -502,10 +505,41 @@ public final class CarsModel: Activatable {
         } catch {
             result = .refused(EVText.failure(error))
         }
-        guard levelStep[id]?.ask == ask else { return }
-        levelStep[id]?.acked = true
-        levelStep[id]?.result = result
-        if case .applied = result { fadeLater(key) { $0.levelStep[id] = nil } }
+        guard self[keyPath: path][id]?.ask == ask else { return }
+        self[keyPath: path][id]?.acked = true
+        self[keyPath: path][id]?.result = result
+        if case .applied = result { fadeLater(key) { $0[keyPath: path][id] = nil } }
+    }
+
+    // MARK: Only spare solar
+
+    /// "Only spare solar": the car charges only from solar the home does
+    /// not use, wherever it is plugged in. The car's own choice
+    /// (`car.goal.set` with `surplus_only` alone), so it leaves the goal as
+    /// it is, and a car that is away keeps it for its next plug-in.
+    public func setSurplusOnly(_ car: Car, _ on: Bool) async {
+        guard !surplusSending(car) else { return }
+        await follow(car.id, ask: .surplusOnly(on), op: Contract.opCarGoalSet, args: [("id", .text(car.id)), ("surplus_only", .bool(on))], into: \.surplusStep, tag: "surplus")
+        // The box planned again for the choice; the charger says so too.
+        try? await loadpoints.loadChargers()
+    }
+
+    /// The switch as shown: the choice on its way, else the box's.
+    public func surplusOnly(_ car: Car) -> Bool {
+        if let step = surplusStep[car.id], !step.settled, case .surplusOnly(let on) = step.ask { return on }
+        return car.surplusOnly
+    }
+
+    public func surplusSending(_ car: Car) -> Bool {
+        surplusStep[car.id].map { !$0.settled } ?? false
+    }
+
+    public func receipt(surplus car: Car) -> ReceiptLog? {
+        surplusStep[car.id].map { EVText.receipt($0, nil) }
+    }
+
+    public func outcome(surplus car: Car) -> EVText.Outcome? {
+        surplusStep[car.id].map { EVText.outcome($0, nil) }
     }
 
     /// A car as a `cmd.result` gave it, in brief: its level, goal and

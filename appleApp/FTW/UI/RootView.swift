@@ -48,6 +48,9 @@ enum HomeRoute: Hashable {
     case savings
     /// An assistant's consent link: its offer, to Face ID.
     case offer(OfferLink)
+    /// The box's version, from "A newer FTW is ready". Settings' own row
+    /// opens the same page.
+    case version
 
     /// The name in the bar, the same as the screen's own title.
     var title: String {
@@ -58,6 +61,7 @@ enum HomeRoute: Hashable {
         case .price: return L("Electricity price")
         case .savings: return L("Savings")
         case .offer: return AccessWords.text("Add an assistant")
+        case .version: return UpdateWords.text("Version")
         }
     }
 
@@ -76,6 +80,7 @@ enum HomeRoute: Hashable {
         case "history": return (.history, [])
         case "savings": return (.history, [.savings])
         case "home": return (.home, [])
+        case "version": return (.home, [.version])
         default: break
         }
         // The settings live on Home now; the old knob opens it.
@@ -149,6 +154,15 @@ struct HomeView: View {
             paths[.home] = stack
             tab = .home
         }
+        // A tap on "A newer FTW is ready" opens the box's version under
+        // Settings, over anything open there.
+        .onChange(of: app.versionAsked, initial: true) { _, asked in
+            guard asked else { return }
+            app.versionAsked = false
+            sheet = nil
+            paths[.home] = [.version]
+            tab = .home
+        }
         // Now and the car read the chargers from one model, so a screen
         // appearing asks the box once; the cars after each hello.
         .onAppear {
@@ -164,6 +178,12 @@ struct HomeView: View {
         // as `LICENSE` opens Source & licenses.
         .task {
             if let start = UserDefaults.standard.string(forKey: "FTWAbout").flatMap(AboutView.Start.init) { sheet = .about(start) }
+            // `-FTWOpenVersion YES` does what a tap on "A newer FTW is ready"
+            // does, once the home is up.
+            if UserDefaults.standard.bool(forKey: "FTWOpenVersion") {
+                try? await Task.sleep(for: .seconds(1))
+                app.versionAsked = true
+            }
         }
         #endif
     }
@@ -230,6 +250,8 @@ private struct TabStack<Root: View>: View {
             // new flow, not the old one's state.
             OfferFlowView(app: app, flow: OfferFlow(link: link, lookup: app.offerLookup, keys: app.offerKeys))
                 .id(link)
+        case .version:
+            BoxVersionView(version: home.version)
         }
     }
 }

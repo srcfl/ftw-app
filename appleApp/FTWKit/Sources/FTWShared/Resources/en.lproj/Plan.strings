@@ -46,6 +46,7 @@
 "New plan %@: %@ %@ instead of %@." = "New plan %@: %@ %@ instead of %@.";
 "New plan %@: %@ %@." = "New plan %@: %@ %@.";
 "New plan %@: no longer %@ %@." = "New plan %@: no longer %@ %@.";
+"New plan %@: %@ until %@ instead of %@." = "New plan %@: %@ until %@ instead of %@.";
 "%@, and leaves %@" = "%@, and leaves %@";
 "%@, and reaches %@" = "%@, and reaches %@";
 

@@ -13,12 +13,17 @@ import SwiftUI
 /// the thumb is and in the same places whatever the car does, with the
 /// receipt log under them: SENT ▸ ACCEPTED ▸ MEASURED ▸ CONFIRMED, each
 /// slot lit on its own evidence. The screen shows intent at once and a
-/// result only once the box has confirmed it.
+/// result only once the box has confirmed it. On an owner's phone "Only
+/// spare solar" stands with the goal, and the page ends, just over the bar,
+/// with Charge now's speed and the home battery's help (`ChargeControls`).
 struct CarView: View {
     let app: AppModel
     let home: HomeModels
     let id: String?
     @State private var editingGoal = false
+    /// A car picked by its name over the ring, also one that is away, so
+    /// every car's goal is a tap away.
+    @State private var picked: String?
     /// The plan pans, reads or zooms: the page holds still.
     @State private var chartHolds = false
     @State private var chartTouch = DialTouch()
@@ -33,6 +38,7 @@ struct CarView: View {
     /// which car is on it. Nil for a plug-in the box cannot name.
     private var car: Car? {
         guard cars.keepsCars else { return nil }
+        if let c = cars.car(picked) { return c }
         if let c = cars.car(id) { return c }
         if let id, let lp = model.points.first(where: { $0.id == id }) { return cars.car(on: lp) }
         guard id == nil, cars.asking.isEmpty else { return nil }
@@ -62,7 +68,9 @@ struct CarView: View {
                         .padding(.bottom, 28)
                 }
                 if let car {
-                    CarHero(car: car, cars: cars, site: home.site, zone: model.zone, editGoal: editGoal)
+                    CarHero(car: car, cars: cars, site: home.site, zone: model.zone, editGoal: editGoal) { id in
+                        withAnimation(Theme.spring) { picked = id }
+                    }
                         .padding(.horizontal, 20)
                     // What the car does now, and when it is ready or why not.
                     ChargerLine(car: car, lp: lp, model: model, cars: cars, site: home.site)
@@ -78,6 +86,12 @@ struct CarView: View {
                     CarLevelBlock(car: car, cars: cars, canControl: cars.canControl)
                         .padding(.horizontal, 20)
                         .padding(.top, 28)
+                    if let lp, lp.pluggedIn, home.site.canConfigure {
+                        ChargeControls(lp: lp, model: model, surplusOnly: cars.surplusOnly(car), hasBattery: home.site.socPercent != nil, nowMs: home.site.minuteMs)
+                            .disabled(!home.site.heardFromBox)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 28)
+                    }
                     if app.isDemo, let demo = lp ?? model.points.first {
                         DemoBlock(lp: demo, model: model)
                             .padding(.horizontal, 20)
@@ -111,6 +125,12 @@ struct CarView: View {
                         .disabled(!home.site.heardFromBox)
                         .padding(.horizontal, 20)
                         .padding(.top, 28)
+                    if lp.pluggedIn, home.site.canConfigure {
+                        ChargeControls(lp: lp, model: model, surplusOnly: model.surplusOnly(lp), hasBattery: home.site.socPercent != nil, nowMs: home.site.minuteMs)
+                            .disabled(!home.site.heardFromBox)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 28)
+                    }
                     if app.isDemo {
                         DemoBlock(lp: lp, model: model)
                             .padding(.horizontal, 20)
@@ -431,6 +451,10 @@ private struct GoalBlock: View {
                 if canControl {
                     Button(L("Change")) { editing = true }
                         .buttonStyle(.glass)
+                    SurplusSwitch(on: model.surplusOnly(lp), sending: model.surplusSending(lp), receipt: model.receipt(surplus: lp), outcome: model.outcome(surplus: lp)) { on in
+                        Task { await model.setSurplusOnly(lp, on) }
+                    }
+                    .padding(.top, 8)
                 }
             } else {
                 Text(L("No goal yet. Without one, FTW only charges from spare solar."))
@@ -443,9 +467,12 @@ private struct GoalBlock: View {
                             let g = EVText.suggestedGoal
                             Task { await model.saveGoal(lp, socPct: g.socPct, clock: g.clock, recurring: true, days: g.days, zone: model.zone) }
                         } label: {
+                            // Ground on ink, as every ink button: the system's
+                            // white vanished on dark mode's light ink.
                             Text(AppWords.format("Use %@", EVText.suggestedGoalText()))
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity)
+                                .foregroundStyle(Theme.ground)
                         }
                         .buttonStyle(.glassProminent)
                         .tint(Theme.ink)
@@ -527,7 +554,7 @@ struct ControlBar: View {
         case .chargeNow: return .chargeNow
         case .pause: return .pause
         case .resume: return .plan
-        case .level: return nil
+        case .level, .surplusOnly, .boost: return nil
         }
     }
 
@@ -675,7 +702,7 @@ struct CommandReceipt: View {
 
 /// The room a receipt takes, its line and two lines of text, laid out as
 /// `CommandReceipt` lays them out and left empty.
-private struct ReceiptSpace: View {
+struct ReceiptSpace: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             ReceiptRow(receipt: ReceiptLog())

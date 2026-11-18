@@ -50,6 +50,7 @@
 "New plan %@: %@ %@ instead of %@." = "Ny plan %@: %@ %@ i stället för %@.";
 "New plan %@: %@ %@." = "Ny plan %@: %@ %@.";
 "New plan %@: no longer %@ %@." = "Ny plan %@: %@ inte längre %@.";
+"New plan %@: %@ until %@ instead of %@." = "Ny plan %@: %@ till %@ i stället för %@.";
 "%@, and leaves %@" = "%@, och lämnar %@";
 "%@, and reaches %@" = "%@, och når %@";
 

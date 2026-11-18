@@ -15,6 +15,16 @@ own entity: the app reads `GET /api/cars`, draws the car before the
 charger, sets its level and goal with `car.soc.set` and `car.goal.set`, and
 answers "Which car?" with `session.car.set`. A box without `der.car` keeps
 the charger view.
+On an owner's phone the car view also has what a tester found only on the
+box's page (xorath, 14 Nov 2026; Fredrik agreed they belong): "Only spare
+solar" beside the goal (`car.goal.set` with `surplus_only` alone, or
+`loadpoint.surplus_only.set` on a box without cars), and under the plan
+and the level, while the car is plugged in, the speed Charge now runs at
+(`loadpoint.hold` with `power_w`; the next Charge now from this phone
+starts at it, and a running one moves at once) and the home battery's
+help for a while (`loadpoint.boost`, 30 minutes to 4 hours, keeping a
+level the owner picks). The bar keeps its three buttons. Permanent
+charger limits and phases stay box settings.
 His decisions:
 
 - iOS 26 is the minimum. iPhone only, no macOS.
