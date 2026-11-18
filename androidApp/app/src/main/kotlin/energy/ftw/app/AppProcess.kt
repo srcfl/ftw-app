@@ -28,8 +28,7 @@ import java.lang.ref.WeakReference
  * event on the main thread, the approval keys in the Keystore and the
  * network watch. A paired phone paints its cached home first and connects
  * behind it. A phone with nothing paired opens the simulated home, as
- * `-FTWDemo YES` does, until the pairing screen comes (step A3, its
- * screens).
+ * `-FTWDemo YES` does, until the pairing screen comes.
  *
  * [BuildOverrides] is the one place a build may differ: a debug build may
  * point at a local FTW Cloud and pair with a fixed passkey, from values

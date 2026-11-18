@@ -41,6 +41,11 @@ class NetworkWatch(context: Context, private val onOnline: () -> Unit) {
 
     init {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        // A phone that starts with no network gets no callback until one
+        // comes, so read where it stands now, as NWPathMonitor reports the
+        // path it starts on.
+        val now = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        update(now?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
         connectivity.registerDefaultNetworkCallback(
             object : ConnectivityManager.NetworkCallback() {
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {

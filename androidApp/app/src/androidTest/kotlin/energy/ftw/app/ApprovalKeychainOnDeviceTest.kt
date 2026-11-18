@@ -1,8 +1,6 @@
 package energy.ftw.app
 
-import android.app.Activity
 import android.util.Log
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import energy.ftw.app.access.ApprovalKeychain
@@ -13,9 +11,7 @@ import energy.ftw.kit.checks.ApprovalVectors
 import energy.ftw.shared.crypto.P256
 import energy.ftw.wire.support.bytesFromHex
 import energy.ftw.wire.support.hex
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -41,23 +37,21 @@ import kotlin.test.assertTrue
  */
 @RunWith(AndroidJUnit4::class)
 class ApprovalKeychainOnDeviceTest {
-    private lateinit var scenario: ActivityScenario<MainActivity>
-    private var activity: Activity? = null
+    private lateinit var screen: OnScreen
 
     @Before
     fun open() {
-        scenario = ActivityScenario.launch(MainActivity::class.java)
-        scenario.onActivity { activity = it }
+        screen = OnScreen()
     }
 
     @After
     fun close() {
-        scenario.close()
+        screen.close()
     }
 
     private fun keychain(): ApprovalKeychain {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        return ApprovalKeychain(context, KeystoreStore(context), { activity })
+        return ApprovalKeychain(context, KeystoreStore(context), { screen.activity })
     }
 
     private fun vectors(): ApprovalVectors {
@@ -65,26 +59,12 @@ class ApprovalKeychainOnDeviceTest {
         return ApprovalVectors.parse(assets.open(ApprovalVectors.FILE).use { it.readBytes().decodeToString() })
     }
 
-    /** On the main thread, as the app calls it, with time for a touch on each sheet. */
-    private fun <T> onMain(block: suspend () -> T): T {
-        var out: Result<T>? = null
-        val done = java.util.concurrent.CountDownLatch(1)
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            kotlinx.coroutines.MainScope().launch {
-                out = runCatching { withTimeout(120_000) { block() } }
-                done.countDown()
-            }
-        }
-        done.await()
-        return checkNotNull(out).getOrThrow()
-    }
-
     @Test
     fun aKeySignsTheApprovalVectors() {
         val keys = keychain()
         keys.forget(HOME)
         val v = vectors()
-        val (publicKey, signatures) = onMain {
+        val (publicKey, signatures) = screen.onMain {
             val unlock = keys.unlock(HOME, "FTW approval key test")
             assertNull(unlock.existing())
             val signer = unlock.make()
@@ -92,7 +72,7 @@ class ApprovalKeychainOnDeviceTest {
             val sigs = v.cases.map { case -> signer.sign(bytesFromHex(case.signedHex)) }
             unlock.end()
             signer.publicKey to sigs
-        }
+        }.getOrThrow()
         assertEquals(P256.PUBLIC_KEY_BYTES, publicKey.size)
         assertEquals(4.toByte(), publicKey[0])
         for ((case, sig) in v.cases.zip(signatures)) {
@@ -105,7 +85,7 @@ class ApprovalKeychainOnDeviceTest {
         }
         Log.i(TAG, "signed ${signatures.size} approval vectors with ${publicKey.hex.take(18)}…")
         // The next approval finds the key the store kept.
-        val again = onMain { keys.unlock(HOME, "FTW approval key test").existing()?.publicKey }
+        val again = screen.onMain { keys.unlock(HOME, "FTW approval key test").existing()?.publicKey }.getOrThrow()
         assertContentEquals(publicKey, assertNotNull(again))
     }
 
