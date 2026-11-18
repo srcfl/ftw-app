@@ -1,0 +1,318 @@
+package energy.ftw.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import energy.ftw.app.about.AboutView
+import energy.ftw.app.about.LicenseView
+import energy.ftw.app.about.RemovePhoneView
+import energy.ftw.app.cloud.CloudConsentView
+import energy.ftw.app.cloud.CloudGate
+import energy.ftw.app.cloud.CloudSettingsView
+import energy.ftw.app.cloud.rememberConsent
+import energy.ftw.app.now.HomeBar
+import energy.ftw.app.now.NowScreen
+import energy.ftw.charts.Theme
+import energy.ftw.kit.identity.AboutWords
+import energy.ftw.kit.identity.CloudWords
+import energy.ftw.kit.identity.LicenseText
+import energy.ftw.kit.state.AppModel
+import energy.ftw.kit.state.HomeModels
+import energy.ftw.kit.state.HomeTab
+import energy.ftw.kit.state.UpdateWords
+import kotlinx.coroutines.delay
+
+/**
+ * The shell: one home once there is one, behind FTW Cloud's terms. Paints
+ * from what is on the phone and never waits on the network. Pairing's
+ * screen comes with step A3; until then a phone with no home shows the
+ * bare ground, as before.
+ */
+@Composable
+internal fun RootView(app: AppModel, options: LaunchOptions) {
+    CloudGate(app) {
+        val home = app.home
+        if (home == null) {
+            Box(Modifier.fillMaxSize().background(Theme.ground))
+        } else {
+            // A new home is a new set of tabs: no route, tab or model count
+            // carries over from the last one.
+            androidx.compose.runtime.key(home) { HomeView(app, home, HomeRoute.initial(options), options.openVersion) }
+        }
+    }
+}
+
+/**
+ * Where a home can go inside a tab. Each tab's step adds its own routes
+ * here (the car, a node, the plan's price) with a [title] and a line in
+ * [TabStack]'s `screen`. Settings' pages are here now: the box's version,
+ * and what the iPhone shows in About's sheet, which Android pushes onto
+ * Settings' own stack.
+ */
+internal sealed interface HomeRoute {
+    /** A tab's own first screen. */
+    data object Root : HomeRoute
+
+    /** The box's version, from Settings' row or "A newer FTW is ready". */
+    data object Version : HomeRoute
+
+    data object About : HomeRoute
+
+    data class Document(val document: LicenseText.Document) : HomeRoute
+
+    data object RemovePhone : HomeRoute
+
+    data object CloudSettings : HomeRoute
+
+    /** FTW Cloud's terms, to read again from About. */
+    data object CloudTerms : HomeRoute
+
+    /** The name in the bar, the same as the screen's own title. */
+    val title: String
+        get() = when (this) {
+            Root -> ""
+            Version -> UpdateWords.text("Version")
+            About -> AboutWords.text("About FTW")
+            is Document -> document.title
+            RemovePhone -> AboutWords.text("Remove this phone")
+            CloudSettings, CloudTerms -> CloudWords.text("FTW Cloud")
+        }
+
+    /**
+     * Whether the bar carries the status line. The iPhone shows About and
+     * what it opens in a sheet of their own, with a plain title.
+     */
+    val statusLine: Boolean get() = this == Version
+
+    /** A name to keep the stack by across a rotation. */
+    val raw: String
+        get() = when (this) {
+            Root -> "root"
+            Version -> "version"
+            About -> "about"
+            is Document -> "document:${document.rawValue}"
+            RemovePhone -> "remove"
+            CloudSettings -> "statistics"
+            CloudTerms -> "cloud-terms"
+        }
+
+    companion object {
+        fun of(raw: String): HomeRoute? = when {
+            raw == "root" -> Root
+            raw == "version" -> Version
+            raw == "about" -> About
+            raw.startsWith("document:") -> LicenseText.Document.of(raw.removePrefix("document:"))?.let(::Document)
+            raw == "remove" -> RemovePhone
+            raw == "statistics" -> CloudSettings
+            raw == "cloud-terms" -> CloudTerms
+            else -> null
+        }
+
+        /**
+         * Where a home opens: Now, at its root. The launch extras `tab` and
+         * `about` open a tab and a page, as the iPhone's `-FTWTab` and
+         * `-FTWAbout` do, so every screen of the demo can be photographed.
+         */
+        fun initial(options: LaunchOptions): HomeStart {
+            val about = options.about?.let { name ->
+                when (name) {
+                    "about" -> listOf(About)
+                    "remove" -> listOf(About, RemovePhone)
+                    "statistics" -> listOf(About, CloudSettings)
+                    "cloud-terms" -> listOf(About, CloudTerms)
+                    else -> LicenseText.Document.of(name)?.let { listOf(About, Document(it)) }
+                }
+            }
+            if (about != null) return HomeStart(HomeTab.HOME, about)
+            return when (options.tab) {
+                "plan" -> HomeStart(HomeTab.PLAN, emptyList())
+                "history" -> HomeStart(HomeTab.HISTORY, emptyList())
+                "home", "settings" -> HomeStart(HomeTab.HOME, emptyList())
+                "version" -> HomeStart(HomeTab.HOME, listOf(Version))
+                else -> HomeStart(HomeTab.NOW, emptyList())
+            }
+        }
+    }
+}
+
+/** The tab a home opens on and what is open in it. */
+internal data class HomeStart(val tab: HomeTab, val path: List<HomeRoute>)
+
+/**
+ * One home in four tabs: Now, the plan, History and Settings, with one
+ * Material navigation bar. Each tab keeps its own stack, so a page opened
+ * in Settings is still open after a look at Now, and a second tap on a tab
+ * takes it back to its top. The system's back gesture leaves a page, and
+ * at a tab's top goes back to Now, as Android's own apps do; at Now's top
+ * it leaves the app. Every model is the home's, built once, so a tab
+ * paints at once.
+ */
+@Composable
+internal fun HomeView(app: AppModel, home: HomeModels, start: HomeStart, openVersion: Boolean = false) {
+    var tab by rememberSaveable { mutableStateOf(start.tab) }
+    val stacks = HomeTab.entries.associateWith { t ->
+        rememberSaveable(t, saver = stackSaver) { stack(if (t == start.tab) start.path else emptyList()) }
+    }
+    val tabs = rememberSaveableStateHolder()
+
+    Scaffold(
+        containerColor = Theme.ground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            TabBar(tab) { chosen ->
+                // A second tap on the open tab takes it back to its top.
+                if (chosen == tab) stacks.getValue(chosen).toTop() else tab = chosen
+            }
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            tabs.SaveableStateProvider(tab.name) {
+                TabStack(app, home, tab, stacks.getValue(tab))
+            }
+        }
+    }
+    // At a tab's top the back gesture goes to Now first.
+    BackHandler(enabled = tab != HomeTab.NOW && stacks.getValue(tab).size == 1) { tab = HomeTab.NOW }
+
+    // A tap on "A newer FTW is ready" opens the box's version under
+    // Settings, over anything open there. Notifications come with A8; the
+    // launch extra `openVersion` does the same, once the home is up.
+    LaunchedEffect(app.versionAsked) {
+        if (!app.versionAsked) return@LaunchedEffect
+        app.versionAsked = false
+        stacks.getValue(HomeTab.HOME).apply {
+            toTop()
+            add(HomeRoute.Version)
+        }
+        tab = HomeTab.HOME
+    }
+    LaunchedEffect(Unit) {
+        if (!openVersion) return@LaunchedEffect
+        delay(1_000)
+        app.versionAsked = true
+    }
+    // Now and the car read the chargers from one model, so a screen
+    // appearing asks the box once.
+    DisposableEffect(home) {
+        home.loadpoints.activate()
+        onDispose { home.loadpoints.deactivate() }
+    }
+}
+
+/** The four tabs, each with its symbol, filled while chosen. */
+@Composable
+private fun TabBar(tab: HomeTab, choose: (HomeTab) -> Unit) {
+    NavigationBar(containerColor = Theme.ground, contentColor = Theme.ink) {
+        for (t in HomeTab.entries) {
+            val selected = t == tab
+            NavigationBarItem(
+                selected = selected,
+                onClick = { choose(t) },
+                icon = { Icon(Symbol.tab(t.symbol, selected).vector, contentDescription = null) },
+                label = { Text(t.title) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Theme.ink, selectedTextColor = Theme.ink, indicatorColor = Theme.raised,
+                    unselectedIconColor = Theme.ink2, unselectedTextColor = Theme.ink2,
+                ),
+                modifier = Modifier.testTag("tab.${t.name.lowercase()}"),
+            )
+        }
+    }
+}
+
+/**
+ * One tab's stack: its root, and every route a home's screens open. The
+ * system's back gesture pops it, with Android's predictive animation.
+ */
+@Composable
+private fun TabStack(app: AppModel, home: HomeModels, tab: HomeTab, stack: SnapshotStateList<HomeRoute>) {
+    val open: (HomeRoute) -> Unit = { route -> stack.open(route) }
+    val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    NavDisplay(
+        backStack = stack,
+        onBack = back,
+        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+        entryProvider = { route ->
+            NavEntry(route, contentKey = route.raw) { r ->
+                when (r) {
+                    HomeRoute.Root -> when (tab) {
+                        HomeTab.NOW -> NowScreen(app, home)
+                        HomeTab.PLAN -> PlanView(app, home)
+                        HomeTab.HISTORY -> HistoryTabView(app, home)
+                        HomeTab.HOME -> HomeTabView(app, home, open)
+                    }
+                    HomeRoute.Version -> Page(app, home, r, back) { BoxVersionView(home.version) }
+                    HomeRoute.About -> Page(app, home, r, back) { AboutView(app, open) }
+                    is HomeRoute.Document -> LicenseView(app, home, r.document, back)
+                    // Removing this phone ends at the tab's top, as on iPhone.
+                    HomeRoute.RemovePhone -> Page(app, home, r, back) { RemovePhoneView(app) { stack.toTop() } }
+                    HomeRoute.CloudSettings -> Page(app, home, r, back) { CloudSettingsView(app) }
+                    HomeRoute.CloudTerms -> Page(app, home, r, back) { CloudConsentView(app, rememberConsent()) }
+                }
+            }
+        },
+    )
+}
+
+/** A pushed page: its bar with the way back, then the page. */
+@Composable
+internal fun Page(
+    app: AppModel,
+    home: HomeModels,
+    route: HomeRoute,
+    back: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxSize().background(Theme.ground)) {
+        HomeBar(app, home, route.title, back = back, line = route.statusLine, actions = actions)
+        content()
+    }
+}
+
+private fun stack(path: List<HomeRoute>): SnapshotStateList<HomeRoute> = mutableStateListOf<HomeRoute>(HomeRoute.Root).apply { addAll(path) }
+
+/** Back to the tab's own first screen. */
+private fun SnapshotStateList<HomeRoute>.toTop() {
+    if (size > 1) removeRange(1, size)
+}
+
+/** Open [route], or go back to it when it is already open: each page once. */
+private fun SnapshotStateList<HomeRoute>.open(route: HomeRoute) {
+    val at = indexOf(route)
+    if (at >= 0) removeRange(at + 1, size) else add(route)
+}
+
+private val stackSaver = listSaver<SnapshotStateList<HomeRoute>, String>(
+    save = { s -> s.map { it.raw } },
+    restore = { raws -> stack(raws.mapNotNull(HomeRoute::of).filter { it != HomeRoute.Root }) },
+)

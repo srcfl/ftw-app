@@ -20,7 +20,8 @@ list from ./gradlew :app:dependencies --configuration releaseRuntimeClasspath):
 - kotlinx.coroutines and kotlinx.serialization (pulled in by AndroidX)
 - Jetpack Compose: runtime, UI, foundation, animation and Material 3
 - AndroidX: activity, annotation, collection, core, emoji2, graphics-path,
-  lifecycle, navigationevent, savedstate, startup, tracing and window
+  lifecycle, navigation3 (each tab's back stack, added 18 November 2026),
+  navigationevent, savedstate, startup, tracing and window
 - AndroidX profileinstaller, which installs the app's Baseline Profile
 - JetBrains annotations, JSpecify and Guava's listenablefuture stub
 

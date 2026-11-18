@@ -9,20 +9,23 @@ import energy.ftw.shared.Words
  *
  * ```
  * adb shell am start -n energy.ftw.app/.MainActivity \
- *   --es appearance light --es language sv --ez demoCache true --ei demoQuiet 8
+ *   --es appearance light --es language sv --ez demoCache true --ei demoQuiet 8 \
+ *   --es tab home --es about LICENSE --ez openVersion true --es demoUpdate fails
  * ```
  *
- * Every extra is optional; without them the app opens dark, in the phone's
- * language, on the simulated home with nothing kept.
+ * Every extra is optional; without them the app opens in the look kept on
+ * this phone (dark until someone picks), in the phone's language, on Now
+ * of the simulated home with nothing kept.
  *
  * None of them points the app at a server or a key: two change the look,
- * and two change only the simulated home. So unlike the iPhone, which reads
- * its `-FTWDemo…` arguments in a debug build alone, a release build reads
- * them too, and that is where Android measures (Macrobenchmark runs the
- * release build).
+ * three open a screen, and three change only the simulated home. So unlike
+ * the iPhone, which reads its `-FTWDemo…`, `-FTWTab` and `-FTWAbout`
+ * arguments in a debug build alone, a release build reads them too, and
+ * that is where Android measures (Macrobenchmark runs the release build).
  */
 data class LaunchOptions(
-    val appearance: Appearance = Appearance.DARK,
+    /** Null: the look kept on this phone. */
+    val appearance: Appearance? = null,
     /** Null: the phone's own language. */
     val language: Words.Language? = null,
     /**
@@ -36,32 +39,36 @@ data class LaunchOptions(
      * keeps it streaming.
      */
     val demoQuiet: Double? = null,
+    /**
+     * As `-FTWTab`: the tab and screen a home opens on, by the iPhone's
+     * names ("plan", "history", "home", "version").
+     */
+    val tab: String? = null,
+    /**
+     * As `-FTWAbout`: "about", "remove", "statistics", "cloud-terms" or a
+     * license file's name opens that page under Settings.
+     */
+    val about: String? = null,
+    /** As `-FTWOpenVersion YES`: what a tap on "A newer FTW is ready" does, once the home is up. */
+    val openVersion: Boolean = false,
+    /** As `-FTWDemoUpdate`: what the simulated box's updater knows ("fails", "docker" and the rest). */
+    val demoUpdate: String? = null,
 ) {
-    /** The look, as `-appearance` on iPhone. */
-    enum class Appearance {
-        /** The app's own default (Fredrik, 26 Oct 2026). */
-        DARK,
-        LIGHT,
+    /** Whether to draw dark, given whether the phone is dark now and the look kept on it. */
+    fun dark(systemDark: Boolean, kept: Appearance = Appearance.STANDARD): Boolean = (appearance ?: kept).dark(systemDark)
 
-        /** The phone's look. */
-        SYSTEM,
-    }
-
-    /** Whether to draw dark, given whether the phone is dark now. */
-    fun dark(systemDark: Boolean): Boolean = when (appearance) {
-        Appearance.DARK -> true
-        Appearance.LIGHT -> false
-        Appearance.SYSTEM -> systemDark
-    }
-
-    /** The simulated home's options: only [demoQuiet] maps into them so far. */
-    val demo: DemoOptions get() = DemoOptions(quiet = demoQuiet)
+    /** The simulated home's options: [demoQuiet] and [demoUpdate] map into them so far. */
+    val demo: DemoOptions get() = DemoOptions(quiet = demoQuiet, update = demoUpdate)
 
     companion object {
         const val APPEARANCE: String = "appearance"
         const val LANGUAGE: String = "language"
         const val DEMO_CACHE: String = "demoCache"
         const val DEMO_QUIET: String = "demoQuiet"
+        const val TAB: String = "tab"
+        const val ABOUT: String = "about"
+        const val OPEN_VERSION: String = "openVersion"
+        const val DEMO_UPDATE: String = "demoUpdate"
 
         /**
          * The options from a launch's extras, each read through [extra] as
@@ -69,11 +76,7 @@ data class LaunchOptions(
          * default.
          */
         fun of(extra: (String) -> Any?): LaunchOptions = LaunchOptions(
-            appearance = when (text(extra(APPEARANCE))) {
-                "light" -> Appearance.LIGHT
-                "system" -> Appearance.SYSTEM
-                else -> Appearance.DARK
-            },
+            appearance = Appearance.of(text(extra(APPEARANCE))),
             language = when (text(extra(LANGUAGE))) {
                 "sv" -> Words.Language.SV
                 "en" -> Words.Language.EN
@@ -81,6 +84,10 @@ data class LaunchOptions(
             },
             demoCache = yes(extra(DEMO_CACHE)),
             demoQuiet = number(extra(DEMO_QUIET))?.takeIf { it > 0 && it.isFinite() },
+            tab = (extra(TAB) as? String)?.trim(),
+            about = (extra(ABOUT) as? String)?.trim(),
+            openVersion = yes(extra(OPEN_VERSION)),
+            demoUpdate = (extra(DEMO_UPDATE) as? String)?.trim(),
         )
 
         private fun text(v: Any?): String? = (v as? String)?.trim()?.lowercase()
