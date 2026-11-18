@@ -1,6 +1,13 @@
 package energy.ftw.app
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.UriHandler
+import energy.ftw.app.about.annotated
+import energy.ftw.app.cloud.GateShows
 import energy.ftw.demo.DemoOptions
+import energy.ftw.kit.format.InlineMarkdown
+import energy.ftw.kit.state.NodeWords
+import java.io.File
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.identity.LicenseText
 import energy.ftw.kit.state.HomeTab
@@ -8,6 +15,9 @@ import energy.ftw.kit.store.MemoryDefaults
 import energy.ftw.shared.Words
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertSame
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -81,5 +91,75 @@ class ShellTest {
         assertNull(HomeRoute.of("document:README"))
         // Only the version page carries the status line, as on iPhone.
         assertEquals(listOf(HomeRoute.Version), routes.filter { it.statusLine })
+    }
+
+    /**
+     * A box's release notes may name anything. Only an `https` address
+     * with a host opens; anything else is plain text and a tap does
+     * nothing, as SwiftUI's `Link` does.
+     */
+    @Test
+    fun onlyAnHttpsAddressOpens() {
+        assertTrue(openable("https://github.com/srcfl/ftw/releases/tag/v0.165.0"))
+        assertTrue(openable("HTTPS://ftw.sourceful.energy/privacy"))
+        for (bad in listOf("x", "", "https://", "http://example.org", "javascript:alert(1)", "intent://x#Intent;end", "file:///sdcard/a", "ftw.local:8080", "https://exa mple.org")) {
+            assertFalse(openable(bad), bad)
+        }
+        val runs = listOf(
+            InlineMarkdown.Run("notes", link = "https://example.org/notes"),
+            InlineMarkdown.Run(" and "),
+            InlineMarkdown.Run("this", link = "x"),
+        )
+        val text = annotated(runs, Color.Unspecified)
+        assertEquals("notes and this", text.text)
+        assertEquals(listOf(0 to 5), text.getLinkAnnotations(0, text.length).map { it.start to it.end })
+        // A phone that cannot open it does nothing, and nothing throws.
+        var opened = 0
+        val refusing = object : UriHandler {
+            override fun openUri(uri: String) {
+                opened += 1
+                throw IllegalArgumentException("no app opens $uri")
+            }
+        }
+        open(refusing, "https://example.org")
+        open(refusing, "x")
+        assertEquals(1, opened)
+    }
+
+    /** A launch's screen and look apply once: a rotation, a new home or a later pick are the person's. */
+    @Test
+    fun theLaunchExtrasApplyOnce() {
+        val kept = MemoryDefaults()
+        val launch = Launch(options(LaunchOptions.TAB to "version", LaunchOptions.OPEN_VERSION to true, LaunchOptions.APPEARANCE to "dark"), kept)
+        assertEquals(HomeStart(HomeTab.HOME, listOf(HomeRoute.Version)), launch.takeStart())
+        assertEquals(HomeStart(HomeTab.NOW, emptyList()), launch.takeStart())
+        assertTrue(launch.takeOpenVersion())
+        assertFalse(launch.takeOpenVersion())
+        assertEquals(Appearance.DARK, launch.appearance.value)
+        launch.appearance.pick(Appearance.LIGHT)
+        assertEquals(Appearance.LIGHT, launch.appearance.value)
+        // The process keeps one, so a rotation's new activity reads the same.
+        assertSame(Launch.once(LaunchOptions(), kept), Launch.once(options(LaunchOptions.TAB to "plan"), kept))
+    }
+
+    /** The terms stand over the home, as the iPhone's sheet does; only a paused phone replaces it. */
+    @Test
+    fun theTermsStandOverTheHome() {
+        assertEquals(GateShows(paused = false, terms = true), GateShows.of(paused = false, needsPairing = false, reviewing = false) { true })
+        assertEquals(GateShows(paused = false, terms = false), GateShows.of(paused = false, needsPairing = false, reviewing = false) { false })
+        assertEquals(GateShows(paused = true, terms = false), GateShows.of(paused = true, needsPairing = false, reviewing = false) { error("not asked while paused") })
+        assertEquals(GateShows(paused = true, terms = true), GateShows.of(paused = true, needsPairing = false, reviewing = true) { false })
+        assertEquals(GateShows(paused = false, terms = false), GateShows.of(paused = true, needsPairing = true, reviewing = false) { true })
+    }
+
+    /** A phone with no home sees the demo offer in the iPhone's words, in both languages. */
+    @Test
+    fun aPhoneWithNoHomeHearsBothLanguages() {
+        val source = File("src/main/kotlin/energy/ftw/app/PairView.kt").readText()
+        val said = Regex("""NodeWords\.text\("((?:[^"\\]|\\.)*)"\)""").findAll(source).map { it.groupValues[1] }.toList()
+        assertEquals(5, said.size, "$said")
+        for (en in said) {
+            AppWords.withLanguage(Words.Language.SV) { assertNotEquals(en, NodeWords.text(en), en) }
+        }
     }
 }

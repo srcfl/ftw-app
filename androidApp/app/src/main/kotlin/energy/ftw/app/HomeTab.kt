@@ -153,15 +153,12 @@ private fun Look() {
 /** What FTW is and how it treats your data, the way out of the demo, and the build. */
 @Composable
 private fun AboutGroup(app: AppModel, open: (HomeRoute) -> Unit) {
-    // Until pairing's screen comes (A3), the demo's way out shows only
-    // when a paired home waits: with none it would leave an empty screen.
-    val paired = remember(app.home) { runCatching { app.homes.isNotEmpty() }.getOrDefault(false) }
     Group(
         footer = { FooterText("FTW ${bundledSource().versionText}") },
         rows = listOf(
             { ListRow(NodeWords.text("About FTW"), symbol = Symbol.INFO, chevron = true, modifier = Modifier.testTag("menu.about")) { open(HomeRoute.About) } },
             { LinkRow(AboutWords.text("Privacy"), Origin.privacyURL(), symbol = Symbol.PRIVACY) },
-            if (app.isDemo && paired) {
+            if (app.isDemo) {
                 { ListRow(AppWords.text("Exit demo"), symbol = Symbol.EXIT, modifier = Modifier.testTag("demo.exit")) { app.exitDemo() } }
             } else {
                 null

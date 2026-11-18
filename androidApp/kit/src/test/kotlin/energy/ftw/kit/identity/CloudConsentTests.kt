@@ -139,6 +139,28 @@ class CloudConsentTests {
         assertTrue(later.relay.calls.isEmpty())
     }
 
+    /**
+     * Not in Swift, whose `Task` no screen can cancel: the screen that
+     * asked goes while the box answers, and the phone still pauses FTW
+     * Cloud once the box has turned it off.
+     */
+    @Test
+    fun turningCloudOffPausesThePhoneWhenTheScreenGoes() = runTest {
+        val w = home()
+        val c = CloudConsent(defaults())
+        var paused = false
+        w.relay.holding = true
+        val asked = task { c.turnOff(w.site) { paused = true } }
+        w.run(20.0)
+        assertFalse(asked.isDone)
+        // The screen goes: its scope cancels the call it made.
+        asked.cancel()
+        w.relay.release()
+        w.run(50.0)
+        assertTrue(paused)
+        assertEquals("/api/cloud", w.relay.calls.last().path)
+    }
+
     @Test
     fun acceptingAnotherHomeDoesNotSilentlyEnableThisOne() = runTest {
         val d = defaults()

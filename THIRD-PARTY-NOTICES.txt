@@ -21,7 +21,10 @@ list from ./gradlew :app:dependencies --configuration releaseRuntimeClasspath):
 - Jetpack Compose: runtime, UI, foundation, animation and Material 3
 - AndroidX: activity, annotation, collection, core, emoji2, graphics-path,
   lifecycle, navigation3 (each tab's back stack, added 18 November 2026),
-  navigationevent, savedstate, startup, tracing and window
+  navigationevent, savedstate, startup, tracing and window, and through
+  Compose and activity: arch core, autofill, concurrent, customview,
+  interpolator and versionedparcelable. :app's checkThirdPartyNotices fails
+  when the release build carries a group this list does not name.
 - AndroidX profileinstaller, which installs the app's Baseline Profile
 - JetBrains annotations, JSpecify and Guava's listenablefuture stub
 

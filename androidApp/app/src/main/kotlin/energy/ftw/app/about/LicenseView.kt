@@ -22,10 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
@@ -41,6 +44,8 @@ import energy.ftw.app.HomeRoute
 import energy.ftw.app.Page
 import energy.ftw.app.READABLE
 import energy.ftw.app.Symbol
+import energy.ftw.app.open
+import energy.ftw.app.openable
 import energy.ftw.charts.Theme
 import energy.ftw.kit.format.InlineMarkdown
 import energy.ftw.kit.identity.AboutWords
@@ -99,7 +104,7 @@ private fun Row(block: LicenseText.Block, markdown: Boolean, base: String) {
         )
         LicenseText.Block.Kind.Rule -> HorizontalDivider(readable, color = Theme.hairline)
         LicenseText.Block.Kind.Paragraph -> Text(
-            if (markdown) annotated(LicenseText.inline(block.text, base), Theme.ink) else AnnotatedString(block.text),
+            if (markdown) annotated(LicenseText.inline(block.text, base), Theme.ink, LocalUriHandler.current) else AnnotatedString(block.text),
             style = MaterialTheme.typography.bodyLarge,
             color = Theme.ink,
             modifier = readable,
@@ -109,9 +114,11 @@ private fun Row(block: LicenseText.Block, markdown: Boolean, base: String) {
 
 /**
  * Inline Markdown as styled text: code in the terminal's face, strong and
- * emphasis, and links underlined that open in the phone's browser.
+ * emphasis, and links underlined that open in the phone's browser. A link
+ * to anything but an `https` address stays plain text, and a tap the phone
+ * cannot follow does nothing.
  */
-internal fun annotated(runs: List<InlineMarkdown.Run>, linkColor: Color): AnnotatedString = buildAnnotatedString {
+internal fun annotated(runs: List<InlineMarkdown.Run>, linkColor: Color, uri: UriHandler? = null): AnnotatedString = buildAnnotatedString {
     val links = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
     for (run in runs) {
         val style = SpanStyle(
@@ -119,9 +126,10 @@ internal fun annotated(runs: List<InlineMarkdown.Run>, linkColor: Color): Annota
             fontWeight = if (run.strong) FontWeight.SemiBold else null,
             fontStyle = if (run.emphasis) FontStyle.Italic else null,
         )
-        val link = run.link
+        val link = run.link?.takeIf(::openable)
         if (link != null) {
-            withLink(LinkAnnotation.Url(link, links)) { withStyle(style) { append(run.text) } }
+            val tap = uri?.let { u -> LinkInteractionListener { open(u, link) } }
+            withLink(LinkAnnotation.Url(link, links, tap)) { withStyle(style) { append(run.text) } }
         } else {
             withStyle(style) { append(run.text) }
         }

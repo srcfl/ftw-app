@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import energy.ftw.charts.Theme
+import java.net.URI
+import java.net.URISyntaxException
 
 // Android's own: the system's grouped list, as iOS draws `.insetGrouped`
 // and Android's own Settings draws its groups. Rows sit on the raised
@@ -155,13 +158,37 @@ internal fun ListRow(
     }
 }
 
-/** A row that opens a page on the web, in the phone's browser. */
+/**
+ * A row that opens a page on the web, in the phone's browser. Only an
+ * `https` address opens, and a phone that cannot open it does nothing, as
+ * SwiftUI's `Link` does: a box's release notes may name anything.
+ */
 @Composable
 internal fun LinkRow(title: String, url: String, symbol: Symbol? = null) {
     val uri = LocalUriHandler.current
     ListRow(title, symbol = symbol, trailing = {
         Icon(Symbol.OPEN.vector, contentDescription = null, tint = Theme.ink3, modifier = Modifier.size(16.dp))
-    }) { uri.openUri(url) }
+    }) { open(uri, url) }
+}
+
+/** Opens [url] when it is one this app opens; otherwise, or when the phone cannot, nothing happens. */
+internal fun open(uri: UriHandler, url: String) {
+    if (!openable(url)) return
+    try {
+        uri.openUri(url)
+    } catch (_: Exception) {
+        // No browser, or one that refused: as SwiftUI's Link, nothing.
+    }
+}
+
+/** An address this app opens: `https`, with a host. */
+internal fun openable(url: String): Boolean {
+    val u = try {
+        URI(url.trim())
+    } catch (_: URISyntaxException) {
+        return false
+    }
+    return u.scheme.equals("https", ignoreCase = true) && !u.host.isNullOrEmpty()
 }
 
 /** Plain words in a group, as a list's text row. */

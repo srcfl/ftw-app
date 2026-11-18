@@ -167,3 +167,77 @@ val licenseAssets = tasks.register<LicenseAssets>("licenseAssets") {
 androidComponents {
     onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(licenseAssets, LicenseAssets::outputDir) }
 }
+
+/**
+ * The twin of the iPhone's `thereIsNoThirdPartyCode`: About names the
+ * libraries the build carries, so this fails when the release build takes
+ * one that THIRD-PARTY-NOTICES.txt does not name. Each Maven group maps
+ * to the name the notices give its family. The unit tests depend on it,
+ * so `./gradlew verify` runs it.
+ */
+abstract class ThirdPartyNotices : DefaultTask() {
+    @get:Input
+    abstract val groups: SetProperty<String>
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val notices: RegularFileProperty
+
+    @get:OutputFile
+    abstract val checked: RegularFileProperty
+
+    @TaskAction
+    fun check() {
+        val text = notices.get().asFile.readText().substringAfter("Android builds")
+        val missing = groups.get().sorted().filter { group ->
+            val name = noticeName(group)
+            name == null || !Regex("\\b" + Regex.escape(name) + "\\b").containsMatchIn(text)
+        }
+        if (missing.isNotEmpty()) {
+            throw GradleException("THIRD-PARTY-NOTICES.txt does not name what the release build carries from: ${missing.joinToString()}")
+        }
+        checked.get().asFile.writeText(groups.get().sorted().joinToString("\n"))
+    }
+
+    /** The name the notices give a group's family; null for a group they have no family for. */
+    private fun noticeName(group: String): String? = when {
+        group == "androidx.compose" || group.startsWith("androidx.compose.") -> "Jetpack Compose"
+        group.startsWith("androidx.") -> group.removePrefix("androidx.").substringBefore('.')
+        group == "org.jetbrains.kotlin" -> "Kotlin standard library"
+        group == "org.jetbrains.kotlinx" -> "kotlinx"
+        group == "org.jetbrains" -> "JetBrains annotations"
+        group == "org.jspecify" -> "JSpecify"
+        group == "com.google.guava" -> "Guava"
+        else -> null
+    }
+}
+
+val thirdPartyNotices = tasks.register<ThirdPartyNotices>("checkThirdPartyNotices") {
+    notices.set(rootDir.parentFile.resolve("THIRD-PARTY-NOTICES.txt"))
+    checked.set(layout.buildDirectory.file("thirdPartyNotices/checked.txt"))
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        thirdPartyNotices.configure {
+            groups.set(
+                variant.runtimeConfiguration.incoming.resolutionResult.rootComponent.map { root ->
+                    val out = sortedSetOf<String>()
+                    val seen = mutableSetOf<org.gradle.api.artifacts.result.ResolvedComponentResult>()
+                    val next = ArrayDeque(listOf(root))
+                    while (next.isNotEmpty()) {
+                        val c = next.removeFirst()
+                        if (!seen.add(c)) continue
+                        (c.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier)?.let { out += it.group }
+                        c.dependencies.filterIsInstance<org.gradle.api.artifacts.result.ResolvedDependencyResult>().forEach { next.addLast(it.selected) }
+                    }
+                    out
+                },
+            )
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name == "testDebugUnitTest" || name == "testReleaseUnitTest") dependsOn(thirdPartyNotices)
+}

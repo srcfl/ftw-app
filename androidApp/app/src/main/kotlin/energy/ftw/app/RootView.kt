@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -52,21 +53,23 @@ import energy.ftw.kit.state.UpdateWords
 import kotlinx.coroutines.delay
 
 /**
- * The shell: one home once there is one, behind FTW Cloud's terms. Paints
- * from what is on the phone and never waits on the network. Pairing's
- * screen comes with step A3; until then a phone with no home shows the
- * bare ground, as before.
+ * The shell: pairing when there is nothing to show, else one home, behind
+ * FTW Cloud's terms. Paints from what is on the phone and never waits on
+ * the network. The launch's screen applies to the first home alone.
  */
 @Composable
-internal fun RootView(app: AppModel, options: LaunchOptions) {
+internal fun RootView(app: AppModel, launch: Launch) {
     CloudGate(app) {
         val home = app.home
         if (home == null) {
-            Box(Modifier.fillMaxSize().background(Theme.ground))
+            PairView(app)
         } else {
             // A new home is a new set of tabs: no route, tab or model count
             // carries over from the last one.
-            androidx.compose.runtime.key(home) { HomeView(app, home, HomeRoute.initial(options), options.openVersion) }
+            androidx.compose.runtime.key(home) {
+                val start = remember { launch.takeStart() }
+                HomeView(app, home, start, launch::takeOpenVersion)
+            }
         }
     }
 }
@@ -177,7 +180,7 @@ internal data class HomeStart(val tab: HomeTab, val path: List<HomeRoute>)
  * paints at once.
  */
 @Composable
-internal fun HomeView(app: AppModel, home: HomeModels, start: HomeStart, openVersion: Boolean = false) {
+internal fun HomeView(app: AppModel, home: HomeModels, start: HomeStart, openVersion: () -> Boolean = { false }) {
     var tab by rememberSaveable { mutableStateOf(start.tab) }
     val stacks = HomeTab.entries.associateWith { t ->
         rememberSaveable(t, saver = stackSaver) { stack(if (t == start.tab) start.path else emptyList()) }
@@ -216,7 +219,7 @@ internal fun HomeView(app: AppModel, home: HomeModels, start: HomeStart, openVer
         tab = HomeTab.HOME
     }
     LaunchedEffect(Unit) {
-        if (!openVersion) return@LaunchedEffect
+        if (!openVersion()) return@LaunchedEffect
         delay(1_000)
         app.versionAsked = true
     }

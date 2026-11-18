@@ -167,6 +167,20 @@ public class CloudConsent(private val defaults: Defaults) {
         act { box = site.callBox(ApiMethod.DELETE, "/api/cloud")?.let(::BoxState) }
     }
 
+    /**
+     * Turning FTW Cloud off and [then] what follows on this phone (the app
+     * model's `pauseCloud`), as one piece of work in the site's scope. The
+     * iPhone runs the two in one unstructured `Task`, which no screen can
+     * cancel; here a screen that goes between the box's answer and the
+     * pause, by a rotation, the back gesture or another tab, leaves the
+     * phone paused all the same. Android's own.
+     */
+    public suspend fun turnOff(site: SiteModel, then: () -> Unit): Boolean = site.scope.runToEnd {
+        val off = turnOff(site)
+        if (off) then()
+        off
+    }
+
     public suspend fun refreshStatisticsPolicy(site: SiteModel) {
         site.scope.runToEnd { refreshingPolicy(site) }
     }

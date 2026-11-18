@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -249,8 +250,8 @@ private fun Line(block: ReleaseNotes.Block) {
         is ReleaseNotes.Block.Item -> Row(m) {
             Text("•", style = body, color = Theme.ink3)
             Spacer(Modifier.width(8.dp))
-            Text(annotated(InlineMarkdown.runs(block.text), Theme.ink), style = body, color = Theme.ink)
+            Text(annotated(InlineMarkdown.runs(block.text), Theme.ink, LocalUriHandler.current), style = body, color = Theme.ink)
         }
-        is ReleaseNotes.Block.Paragraph -> Text(annotated(InlineMarkdown.runs(block.text), Theme.ink), style = body, color = Theme.ink, modifier = m)
+        is ReleaseNotes.Block.Paragraph -> Text(annotated(InlineMarkdown.runs(block.text), Theme.ink, LocalUriHandler.current), style = body, color = Theme.ink, modifier = m)
     }
 }

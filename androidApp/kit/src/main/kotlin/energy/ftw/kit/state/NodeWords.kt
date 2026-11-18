@@ -33,6 +33,14 @@ public object NodeWords {
         "Appearance" to "Utseende",
         "Dark" to "Mörkt",
         "Light" to "Ljust",
+        // The pairing screen's demo offer, which Android shows to a phone
+        // with no home until that screen is ported
+        "Interactive demo" to "Interaktiv demo",
+        "See a home running" to "Se ett hem i drift",
+        "Explore live solar, battery, grid, prices and EV charging. The data is simulated and nothing is saved." to
+            "Utforska sol, batteri, elnät, priser och laddning av elbil live. Allt är simulerat och inget sparas.",
+        "Try the live demo" to "Prova demon",
+        "Connect your own box." to "Anslut din egen box.",
         // Android's own: the iPhone's "Match iPhone" ("Som iPhone"), and
         // the bar's way back and a page's share button, which iOS names itself.
         "Match the phone" to "Som telefonen",

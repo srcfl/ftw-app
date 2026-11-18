@@ -1,6 +1,5 @@
 package energy.ftw.app.cloud
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +29,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import energy.ftw.app.Symbol
 import energy.ftw.app.platform.PreferencesDefaults
 import energy.ftw.charts.Theme
@@ -49,30 +50,54 @@ internal fun rememberConsent(): CloudConsent {
 /**
  * The current Cloud terms, accepted for each real home before its owner
  * grants the new scope; opening a screen never creates a grant. A phone
- * that stopped using FTW Cloud shows that instead of the home. The iPhone
- * asks in a sheet that cannot be swiped away; Android shows the terms over
- * the whole app, and the back gesture leaves them only when they were
- * opened to read again.
+ * that stopped using FTW Cloud shows that instead of the home. The terms
+ * stand over whatever is under them, as the iPhone's sheet does, so the
+ * tabs and their stacks stay as they were; the back gesture leaves them
+ * only when they were opened to read again.
  */
 @Composable
 internal fun CloudGate(app: AppModel, content: @Composable () -> Unit) {
     val consent = rememberConsent()
     var reviewingPaused by rememberSaveable { mutableStateOf(false) }
     val site = app.site
-    val asking = reviewingPaused || (!app.cloudPaused && !app.needsPairing && consent.shouldAsk(site))
-    when {
-        asking -> {
+    val shows = GateShows.of(
+        paused = app.cloudPaused,
+        needsPairing = app.needsPairing,
+        reviewing = reviewingPaused,
+        asks = { consent.shouldAsk(site) },
+    )
+    if (shows.paused) Paused(app) { reviewingPaused = true } else content()
+    if (shows.terms) {
+        Dialog(
+            onDismissRequest = { if (app.cloudPaused) reviewingPaused = false },
+            properties = DialogProperties(
+                dismissOnBackPress = app.cloudPaused,
+                dismissOnClickOutside = false,
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
             Column(Modifier.fillMaxSize().background(Theme.ground).windowInsetsPadding(WindowInsets.safeDrawing)) {
                 CloudConsentView(app, consent) { reviewingPaused = false }
             }
-            BackHandler(enabled = app.cloudPaused) { reviewingPaused = false }
         }
-        app.cloudPaused && !app.needsPairing -> Paused(app) { reviewingPaused = true }
-        else -> content()
     }
     LaunchedEffect(site?.siteId, site?.heardFromBox, app.cloudPaused) {
         if (app.cloudPaused || site == null) return@LaunchedEffect
         consent.finishPendingAcceptance(site)
+    }
+}
+
+/**
+ * What the gate draws: the paused page in place of the home, as the
+ * iPhone's gate does, and the terms over either.
+ */
+internal data class GateShows(val paused: Boolean, val terms: Boolean) {
+    companion object {
+        fun of(paused: Boolean, needsPairing: Boolean, reviewing: Boolean, asks: () -> Boolean): GateShows = GateShows(
+            paused = paused && !needsPairing,
+            terms = reviewing || (!paused && !needsPairing && asks()),
+        )
     }
 }
 

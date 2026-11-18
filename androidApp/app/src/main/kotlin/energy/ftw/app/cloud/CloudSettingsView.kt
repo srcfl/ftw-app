@@ -73,7 +73,9 @@ internal fun CloudSettingsView(app: AppModel) {
             confirmButton = {
                 TextButton(onClick = {
                     stopping = false
-                    scope.launch { if (site != null && consent.turnOff(site)) app.pauseCloud() }
+                    // The box's answer and the pause run on in the site's
+                    // scope if this screen goes meanwhile.
+                    if (site != null) scope.launch { consent.turnOff(site, app::pauseCloud) }
                 }) { Text(CloudWords.text("Turn off"), color = Theme.alarm, fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = { TextButton(onClick = { stopping = false }) { Text(CloudWords.text("Cancel"), color = Theme.ink) } },

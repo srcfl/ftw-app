@@ -50,8 +50,11 @@ class MainActivity : ComponentActivity() {
                 }
             },
         )
-        // The look kept on this phone; the launch extra wins until someone picks.
-        val appearance = AppearanceChoice(PreferencesDefaults.of(this), options.appearance)
+        // What the launch asks for, once per process: the look kept on this
+        // phone, which the extra overrides until someone picks, and the
+        // screen a home opens on.
+        val launch = Launch.once(options, PreferencesDefaults.of(this))
+        val appearance = launch.appearance
         setContent {
             val dark = appearance.value.dark(isSystemInDarkTheme())
             // Light bar icons over the dark ground, dark ones over the light.
@@ -59,7 +62,7 @@ class MainActivity : ComponentActivity() {
                 val bars = if (dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT) else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
             }
-            CompositionLocalProvider(LocalAppearance provides appearance) { FtwApp(app, dark, options) }
+            CompositionLocalProvider(LocalAppearance provides appearance) { FtwApp(app, launch, dark) }
         }
         OneShotPreDrawListener.add(window.decorView) { LaunchClock.mark(LaunchClock.FIRST_FRAME) }
     }
@@ -126,6 +129,6 @@ internal object AppProcess {
  * another look in Settings.
  */
 @Composable
-internal fun FtwApp(app: AppModel, dark: Boolean = true, options: LaunchOptions = LaunchOptions()) {
-    FtwTheme(dark = dark) { RootView(app, options) }
+internal fun FtwApp(app: AppModel, launch: Launch, dark: Boolean = true) {
+    FtwTheme(dark = dark) { RootView(app, launch) }
 }

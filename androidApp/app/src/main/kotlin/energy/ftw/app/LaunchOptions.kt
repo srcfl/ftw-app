@@ -1,6 +1,8 @@
 package energy.ftw.app
 
 import energy.ftw.demo.DemoOptions
+import energy.ftw.kit.state.HomeTab
+import energy.ftw.kit.store.Defaults
 import energy.ftw.shared.Words
 
 /**
@@ -106,5 +108,32 @@ data class LaunchOptions(
             is String -> v.trim().toDoubleOrNull()
             else -> null
         }
+    }
+}
+
+/**
+ * What a launch asks for, applied once per process, as the iPhone reads
+ * its arguments once per process: the look until the person picks one,
+ * the tab and page a home opens on, and the version page. A rotation, a
+ * new home and a return from a paused FTW Cloud open where the person
+ * left things, not where the launch pointed.
+ */
+internal class Launch(options: LaunchOptions, defaults: Defaults) {
+    /** The look: the extra's until the person picks, then theirs. */
+    val appearance: AppearanceChoice = AppearanceChoice(defaults, options.appearance)
+    private var start: HomeStart? = HomeRoute.initial(options)
+    private var openVersion = options.openVersion
+
+    /** Where the first home opens; every later one opens on Now. */
+    fun takeStart(): HomeStart = start?.also { start = null } ?: HomeStart(HomeTab.NOW, emptyList())
+
+    /** Whether to open the version page, true once at most. */
+    fun takeOpenVersion(): Boolean = openVersion.also { openVersion = false }
+
+    companion object {
+        private var made: Launch? = null
+
+        /** The process's one, made by the first activity from its launch. */
+        fun once(options: LaunchOptions, defaults: Defaults): Launch = made ?: Launch(options, defaults).also { made = it }
     }
 }
