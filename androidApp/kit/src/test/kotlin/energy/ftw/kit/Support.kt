@@ -92,26 +92,34 @@ class LockedStore : SecureStore {
 }
 
 /**
- * A store that holds its values but can stop answering and stop keeping,
- * as a Keystore-backed store does while its key is invalidated or not yet
- * unlocked. While [unreadable], [get] gives null and [read] throws, yet a
- * write still lands, as one under a fresh key would. A key [refuses] names
- * is never kept: [write] throws, and [put] drops it without a word.
+ * The twin of StoreFailureTests.swift's FlakyStore: a store that holds its
+ * values but can stop answering and stop keeping, as a Keystore-backed
+ * store does while its key is invalidated or not yet unlocked. While
+ * [unreadable], or for a key in [unreadableKeys], [get] gives null and
+ * [read] throws, yet a write still lands, as one under a fresh key would.
+ * A key [refuses] names is never kept: [write] throws, and [put] drops it
+ * without a word. Every write is counted in [writes].
  */
 class FlakyStore : SecureStore {
     private val held = MemoryStore()
     var unreadable = false
+    var unreadableKeys: Set<String> = emptySet()
     var refuses: (String) -> Boolean = { false }
+    val writes = mutableListOf<String>()
 
-    override fun get(key: String): ByteArray? = if (unreadable) null else held.get(key)
+    private fun answers(key: String) = !unreadable && key !in unreadableKeys
 
-    override fun read(key: String): ByteArray? = if (unreadable) throw SecureStoreUnavailable(-25308) else held.get(key)
+    override fun get(key: String): ByteArray? = if (answers(key)) held.get(key) else null
+
+    override fun read(key: String): ByteArray? = if (answers(key)) held.get(key) else throw SecureStoreUnavailable(-25308)
 
     override fun put(key: String, value: ByteArray) {
+        writes += key
         if (!refuses(key)) held.put(key, value)
     }
 
     override fun write(key: String, value: ByteArray) {
+        writes += key
         if (refuses(key)) throw SecureStoreUnavailable(-34018)
         held.put(key, value)
     }

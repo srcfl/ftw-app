@@ -64,8 +64,10 @@ class OkHttpWebSocket private constructor(
     override fun close() {
         if (closed) return
         closed = true
-        // A clean close, so the service frees the session at once.
-        socket?.close(NORMAL, null)
+        // An open socket closes cleanly, so the service frees the session at
+        // once. One still dialling is called off, rather than left to finish
+        // its upgrade for up to the dial's 30 s only to close then.
+        if (opened) socket?.close(NORMAL, null) else socket?.cancel()
         socket = null
     }
 

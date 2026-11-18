@@ -10,6 +10,8 @@ import energy.ftw.kit.access.ApprovalSigningFailed
 import energy.ftw.kit.access.SignedFor
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.store.MemoryStore
+import energy.ftw.kit.store.SecureStore
+import energy.ftw.kit.store.SecureStoreUnavailable
 import energy.ftw.shared.Words
 import kotlinx.coroutines.test.runTest
 import java.security.KeyPair
@@ -58,6 +60,8 @@ class ApprovalKeychainTest {
         override fun delete(alias: String) {
             held.remove(alias)
         }
+
+        override fun aliases(): List<String> = held.keys.toList()
     }
 
     private class FakeSheet : ApprovalKeychain.Sheet {
@@ -183,6 +187,74 @@ class ApprovalKeychainTest {
         assertNotNull(keychain.unlock("home2", "r").existing())
         assertNull(store.get(ApprovalKeychain.account("home1")))
         assertNull(store.get(ApprovalKeychain.pendingAccount("home1")))
+    }
+
+    /**
+     * A store that cannot answer cannot say which alias it kept: the home's
+     * keys still go from the Keystore, by the home in their alias, and no
+     * other home's do.
+     */
+    @Test
+    fun forgettingWhileTheStoreCannotAnswerLeavesNoKey() = runTest {
+        val flaky = object : SecureStore {
+            val held = MemoryStore()
+            var unreadable = false
+
+            override fun get(key: String): ByteArray? = if (unreadable) null else held.get(key)
+
+            override fun read(key: String): ByteArray? = if (unreadable) throw SecureStoreUnavailable(-1) else held.get(key)
+
+            override fun put(key: String, value: ByteArray) = held.put(key, value)
+
+            override fun remove(key: String) = held.remove(key)
+        }
+        val keychain = ApprovalKeychain(flaky, keys, sheet)
+        for (home in listOf("home1", "home2")) {
+            val u = keychain.unlock(home, "r")
+            u.keep(u.make())
+            u.keepPending(u.make())
+            u.end()
+        }
+        flaky.unreadable = true
+        keychain.forget("home1")
+        assertEquals(2, keys.held.size)
+        assertTrue(keys.held.keys.all { it.startsWith(ApprovalKeychain.homePrefix("home2")) })
+        flaky.unreadable = false
+        assertNull(flaky.get(ApprovalKeychain.account("home1")))
+        assertNotNull(keychain.unlock("home2", "r").existing())
+    }
+
+    /** StrongBox that will not take the key, by either exception a phone throws, falls back to the TEE. */
+    @Test
+    fun strongBoxFallsBackToTheTee() {
+        val asked = mutableListOf<Boolean>()
+        assertEquals("tee", ApprovalKeychain.strongBoxOrTee(true) { box -> asked += box; if (box) throw java.security.ProviderException("no StrongBox") else "tee" })
+        assertEquals(listOf(true, false), asked)
+        asked.clear()
+        assertEquals("tee", ApprovalKeychain.strongBoxOrTee(false) { box -> asked += box; "tee" })
+        assertEquals(listOf(false), asked)
+        // Any other failure is not StrongBox's and is not retried.
+        assertFailsWith<IllegalStateException> { ApprovalKeychain.strongBoxOrTee(true) { throw IllegalStateException() } }
+    }
+
+    /** The sheet answers once: a Cancel tap and a later error, or a success and a later cancel, give the first. */
+    @Test
+    fun theSheetAnswersOnce() {
+        val answers = mutableListOf<Exception?>()
+        SheetAnswer { answers += it }.apply {
+            cancelled()
+            error(BiometricPrompt.BIOMETRIC_ERROR_CANCELED)
+            succeeded()
+        }
+        SheetAnswer { answers += it }.apply {
+            succeeded()
+            cancelled()
+        }
+        SheetAnswer { answers += it }.error(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT)
+        assertEquals(3, answers.size)
+        assertTrue(answers[0] is ApprovalCancelled)
+        assertNull(answers[1])
+        assertTrue(answers[2] is ApprovalLocked)
     }
 
     /** No strong biometric: the phone says to set one up, in both languages. */

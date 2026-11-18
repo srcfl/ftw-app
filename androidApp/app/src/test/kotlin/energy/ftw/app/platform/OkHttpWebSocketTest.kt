@@ -220,6 +220,31 @@ class OkHttpWebSocketTest {
         assertNull(service.got.poll(200, TimeUnit.MILLISECONDS))
     }
 
+    /** A socket closed while it still dials is called off at once, not left to its 30 s upgrade. */
+    @Test
+    fun closingWhileDiallingCallsTheDialOff() {
+        java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { silent ->
+            val factory = OkHttpWebSocket.factory(OkHttpWebSocket.client(cleartext = true), main)
+            var socket: WebSocketConnection? = null
+            main.submit { socket = factory.open(URI("ws://127.0.0.1:${silent.localPort}/v1/app"), events) }.get()
+            // The upgrade arrives and is never answered.
+            val accepted = silent.accept()
+            accepted.soTimeout = 5_000
+            val started = System.nanoTime()
+            main.submit { checkNotNull(socket).close() }.get()
+            val input = accepted.getInputStream()
+            val ended = runCatching {
+                while (input.read() >= 0) Unit
+            }
+            val ms = (System.nanoTime() - started) / 1_000_000
+            assertTrue(ms < 2_000, "the dial lived on ${ms} ms (${ended.exceptionOrNull()})")
+            assertTrue(ended.exceptionOrNull() !is java.net.SocketTimeoutException)
+            // The carrier closed it, so it hears nothing more.
+            assertNull(seen.poll(300, TimeUnit.MILLISECONDS))
+            accepted.close()
+        }
+    }
+
     /** A message larger than the iPhone takes closes the socket. */
     @Test
     fun aMessageTooLargeClosesTheSocket() {

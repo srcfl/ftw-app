@@ -58,9 +58,8 @@ public class PairModel(private val app: AppModel) {
     private var codeAttempt = 0L
 
     init {
-        // Swift's `isEnrolled` reads a store that cannot answer, or a record
-        // that does not decode, as no key; Kotlin's throws for both. Either
-        // way nothing here is known to open.
+        // A store that cannot answer, or a record that does not decode,
+        // throws; as Swift's `try?`, nothing here is then known to open.
         known = try {
             if (app.vault.isEnrolled) app.sites.all().firstOrNull() else null
         } catch (_: Exception) {
@@ -113,11 +112,14 @@ public class PairModel(private val app: AppModel) {
      */
     private fun scannedOffer(raw: String) {
         stage = Stage.INTRO
-        val home = try {
-            if (app.vault.isEnrolled) app.sites.current() else null
-        } catch (_: Exception) {
-            null
+        val enrolled = try {
+            app.vault.isEnrolled
+        } catch (e: Exception) {
+            // A store that cannot answer is not a phone without a home.
+            message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try scanning again.")
+            return
         }
+        val home = if (enrolled) app.sites.current() else null
         if (home == null) {
             message = NodeWords.text("That is an assistant's QR code. Connect your box first, then scan it with the phone's camera.")
             return

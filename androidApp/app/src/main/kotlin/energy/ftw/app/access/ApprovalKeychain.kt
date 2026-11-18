@@ -23,6 +23,7 @@ import energy.ftw.kit.identity.HelpfulError
 import energy.ftw.kit.store.SecureStore
 import energy.ftw.kit.store.SecureStoreUnavailable
 import energy.ftw.shared.crypto.P256
+import energy.ftw.wire.crypto.Primitives
 import energy.ftw.wire.support.hex
 import energy.ftw.wire.support.randomBytes
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -30,6 +31,7 @@ import java.math.BigInteger
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
+import java.security.ProviderException
 import java.security.Signature
 import java.security.UnrecoverableKeyException
 import java.security.interfaces.ECPublicKey
@@ -87,6 +89,9 @@ class ApprovalKeychain internal constructor(
         fun startSigning(alias: String): Signature
 
         fun delete(alias: String)
+
+        /** Every alias the Keystore holds for this app. */
+        fun aliases(): List<String>
     }
 
     /** The system's sheet, over one signature. Returns once the person has said yes. */
@@ -99,11 +104,24 @@ class ApprovalKeychain internal constructor(
         return Unlock(home, reason)
     }
 
+    /**
+     * Each home's keys carry the home in their alias, so they go from the
+     * Keystore even when the store cannot say which alias it kept: a store
+     * that cannot answer leaves no key behind. Its entries are removed all
+     * the same, as on iPhone.
+     */
     override fun forget(home: String) {
         for (account in listOf(account(home), pendingAccount(home))) {
-            store.get(account)?.decodeToString()?.let { alias -> runCatching { keys.delete(alias) } }
+            val alias = try {
+                store.read(account)?.decodeToString()
+            } catch (_: SecureStoreUnavailable) {
+                null
+            }
+            if (alias != null) runCatching { keys.delete(alias) }
             store.remove(account)
         }
+        val prefix = homePrefix(home)
+        runCatching { keys.aliases().filter { it.startsWith(prefix) }.forEach { runCatching { keys.delete(it) } } }
     }
 
     private inner class Unlock(private val home: String, private val reason: String) : ApprovalUnlock {
@@ -133,7 +151,7 @@ class ApprovalKeychain internal constructor(
         }
 
         override fun make(): ApprovalSigner {
-            val alias = ALIAS_PREFIX + randomBytes(12).hex
+            val alias = homePrefix(home) + randomBytes(12).hex
             val publicKey = try {
                 keys.make(alias)
             } catch (e: Exception) {
@@ -210,6 +228,26 @@ class ApprovalKeychain internal constructor(
 
         internal const val ALIAS_PREFIX = "ftw-approval-"
 
+        /** Where a home's aliases start: the prefix and 16 hex of the home's SHA-256, then a dash. */
+        internal fun homePrefix(home: String): String = ALIAS_PREFIX + Primitives.sha256(home.encodeToByteArray()).hex.take(16) + "-"
+
+        /**
+         * A key made in StrongBox when the phone has one, and in the TEE when
+         * StrongBox will not take it: it says so with
+         * `StrongBoxUnavailableException`, and some phones with a plain
+         * `ProviderException`.
+         */
+        internal fun <T> strongBoxOrTee(strongBox: Boolean, make: (strongBox: Boolean) -> T): T {
+            if (!strongBox) return make(false)
+            return try {
+                make(true)
+            } catch (_: StrongBoxUnavailableException) {
+                make(false)
+            } catch (_: ProviderException) {
+                make(false)
+            }
+        }
+
         /** What an error from the sheet or the Keystore means for the owner. */
         internal fun meaning(e: Exception): Exception = when (e) {
             is ApprovalCancelled, is ApprovalLocked, is ApprovalKeyLost, is ApprovalSigningFailed, is ApprovalKeyNotKept, is BiometricMissing -> e
@@ -273,11 +311,7 @@ private class AndroidKeys(private val context: Context) : ApprovalKeychain.Keys 
 
     override fun make(alias: String): ByteArray {
         val strongBox = context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
-        val pair = try {
-            generate(alias, strongBox)
-        } catch (_: StrongBoxUnavailableException) {
-            generate(alias, strongBox = false)
-        }
+        val pair = ApprovalKeychain.strongBoxOrTee(strongBox) { generate(alias, it) }
         return ApprovalKeychain.sec1(pair.public as ECPublicKey)
     }
 
@@ -310,6 +344,8 @@ private class AndroidKeys(private val context: Context) : ApprovalKeychain.Keys 
         keystore.deleteEntry(alias)
     }
 
+    override fun aliases(): List<String> = keystore.aliases().toList()
+
     private companion object {
         const val PROVIDER = "AndroidKeyStore"
     }
@@ -322,17 +358,12 @@ private class BiometricSheet(private val activity: () -> Activity?) : ApprovalKe
         val executor = screen.mainExecutor
         suspendCancellableCoroutine { done ->
             val cancel = CancellationSignal()
-            var answered = false
-            fun finish(error: Exception?) {
-                if (answered) return
-                answered = true
-                if (error == null) done.resume(Unit) else done.resumeWithException(error)
-            }
+            val answer = SheetAnswer { error -> if (error == null) done.resume(Unit) else done.resumeWithException(error) }
             done.invokeOnCancellation { cancel.cancel() }
             val prompt = BiometricPrompt.Builder(screen)
                 .setTitle(reason)
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                .setNegativeButton(AccessWords.text("Cancel"), executor) { _, _ -> finish(ApprovalCancelled()) }
+                .setNegativeButton(AccessWords.text("Cancel"), executor) { _, _ -> answer.cancelled() }
                 // A face needs no second tap, as Face ID needs none.
                 .setConfirmationRequired(false)
                 .build()
@@ -341,13 +372,35 @@ private class BiometricSheet(private val activity: () -> Activity?) : ApprovalKe
                 cancel,
                 executor,
                 object : BiometricPrompt.AuthenticationCallback() {
-                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = finish(null)
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = answer.succeeded()
 
-                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = finish(ApprovalKeychain.sheetError(errorCode))
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = answer.error(errorCode)
 
                     // A finger not recognised: the sheet stays up for another try.
                 },
             )
         }
+    }
+}
+
+/**
+ * What the sheet said, once: its Cancel button, a success and an error
+ * can all arrive, and only the first answers the signature. Null is a
+ * yes.
+ */
+internal class SheetAnswer(private val answer: (Exception?) -> Unit) {
+    private var answered = false
+
+    fun succeeded() = finish(null)
+
+    fun error(code: Int) = finish(ApprovalKeychain.sheetError(code))
+
+    /** The sheet's own Cancel button, which reaches its listener and not the callback. */
+    fun cancelled() = finish(ApprovalCancelled())
+
+    private fun finish(error: Exception?) {
+        if (answered) return
+        answered = true
+        answer(error)
     }
 }

@@ -46,7 +46,7 @@ import kotlinx.coroutines.supervisorScope
  * thread.
  */
 class Passkeys(private val activity: () -> Activity?) : PasskeyAuthenticator {
-    private var pending: Deferred<*>? = null
+    private val sheets = OneSheet()
 
     override val isAvailable: Boolean get() = true
 
@@ -64,26 +64,37 @@ class Passkeys(private val activity: () -> Activity?) : PasskeyAuthenticator {
         return WebAuthn.asserted(credential.authenticationResponseJson)
     }
 
-    /**
-     * One sheet at a time: a second ask while one is up is the same ask,
-     * so the first is called off and its caller hears it was cancelled.
-     */
     private suspend fun <T> perform(what: String, ceremony: suspend (Activity) -> T): T {
         val screen = activity() ?: throw NoScreen()
-        pending?.cancel()
-        return supervisorScope {
-            val mine = async { ceremony(screen) }
-            pending = mine
-            try {
-                mine.await()
-            } catch (e: CancellationException) {
-                // Called off by the next ask, not by our own caller.
-                if (mine.isCancelled && pending !== mine) throw PasskeyCancelled()
-                throw e
-            } catch (e: Exception) {
-                throw meaning(what, e)
-            } finally {
-                if (pending === mine) pending = null
+        return sheets.run({ meaning(what, it) }) { ceremony(screen) }
+    }
+
+    /**
+     * One sheet at a time: a second ask while one is up is the same ask,
+     * so the first is called off and its caller hears it was cancelled, as
+     * the iPhone's `perform` cancels the pending controller. Use it from
+     * the main thread.
+     */
+    internal class OneSheet {
+        private var pending: Deferred<*>? = null
+
+        /** [ceremony], with any failure but a cancel passed through [meaning]. */
+        suspend fun <T> run(meaning: (Exception) -> Exception, ceremony: suspend () -> T): T {
+            pending?.cancel()
+            return supervisorScope {
+                val mine = async { ceremony() }
+                pending = mine
+                try {
+                    mine.await()
+                } catch (e: CancellationException) {
+                    // Called off by the next ask, not by our own caller.
+                    if (mine.isCancelled && pending !== mine) throw PasskeyCancelled()
+                    throw e
+                } catch (e: Exception) {
+                    throw meaning(e)
+                } finally {
+                    if (pending === mine) pending = null
+                }
             }
         }
     }

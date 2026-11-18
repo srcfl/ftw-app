@@ -21,6 +21,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import java.io.IOException
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.ProxySelector
@@ -247,7 +249,58 @@ class LocalPairingTest {
         }
     }
 
+    /**
+     * Not in Swift, and the iPhone lacks the check: a home-network name
+     * that answers with an address off the home network gets nothing, not
+     * the code and not the house password. Every address must be local,
+     * and the connection goes to the one that was checked.
+     */
+    @Test
+    fun aLocalNameThatAnswersWithAPublicAddressGetsNothing() = withServer { base ->
+        val port = base.substringAfterLast(':').toInt()
+        val asked = mutableListOf<String>()
+        fun answering(vararg addresses: InetAddress) = LocalPairing.Resolver { host -> asked += host; addresses.toList() }
+
+        // A .local name pointed at the internet: the unreachable sentence,
+        // and nothing reached the box's port.
+        val public = LocalPairing(HttpSend { LocalPairing.request(it, answering(InetAddress.getByName("93.184.216.34"))) })
+        assertEquals(LocalPairingError.UNREACHABLE, assertFailsWith<LocalPairingException> { public.redeem("ftw.local:$port", "K7M2-9QRT", "house-secret") }.error)
+        assertEquals(listOf("ftw.local"), asked)
+        // One public address among local ones is enough to refuse; the
+        // local one here is the test box, which hears nothing.
+        val mixed = LocalPairing.Resolver { listOf(InetAddress.getByName("127.0.0.1"), InetAddress.getByName("8.8.8.8")) }
+        for (resolver in listOf(mixed, answering(mapped(8, 8, 8, 8)), answering(InetAddress.getByName("2606:4700::1111")))) {
+            val e = assertFailsWith<IOException> { LocalPairing.request(HttpRequest("http://box.home.arpa:$port/big", timeoutMs = 5_000), resolver) }
+            assertTrue("home network" in (e.message ?: ""))
+        }
+        assertEquals(0, hits.get())
+        // A local name that answers locally goes to the address it answered.
+        assertEquals(200, LocalPairing.request(HttpRequest("http://box.local:$port/big", timeoutMs = 5_000), answering(InetAddress.getByName("127.0.0.1"))).status)
+        assertEquals(1, hits.get())
+    }
+
+    /** Not in Swift: the address ranges, as bytes, IPv4-mapped IPv6 by its IPv4 half. */
+    @Test
+    fun onlyAHomeNetworkAddressIsLocal() {
+        for (text in listOf("10.0.0.1", "127.0.0.1", "172.16.0.1", "172.31.255.254", "192.168.1.40", "169.254.3.4", "::1", "fd00::1", "fc00::1", "fe80::1")) {
+            assertTrue(LocalPairing.localAddress(InetAddress.getByName(text).address), text)
+        }
+        assertTrue(LocalPairing.localAddress(mapped(192, 168, 1, 40).address))
+        for (text in listOf("8.8.8.8", "172.32.0.1", "11.0.0.1", "100.64.0.1", "2606:4700::1111", "fec0::1", "::")) {
+            assertFalse(LocalPairing.localAddress(InetAddress.getByName(text).address), text)
+        }
+        assertFalse(LocalPairing.localAddress(mapped(8, 8, 8, 8).address))
+        assertFalse(LocalPairing.localAddress(ByteArray(5)))
+    }
+
+    /** `::ffff:a.b.c.d` kept as IPv6, as a resolver may hand it over; the JDK would turn the text into IPv4. */
+    private fun mapped(a: Int, b: Int, c: Int, d: Int): InetAddress =
+        Inet6Address.getByAddress(null, ByteArray(10) + byteArrayOf(-1, -1, a.toByte(), b.toByte(), c.toByte(), d.toByte()), null)
+
     private fun elapsedMs(since: Long): Long = (System.nanoTime() - since) / 1_000_000
+
+    /** Requests the test box has answered. */
+    private val hits = java.util.concurrent.atomic.AtomicInteger()
 
     /** A box on 127.0.0.1: a redirect, a long body, and one that never answers until the test ends. */
     private fun withServer(block: suspend kotlinx.coroutines.CoroutineScope.(String) -> Unit) {
@@ -260,6 +313,7 @@ class LocalPairingTest {
             ex.close()
         }
         server.createContext("/big") { ex ->
+            hits.incrementAndGet()
             val body = ByteArray(100_000) { 'x'.code.toByte() }
             ex.sendResponseHeaders(200, body.size.toLong())
             ex.responseBody.use { it.write(body) }
