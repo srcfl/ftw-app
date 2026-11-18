@@ -50,9 +50,10 @@ struct AboutView: View {
     }
 
     /// A paired phone has something to remove. The demo has not, and its
-    /// way out is Exit demo.
+    /// way out is Exit demo. A key that does not read counts as one: removing
+    /// it is the way back.
     static func canRemove(_ app: AppModel) -> Bool {
-        !app.isDemo && (app.vault.isEnrolled || app.sites.current() != nil)
+        !app.isDemo && ((try? app.vault.isEnrolled) != false || app.sites.current() != nil)
     }
 
     var body: some View {

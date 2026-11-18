@@ -18,7 +18,7 @@ struct RemovePhoneView: View {
             }
             .font(.callout)
 
-            if let id = app.vault.deviceIDOnBox {
+            if let id = try? app.vault.deviceIDOnBox {
                 Section {
                     LabeledContent(AboutWords.text("Your box calls this phone")) {
                         Text(PhoneRemoval.nameOnBox(id))

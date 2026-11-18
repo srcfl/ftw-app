@@ -139,9 +139,9 @@ import Testing
     @Test func theNameOnTheBoxIsTheVaultsOwn() async throws {
         let store = MemoryStore()
         let vault = Vault(store: store)
-        #expect(vault.deviceIDOnBox == nil)
+        #expect(try vault.deviceIDOnBox == nil)
         _ = try vault.deviceKey(vault.localWrappingKey())
-        let id = try #require(vault.deviceIDOnBox)
+        let id = try #require(try vault.deviceIDOnBox)
         #expect(id.count == Vault.boxDeviceIDChars)
         #expect(PhoneRemoval.nameOnBox(id).hasSuffix(id))
     }

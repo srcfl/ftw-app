@@ -174,7 +174,7 @@ import FTWDemo
         await world.run(500)
         #expect(again.cloudPaused)
         #expect(world.cloud.dialled.count == opened)
-        #expect(again.vault.isEnrolled)
+        #expect(try again.vault.isEnrolled)
     }
 
     @Test func pausingOneHomeDoesNotPauseAnotherPairedHome() async throws {
@@ -183,7 +183,7 @@ import FTWDemo
         await world.run(500);await pairing.value
         let original=try #require(app.sites.current())
         var other=original;other.siteId="other-paired-home";other.label="Other"
-        app.sites.put(other)
+        try app.sites.put(other)
         app.pauseCloud()
         app.open(other.siteId)
         #expect(!app.cloudPaused)
@@ -263,8 +263,8 @@ import FTWDemo
         let siteId = try #require(app.site?.siteId)
         // Another home listed first: the one this phone opens still wins.
         let paired = try #require(app.sites.get(siteId))
-        app.sites.put(StoredSite(siteId: "other", label: "Cabin", boxStaticKey: Data(repeating: 1, count: 32), rendezvousSecret: nil, pairingCode: nil, lanHint: nil, addedAtMs: 0, lastSeenAtMs: 0))
-        app.sites.put(paired)
+        try app.sites.put(StoredSite(siteId: "other", label: "Cabin", boxStaticKey: Data(repeating: 1, count: 32), rendezvousSecret: nil, pairingCode: nil, lanHint: nil, addedAtMs: 0, lastSeenAtMs: 0))
+        try app.sites.put(paired)
         #expect(app.sites.all().first?.siteId == "other")
         // Back on the scanner from the home, as "Scan a new pairing QR" is.
         app.recovering = true
@@ -353,7 +353,7 @@ import FTWDemo
         app.site?.persistNow()
         app.leave()
         #expect(app.home == nil)
-        #expect(!app.vault.isEnrolled)
+        #expect(try app.vault.isEnrolled == false)
         #expect(app.sites.all().isEmpty)
         #expect(world.store.keys.isEmpty)
         // The widgets lose their records and are told.

@@ -20,7 +20,10 @@ private struct CloudGate: ViewModifier {
                 ContentUnavailableView {
                     Label(CloudWords.text("FTW Cloud"), systemImage: "cloud.slash")
                 } description: {
-                    Text(CloudWords.text("This phone has stopped using FTW Cloud. Your box keeps working locally."))
+                    VStack(spacing: 8) {
+                        Text(CloudWords.text("This phone has stopped using FTW Cloud. Your box keeps working locally."))
+                        if let help = app.cloudChoiceHelp { Text(help).foregroundStyle(Theme.alarm) }
+                    }
                 } actions: {
                     Button(CloudWords.text("Review Cloud terms")) { reviewingPaused = true }
                     Menu(CloudWords.text("Homes")) {
