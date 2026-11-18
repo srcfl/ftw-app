@@ -68,4 +68,17 @@ class PriceScaleTests {
         val label = s.label(250.0)
         assertTrue(label == "2,5" || label == "2.5", label)
     }
+
+    /**
+     * A tick stands on zero like every other price bar: half the top is the
+     * fourth step, and a price under zero the lowest. From the dial's part
+     * of FTWSharedTests/WatchTests.swift.
+     */
+    @Test
+    fun aTickStandsOnZero() {
+        val scale = PriceScale(listOf(0.0, 100.0))
+        assertEquals(3, scale.step(50.0) - 1)
+        assertEquals(7, scale.step(100.0) - 1)
+        assertEquals(0, scale.step(-5.0) - 1)
+    }
 }

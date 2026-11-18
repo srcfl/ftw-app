@@ -25,6 +25,9 @@ import kotlin.test.assertTrue
  * costs 30 öre 02–04, 160 öre 17–21 and 70 öre otherwise. Ported from
  * FTWSharedTests/PlanDialTests.swift.
  *
+ * The dial's tests in FTWSharedTests/WatchTests.swift, which read no watch
+ * type, sit here too.
+ *
  * Left out with the records' JSON (A9): `aRecordWithoutTheSunStillReads`.
  */
 class PlanDialTests {
@@ -386,6 +389,69 @@ class PlanDialTests {
         // The plan without the meter's watts sells nothing.
         val bare = dial()
         assertTrue(bare.soldShare(five) == 0.0 && bare.doing[five] == "DISCHARGES · 2.0 KW")
+    }
+
+    // The dial, from the "The dial" part of FTWSharedTests/WatchTests.swift.
+
+    @Test
+    fun theFaceIsTheNextTwelveHoursInQuarters() {
+        val t = at(14, 12, 7)
+        val dial = PlanDial(plan = watch.plan(), prices = watch.prices(), nowMs = t)
+        assertEquals(48, dial.quarters.size)
+        assertEquals(at(14, 12), dial.quarters[0].startMs)
+        assertEquals(at(14, 23, 45), dial.quarters[47].startMs)
+        assertEquals("12:07", dial.time(0))
+        assertEquals("13:00", dial.time(4))
+        assertTrue(dial.hasPlan)
+    }
+
+    /** As on a clock: 12 and 00 at the top, 15 on the right, 18 at the bottom, 21 on the left. */
+    @Test
+    fun eighteenSitsStraightDown() {
+        val dial = PlanDial(plan = null, prices = watch.prices(), nowMs = at(14, 12))
+        assertTrue(near(dial.angle(at(14, 0)), 0.0))
+        assertTrue(near(dial.angle(at(14, 12)), 0.0))
+        assertTrue(near(dial.angle(at(14, 15)), 0.5 * PI))
+        assertTrue(near(dial.angle(at(14, 18)), PI))
+        assertTrue(near(dial.angle(at(14, 21)), 1.5 * PI))
+        assertTrue(near(dial.handAngle(selected = null), dial.angle(at(14, 12))))
+        assertTrue(near(dial.handAngle(selected = 8), dial.angle(at(14, 14))))
+    }
+
+    @Test
+    fun eachTickHoldsItsPriceLevelAndWhatTheBatteryDoes() = Words.withLanguage(Language.EN) {
+        val dial = PlanDial(plan = watch.plan(), prices = watch.prices(), nowMs = at(14, 17))
+        fun q(day: Int, h: Int, m: Int = 0): PlanDial.Quarter = dial.quarters[dial.grid.index(atMs = at(day, h, m))!!]
+        // On a 200 öre top: 160 öre is the seventh step, 30 the second.
+        assertEquals(6, q(14, 18).level)
+        assertEquals(1, q(15, 2).level)
+        assertEquals(2, q(14, 23, 30).level)
+        assertEquals(PlanDial.Battery.STORES, q(14, 22).battery)
+        assertEquals(PlanDial.Battery.GIVES, q(14, 17).battery)
+        assertEquals(PlanDial.Battery.WAITS, q(14, 23, 30).battery)
+        assertTrue(q(15, 2).car && !q(14, 20).car)
+        assertEquals(80.0, q(15, 4, 30).carGoalPct)
+        assertEquals("Battery charges 3.0 kW", dial.what(dial.grid.index(atMs = at(14, 22))!!))
+        assertEquals("160 öre", dial.price(dial.grid.index(atMs = at(14, 18))!!))
+    }
+
+    /** A tick never shows without a price: before tomorrow's prices come, those quarters have no level. */
+    @Test
+    fun unpricedQuartersHaveNoLevel() = Words.withLanguage(Language.EN) {
+        val dial = PlanDial(plan = watch.plan(), prices = watch.prices(days = 1), nowMs = at(14, 17))
+        val tomorrow = dial.grid.index(atMs = at(15, 3))!!
+        assertTrue(dial.quarters[tomorrow].minor == null && dial.quarters[tomorrow].level == null)
+        assertEquals("—", dial.price(tomorrow))
+        assertTrue(dial.what(tomorrow).contains("no price yet"), dial.what(tomorrow))
+    }
+
+    @Test
+    fun theCrownTapsAtNowTheCheapestEdgesAndTheCarsGoal() {
+        val dial = PlanDial(plan = watch.plan(), prices = watch.prices(), nowMs = at(14, 17))
+        val cheap = assertNotNull(dial.cheapest)
+        assertEquals(at(15, 2), dial.grid.startMs(cheap.first))
+        assertEquals(at(15, 3, 45), dial.grid.startMs(cheap.last))
+        assertEquals(setOf(0, cheap.first, cheap.last, dial.grid.index(atMs = at(15, 4, 30))!!), dial.landmarks)
     }
 
     /** Every word has Swedish, with as many blanks as the English. */
