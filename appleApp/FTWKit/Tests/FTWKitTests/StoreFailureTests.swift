@@ -213,13 +213,46 @@ final class FlakyStore: SecureStore {
         #expect(try app.vault.isEnrolled == false)
     }
 
+    /// Stopping FTW Cloud is a privacy choice. One the store did not keep,
+    /// or could not read the homes to keep, is not claimed: what this
+    /// session shows is what the next start keeps.
+    @Test func aCloudChoiceTheStoreDidNotKeepIsNotClaimed() async throws {
+        for unreadable in [false, true] {
+            let store = FlakyStore()
+            let app = Self.app(store, nil)
+            _ = try await app.pairing.pair(scanned: EnrollmentTests.v3)
+            app.launch()
+            if unreadable { store.unreadableKeys = [SiteList.sitesKey] } else { store.refuses = { $0 == SiteList.sitesKey } }
+            app.pauseCloud()
+            store.unreadableKeys = []
+            let restarted = Self.app(store, nil)
+            restarted.launch()
+            #expect(restarted.home != nil)
+            #expect(app.cloudPaused == restarted.cloudPaused, "unreadable: \(unreadable)")
+        }
+    }
+
+    /// An assistant's QR while the Keychain cannot answer says to try again,
+    /// not that this phone has no home.
+    @Test func anAssistantsQRWithAnUnreadableKeychainSaysTryAgain() async throws {
+        let store = FlakyStore()
+        let app = Self.app(store, nil)
+        _ = try await app.pairing.pair(scanned: EnrollmentTests.v3)
+        store.unreadableKeys = [Vault.vaultKey]
+        let pair = PairModel(app: app)
+        await pair.pair("https://app.ftw.energy/a#r1.b2ZmZXI")
+        #expect(pair.message == NodeWords.text("That didn't work. Try scanning again."))
+        #expect(app.accessLink == nil)
+    }
+
     // MARK: Helpers
 
     static let site = StoredSite(siteId: "s1", label: "Home", boxStaticKey: Data(repeating: 1, count: 32), rendezvousSecret: Data(repeating: 2, count: 32),
                                  pairingCode: nil, lanHint: nil, cloudHome: "fjzyr67buzpyncqmjliwgezvde", addedAtMs: 0, lastSeenAtMs: 0)
 
     static func app(_ store: FlakyStore, _ passkeys: FakePasskeys?) -> AppModel {
-        AppModel(store: store, files: nil, passkeys: passkeys, scheduler: ManualScheduler(), build: "t", ua: "t")
+        // No endpoint, so no test here ever reaches FTW Cloud.
+        AppModel(store: store, files: nil, passkeys: passkeys, scheduler: ManualScheduler(), build: "t", ua: "t", cloudEndpoint: nil)
     }
 
     static func code(_ body: () throws -> Any) -> String? {
