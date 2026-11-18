@@ -16,10 +16,15 @@ import energy.ftw.wire.protocol.Cbor
 import energy.ftw.wire.support.get
 import energy.ftw.wire.support.string
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.min
 
 /**
@@ -62,8 +67,8 @@ public suspend fun SiteModel.callBox(
     }
     val res = sendBox(method, path, query, body, freshStepUp)
     if (res.status !in 200 until 300) {
-        val code = BoxAPI.codeFromBody(res.body)
-        throw BoxApiError(code ?: "HTTP_${res.status}", BoxAPI.statusHelp(res.status, code), res.status)
+        val code = SiteModel.codeFromBody(res.body)
+        throw BoxApiError(code ?: "HTTP_${res.status}", SiteModel.statusHelp(res.status, code), res.status)
     }
     val bytes = res.body
     if (bytes.isEmpty()) return null
@@ -82,7 +87,7 @@ private suspend fun SiteModel.sendBox(method: ApiMethod, path: String, query: Ma
             if (outcome != StepUpOutcome.DONE) throw BoxApiError(code, outcome.help ?: "", null)
             return sendBox(method, path, query, body, stepUp = true)
         }
-        throw BoxApiError(code, BoxAPI.refusalHelp(code, refusal.detail.args), null)
+        throw BoxApiError(code, SiteModel.refusalHelp(code, refusal.detail.args), null)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
@@ -92,48 +97,63 @@ private suspend fun SiteModel.sendBox(method: ApiMethod, path: String, query: Ma
     }
 }
 
+internal fun SiteModel.Companion.codeFromBody(body: ByteArray): String? {
+    if (body.isEmpty()) return null
+    return parseJson(body)?.get("code")?.string?.takeIf { it.startsWith("E_") }
+}
+
+/** What happens now, for a refusal that never reached a handler. */
+public fun SiteModel.Companion.refusalHelp(code: String, args: Map<String, Cbor> = emptyMap()): String = when (code) {
+    "E_UNKNOWN_OP" -> AppWords.text("Your box doesn't have that yet — it may be running older software.")
+    "E_UNAVAILABLE" -> AppWords.text(
+        if (args["reason"]?.string == "busy") {
+            "Your box is busy with something else. This will fill in shortly."
+        } else {
+            "Your box can't answer that right now. Still trying."
+        },
+    )
+    "E_SCOPE_DENIED" -> AppWords.text("Only the owner of this home can change that.")
+    "E_GRANT_REVOKED" -> AppWords.text("Your access to this home was withdrawn by its owner.")
+    "E_USE_CMD" -> AppWords.text("That has to be done from the controls on the home screen.")
+    "E_UNSUPPORTED_MEDIA", "E_WHOLE_DOCUMENT", "E_LOCAL_ONLY" -> AppWords.text("That one is only available on your box's own page, from home.")
+    "E_RESPONSE_TOO_LARGE" -> AppWords.text("That's more than we can send over your connection — narrow the range.")
+    "E_NEEDS_STEP_UP" -> AppWords.text("Your box needs more proof than this phone can give. Do it on your box.")
+    else -> AppWords.text("That didn't work. Nothing on your box has changed.")
+}
+
+/** What happens now, for a status a handler answered with. */
+public fun SiteModel.Companion.statusHelp(status: Int, code: String?): String {
+    if (code == "E_LAST_OWNER_PROTECTED") return AppWords.text("Someone has to own this home, so the last owner cannot be removed.")
+    return when {
+        status == 404 -> AppWords.text("That's no longer on your box.")
+        status == 403 -> AppWords.text("Your box refused that from this phone.")
+        status == 409 -> AppWords.text("Something changed on your box first. Nothing here was applied.")
+        status == 503 -> AppWords.text("Your box can't answer that yet. Still trying.")
+        status >= 500 -> AppWords.text("Something went wrong on your box. Nothing has changed.")
+        else -> AppWords.text("Your box couldn't do that.")
+    }
+}
+
 /**
- * The sentences for what the box's API answers. On iPhone these are
- * static members of `SiteModel` (BoxAPI.swift); here they stand alone,
- * since the site model is not ported yet.
+ * Runs [block] to its end in this scope, the owner's, and waits for it.
+ * On iPhone a command, its waits and a shared read wait on continuations
+ * a cancel never reaches, so they finish and settle the model whatever
+ * becomes of the task that asked. Here the same holds: a caller that is
+ * cancelled, such as a sheet's scope closing, stops only its own wait. The
+ * block starts at once, in the caller's turn and with its [ReadOrder], as
+ * a Swift task keeps its task-locals. What it throws goes to the caller,
+ * never to the owner's scope; ending that scope ends the block.
  */
-public object BoxAPI {
-    internal fun codeFromBody(body: ByteArray): String? {
-        if (body.isEmpty()) return null
-        return parseJson(body)?.get("code")?.string?.takeIf { it.startsWith("E_") }
-    }
-
-    /** What happens now, for a refusal that never reached a handler. */
-    public fun refusalHelp(code: String, args: Map<String, Cbor> = emptyMap()): String = when (code) {
-        "E_UNKNOWN_OP" -> AppWords.text("Your box doesn't have that yet — it may be running older software.")
-        "E_UNAVAILABLE" -> AppWords.text(
-            if (args["reason"]?.string == "busy") {
-                "Your box is busy with something else. This will fill in shortly."
-            } else {
-                "Your box can't answer that right now. Still trying."
-            },
-        )
-        "E_SCOPE_DENIED" -> AppWords.text("Only the owner of this home can change that.")
-        "E_GRANT_REVOKED" -> AppWords.text("Your access to this home was withdrawn by its owner.")
-        "E_USE_CMD" -> AppWords.text("That has to be done from the controls on the home screen.")
-        "E_UNSUPPORTED_MEDIA", "E_WHOLE_DOCUMENT", "E_LOCAL_ONLY" -> AppWords.text("That one is only available on your box's own page, from home.")
-        "E_RESPONSE_TOO_LARGE" -> AppWords.text("That's more than we can send over your connection — narrow the range.")
-        "E_NEEDS_STEP_UP" -> AppWords.text("Your box needs more proof than this phone can give. Do it on your box.")
-        else -> AppWords.text("That didn't work. Nothing on your box has changed.")
-    }
-
-    /** What happens now, for a status a handler answered with. */
-    public fun statusHelp(status: Int, code: String?): String {
-        if (code == "E_LAST_OWNER_PROTECTED") return AppWords.text("Someone has to own this home, so the last owner cannot be removed.")
-        return when {
-            status == 404 -> AppWords.text("That's no longer on your box.")
-            status == 403 -> AppWords.text("Your box refused that from this phone.")
-            status == 409 -> AppWords.text("Something changed on your box first. Nothing here was applied.")
-            status == 503 -> AppWords.text("Your box can't answer that yet. Still trying.")
-            status >= 500 -> AppWords.text("Something went wrong on your box. Nothing has changed.")
-            else -> AppWords.text("Your box couldn't do that.")
+internal suspend fun <T> CoroutineScope.runToEnd(block: suspend () -> T): T {
+    val done = CompletableDeferred<T>()
+    launch(currentCoroutineContext()[ReadOrder] ?: EmptyCoroutineContext, start = CoroutineStart.UNDISPATCHED) {
+        try {
+            done.complete(block())
+        } catch (e: Throwable) {
+            done.completeExceptionally(e)
         }
     }
+    return done.await()
 }
 
 /**
@@ -234,7 +254,12 @@ public class LiveAsk(
                 withContext(order) { ask() }
                 true
             } catch (e: CancellationException) {
-                throw e
+                // The owner's scope ended: nothing is left to settle.
+                if (!isActive) throw e
+                // A cancel from elsewhere, such as a shared read whose
+                // first reader went away, fails like any other error, as
+                // Swift's catch takes them all.
+                false
             } catch (_: Exception) {
                 false
             }

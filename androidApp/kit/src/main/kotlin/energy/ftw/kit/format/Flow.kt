@@ -3,6 +3,7 @@ package energy.ftw.kit.format
 import energy.ftw.kit.rounded
 import energy.ftw.kit.state.EnergyNode
 import energy.ftw.kit.state.NodeReading
+import energy.ftw.kit.swiftOrder
 import energy.ftw.shared.EnergyFormat
 import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.support.array
@@ -172,7 +173,7 @@ public object Flow {
         )
 
         val nodes = mutableListOf(gridNode(status["grid_w"]?.number, gridDaily))
-        for ((name, d) in (status["drivers"]?.obj ?: emptyMap()).entries.sortedBy { it.key }) {
+        for ((name, d) in (status["drivers"]?.obj ?: emptyMap()).entries.sortedWith(compareBy(swiftOrder) { it.key })) {
             val st = d["status"]?.string ?: ""
             if (st == "offline" || st == "disabled" || d["not_running"]?.bool == true) continue
             d["pv_w"]?.number?.let { p ->

@@ -1,5 +1,6 @@
 package energy.ftw.kit.carrier
 
+import energy.ftw.demo.SimulatedBox
 import energy.ftw.kit.protocol.Session
 import energy.ftw.kit.support.ManualScheduler
 import energy.ftw.wire.crypto.HandshakeState
@@ -16,10 +17,10 @@ import kotlin.math.min
 // one box in it, and the whole stack as the app builds it.
 
 /**
- * The box's end of Noise, around a [TestBox]: what the Go box does in
+ * The box's end of Noise, around a [SimulatedBox]: what the Go box does in
  * front of its protocol handler.
  */
-class NoiseBoxEndpoint(val box: TestBox) {
+class NoiseBoxEndpoint(val box: SimulatedBox) {
     val staticKey: Primitives.KeyPair = Primitives.generateKeyPair()
     private var transport: NoiseTransport? = null
     var toApp: ((ByteArray) -> Unit)? = null
@@ -126,10 +127,10 @@ class FakeSocket(private val relay: FakeRelay, val events: WebSocketEvents) : We
     }
 }
 
-/** The whole stack, as the app builds it, against the test box. */
+/** The whole stack, as the app builds it, against the simulated box. */
 class Rig(private val test: TestScope, requireStepUp: Boolean = false, connect: Boolean = true) {
     val scheduler = ManualScheduler()
-    val box = TestBox(scheduler, requireStepUp)
+    val box = SimulatedBox(scheduler, requireStepUp = requireStepUp)
     val endpoint = NoiseBoxEndpoint(box)
     val relay = FakeRelay(scheduler, endpoint)
     val pairingCode: ByteArray = randomBytes(16)

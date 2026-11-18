@@ -51,6 +51,9 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     // The signing cloud box and the vector files, shared with :wire's tests.
     testImplementation(testFixtures(project(":wire")))
+    // The simulated box, the other end of the session's tests, as on
+    // iPhone. Tests only: :kit's main code never reads :demo.
+    testImplementation(project(":demo"))
 }
 
 /**

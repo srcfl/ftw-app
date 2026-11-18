@@ -21,31 +21,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** ReviewFixTests.swift's `aLockedKeychainLeadsToNoWrite`, as far as it reaches without AppModel. */
-class ReviewFixTest {
-    /**
-     * Before the first unlock the store cannot answer. Nothing is then
-     * written: no new wrap key over the old one, no cache key, no list of
-     * homes with the others dropped. Swift then launches AppModel on the
-     * same store and checks it writes nothing either; AppModel is not
-     * ported, so that half waits for it.
-     */
-    @Test
-    fun aLockedKeychainLeadsToNoWrite() {
-        val store = LockedStore()
-        val vault = Vault(store)
-        assertFailsWith<SecureStoreUnavailable> { vault.localWrappingKey() }
-        val files = SealedFiles(Files.createTempDirectory("ftw-locked-").toFile(), store)
-        files.write("snapshot-s1", byteArrayOf(1, 2, 3))
-        assertNull(files.read("snapshot-s1"))
-        // The list of homes says so, rather than passing for stored.
-        assertFailsWith<SecureStoreUnavailable> {
-            SiteList(store).put(StoredSite("s1", "Home", ByteArray(32) { 1 }, null, null, null, addedAtMs = 0, lastSeenAtMs = 0))
-        }
-        assertEquals(emptyList(), store.writes)
-    }
-}
-
 /**
  * Not in Swift, whose Vault reads its record with `get`: a store that cannot
  * answer, or did not keep a write, never passes for an empty vault or a

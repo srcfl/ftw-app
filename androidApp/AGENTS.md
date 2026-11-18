@@ -62,11 +62,37 @@ wire), the push check and prices in `:shared`, and the identity, stores
 and approvals in `:kit`. The shared vector files, the contract test and
 `:devicecheck` on Android 13 prove them.
 
-A2 so far: Now in `:app` (`energy.ftw.app.now`), the title, the status line
-and the ring, fed by a scripted demo home (`energy.ftw.app.demo`) until the
-simulated box in `:demo` takes its place; delete that package then. The
-ring follows the rules in [Feel and speed](../AGENTS.md#feel-and-speed) in
-the base. How it runs on Android:
+A2 delivered the home's models in `:kit` (`SiteModel`, `HomeCache`,
+`ModeModel`, `ControlCheck`, `SourcesModel`, `LoadpointsModel`, the models
+of `NowModels.swift`, `AppModel` with `HomeModels`, and the format layer
+they read), the whole simulated box in `:demo`, and Now in `:app`
+(`energy.ftw.app.now`): the title, the status line and the ring. The app
+model starts the simulated box through a loopback carrier, as the iPhone's
+demo does, so the demo runs the real session; the scripted demo home is
+gone. The demo keeps its sealed cache only when asked (`demoCache`), as on
+iPhone, and then a cold start paints it first.
+
+How the app owns the models: one `AppModel` per process (`AppProcess`),
+on a `LiveScheduler` and the main scope. The iPhone's scene phase is the
+app's, not a window's, so `AppPhase` counts started activities: resumed is
+`setVisible(true)`, paused is `glance()`, and only the last stop that is
+not a rotation is `setVisible(false)` and `suspend()`. Now activates the
+prices and the mode, the status line the control check, and the root the
+chargers, as the iPhone's views do. `KeystoreStore` is the `SecureStore`:
+one file per key under `noBackupFilesDir`, each sealed with AES-GCM under
+a Keystore key with no user authentication, so a cold start reads before
+any prompt; absent and unreadable stay apart, as the contract asks.
+`LaunchClock` marks the first frame and the first content and reports the
+app fully drawn at the first content, so Macrobenchmark's time to full
+display is the time to the home.
+
+A model's work runs to its end whatever happens to its caller
+(`runToEnd` in `state/BoxAPI.kt`): a command, its wait and a shared read
+run in the owner's scope, as Swift's unstructured `Task`s do, so a screen
+that closes mid-command cannot leave a model waiting forever.
+
+The ring follows the rules in [Feel and speed](../AGENTS.md#feel-and-speed)
+in the base. How it runs on Android:
 
 - One Canvas (`FlowRing`) draws the tracks, two blurred glow layers for the
   whole ring and the cores. `RingPainter` steps one `Flow.RingMotion` per
@@ -80,7 +106,9 @@ the base. How it runs on Android:
   text grows to 1.35 times and the bar's to 1.25, then holds, as the
   iPhone caps them; Now has no row layout for the largest sizes yet.
 - Launch extras mirror the iPhone's arguments: `appearance`, `language`,
-  `demoAt` (README, Android).
+  `demoCache` and `demoQuiet` (README, Android). They point the app at no
+  server and no key, so they work in the release build, where Android is
+  measured.
 
 ## Feel and speed on Android
 

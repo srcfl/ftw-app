@@ -2,6 +2,7 @@ package energy.ftw.kit.state
 
 import energy.ftw.kit.format.AppWords
 import energy.ftw.shared.Words
+import energy.ftw.wire.protocol.ModeInfo
 
 /**
  * The words of Now's nodes and its status line, in English or Swedish as
@@ -11,9 +12,10 @@ import energy.ftw.shared.Words
  * rest of the app shares.
  *
  * A slice of the iPhone's `FTWKit/State/NodeWords.swift`: the table holds
- * the words Now's nodes, its status line and pairing with a code use,
- * copied exactly but for the one sentence about the iPhone's settings. The
- * node views, history and the plan bring the rest of it.
+ * the words Now's nodes, its status line, pairing with a code, the mode
+ * model and the price model use, copied exactly but for the one sentence
+ * about the iPhone's settings. The node views, history and the plan bring
+ * the rest of it.
  */
 public object NodeWords {
     /** The word for [en] in the current language. */
@@ -65,6 +67,69 @@ public object NodeWords {
         "▲ %@ DEVICES NEED A LOOK" to "▲ %@ ENHETER BEHÖVER SES ÖVER",
         "SENDING…" to "SKICKAR…",
         "▲ NOT CONFIRMED" to "▲ EJ BEKRÄFTAT",
+        // Modes, by the registry's keys
+        "Plan" to "Plan",
+        "Plan, selling too" to "Plan, säljer också",
+        "Plan for own use" to "Plan för egen förbrukning",
+        "Plan for cheap hours" to "Plan för billiga timmar",
+        "Own use" to "Egen förbrukning",
+        "Peak shaving" to "Kapa toppar",
+        "Charge the battery" to "Ladda batteriet",
+        "Stop batteries" to "Stoppa batterierna",
+        "Charges when power is cheap or the sun shines, covers the home when it is dear, and never sells from the battery." to
+            "Laddar när elen är billig eller solen skiner, täcker hemmet när den är dyr och säljer aldrig från batteriet.",
+        "Like Plan, and also sells from the battery when the price is high enough." to
+            "Som Plan, och säljer också från batteriet när priset är tillräckligt högt.",
+        "No plan. The battery takes spare solar and covers the home as it happens." to
+            "Ingen plan. Batteriet tar överskott från solen och täcker hemmet allt eftersom.",
+        "No plan. The battery holds what the home buys under the peak limit." to
+            "Ingen plan. Batteriet håller köpet från elnätet under effekttaket.",
+        "No plan. Charges the battery full whatever the price." to "Ingen plan. Laddar batteriet fullt oavsett pris.",
+        "No plan. Every battery holds at 0 W. Fuse protection and car charging carry on." to
+            "Ingen plan. Alla batterier står still på 0 W. Säkringsskyddet och billaddningen fortsätter.",
+        // Planning styles
+        "Very careful" to "Mycket försiktig",
+        "Careful" to "Försiktig",
+        "Balanced" to "Balanserad",
+        "Bold" to "Djärv",
+        "Very bold" to "Mycket djärv",
+        "Plans for a poor day: much less sun and more use than forecast. Keeps the most in the battery." to
+            "Planerar för en dålig dag: mycket mindre sol och mer förbrukning än prognosen. Sparar mest i batteriet.",
+        "Plans for less sun and more use than forecast." to "Planerar för mindre sol och mer förbrukning än prognosen.",
+        "Plans for a little less sun and a little more use than forecast. A good start for most homes." to
+            "Planerar för lite mindre sol och lite mer förbrukning än prognosen. En bra start för de flesta hem.",
+        "Plans close to the forecast." to "Planerar nära prognosen.",
+        "Plans for a poor day." to "Planerar för en dålig dag.",
+        "Plans for less sun." to "Planerar för mindre sol.",
+        "Plans with a little margin." to "Planerar med lite marginal.",
+        "Plans on the forecast as it is." to "Planerar efter prognosen som den är.",
+        "Plans on the forecast as it is. Earns the most when it is right and costs more when it is wrong." to
+            "Planerar efter prognosen som den är. Tjänar mest när den stämmer och kostar mer när den slår fel.",
+        "Your box has it. Planning again…" to "Boxen har tagit emot det. Planerar om …",
+        "Sending to your box…" to "Skickar till boxen …",
+        "The planning style is now %@." to "Planeringsstilen är nu %@.",
+        "The battery may now sell when it pays." to "Batteriet får nu sälja när det lönar sig.",
+        "The battery no longer sells to the grid." to "Batteriet säljer inte längre till elnätet.",
+        // Mode: what a change says on its way and once the box answered
+        "Sending %@ to your box…" to "Skickar %@ till boxen …",
+        "Your box has it. Switching to %@…" to "Boxen har tagit emot det. Byter till %@ …",
+        "Your box now runs %@." to "Boxen kör nu %@.",
+        "Something else changed the mode first. Have a look and try again." to "Något annat bytte läge först. Titta efter och försök igen.",
+        "Your box took it but has not confirmed it yet." to "Boxen tog emot det men har inte bekräftat än.",
+        "That took too long to reach your box. Try again." to "Det tog för lång tid att nå boxen. Försök igen.",
+        "Something changed at home while this was sending. Try again." to "Något ändrades hemma medan det skickades. Försök igen.",
+        "Only the home's owner can change how it runs." to "Bara hemmets ägare kan ändra hur det styrs.",
+        "Your box is starting. Give it a minute." to "Boxen startar. Vänta en minut.",
+        "Your box cannot do this yet. It may need an update." to "Boxen kan inte det här än. Den kan behöva en uppdatering.",
+        "Your box did not change the mode. Nothing else changed." to "Boxen bytte inte läge. Inget annat ändrades.",
+        "That did not reach your box. Try again." to "Det nådde inte boxen. Försök igen.",
+        "Not connected to your box right now. Try again when the connection is back." to
+            "Inte ansluten till boxen just nu. Försök igen när anslutningen är tillbaka.",
+        "That did not go through. Try again." to "Det gick inte igenom. Försök igen.",
+        "Waiting for the connection…" to "Väntar på anslutningen …",
+        "Asked for %@. Your box has not confirmed it." to "Bad om %@. Boxen har inte bekräftat det.",
+        "selling to the grid" to "försäljning till nätet",
+        "not selling to the grid" to "ingen försäljning till nätet",
         // Pairing with a short code (LocalPairingError). The iPhone's
         // unreachable sentence names its Local Network setting; Android has
         // none, so its sentence is its own.
@@ -78,15 +143,49 @@ public object NodeWords {
             "Kunde inte nå boxen. Anslut till hemmets wifi, kontrollera adressen och pausa eventuell VPN i telefonen.",
         "Could not pair with a code. Update the box, make a new code and try again, or use a picture of its QR." to
             "Kunde inte parkoppla med kod. Uppdatera boxen, skapa en ny kod och försök igen, eller använd en bild av QR-koden.",
+        // The price model's days behind
+        "Your box can't send its prices right now. Still trying." to "Boxen kan inte skicka sina priser just nu. Försöker igen.",
+        "No prices yet. Your box is out of reach." to "Inga priser än. Boxen är inte nåbar.",
     )
 }
 
 /**
- * A mode in words. A slice of `ModeWords` in the iPhone's NodeWords.swift:
- * only the rule the status line reads. The names and help come with the
- * mode sheet.
+ * A mode in words. The registry's keys get this app's own wording, short
+ * enough for a label on Now; a mode this app has never heard of keeps the
+ * box's own label, because the box is the authority on what exists.
  */
 public object ModeWords {
+    internal val names: Map<String, String> = mapOf(
+        "planner_passive_arbitrage" to "Plan",
+        "planner_arbitrage" to "Plan, selling too",
+        "planner_self" to "Plan for own use",
+        "planner_cheap" to "Plan for cheap hours",
+        "self_consumption" to "Own use",
+        "peak_shaving" to "Peak shaving",
+        "charge" to "Charge the battery",
+        "idle" to "Stop batteries",
+    )
+
+    internal val helps: Map<String, String> = mapOf(
+        "planner_passive_arbitrage" to
+            "Charges when power is cheap or the sun shines, covers the home when it is dear, and never sells from the battery.",
+        "planner_arbitrage" to "Like Plan, and also sells from the battery when the price is high enough.",
+        "self_consumption" to "No plan. The battery takes spare solar and covers the home as it happens.",
+        "peak_shaving" to "No plan. The battery holds what the home buys under the peak limit.",
+        "charge" to "No plan. Charges the battery full whatever the price.",
+        "idle" to "No plan. Every battery holds at 0 W. Fuse protection and car charging carry on.",
+    )
+
+    public fun name(mode: ModeInfo?): String {
+        if (mode == null) return "—"
+        return names[mode.key]?.let(NodeWords::text) ?: mode.label
+    }
+
+    public fun help(mode: ModeInfo?): String {
+        if (mode == null) return ""
+        return helps[mode.key]?.let(NodeWords::text) ?: mode.tooltip
+    }
+
     /** A mode the planner drives, rather than a manual fallback. */
     public fun isPlan(key: String?): Boolean = key?.startsWith("planner_") ?: false
 }

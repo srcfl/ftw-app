@@ -96,6 +96,11 @@ public class CloudIdentity(
     public val loadpoints: Map<String, String> = emptyMap(),
     /** Anonymous car id to the car's id, from a box that keeps cars. Null in what an older build kept. */
     public val cars: Map<String, String>? = null,
+    /**
+     * Left out, it is worked out from [pk]. Given only by a copy this phone
+     * kept, which Swift's `Codable` reads back as written.
+     */
+    home: String? = null,
 ) {
     private val pkBytes: ByteArray = pk.copyOf()
     private val bootBytes: ByteArray = boot.copyOf()
@@ -104,7 +109,7 @@ public class CloudIdentity(
     public val pk: ByteArray get() = pkBytes.copyOf()
 
     /** Computed here from [pk], never taken from the box's word for it. */
-    public val home: String = CloudWire.homeId(pkBytes)
+    public val home: String = home ?: CloudWire.homeId(pkBytes)
 
     /** The box's current boot; a copy. */
     public val boot: ByteArray get() = bootBytes.copyOf()

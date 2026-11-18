@@ -23,6 +23,8 @@ kotlin {
 dependencies {
     implementation(project(":kit"))
     testImplementation(kotlin("test"))
+    // The tests drive the box's clock by hand (ManualScheduler).
+    testImplementation(testFixtures(project(":kit")))
 }
 
 tasks.test {

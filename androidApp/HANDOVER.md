@@ -16,14 +16,19 @@ the README, delete it.
 - **The iPhone app's logic, ported from Swift file by file:** the wire
   (Noise IK, CBOR, frames, messages), FTW Cloud's envelopes and freshness
   rules, the identity (pairing link, passkey PRF to wrap key, vault,
-  approvals, offers), the carriers and the session, and the logic under
-  the Now screen. About 17,400 lines of Kotlin, 11,000 lines of
-  tests, 401 tests.
-- **One screen:** Now, with the ring of light, on a scripted demo home.
+  approvals, offers), the carriers and the session, the home's models
+  (`SiteModel`, the home's cache, the mode, the control check, the
+  chargers, prices, `AppModel`) and the whole simulated box. About 29,700
+  lines of Kotlin and 17,700 lines of tests; 622 tests.
+- **One screen:** Now, with the ring of light, on the simulated home: the
+  iPhone's demo box, run in the app and spoken to through the real
+  session.
 - **Nothing has run on a real phone.** You are the first. Everything
   below marked "emulator" is a floor for the code, not a phone's figure.
-- **It is on `main`.** Fredrik had the five stacked pull requests merged as
-  one change, #189, on 12 November 2026.
+- **A0 to the first half of A2 are on `main`.** Fredrik had the five
+  stacked pull requests merged as one change, #189, on 12 November 2026.
+  The rest of A2, the models and the simulated box, is a draft pull
+  request on `android-a2-models`.
 
 ## Run it
 
@@ -45,9 +50,9 @@ cd androidApp
 - The release build is signed with the debug key of the machine that built
   it. A build from another machine will not install over it; uninstall
   first.
-- A ready build is `ftw-android-0.1.0-ring-demo.apk` (1.76 MB, no
-  permissions, no network), which Fredrik has. It is the Now screen before
-  the carriers and the session were added; the screen is the same.
+- A ready build is `ftw-android-0.2.0-simulated-home.apk` (2.27 MB, no
+  permissions, no network), which Fredrik has: Now on the simulated home.
+  The older `ftw-android-0.1.0-ring-demo.apk` ran a scripted loop.
 
 ## What I would like from the Pixel first
 
@@ -56,13 +61,15 @@ rest on.
 
 1. **Is the ring smooth?** At 120 Hz, in the dark (two blurred glow
    passes) and in the light. Do the figures roll without a jump? Does the
-   ring fade and come back cleanly when the demo goes silent (second 52 to
-   59 of each 64-second loop)?
+   ring fade and come back cleanly when the box goes quiet? Start it with
+   `adb shell am start -S -n energy.ftw.app/.MainActivity --ei demoQuiet 8`
+   and it goes quiet for 8 seconds in every 16.
 2. **The frame benchmark and cold start, from the phone:**
    `./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest`. On the
-   emulator the frame figures were dominated by its GPU (P50 5.7 ms, P99
-   58 ms), and cold start to the running ring was between 140 and
-   290 ms. The
+   emulator the frame figures were dominated by its GPU, and the first
+   content came about 500 ms after the process started without a cache
+   and about 100 ms with one (`--ez demoCache true`, second cold start;
+   README Status has the figures). The
    targets in `androidApp/AGENTS.md` (400 ms cold start on a Pixel, no
    missed frame at the 99th percentile) are proposals until you measure.
 3. **The crypto on real hardware:**
@@ -90,10 +97,10 @@ A10. `README.md` holds the dated status.
 |---|---|---|
 | `:shared` | `FTWShared` | Words (Swedish and English), power, freshness, prices, P-256, the push check. Stands alone. |
 | `:wire` | `FTWWire` | Noise IK, transport, CBOR, frames, messages, `Contract`, FTW Cloud's envelopes, `CloudView`, tiles. Uses `:shared`. |
-| `:kit` | `FTWKit` | Identity, vault, stores, approvals, offers, carriers, session, the flow maths, `NowFlow`, the status line. Uses both. |
-| `:demo` | `FTWDemo` | Empty. The simulated box goes here. |
+| `:kit` | `FTWKit` | Identity, vault, stores, approvals, offers, carriers, session, the home's models and `AppModel`, the format layer, the flow maths, `NowFlow`, the status line. Uses both. |
+| `:demo` | `FTWDemo` | The simulated box: the house, its history, grid day, journal, cars, FTW Cloud's copy and access, and the loopback carrier. |
 | `:charts` | `FTWCharts` | Palette, type, theme. |
-| `:app` | `FTW` | Now (`now/`), the scripted demo home (`demo/`), launch extras. |
+| `:app` | `FTW` | Now (`now/`), the app model's owner and lifecycle (`MainActivity.kt`), the Keystore store (`platform/`), `LaunchClock`, launch extras. |
 | `:benchmark` | – | Cold start and Now's frames; writes the Baseline and Startup Profiles. |
 | `:devicecheck` | – | The known answers and vectors, on a device. |
 
@@ -115,12 +122,15 @@ Keep to this; it is why the code can be trusted without a phone.
   `appleApp/FTWCharts/Theme.xcassets`.
 - **Crypto comes from the platform's JCA alone.** No crypto library.
 - **A second agent reviews each port line by line against the Swift.**
-  The four reviews so far found no blocker. What they found is fixed, and
-  each fix in code has a test.
+  The reviews so far found no blocker. What they found is fixed, and each
+  fix in code has a test.
 - **Where a type is not ported yet, a stand-in holds its place,** named
-  after the Swift type and marked: `kit/.../state/StandIns.kt` and
-  `kit/.../StandIns.kt`. Replace a stand-in with the real port; never grow
-  one.
+  after the Swift type and marked. Two are left, in `kit/.../StandIns.kt`:
+  `AboutWords` and `Grant`. Replace a stand-in with the real port; never
+  grow one.
+- **A member that needs a later step's type is left out, not faked,** and
+  the commit that ports its file names it with its step. `git log` on a
+  file says what it still owes.
 - **State lives in the model as Compose snapshot state**
   (`var phase by mutableStateOf(...)` with a private setter), the closest
   form to Swift's `@Observable`: Compose tracks each property, also in
@@ -142,6 +152,9 @@ Keep to this; it is why the code can be trusted without a phone.
 | Freshness is graded as on iPhone | All seventeen cases of the cloud protocol replay with the same numbers | – |
 | The platform's crypto works at the minimum | `:devicecheck` on an Android 13 emulator | A phone; newer Android versions |
 | Now matches the iPhone's Now | Screenshots side by side, dark, light, Swedish, font scale 2.0 | A phone's screen |
+| The demo runs the real session | The simulated box answers over a loopback carrier; `SessionTests`, the box's tests and the models' tests run on it | – |
+| Cold start paints the cache first | Second cold start with `demoCache` on the emulator: first content at the first frame, about 100 ms, before the box answers | A phone's figure |
+| The Keystore store keeps and refuses as the contract says | Tests on real files; the Keystore behind a seam | The Keystore itself, and the backup exclusion, on a device |
 | A frame redraws and does not recompose | A log: 60 ring draws a second against one composition per reading | Frame times on a phone |
 | Pairing, passkeys, the vault | Logic and vectors only | Everything on a device: no passkey has been made on Android |
 
@@ -169,21 +182,16 @@ the rest as included.
 
 The steps are in `androidApp/AGENTS.md`. Where they stand:
 
-- **A2, the rest.** Port the site model (`State/SiteModel.swift`,
-  1,600 lines), the models Now reads (`ModeModel`, `ControlCheck`,
-  `LoadpointsModel`, `SourcesModel`, `HomeCache`) and then the simulated
-  box (`FTWDemo`, 2,900 lines). The simulated box speaks the real protocol
-  through a loopback carrier, so it replaces the scripted demo home
-  (`energy.ftw.app.demo`, written to be deleted in one go) and exercises
-  the session for real. A session Fredrik started on 12 November is
-  porting this on branch `android-a2-models`; look for its pull request
-  before you begin on the same files.
+- **A2 is done** on `android-a2-models` (draft pull request; merge on
+  Fredrik's word). Its description lists what each port left for a later
+  step.
 - **A3, pairing and live.** `:kit` already holds the logic behind narrow
   interfaces that `:app` must fill in: `PasskeyAuthenticator` (Credential
-  Manager with PRF, RP ID `app.ftw.energy`), `SecureStore` (a Keystore
-  key; `read` must throw when the store cannot answer), `HttpSend` (no
-  redirects, a size cap, no proxy), `ApprovalSigner` (a Keystore P-256 key
-  behind BiometricPrompt) and the socket (OkHttp WebSocket). Then the QR
+  Manager with PRF, RP ID `app.ftw.energy`), `HttpSend` (no redirects, a
+  size cap, no proxy), `ApprovalSigner` (a Keystore P-256 key behind
+  BiometricPrompt), the socket (OkHttp WebSocket) and the network watch
+  behind `networkOnline()`. `SecureStore` is filled (`KeystoreStore`).
+  `AppModel.connect()` already builds the real carrier stack. Then the QR
   scanner and the screens.
 - **A4 to A10:** the car and commands; the timeline and charts; the plan;
   settings and access; notifications; widgets and the other system
@@ -230,6 +238,30 @@ are not changed:
   are written with `put`, which cannot report a failure.
 
 The Kotlin now refuses both, with tests (`b98f1d4`).
+
+The A2 ports found more that holds on both sides, ported as the Swift has
+it unless the line says otherwise:
+
+- `SealedFiles.write` does not wait for writes queued by `writeLater`, so
+  an older snapshot or home file can land after the newer one written as
+  the app leaves the screen, and after `leave()` clears the files.
+- `AppModel.open` from the demo calls `exitDemo`, which opens the saved
+  home first: two connects, and `cloudPaused` takes the saved home's value.
+  `startDemo` and `leave` do not move the connect generation, so a slow
+  connect can set its help text afterwards. `leaveFailed` is never set.
+- A mode change refused because the stream never came sets no
+  `settledAtMs`, so the status line says REFUSED until the next change.
+- `LoadpointsModel.readChargers` traps on two chargers with one id.
+  Android keeps the first.
+- `ControlCheck` makes a new `LiveAsk` each time someone starts looking,
+  so its "once the answer is a minute old" holds only within one look.
+- `AccessWire` writes its scopes by hand. Android holds them to the
+  registry with a test.
+- The simulated box's offer lookup reads the wall clock; a negative
+  `beforeSeq`, `epoch`, caps or audit `n` traps it. Android reads the
+  box's clock and wraps.
+- `AppWords.format` and `ControlWords.format` put each argument at the
+  first `%@` left, so an argument that holds `%@` takes the next one.
 
 ## Working this way
 

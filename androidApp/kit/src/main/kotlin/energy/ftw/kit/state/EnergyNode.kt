@@ -4,6 +4,7 @@ import energy.ftw.kit.protocol.SessionState
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.SourceState
 import energy.ftw.wire.protocol.Contract
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * The five places energy goes on Now, each a door to its own view: the
@@ -155,4 +156,46 @@ public data class NodeFreshness(
             return NodeFreshness(carrier, state, age, source?.name)
         }
     }
+}
+
+/** One node's freshness, from the stream as it stands. */
+public fun SiteModel.freshness(node: EnergyNode): NodeFreshness = freshness(fid = node.fid)
+
+public fun SiteModel.freshness(fid: Int): NodeFreshness {
+    val carrier = carrier
+    val cachedAt = cachedAtMs
+    val f = NodeFreshness.of(
+        fid = fid,
+        session = asCached(session),
+        carrier = carrier,
+        streamQuietMs = sinceLastFrameMs,
+        shelfMs = if (carrier == CarrierKind.CACHE && cachedAt != null) maxOf(0.0, nowMs - cachedAt) else null,
+        fallback = if (lastFrameAtMs == null) SourceState.STALE else srcState,
+    )
+    // Through FTW Cloud a reading is no fresher than the cloud's own
+    // grade for its field: anchored, and inside the age rules.
+    if (carrier != CarrierKind.CLOUD) return f
+    val cap = cloudGrade(fid) ?: return f
+    if (cap <= f.srcState) return f
+    return NodeFreshness(f.carrier, cap, f.ageMs, f.sourceName)
+}
+
+/**
+ * Everything the nodes' views read, built once per home beside the other
+ * models, so a second visit is instant and the live curve has been
+ * recording since the home opened. Each model's work runs in [scope], the
+ * owner's.
+ *
+ * Left out, each with the step that brings it: the live trace (`live`,
+ * `LiveTrace`), history (`history`, `HistoryModel`) and the car's energy
+ * (`carEnergy`, `CarEnergyModel`): A5. The plan (`plan`, `PlanModel`),
+ * and with it the hooks a change of mode sets into it, `mode.applied`
+ * (`plan.follow`) and `mode.willSend` (`plan.expectChange`): A6. The plan
+ * as Now draws it and the plan widget reads it (`planShare`,
+ * `PlanShare`): A9. Swift's `loadpoints`, `prices` and `cache` reach
+ * `planShare` alone, so they are left out with it.
+ */
+public class NodeModels(site: SiteModel, scope: CoroutineScope) {
+    public val mode: ModeModel = ModeModel(site, scope)
+    public val sources: SourcesModel = SourcesModel(site, scope)
 }
