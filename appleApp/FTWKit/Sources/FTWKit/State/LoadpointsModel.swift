@@ -62,6 +62,16 @@ public final class LoadpointsModel: Activatable {
     /// tap to the box's answer.
     public private(set) var levelStep: [String: EVText.Step] = [:]
     public private(set) var holdStep: [String: EVText.Step] = [:]
+    /// The last start or stop of the home battery's help, and the last
+    /// "Only spare solar" per charger, from the tap to the box's answer.
+    public private(set) var boostStep: [String: EVText.Step] = [:]
+    public private(set) var surplusStep: [String: EVText.Step] = [:]
+    /// The speed Charge now runs at, chosen on this phone, per charger, in
+    /// amps: the next Charge now from here starts at it. Kept while the app
+    /// runs; the box's own hold says the speed while Charge now runs.
+    public private(set) var speedChosen: [String: Int] = [:]
+    /// A speed sent to a running Charge now and not yet answered.
+    public private(set) var speedWanted: [String: Int] = [:]
     public private(set) var goalSave: [String: GoalSave] = [:]
     /// A level tapped and not yet answered: what the view shows meanwhile.
     public private(set) var levelWanted: [String: Double] = [:]
@@ -94,6 +104,8 @@ public final class LoadpointsModel: Activatable {
     @ObservationIgnored private var reading: Task<Void, Error>?
     @ObservationIgnored private var levelSending: Set<String> = []
     @ObservationIgnored private var clearing: [String: Cancellable] = [:]
+    /// One read just after the earliest boost's time is up.
+    @ObservationIgnored private var boostEnd: Cancellable?
     /// Bumped by `reread`: a person asked to look again.
     @ObservationIgnored private var rereads = 0
     /// Bumped when FTW Cloud or a pushed plan says a cable went in or out,
@@ -409,6 +421,7 @@ public final class LoadpointsModel: Activatable {
             }
             if !loaded { loaded = true }
             readAtMs = now
+            watchBoostEnd()
             if error != nil { error = nil }
             shareOutside()
             cars?.chargersRead(points)
@@ -555,12 +568,41 @@ public final class LoadpointsModel: Activatable {
 
     // MARK: Charge now, Pause, Back to the plan
 
-    /// Charge now: the charger's full current, held until Back to the plan
-    /// or an unplug. No time limit and no level gate: the level is often a
-    /// guess, and a guess must not lock the owner out (Fredrik, 4 Sep 2026).
+    /// Charge now, held until Back to the plan or an unplug, at its speed
+    /// (`speed`): the charger's full current unless the owner chose less.
+    /// No time limit and no level gate: the level is often a guess, and a
+    /// guess must not lock the owner out (Fredrik, 4 Sep 2026).
     public func chargeNow(_ lp: Loadpoint, cmdId: String? = nil) async {
+        await chargeNow(lp, amps: speed(lp), cmdId: cmdId)
+    }
+
+    private func chargeNow(_ lp: Loadpoint, amps: Int, cmdId: String? = nil) async {
         let range = EVText.current(lp)
-        await hold(lp, .chargeNow, [("id", .text(lp.id)), ("power_w", .number(EVText.watts(lp, amps: range.maxA))), ("hold_s", .int(0)), ("phase_mode", .text(range.phases == 1 ? "1p" : "3p"))], cmdId: cmdId)
+        await hold(lp, .chargeNow, [("id", .text(lp.id)), ("power_w", .number(EVText.watts(lp, amps: amps))), ("hold_s", .int(0)), ("phase_mode", .text(range.phases == 1 ? "1p" : "3p"))], cmdId: cmdId)
+    }
+
+    /// The speed Charge now runs at, in amps, within the charger's range: one
+    /// on its way to a running Charge now, else the box's own while it
+    /// holds, else the one chosen on this phone, else the full current.
+    public func speed(_ lp: Loadpoint) -> Int {
+        let range = EVText.current(lp)
+        func fit(_ a: Int) -> Int { min(range.maxA, max(range.minA, a)) }
+        if let a = speedWanted[lp.id] { return fit(a) }
+        if EVText.isHolding(lp), let w = lp.manualChargeW, w > 0 { return fit(EVText.amps(lp, watts: w)) }
+        return fit(speedChosen[lp.id] ?? range.maxA)
+    }
+
+    /// A speed let go on the slider. While Charge now runs it goes to the box
+    /// at once, as the same hold at the new power, with the bar's receipt;
+    /// otherwise the next Charge now from this phone starts at it.
+    public func setSpeed(_ lp: Loadpoint, amps: Int) async {
+        let range = EVText.current(lp)
+        let a = min(range.maxA, max(range.minA, amps))
+        speedChosen[lp.id] = a
+        guard EVText.isHolding(lp), !holdSending(lp), a != speed(lp) else { return }
+        speedWanted[lp.id] = a
+        await chargeNow(lp, amps: a)
+        speedWanted[lp.id] = nil
     }
 
     /// A zero hold: the charger stays off until the owner chooses.
@@ -611,6 +653,120 @@ public final class LoadpointsModel: Activatable {
         EVText.isHolding(lp)
     }
 
+    // MARK: The home battery
+
+    /// Let the home battery charge the car for a while (`loadpoint.boost`),
+    /// keeping at least `reservePct` in it. Core ends it on its own: at that
+    /// level, when the time is up, on unplug, and under Only spare solar.
+    public func startBoost(_ lp: Loadpoint, reservePct: Int, durationS: Int) async {
+        guard !boostSending(lp) else { return }
+        await follow(lp.id, .boost(true), op: Contract.opLoadpointBoost, args: [("id", .text(lp.id)), ("duration_s", .int(durationS)), ("min_battery_soc_pct", .int(reservePct))],
+                     into: \.boostStep, tag: "boost", refusal: ChargeText.boostRefusal)
+        // The box confirmed it running: the block says so before the read.
+        if case .applied? = boostStep[lp.id]?.result {
+            patch(lp.id) {
+                $0.boostActive = true
+                $0.boostExpiresAtMs = self.site.nowMs + Double(durationS) * 1000
+                $0.boostReservePct = Double(reservePct)
+                $0.boostStopReason = nil
+            }
+        }
+        try? await loadChargers()
+    }
+
+    /// Withdraw the battery's help.
+    public func stopBoost(_ lp: Loadpoint) async {
+        guard !boostSending(lp) else { return }
+        await follow(lp.id, .boost(false), op: Contract.opLoadpointBoost, args: [("id", .text(lp.id)), ("cancel", .bool(true))],
+                     into: \.boostStep, tag: "boost", refusal: ChargeText.boostRefusal)
+        if case .applied? = boostStep[lp.id]?.result {
+            patch(lp.id) {
+                $0.boostActive = false
+                $0.boostExpiresAtMs = nil
+                $0.boostStopReason = "cancelled"
+            }
+        }
+        try? await loadChargers()
+    }
+
+    /// Core ends a boost when its time is up and says so on no stream, and
+    /// a car that charges on by the plan draws as before. So read the
+    /// chargers once, just after the earliest boost's time, and the block
+    /// goes back to Start with the box's reason. A boost the box still
+    /// calls running after its time waits for the next read.
+    private func watchBoostEnd() {
+        boostEnd?.cancel()
+        boostEnd = nil
+        guard let wait = Self.boostEndsInMs(points, nowMs: site.scheduler.nowMs) else { return }
+        boostEnd = site.scheduler.after(wait) { [weak self] in self?.reread() }
+    }
+
+    /// How long until the read after the earliest running boost's time,
+    /// or nil when no boost runs or its time and slack have passed.
+    nonisolated static func boostEndsInMs(_ points: [Loadpoint], nowMs: Double) -> Double? {
+        guard let end = points.compactMap({ $0.boostActive ? $0.boostExpiresAtMs : nil }).min() else { return nil }
+        let wait = end + boostEndSlackMs - nowMs
+        return wait > 0 ? wait : nil
+    }
+
+    /// Core checks a lease each control tick, so give it a few seconds.
+    nonisolated static let boostEndSlackMs: Double = 3_000
+
+    public func boostSending(_ lp: Loadpoint) -> Bool {
+        boostStep[lp.id].map { !$0.settled } ?? false
+    }
+
+    public func receipt(boost lp: Loadpoint) -> ReceiptLog? {
+        boostStep[lp.id].map { EVText.receipt($0, lp) }
+    }
+
+    public func outcome(boost lp: Loadpoint) -> EVText.Outcome? {
+        boostStep[lp.id].map { EVText.outcome($0, lp) }
+    }
+
+    // MARK: Only spare solar
+
+    /// "Only spare solar" for the car on this charger, where the car view
+    /// shows the charger: the session's own choice on a box that keeps cars
+    /// (`car.goal.set` with `charger_id`), the charger's on one without.
+    public func setSurplusOnly(_ lp: Loadpoint, _ on: Bool) async {
+        guard !surplusSending(lp) else { return }
+        let keeps = cars?.keepsCars == true
+        let op = keeps ? Contract.opCarGoalSet : Contract.opLoadpointSurplusOnlySet
+        let args: [(String, CBOR)] = [(keeps ? "charger_id" : "id", .text(lp.id)), ("surplus_only", .bool(on))]
+        await follow(lp.id, .surplusOnly(on), op: op, args: args, into: \.surplusStep, tag: "surplus", refusal: ChargeText.surplusRefusal)
+        if case .applied(let seen)? = surplusStep[lp.id]?.result {
+            patch(lp.id) { $0.surplusOnly = seen.map { $0 > 0.5 } ?? on }
+        }
+        try? await loadChargers()
+    }
+
+    /// The switch as shown: the choice on its way, else the box's.
+    public func surplusOnly(_ lp: Loadpoint) -> Bool {
+        if let step = surplusStep[lp.id], !step.settled, case .surplusOnly(let on) = step.ask { return on }
+        return lp.surplusOnly
+    }
+
+    public func surplusSending(_ lp: Loadpoint) -> Bool {
+        surplusStep[lp.id].map { !$0.settled } ?? false
+    }
+
+    public func receipt(surplus lp: Loadpoint) -> ReceiptLog? {
+        surplusStep[lp.id].map { EVText.receipt($0, lp) }
+    }
+
+    public func outcome(surplus lp: Loadpoint) -> EVText.Outcome? {
+        surplusStep[lp.id].map { EVText.outcome($0, lp) }
+    }
+
+    /// One charger as the box confirmed it in a `cmd.result`, until the
+    /// next read says the rest.
+    private func patch(_ id: String, _ change: (inout Loadpoint) -> Void) {
+        guard var s = stamp, let i = s.value.firstIndex(where: { $0.id == id }) else { return }
+        change(&s.value[i])
+        stamp = s
+    }
+
     /// MEASURED on the receipt: lane 0 shows the car doing what was asked,
     /// live, once the box has the command. Lane 0 has one car figure for
     /// every charger, so it lights the Live Activity only when the home has
@@ -644,7 +800,7 @@ public final class LoadpointsModel: Activatable {
         case .chargeNow: return drawing
         case .pause: return !drawing
         case .resume: return drawing == planCharges
-        case .level: return false
+        case .level, .surplusOnly, .boost: return false
         }
     }
 
@@ -687,7 +843,8 @@ public final class LoadpointsModel: Activatable {
 
     /// One command, written into `into` at every stage: sent, received,
     /// and what the box did or why not.
-    private func follow(_ id: String, _ ask: EVText.Step.Ask, op: String, args: [(String, CBOR)], into path: ReferenceWritableKeyPath<LoadpointsModel, [String: EVText.Step]>, tag: String, acked: (@MainActor () -> Void)? = nil, cmdId: String? = nil) async {
+    private func follow(_ id: String, _ ask: EVText.Step.Ask, op: String, args: [(String, CBOR)], into path: ReferenceWritableKeyPath<LoadpointsModel, [String: EVText.Step]>, tag: String, acked: (@MainActor () -> Void)? = nil, cmdId: String? = nil,
+                        refusal: (CmdResult) -> String = EVText.refusal) async {
         let key = "\(tag) \(id)"
         clearing[key]?.cancel()
         self[keyPath: path][id] = EVText.Step(ask: ask)
@@ -701,8 +858,8 @@ public final class LoadpointsModel: Activatable {
             switch r.state {
             case .applied: result = .applied(observed: r.observedValue)
             case .superseded: result = .superseded(observed: r.observedValue)
-            case .unconfirmed: result = .unconfirmed(note: r.errorCode == nil ? nil : EVText.refusal(r))
-            case .rejected, .expired: result = .refused(EVText.refusal(r))
+            case .unconfirmed: result = .unconfirmed(note: r.errorCode == nil ? nil : refusal(r))
+            case .rejected, .expired: result = .refused(refusal(r))
             }
             self[keyPath: path][id]?.acked = true
         } catch {

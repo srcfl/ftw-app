@@ -147,6 +147,26 @@ enum Notifications {
         log.info("push: \(action.rawValue, privacy: .public): \(String(describing: out.kind), privacy: .public): \(out.text, privacy: .public)")
     }
 
+    /// Where a tap on the notification itself goes: only for a verified
+    /// event that names a place, in the home this app opens.
+    static func open(_ response: UNNotificationResponse) {
+        let keys = CloudKeys.shared()
+        let alert = PushAlert.read(
+            userInfo: response.notification.request.content.userInfo,
+            boxKey: { keys?.boxKey(home: $0) },
+            offset: { keys?.offset(home: $0) },
+            nowMs: Int64(response.notification.date.timeIntervalSince1970 * 1000)
+        )
+        guard let place = PushActions.place(for: alert) else { return }
+        guard let home = keys?.read(home: alert.home), let runner = IntentRunner.shared, runner.opens(siteId: home.siteId) else {
+            log.notice("push: tap not followed: not the home this app opens")
+            return
+        }
+        switch place {
+        case .version: runner.app.versionAsked = true
+        }
+    }
+
     /// A car's button on "Which car?": only for a verified event that
     /// offered that car, on the plug-in it named, in the home this app opens.
     static func choose(_ carID: String, alert: PushAlert, home: CloudHome?) async {
@@ -177,7 +197,12 @@ enum Notifications {
 final class NotificationButtons: NSObject, @MainActor UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         // A tap on the notification, Open, or a dismissal asks the box
-        // nothing.
+        // nothing. A tap may open a place: "A newer FTW is ready" opens the
+        // box's version, in the home it came from.
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            Notifications.open(response)
+            return
+        }
         let car = PushActions.carChoice(response.actionIdentifier)
         let action = PushActions.Action(rawValue: response.actionIdentifier)
         guard car != nil || action.flatMap(PushActions.command) != nil else { return }

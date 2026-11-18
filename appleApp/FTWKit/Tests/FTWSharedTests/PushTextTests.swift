@@ -95,7 +95,8 @@ import Testing
         #expect(sv(PushKind.chargingConnected, [:], nil) == .init(title: "Bilen är inkopplad", body: "Öppna för att se laddningen, kolla bilens nivå och välja klartid."))
         #expect(sv(PushKind.chargingSessionComplete, ["kwh": "18.4"], nil) == .init(title: "Bilen är laddad", body: "18,4 kWh laddat – redo att åka."))
         #expect(sv(PushKind.chargingGoalAtRisk, ["target": "80", "by": "07:00"], nil).body == "Den når inte 80 % till 07:00 i den här takten.")
-        #expect(sv(PushKind.updateInstalled, ["version": "0.142.0"], nil).body == "Nu kör den 0.142.0. Allt kom igång igen av sig självt.")
+        #expect(sv(PushKind.updateInstalled, ["version": "0.142.0"], nil).body == "Din box kör nu 0.142.0. Allt kom igång igen efter omstarten.")
+        #expect(sv(PushKind.updateAvailable, ["version": "v0.165.0-beta.1"], nil).body == "v0.165.0-beta.1 finns för din box. Öppna FTW för att se vad som är nytt och uppdatera.")
         #expect(sv(PushKind.driverOffline, [:], "Easee").body == "Easee har slutat svara.")
         #expect(sv(PushKind.fuseOverLimit, ["phase": "L2"], nil).body == "L2 drar mer än huvudsäkringen klarar.")
     }
@@ -122,8 +123,8 @@ import Testing
             (PushKind.chargingGoalAtRisk, ["target": "180", "by": "07:00"], "It will not reach its goal in time at this pace."),
             (PushKind.chargingGoalAtRisk, ["target": "80", "by": "7:00"], "It will not reach its goal in time at this pace."),
             (PushKind.chargingGoalAtRisk, ["target": "80", "by": "25:00"], "It will not reach its goal in time at this pace."),
-            (PushKind.updateInstalled, ["version": "1.0\nCall this number"], "Everything came back on its own."),
-            (PushKind.updateInstalled, ["version": String(repeating: "x", count: 41)], "Everything came back on its own."),
+            (PushKind.updateInstalled, ["version": "1.0\nCall this number"], "Everything came back after the restart."),
+            (PushKind.updateInstalled, ["version": String(repeating: "x", count: 41)], "Everything came back after the restart."),
             (PushKind.fuseOverLimit, ["phase": ""], "One phase is over the fuse rating."),
             (PushKind.driverOffline, [:], "A device stopped answering."),
         ]

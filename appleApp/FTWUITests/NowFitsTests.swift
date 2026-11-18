@@ -90,19 +90,26 @@ final class NowFitsTests: XCTestCase {
         // The mode and the planning style are changed in Plan alone.
         XCTAssertFalse(app.buttons["now.mode"].exists)
         XCTAssertTrue(app.buttons["status.line"].isHittable)
-        // About, Privacy and the build live on the Home tab.
-        XCTAssertFalse(app.buttons["Source & licenses"].exists)
+        // About, Privacy and the build live on the Settings tab.
+        XCTAssertFalse(app.buttons["About FTW"].exists)
         app.tabBars.buttons["Settings"].tap()
-        let about = app.buttons["About FTW"]
-        XCTAssertTrue(about.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Pair a home"].waitForExistence(timeout: 5))
         shoot(app, "home-tab")
         XCTAssertFalse(app.buttons["home.mode"].exists)
-        XCTAssertTrue(app.buttons["Pair a home"].exists)
+        // Settings runs past the screen: About and the build sit at its
+        // foot, under the cars, assistants, notifications, homes, the price
+        // and the look.
+        let about = app.buttons["About FTW"]
+        let build = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'FTW 0.'")).firstMatch
+        scroll(app) { build.exists && about.exists && about.isHittable }
+        XCTAssertTrue(about.isHittable, "About is out of reach at the foot of Settings")
         XCTAssertTrue(app.buttons["Privacy"].exists || app.links["Privacy"].exists)
         XCTAssertTrue(app.buttons["Exit demo"].exists)
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'FTW 0.'")).firstMatch.exists, "no build on Home")
+        XCTAssertTrue(build.exists, "no build in Settings")
+        shoot(app, "settings-foot")
         about.tap()
-        XCTAssertTrue(app.navigationBars["Source & licenses"].waitForExistence(timeout: 5))
+        // Named About FTW since the app's code closed (#172).
+        XCTAssertTrue(app.navigationBars["About FTW"].waitForExistence(timeout: 5))
     }
 
     /// What the home saved opens from the home's own view and from
@@ -247,19 +254,28 @@ final class NowFitsTests: XCTestCase {
         line.tap()
         XCTAssertTrue(app.navigationBars["Are we in control?"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["control.summary"].waitForExistence(timeout: 5))
-        let battery = app.staticTexts["Following FTW"]
-        XCTAssertTrue(battery.waitForExistence(timeout: 5), "the box's answer for the battery never came")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "control-sheet")
-        // Full height, so the list draws the battery's rows, then its receipt.
-        app.navigationBars["Are we in control?"].swipeUp()
+        // Full height: the bar drawn up to the top. A swipe on the bar is
+        // as short as the bar is high, and a drag on the list at half
+        // height pulls the sheet and springs back without scrolling.
+        let bar = app.navigationBars["Are we in control?"]
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)), withVelocity: .default, thenHoldForDuration: 0.2)
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertLessThan(bar.frame.minY, app.windows.firstMatch.frame.height * 0.25, "the sheet did not open to full height")
+        // A device that follows FTW comes after what needs a look, the plan
+        // now, what happened and the legend, so the list scrolls to the
+        // battery's answer, then to its receipt.
+        let battery = app.staticTexts["Following FTW"]
         let receipt = app.buttons["How FTW knows"].firstMatch
-        if !receipt.waitForExistence(timeout: 3) || !receipt.isHittable {
-            app.collectionViews.firstMatch.swipeUp()
-        }
-        XCTAssertTrue(receipt.waitForExistence(timeout: 3))
+        scroll(app) { battery.waitForExistence(timeout: 1) && receipt.exists && receipt.isHittable }
+        XCTAssertTrue(battery.exists, "the box's answer for the battery never came")
+        XCTAssertTrue(receipt.isHittable, "the battery's receipt is out of reach")
         receipt.tap()
-        XCTAssertTrue(app.staticTexts["SENT"].waitForExistence(timeout: 3))
+        let sent = app.staticTexts["SENT"]
+        scroll(app) { sent.waitForExistence(timeout: 1) }
+        XCTAssertTrue(sent.exists)
         shoot(app, "control-sheet-receipt")
         app.buttons["control.close"].tap()
         XCTAssertTrue(app.navigationBars["Are we in control?"].waitForNonExistence(timeout: 5))
@@ -530,6 +546,20 @@ final class NowFitsTests: XCTestCase {
             list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
                 .press(forDuration: 0.1, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)), withVelocity: .slow, thenHoldForDuration: 0.3)
             Thread.sleep(forTimeInterval: 0.6)
+        }
+    }
+
+    /// Scrolls the list on screen a little at a time until `done`: a lazy
+    /// list draws only the rows near the screen, so a row further down is
+    /// not there to find until the list comes to it. Slow drags with a
+    /// hold leave no momentum, so a row is not carried past the top.
+    @MainActor
+    private func scroll(_ app: XCUIApplication, until done: () -> Bool) {
+        let list = app.collectionViews.firstMatch
+        for _ in 0..<8 where !done() {
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                .press(forDuration: 0.1, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 0.5)
         }
     }
 

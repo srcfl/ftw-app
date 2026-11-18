@@ -41,6 +41,19 @@ public enum PushActions {
         }
     }
 
+    /// Where a tap on the notification itself opens the app, beyond the app
+    /// as it was.
+    public enum Place: Equatable, Sendable {
+        /// Settings › FTW on your box, where its owner updates.
+        case version
+    }
+
+    /// Only a verified event picks a place, as only one picks buttons.
+    public static func place(for alert: PushAlert) -> Place? {
+        guard alert.verdict == .event else { return nil }
+        return alert.kind == PushKind.updateAvailable ? .version : nil
+    }
+
     /// Whether a button may run for this alert: it has to be one its
     /// verified kind gets.
     public static func allows(_ action: Action, for alert: PushAlert) -> Bool {

@@ -75,9 +75,10 @@ extension CarsModel.Edit {
     }
 }
 
-/// One car: its name, its battery, the sources that report its level, and
-/// removing it. Name and battery go together with Save; a source goes at
-/// once.
+/// One car: its goal, its name, its battery, the sources that report its
+/// level, and removing it. The goal opens the same editor as the car view,
+/// for a car that is away too. Name and battery go together with Save; a
+/// source goes at once.
 struct CarSettingsView: View {
     let cars: CarsModel
     let id: String
@@ -85,6 +86,7 @@ struct CarSettingsView: View {
     @State private var kWh: Double = 60
     @State private var started = false
     @State private var confirmingRemove = false
+    @State private var editingGoal = false
     @Environment(\.dismiss) private var dismiss
 
     private var car: Car? { cars.car(id) }
@@ -110,6 +112,13 @@ struct CarSettingsView: View {
         }
     }
 
+    /// The goal as the car view says it, or that there is none.
+    private func goalLine(_ car: Car) -> String {
+        guard let goal = car.goal else { return L("No goal yet. Without one, FTW only charges from spare solar.") }
+        let s = CarsModel.schedule(goal, nowMs: cars.minuteMs, zone: cars.zone)
+        return EVText.goal(s, at: Date(timeIntervalSince1970: cars.minuteMs / 1000), zone: cars.zone)
+    }
+
     private func form(_ car: Car) -> some View {
         let canEdit = cars.canEdit
         let choices = cars.sourceChoices(for: car)
@@ -120,6 +129,41 @@ struct CarSettingsView: View {
         let newWh = (kWh * 1000).rounded() != car.capacityWh.rounded() ? (kWh * 1000).rounded() : nil
         let valid = !trimmed.isEmpty && (newWh.map { CarSize.range.contains($0 / 1000) } ?? true)
         return Form {
+            Section(L("Goal")) {
+                Button { editingGoal = true } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(goalLine(car))
+                            .foregroundStyle(Theme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        if cars.canControl {
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.ink3)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!cars.canControl)
+                .accessibilityHint(cars.canControl ? C("Change the goal") : "")
+                .accessibilityIdentifier("car.settings.goal")
+                // A goal from the cache or a read that failed is the box's
+                // last word, dated, as the car view says it.
+                if let note = cars.staleNote {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.alarm)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("car.settings.stale")
+                }
+                if let save = cars.goalSave[car.id], !editingGoal {
+                    Text(LoadpointsModel.goalText(save))
+                        .font(.footnote)
+                        .foregroundStyle({ if case .failed = save { return Theme.alarm }; return Theme.ink2 }())
+                }
+            }
+            .listRowBackground(Theme.raised)
             Section(C("Name")) {
                 TextField(C("Name"), text: $name)
                     .textInputAutocapitalization(.words)
@@ -179,6 +223,9 @@ struct CarSettingsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .sheet(isPresented: $editingGoal) {
+            GoalEditor(cars: cars, car: car, zone: cars.zone)
+        }
         .confirmationDialog(CarWords.format("Remove %@?", car.shownName), isPresented: $confirmingRemove, titleVisibility: .visible) {
             Button(C("Remove"), role: .destructive) {
                 Task {
