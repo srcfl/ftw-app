@@ -230,6 +230,18 @@ class GridGlanceTests {
         assertNull(GridTodayEntry.bounds(day = "yesterday", zone = zone))
     }
 
+    /**
+     * Android's own: a year java.time cannot hold reads as no day, never as
+     * a year it wrapped into. Swift's calendar has no such year to wrap.
+     */
+    @Test
+    fun aYearPastTheCalendarIsNoDay() {
+        assertNull(GridTodayEntry.bounds(day = "4294969322-10-25", zone = zone))
+        assertNull(GridTodayEntry.bounds(day = "9223372036854775807-01-01", zone = zone))
+        assertNull(GridTodayEntry.bounds(day = "1000000000-01-01", zone = zone))
+        assertNotNull(GridTodayEntry.bounds(day = "999999999-01-01", zone = zone))
+    }
+
     // The chart
 
     /** Subpaths in a path: one per run of data. */

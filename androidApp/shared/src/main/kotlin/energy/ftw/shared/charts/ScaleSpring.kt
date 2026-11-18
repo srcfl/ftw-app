@@ -19,6 +19,7 @@ import kotlin.math.min
  * where Swift mutates the struct in place.
  */
 @ConsistentCopyVisibility
+@MustUseReturnValues
 public data class ScaleSpring private constructor(
     private val lower: End,
     private val upper: End,

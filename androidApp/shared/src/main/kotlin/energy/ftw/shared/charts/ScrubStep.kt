@@ -13,6 +13,7 @@ package energy.ftw.shared.charts
  * was, where Swift mutates the struct in place. Times are milliseconds on
  * a monotonic clock, where Swift takes a `ContinuousClock.Instant`.
  */
+@MustUseReturnValues
 public data class ScrubStep(
     val index: Int? = null,
     val ticks: Long = 0,

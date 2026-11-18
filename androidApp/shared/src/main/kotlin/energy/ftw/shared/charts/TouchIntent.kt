@@ -13,6 +13,7 @@ import kotlin.math.max
  * A value: [moved], [held] and [lifted] give the next intent, whose
  * [state] is what Swift's mutating methods return.
  */
+@MustUseReturnValues
 public data class TouchIntent(
     val start: CGPoint,
     val startMs: Double,

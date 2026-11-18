@@ -18,6 +18,7 @@ import kotlin.math.min
  * where Swift mutates it in place.
  */
 @ConsistentCopyVisibility
+@MustUseReturnValues
 public data class TimelineWindow private constructor(
     val fromMs: Double,
     val toMs: Double,

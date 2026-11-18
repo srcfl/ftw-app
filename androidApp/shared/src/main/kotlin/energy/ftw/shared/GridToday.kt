@@ -3,6 +3,7 @@ package energy.ftw.shared
 import energy.ftw.shared.charts.ZoneClock
 import java.time.DateTimeException
 import java.time.LocalDate
+import java.time.Year
 import java.time.ZoneId
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -117,10 +118,14 @@ public data class GridTodayEntry(
         public fun bounds(day: String, zone: ZoneId): Pair<Double, Double>? {
             val parts = day.split("-").mapNotNull { it.toLongOrNull() }
             if (parts.size != 3) return null
+            // A year java.time cannot hold is refused, never wrapped into one
+            // it can.
+            val year = parts[0]
+            if (year < Year.MIN_VALUE || year > Year.MAX_VALUE) return null
             val date = try {
                 // Foundation's calendar takes a month or a day past its end
                 // and carries it; java.time does so through plus.
-                LocalDate.of(parts[0].toInt(), 1, 1).plusMonths(parts[1] - 1).plusDays(parts[2] - 1)
+                LocalDate.of(year.toInt(), 1, 1).plusMonths(parts[1] - 1).plusDays(parts[2] - 1)
             } catch (_: DateTimeException) {
                 return null
             } catch (_: ArithmeticException) {

@@ -20,6 +20,11 @@ kotlin {
     explicitApi()
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
+        // The values that give their next value where Swift mutates in place
+        // (ScrubStep, ScaleSpring, TouchIntent, TimelineWindow) are marked
+        // @MustUseReturnValues, and a call that drops the next value fails
+        // the build. A module that calls them passes the same two flags.
+        freeCompilerArgs.addAll("-Xreturn-value-checker=check", "-Xwarning-level=RETURN_VALUE_NOT_USED:error")
     }
 }
 
