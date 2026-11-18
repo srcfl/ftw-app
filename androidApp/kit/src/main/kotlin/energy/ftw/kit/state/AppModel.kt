@@ -3,6 +3,7 @@ package energy.ftw.kit.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import energy.ftw.kit.access.ApprovalKeyring
 import energy.ftw.kit.access.OfferKeys
 import energy.ftw.kit.access.OfferLink
 import energy.ftw.kit.access.OfferLookup
@@ -40,8 +41,7 @@ import kotlinx.coroutines.launch
 //   ported: the control sheet) and `notify` (NotifyRules, A8). Swift's
 //   `cache: CacheReader?`, the widgets' records the models open on: A9.
 // - AppModel: the watch (`watch`, `WatchAccess`, `watchLink`, Swift's
-//   `watchDefaults`); approval keys (`approvalKeys`, and forgetting them
-//   in `leave`), the support desk (`supportDesk`, `desk`), the demo's
+//   `watchDefaults`); the support desk (`supportDesk`, `desk`), the demo's
 //   access (`demoAccess`, which holds an `ApprovalKeyring` and a
 //   `SupportDesk`) with the demo's branch of `offerKeys` and
 //   `offerLookup`, and the owner's AccessModel in `open` and
@@ -147,6 +147,12 @@ public class AppModel(
 
     /** A link from an assistant's consent page, shown before anything is granted. */
     public var accessLink: OfferLink? by mutableStateOf(null)
+
+    /**
+     * This phone's approval keys, behind a fingerprint or face. The app
+     * supplies them; the access model that signs with them comes with A7.
+     */
+    public var approvalKeys: ApprovalKeyring? = null
     public var isDemo: Boolean by mutableStateOf(false)
         private set
 
@@ -425,11 +431,12 @@ public class AppModel(
     /**
      * Sign out on this phone: the stream stops first and the disk is
      * cleared second, so a reading landing mid-clear cannot write the home
-     * back.
+     * back. Each home's approval key goes with it.
      */
     public fun leave() {
         home?.site?.destroy()
         home = null
+        for (h in sites.all()) approvalKeys?.forget(h.siteId)
         vault.reset()
         sites.clear()
         files?.clear()

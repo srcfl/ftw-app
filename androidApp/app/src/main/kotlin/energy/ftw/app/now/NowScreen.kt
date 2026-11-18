@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.OneShotPreDrawListener
 import energy.ftw.app.LaunchClock
+import energy.ftw.app.platform.NetworkState
 import energy.ftw.charts.FtwFonts
 import energy.ftw.charts.Theme
 import energy.ftw.kit.state.AppModel
@@ -137,8 +138,7 @@ private fun HomeStatusLine(app: AppModel, home: HomeModels) {
                     mode = mode,
                     check = home.control,
                     demo = app.isDemo,
-                    // The phone's network watch comes with the real socket (A3).
-                    online = true,
+                    online = NetworkState.online,
                     noCarrier = app.connectHelp != null,
                     receipt = StatusLine.receipt(mode, site.nowMs),
                 ),

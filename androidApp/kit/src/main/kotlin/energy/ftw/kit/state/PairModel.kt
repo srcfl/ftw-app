@@ -1,0 +1,211 @@
+package energy.ftw.kit.state
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import energy.ftw.kit.HttpSend
+import energy.ftw.kit.access.OfferLink
+import energy.ftw.kit.identity.Enrollment
+import energy.ftw.kit.identity.HelpfulError
+import energy.ftw.kit.identity.LocalPairing
+import energy.ftw.kit.identity.LocalPairingError
+import energy.ftw.kit.identity.LocalPairingException
+import energy.ftw.kit.identity.PasskeyCancelled
+import energy.ftw.kit.store.SiteList
+import energy.ftw.kit.store.StoredSite
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+
+/**
+ * Pairing, the first thing anyone sees. Two taps: scan, the fingerprint
+ * or face. Everything that can fail does so before the passkey prompt.
+ *
+ * Confined to the models' thread, as [AppModel] is. Swift holds the app
+ * model `unowned`; here the screen that holds this holds the app model
+ * longer anyway.
+ */
+public class PairModel(private val app: AppModel) {
+    public enum class Stage { INTRO, SCANNING, ENTERING_CODE, PAIRING, DEMOING }
+
+    public var stage: Stage by mutableStateOf(Stage.INTRO)
+
+    /** A sentence, when something did not work. */
+    public var message: String? by mutableStateOf(null)
+        private set
+
+    /**
+     * The box a link points at, by the same six characters the Box screen
+     * names a paired box by.
+     */
+    public var offeredFingerprint: String? by mutableStateOf(null)
+        private set
+
+    /**
+     * This phone already holds a key and a home: something local went
+     * missing, not a stranger arriving.
+     */
+    public var known: StoredSite? by mutableStateOf(null)
+        private set
+    public var boxAddress: String by mutableStateOf("ftw.local:8080")
+    public var code: String by mutableStateOf("")
+    public var password: String by mutableStateOf("")
+    public var needsPassword: Boolean by mutableStateOf(false)
+        private set
+    public var codeBusy: Boolean by mutableStateOf(false)
+        private set
+
+    private var codeAttempt = 0L
+
+    init {
+        // Swift's `isEnrolled` reads a store that cannot answer, or a record
+        // that does not decode, as no key; Kotlin's throws for both. Either
+        // way nothing here is known to open.
+        known = try {
+            if (app.vault.isEnrolled) app.sites.all().firstOrNull() else null
+        } catch (_: Exception) {
+            null
+        }
+        app.offeredLink?.let { link ->
+            try {
+                offeredFingerprint = SiteList.fingerprint(Enrollment.parseScanned(link).boxStaticPublic)
+            } catch (_: Exception) {
+                message = NodeWords.text("That link is not an FTW pairing code.")
+            }
+        }
+    }
+
+    /**
+     * Opening the saved home needs a key and a row, and no problem that
+     * says one of them is broken.
+     */
+    public val canOpen: Boolean get() = known != null && app.connectHelp == null
+
+    /**
+     * Scanned with the camera or pasted: a deliberate act, so it pairs.
+     * An assistant's consent page goes where its link goes.
+     */
+    public suspend fun pair(raw: String) {
+        if (OfferLink.parse(raw) != null) return scannedOffer(raw)
+        stage = Stage.PAIRING
+        message = null
+        try {
+            val site = app.pairing.pair(raw)
+            app.paired(site.siteId)
+        } catch (e: CancellationException) {
+            // Swift's cancelled task lands in its last catch; a coroutine
+            // that is cancelled has no screen left to tell.
+            stage = Stage.INTRO
+            throw e
+        } catch (_: PasskeyCancelled) {
+            // A dismissed sheet is not a fault and gets no error voice.
+            stage = Stage.INTRO
+        } catch (e: Exception) {
+            stage = Stage.INTRO
+            message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try scanning again.")
+        }
+    }
+
+    /**
+     * An assistant's consent QR in the pairing scanner, taken as its link:
+     * the home this phone opens shows the offer, or keeps it until it can
+     * open. With no home there is nothing to grant from.
+     */
+    private fun scannedOffer(raw: String) {
+        stage = Stage.INTRO
+        val home = try {
+            if (app.vault.isEnrolled) app.sites.current() else null
+        } catch (_: Exception) {
+            null
+        }
+        if (home == null) {
+            message = NodeWords.text("That is an assistant's QR code. Connect your box first, then scan it with the phone's camera.")
+            return
+        }
+        app.offer(raw)
+        if (app.connectHelp == null) {
+            app.paired(home.siteId)
+        } else {
+            message = NodeWords.text("The assistant's request opens once your home does.")
+        }
+    }
+
+    /** Pair with the link that arrived, now that someone said so. */
+    public suspend fun acceptOffer() {
+        val link = app.offeredLink ?: return
+        pair(link)
+    }
+
+    public fun enterCode() {
+        message = null
+        stage = Stage.ENTERING_CODE
+    }
+
+    /**
+     * Redeem the short code with the box on the home network, then pair
+     * with the link it gives. Swift's default `LocalPairing()` sends over
+     * the platform's own HTTP; here that is [LocalPairing.request].
+     */
+    public suspend fun connectCode(local: LocalPairing = LocalPairing(HttpSend { LocalPairing.request(it) })) {
+        if (codeBusy) return
+        codeAttempt += 1
+        val attempt = codeAttempt
+        codeBusy = true
+        try {
+            message = null
+            try {
+                val link = if (runCatching { Enrollment.parseScanned(code) }.isSuccess) code else local.redeem(boxAddress, code, password)
+                if (attempt != codeAttempt || !currentCoroutineContext().isActive) return
+                codeBusy = false
+                password = ""
+                pair(link)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (attempt != codeAttempt || !currentCoroutineContext().isActive) return
+                codeBusy = false
+                password = ""
+                needsPassword = (e as? LocalPairingException)?.error == LocalPairingError.PASSWORD
+                message = (e as? HelpfulError)?.help ?: LocalPairingError.UNREACHABLE.help
+            }
+        } finally {
+            if (attempt == codeAttempt) {
+                codeBusy = false
+                password = ""
+            }
+        }
+    }
+
+    public fun declineOffer() {
+        app.offeredLink = null
+        offeredFingerprint = null
+    }
+
+    public fun openKnown() {
+        val known = known ?: return
+        app.paired(known.siteId)
+    }
+
+    /** A picture was read and held no pairing code. */
+    public fun noCodeFound() {
+        stage = Stage.INTRO
+        message = NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR.")
+    }
+
+    public fun tryDemo() {
+        stage = Stage.DEMOING
+        app.startDemo()
+    }
+
+    public fun cancel() {
+        codeAttempt += 1
+        codeBusy = false
+        password = ""
+        stage = Stage.INTRO
+        message = null
+    }
+
+    public fun dismiss() {
+        app.recovering = false
+    }
+}

@@ -3,6 +3,7 @@ package energy.ftw.kit.access
 import energy.ftw.kit.VectorFiles
 import energy.ftw.kit.checks.ApprovalVectors
 import energy.ftw.kit.checks.IdentityChecks
+import energy.ftw.kit.runNow
 import energy.ftw.wire.crypto.Primitives
 import energy.ftw.wire.protocol.Cbor
 import energy.ftw.wire.protocol.decodeCbor
@@ -70,7 +71,7 @@ class ApprovalTest {
     fun aSignatureMadeHereVerifies() {
         val signer = SoftwareSigner()
         val msg = Approval.keySetBytes(signedFor, 1_792_000_000_000, signer.publicKey)
-        val sig = signer.sign(msg)
+        val sig = runNow { signer.sign(msg) }
         assertEquals(Approval.SIG_BYTES, sig.size)
         assertTrue(signer.publicKey.size == Approval.PUB_BYTES && signer.publicKey[0] == 4.toByte())
         assertTrue(Approval.verify(signer.publicKey, msg, sig))

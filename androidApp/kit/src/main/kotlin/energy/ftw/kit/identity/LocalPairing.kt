@@ -29,10 +29,12 @@ import kotlin.coroutines.cancellation.CancellationException
  * [send] is the platform's HTTP. Swift's default is [request]; here `:app`
  * passes it, or its own sender that keeps the same rules ([HttpSend]).
  *
- * The box answers in plain HTTP on the home network, and Android refuses
- * cleartext by default, so the app's network security config must allow
- * cleartext to the box. Which hosts it allows, and how, is a decision for
- * the app step (A3); nothing here makes it.
+ * The box answers in plain HTTP on the home network. Android refuses
+ * cleartext by default and its network security config cannot name the
+ * private address ranges, so the app allows cleartext as a whole
+ * (`app/src/main/res/xml/network_security_config.xml`) and [request] is
+ * the guard: it sends plain HTTP only to a host [localHost] calls local,
+ * as the iPhone's `NSAllowsLocalNetworking` allows it there alone.
  */
 public class LocalPairing(private val send: HttpSend) {
     /**
@@ -247,9 +249,17 @@ public class LocalPairing(private val send: HttpSend) {
          * when its coroutine is cancelled, closing the connection. The
          * blocking part runs on [Dispatchers.IO]. Throws [IOException] when
          * no answer came in time.
+         *
+         * Plain HTTP goes only to the home network: an `http` URL whose
+         * host [localHost] does not call local throws [IOException] before
+         * anything is sent. The app allows cleartext for the short code
+         * alone, and this is where that is held.
          */
         public suspend fun request(request: HttpRequest): HttpReply {
             val url = URL(request.url)
+            if (url.protocol.equals("http", ignoreCase = true) && !localHost(url.host)) {
+                throw IOException("plain HTTP goes only to the home network")
+            }
             val opened = if (request.useProxy) url.openConnection() else url.openConnection(Proxy.NO_PROXY)
             val connection = opened as? HttpURLConnection ?: throw IOException("not an HTTP URL")
             try {

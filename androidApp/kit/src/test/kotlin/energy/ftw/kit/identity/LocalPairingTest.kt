@@ -6,12 +6,17 @@ import energy.ftw.kit.HttpRequest
 import energy.ftw.kit.HttpSend
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.runNow
+import energy.ftw.kit.state.PairModel
+import energy.ftw.kit.state.ShellTests
+import energy.ftw.kit.task
+import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.Words
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -25,15 +30,14 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * LocalPairingTests.swift's own suite. LocalPairingFlowTests drives
- * PairModel and the simulated world, neither of them ported yet.
- */
+/** LocalPairingTests.swift's own suite. */
 class LocalPairingTest {
     private fun error(block: () -> Unit): LocalPairingError = assertFailsWith<LocalPairingException> { block() }.error
 
@@ -229,6 +233,20 @@ class LocalPairingTest {
         }
     }
 
+    /**
+     * Not in Swift's tests: the app allows cleartext so the short code can
+     * reach the box, and this is the one sender that may use it. Plain
+     * HTTP goes only to a host the pairing guard calls local; FTW Cloud's
+     * lookup and anything else go over HTTPS.
+     */
+    @Test
+    fun plainHttpGoesOnlyToTheHomeNetwork() {
+        for (url in listOf("http://example.com/x", "http://8.8.8.8/", "http://[2606:4700::1111]/", "http://cloud.ftw.energy/v1/offer")) {
+            val e = assertFailsWith<IOException> { runBlocking { LocalPairing.request(HttpRequest(url, timeoutMs = 1_000)) } }
+            assertTrue("home network" in (e.message ?: ""), url)
+        }
+    }
+
     private fun elapsedMs(since: Long): Long = (System.nanoTime() - since) / 1_000_000
 
     /** A box on 127.0.0.1: a redirect, a long body, and one that never answers until the test ends. */
@@ -257,5 +275,41 @@ class LocalPairingTest {
             release.countDown()
             server.stop(0)
         }
+    }
+}
+
+/** LocalPairingTests.swift's second suite: a typed code through PairModel to a home that streams. */
+class LocalPairingFlowTests {
+    @Test
+    fun aNewPhoneOpensItsHomeFromATypedCode() = runTest {
+        val world = ShellTests.World(this)
+        val app = world.app()
+        val model = PairModel(app)
+        val link = world.pairingURL
+        val client = LocalPairing { HttpReply(200, """{"url":"$link"}""".encodeToByteArray()) }
+        model.enterCode()
+        model.code = "K7M2-9QRT"
+        val t = task { model.connectCode(client) }
+        world.run(1_000.0)
+        t.value
+        assertEquals(SessionPhase.STREAMING, app.site?.session?.phase)
+        assertContentEquals(world.endpoint.staticKey.publicKey, app.sites.current()?.boxStaticKey)
+        assertNull(model.message)
+    }
+
+    @Test
+    fun aFailedCodeKeepsTheFormAndNeverStoresAHome() = runTest {
+        val world = ShellTests.World(this)
+        val app = world.app()
+        val model = PairModel(app)
+        model.enterCode()
+        model.code = "K7M2-9QRT"
+        val client = LocalPairing { HttpReply(401, ByteArray(0)) }
+        model.connectCode(client)
+        assertTrue(model.stage == PairModel.Stage.ENTERING_CODE && model.needsPassword)
+        assertTrue(!model.codeBusy && app.sites.all().isEmpty())
+        model.password = "house-secret"
+        model.cancel()
+        assertTrue(model.password.isEmpty() && model.stage == PairModel.Stage.INTRO)
     }
 }

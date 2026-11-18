@@ -83,7 +83,7 @@ public object IdentityChecks {
 
         val signer = SoftwareSigner(bytesFromHex(SIGNER_SCALAR))
         val message = Approval.keySetBytes(f, 1_792_000_000_000, signer.publicKey)
-        val sig = signer.sign(message)
+        val sig = signer.signNow(message)
         assertEquals(Approval.SIG_BYTES, sig.size)
         assertEquals(Approval.PUB_BYTES, signer.publicKey.size)
         assertTrue(Approval.verify(signer.publicKey, message, sig))

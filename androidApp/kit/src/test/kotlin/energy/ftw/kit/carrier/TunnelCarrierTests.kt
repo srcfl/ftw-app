@@ -7,7 +7,7 @@ import energy.ftw.kit.FakePasskeys
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.identity.Enrollment
 import energy.ftw.kit.state.AppModel
-import energy.ftw.kit.state.pairAsPairModelDoes
+import energy.ftw.kit.state.PairModel
 import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.support.ManualScheduler
@@ -516,7 +516,7 @@ class OneDoorShellTests {
             val world = World(this)
             world.simulated.moreCaps = listOf(Contract.CAP_CLOUD_TUN)
             val app = world.app()
-            val pair = task { pairAsPairModelDoes(app, world.qr(home = World.HOME)) }
+            val pair = task { PairModel(app).pair(world.qr(home = World.HOME)) }
             world.run(500.0)
             pair.value
             val site = assertNotNull(app.site)
@@ -550,7 +550,7 @@ class OneDoorShellTests {
     fun aV2CodeNeedsANewQRBeforeAPasskeyPrompt() = runTest {
         val world = World(this)
         val app = world.app()
-        pairAsPairModelDoes(app, world.qr(home = null))
+        PairModel(app).pair(world.qr(home = null))
         assertNull(app.home)
         assertEquals(0, world.passkeys.registrations)
         assertTrue(world.service.dialled.isEmpty())
@@ -562,7 +562,7 @@ class OneDoorShellTests {
         val world = World(this)
         world.simulated.moreCaps = listOf(Contract.CAP_CLOUD_TUN)
         val app = world.app()
-        val pair = task { pairAsPairModelDoes(app, world.qr(home = World.HOME)) }
+        val pair = task { PairModel(app).pair(world.qr(home = World.HOME)) }
         world.run(500.0)
         pair.value
         val site = assertNotNull(app.site)
@@ -582,7 +582,7 @@ class OneDoorShellTests {
     fun aSavedHomeWithoutCloudIDAsksToPairAgainBeforeDialling() = runTest {
         val world = World(this)
         val app = world.app()
-        val pair = task { pairAsPairModelDoes(app, world.qr(home = World.HOME)) }
+        val pair = task { PairModel(app).pair(world.qr(home = World.HOME)) }
         world.run(500.0)
         pair.value
         val siteID = assertNotNull(app.site?.siteId)

@@ -1,0 +1,132 @@
+package energy.ftw.app
+
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.hardware.biometrics.BiometricManager
+import android.os.Bundle
+import energy.ftw.app.access.ApprovalKeychain
+import energy.ftw.app.platform.KeystoreStore
+import energy.ftw.app.platform.NetworkWatch
+import energy.ftw.app.platform.OkHttpWebSocket
+import energy.ftw.app.platform.Passkeys
+import energy.ftw.demo.SimulatedBox
+import energy.ftw.kit.access.AccessWords
+import energy.ftw.kit.state.AppModel
+import energy.ftw.kit.store.SealedFiles
+import energy.ftw.kit.support.LiveScheduler
+import kotlinx.coroutines.MainScope
+import java.lang.ref.WeakReference
+
+/**
+ * The process's one app model, made by the first activity and kept across
+ * a rotation, as the iPhone's `FTWApp` makes its own in `init`, and the
+ * one scene phase every activity reports to.
+ *
+ * The model is the iPhone's: the Keystore store and sealed files, passkeys
+ * through Credential Manager, FTW Cloud's WebSocket over OkHttp with every
+ * event on the main thread, the approval keys in the Keystore and the
+ * network watch. A paired phone paints its cached home first and connects
+ * behind it. A phone with nothing paired opens the simulated home, as
+ * `-FTWDemo YES` does, until the pairing screen comes (step A3, its
+ * screens).
+ *
+ * [BuildOverrides] is the one place a build may differ: a debug build may
+ * point at a local FTW Cloud and pair with a fixed passkey, from values
+ * the build carries (`src/debug`); a release build takes the pinned
+ * endpoint and Credential Manager (`src/release`).
+ *
+ * The launch extras that shape the model (`demoCache`, `demoQuiet`) are
+ * read once per process, from the launch that made it, as the iPhone
+ * reads its arguments once per process. A later launch into the same
+ * process changes the look and the language, which each activity reads,
+ * but not the demo.
+ */
+internal object AppProcess {
+    private var model: AppModel? = null
+    private var made: AppPhase? = null
+    private var network: NetworkWatch? = null
+    private val screens = Screens()
+
+    fun model(activity: Activity, options: LaunchOptions): AppModel = model ?: make(activity, options).also { app ->
+        model = app
+        made = AppPhase(visible = app::setVisible, glance = app::glance, background = app::suspend)
+    }
+
+    /** The scene phase; there once [model] has made the model. */
+    val phase: AppPhase get() = checkNotNull(made) { "the app model comes first" }
+
+    private fun make(activity: Activity, options: LaunchOptions): AppModel {
+        LaunchClock.install()
+        val context = activity.applicationContext
+        // The sheets of a ceremony rise over whichever screen is up. This
+        // activity is already past its own creation, so it is the first.
+        activity.application.registerActivityLifecycleCallbacks(screens)
+        screens.seen(activity)
+        val scope = MainScope()
+        val scheduler = LiveScheduler(scope)
+        val store = KeystoreStore(context)
+        val app = AppModel(
+            store = store,
+            files = SealedFiles(context.noBackupFilesDir, store),
+            passkeys = BuildOverrides.passkeys(Passkeys(screens::current)),
+            scope = scope,
+            scheduler = scheduler,
+            build = "${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}",
+            ua = "FTW Android ${BuildConfig.VERSION_NAME}",
+            cloudEndpoint = BuildOverrides.cloudEndpoint,
+            // FTW Cloud's WebSocket; the iPhone races QUIC beside it.
+            makeSocket = OkHttpWebSocket.factory(BuildOverrides.cloudClient(), context.mainExecutor),
+            // Anyone without a box can try a simulated home.
+            demo = { SimulatedBox.loopback(it, options.demo) },
+        )
+        // Approving an assistant or support signs with this phone's key in
+        // the Keystore, behind a fingerprint or face.
+        app.approvalKeys = ApprovalKeychain(context, store, screens::current)
+        AccessWords.biometry = biometricName(context) ?: AccessWords.biometry
+        // A paired phone paints its cached home before anything else runs.
+        app.launch()
+        // `demoCache` lets the demo keep its sealed cache like a paired
+        // home, to time a cold start.
+        app.demoKeepsCache = options.demoCache
+        if (app.home == null) app.startDemo()
+        network = NetworkWatch(context) { app.networkOnline() }
+        return app
+    }
+
+    /** The name of the phone's own strong biometric setting, as the system words it. */
+    private fun biometricName(context: Context): String? = runCatching {
+        context.getSystemService(BiometricManager::class.java)
+            ?.getStrings(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            ?.settingName
+            ?.toString()
+            ?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    /** The newest activity that is still alive, held weakly. */
+    private class Screens : Application.ActivityLifecycleCallbacks {
+        private var newest: WeakReference<Activity>? = null
+
+        fun current(): Activity? = newest?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+
+        fun seen(activity: Activity) {
+            newest = WeakReference(activity)
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = seen(activity)
+
+        override fun onActivityStarted(activity: Activity) = seen(activity)
+
+        override fun onActivityResumed(activity: Activity) = seen(activity)
+
+        override fun onActivityPaused(activity: Activity) = Unit
+
+        override fun onActivityStopped(activity: Activity) = Unit
+
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+        override fun onActivityDestroyed(activity: Activity) {
+            if (newest?.get() === activity) newest = null
+        }
+    }
+}
