@@ -30,7 +30,7 @@ public final class PairModel {
 
     public init(app: AppModel) {
         self.app = app
-        if app.vault.isEnrolled { known = app.sites.all().first }
+        if (try? app.vault.isEnrolled) == true { known = app.sites.all().first }
         if let link = app.offeredLink {
             do {
                 offeredFingerprint = SiteList.fingerprint(try Enrollment.parse(scanned: link).boxStaticPublic)
@@ -70,7 +70,18 @@ public final class PairModel {
     /// open. With no home there is nothing to grant from.
     private func scannedOffer(_ raw: String) {
         stage = .intro
-        guard app.vault.isEnrolled, let home = app.sites.current() else {
+        let enrolled: Bool
+        do {
+            enrolled = try app.vault.isEnrolled
+        } catch let e as HelpfulError {
+            message = e.help
+            return
+        } catch {
+            // A store that cannot answer is not a phone without a home.
+            message = NodeWords.text("That didn't work. Try scanning again.")
+            return
+        }
+        guard enrolled, let home = app.sites.current() else {
             message = NodeWords.text("That is an assistant's QR code. Connect your box first, then scan it with the iPhone Camera.")
             return
         }

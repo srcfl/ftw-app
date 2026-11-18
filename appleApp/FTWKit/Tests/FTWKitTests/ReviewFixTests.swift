@@ -68,7 +68,8 @@ final class LockedStore: SecureStore {
 
     /// Before the first unlock the keychain cannot answer. Nothing is then
     /// written: no new wrap key over the old one, no cache key, no list of
-    /// homes with the others dropped, and no pairing.
+    /// homes with the others dropped, and no pairing. The list of homes
+    /// says so, rather than passing for stored.
     @Test func aLockedKeychainLeadsToNoWrite() async throws {
         let store = LockedStore()
         let vault = Vault(store: store)
@@ -76,7 +77,9 @@ final class LockedStore: SecureStore {
         let files = SealedFiles(directory: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-locked-\(UUID().uuidString)"), store: store)
         files.write("snapshot-s1", [1, 2, 3])
         #expect(files.read("snapshot-s1") == nil)
-        SiteList(store: store).put(StoredSite(siteId: "s1", label: "Home", boxStaticKey: Data(repeating: 1, count: 32), rendezvousSecret: nil, pairingCode: nil, lanHint: nil, addedAtMs: 0, lastSeenAtMs: 0))
+        #expect(throws: SecureStoreUnavailable.self) {
+            try SiteList(store: store).put(StoredSite(siteId: "s1", label: "Home", boxStaticKey: Data(repeating: 1, count: 32), rendezvousSecret: nil, pairingCode: nil, lanHint: nil, addedAtMs: 0, lastSeenAtMs: 0))
+        }
 
         let app = AppModel(store: store, files: files, passkeys: nil, scheduler: ManualScheduler(), build: "t", ua: "t")
         app.launch()

@@ -23,14 +23,20 @@ public final class Pairing {
         self.now = now
     }
 
-    /// Throws `EnrollmentError` with a sentence, or `PasskeyCancelled`.
+    /// The home, once it is stored. Throws `EnrollmentError` with a
+    /// sentence, `PasskeyCancelled`, a `Vault.VaultError`, or
+    /// `SecureStoreUnavailable` when the store cannot answer or did not keep
+    /// the device key or the home. Nothing has reached the network by then,
+    /// so no box holds this phone to a key or a home it lost.
     public func pair(scanned: String) async throws -> StoredSite {
         let enrollment = try Enrollment.parse(scanned: scanned)
         guard enrollment.home != nil else {
             throw EnrollmentError(code: "E_QR_HOME", message: "Cloud home missing", help: EnrollmentError.boxTooOld)
         }
 
-        let wrapping = vault.isEnrolled
+        // Read before the passkey prompt: a store that cannot answer stops
+        // here, not after a passkey nothing will use.
+        let wrapping = try vault.isEnrolled
             ? try await vault.unlockWrappingKey(passkeys)
             : try await vault.enrollWrappingKey(passkeys)
         _ = try vault.deviceKey(wrapping)
@@ -51,7 +57,7 @@ public final class Pairing {
             addedAtMs: at,
             lastSeenAtMs: at
         )
-        sites.put(site)
+        try sites.put(site)
         return site
     }
 }

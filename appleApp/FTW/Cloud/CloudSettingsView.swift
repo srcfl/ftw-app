@@ -84,7 +84,7 @@ struct CloudSettingsView: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(CloudWords.text("Turning it off ends remote access and requests deletion. Check the local box for the receipt."))
-                if let help = consent.help { Text(help).foregroundStyle(Theme.alarm) }
+                if let help = consent.help ?? app.cloudChoiceHelp { Text(help).foregroundStyle(Theme.alarm) }
             }
         }
         if on {

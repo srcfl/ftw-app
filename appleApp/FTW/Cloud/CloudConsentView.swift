@@ -36,7 +36,7 @@ struct CloudConsentView: View {
                 Text(CloudWords.text(CloudConsent.statisticsDetails))
                 Text(CloudWords.text(CloudConsent.statisticsPrivacy))
                 if !consent.statisticsReady { Text(CloudWords.text(CloudConsent.statisticsWaiting)) }
-                if let help = consent.help { Text(help).foregroundStyle(Theme.alarm) }
+                if let help = consent.help ?? app.cloudChoiceHelp { Text(help).foregroundStyle(Theme.alarm) }
             }
             if audience == .viewer {
                 Section {

@@ -16,6 +16,14 @@ import Foundation
 ///
 /// The sealed plaintext is PKCS#8, the same bytes the web app seals, so a
 /// record either one writes opens in the other given the same passkey.
+///
+/// A store that cannot answer, as the Keychain before the first unlock,
+/// never reads as an empty vault: everything that reads the record throws
+/// `SecureStoreUnavailable` then, and a record that is there but does not
+/// read throws `VaultError` (`E_VAULT_UNREADABLE`). A new device key is made
+/// only when the store says there is none, so the key a box trusts is never
+/// written over. What a box holds this phone to is written with `write`, so
+/// a write the store did not keep throws rather than passing for done.
 @MainActor
 public final class Vault {
     public static let localCredentialID = "local"
@@ -55,29 +63,40 @@ public final class Vault {
 
     // MARK: Reads that never prompt
 
-    public var isEnrolled: Bool { record != nil }
+    // Each throws SecureStoreUnavailable when the store cannot answer, and
+    // VaultError when the record does not read.
 
-    public var devicePublic: Bytes? { record.map { $0.publicKey.byteArray } }
+    public var isEnrolled: Bool {
+        get throws { try record != nil }
+    }
+
+    public var devicePublic: Bytes? {
+        get throws { try record.map { $0.publicKey.byteArray } }
+    }
 
     /// The name this phone answers to on the box's list of paired phones,
     /// worked out locally so it is here exactly when the box is not.
     public var deviceIDOnBox: String? {
-        devicePublic.map { String(Base64url.encode($0).prefix(Self.boxDeviceIDChars)) }
+        get throws { try devicePublic.map { String(Base64url.encode($0).prefix(Self.boxDeviceIDChars)) } }
     }
 
-    public var credentialIDs: [String] { record?.copies.map(\.credentialId) ?? [] }
+    public var credentialIDs: [String] {
+        get throws { try record?.copies.map(\.credentialId) ?? [] }
+    }
 
     /// Only the copies a passkey stands behind. The local copy is not one.
     public var passkeyCredentialIDs: [String] {
-        record?.copies.filter { $0.source == .prf }.map(\.credentialId) ?? []
+        get throws { try record?.copies.filter { $0.source == .prf }.map(\.credentialId) ?? [] }
     }
 
     // MARK: The device key
 
     /// The device key, created on first use. It is this phone's identity, so
     /// pairing a second box reuses it rather than orphaning the first.
+    /// Throws `VaultError`, and `SecureStoreUnavailable` when the store
+    /// cannot answer or did not keep a new key.
     public func deviceKey(_ wrapping: WrappingKey) throws -> Primitives.KeyPair {
-        guard let record else { return try create(wrapping) }
+        guard let record = try record else { return try create(wrapping) }
         guard let copy = record.copies.first(where: { $0.credentialId == wrapping.credentialID }) else {
             throw noCopy(wrapping.credentialID)
         }
@@ -89,7 +108,7 @@ public final class Vault {
     /// The raw scalar, for the one caller allowed to copy it off this device:
     /// the sealed recovery copy. The caller wipes what it gets.
     public func exportDeviceSecret(_ wrapping: WrappingKey) throws -> Bytes {
-        guard let record else { throw emptyVault() }
+        guard let record = try record else { throw emptyVault() }
         guard let copy = record.copies.first(where: { $0.credentialId == wrapping.credentialID }) else {
             throw noCopy(wrapping.credentialID)
         }
@@ -104,7 +123,7 @@ public final class Vault {
     @discardableResult
     public func restoreDeviceKey(_ wrapping: WrappingKey, scalar: Bytes) throws -> Primitives.KeyPair {
         let pair = try Primitives.keyPair(fromSecret: scalar)
-        let existing = record
+        let existing = try record
         if let existing, existing.publicKey.byteArray != pair.publicKey {
             throw VaultError(code: "E_VAULT_OTHER_KEY", message: "a different device key is already stored", help: AppWords.text("This phone is already set up for a home. Sign out of it first."))
         }
@@ -112,14 +131,14 @@ public final class Vault {
         defer { wipe(&pkcs8) }
         var copies = (existing?.copies ?? []).filter { $0.credentialId != wrapping.credentialID }
         copies.append(try seal(wrapping, pkcs8))
-        write(Record(publicKey: Data(pair.publicKey), copies: copies))
+        try write(Record(publicKey: Data(pair.publicKey), copies: copies))
         return pair
     }
 
     /// Wrap the device key under another credential. `current` must already
     /// open it: prove you can unlock before you widen access.
     public func addCredential(current: WrappingKey, next: WrappingKey) throws {
-        guard let record else { throw emptyVault() }
+        guard let record = try record else { throw emptyVault() }
         guard let copy = record.copies.first(where: { $0.credentialId == current.credentialID }) else {
             throw noCopy(current.credentialID)
         }
@@ -127,18 +146,18 @@ public final class Vault {
         defer { wipe(&pkcs8) }
         var copies = record.copies.filter { $0.credentialId != next.credentialID }
         copies.append(try seal(next, pkcs8))
-        write(Record(publicKey: record.publicKey, copies: copies))
+        try write(Record(publicKey: record.publicKey, copies: copies))
     }
 
     /// Refuses the last copy, which would strand the device key for good.
     public func removeCredential(_ credentialID: String) throws {
-        guard let record else { throw emptyVault() }
+        guard let record = try record else { throw emptyVault() }
         let copies = record.copies.filter { $0.credentialId != credentialID }
         if copies.count == record.copies.count { return }
         if copies.isEmpty {
             throw VaultError(code: "E_VAULT_LAST_COPY", message: "refusing to remove the only wrapped copy", help: AppWords.text("That is the only passkey that can unlock this device. Add another one first."))
         }
-        write(Record(publicKey: record.publicKey, copies: copies))
+        try write(Record(publicKey: record.publicKey, copies: copies))
     }
 
     /// Forget this device's identity. Callers leaving a home clear the sites
@@ -159,20 +178,20 @@ public final class Vault {
             return WrappingKey(credentialID: Self.localCredentialID, source: .local, key: existing)
         }
         let key = randomBytes(32)
-        store.put(Self.localWrapKey, key)
+        try store.write(Self.localWrapKey, key)
         return WrappingKey(credentialID: Self.localCredentialID, source: .local, key: key)
     }
 
     /// The key for connecting, without a prompt, or nil when only passkey
     /// copies exist. Reading your own house is not a privilege.
     public func silentWrappingKey() throws -> WrappingKey? {
-        guard let record else { throw emptyVault() }
+        guard let record = try record else { throw emptyVault() }
         return record.copies.contains { $0.credentialId == Self.localCredentialID } ? try localWrappingKey() : nil
     }
 
     /// Add the local copy, so the next start never prompts.
     public func ensureLocalCopy(_ current: WrappingKey) throws {
-        guard let record else { throw emptyVault() }
+        guard let record = try record else { throw emptyVault() }
         if record.copies.contains(where: { $0.credentialId == Self.localCredentialID }) { return }
         try addCredential(current: current, next: try localWrappingKey())
     }
@@ -182,8 +201,12 @@ public final class Vault {
     /// so. A decline is rethrown; any other platform failure falls back.
     public func enrollWrappingKey(_ passkeys: PasskeyAuthenticator?, label: String = Origin.rpName) async throws -> WrappingKey {
         guard let passkeys, passkeys.isAvailable else { return try localWrappingKey() }
+        // A store that cannot answer is not a platform failure: it reaches
+        // the caller before anyone is asked for Face ID.
+        let handle = try userHandle()
+        let exclude = try credentialIDs
         do {
-            let outcome = try await passkeys.register(label: label, userHandle: try userHandle(), excludeCredentialIDs: credentialIDs)
+            let outcome = try await passkeys.register(label: label, userHandle: handle, excludeCredentialIDs: exclude)
             if let prf = outcome.prfOutput {
                 return PRF.wrappingKey(credentialID: outcome.credentialID, prfOutput: prf)
             }
@@ -206,8 +229,8 @@ public final class Vault {
     /// The key for a device already enrolled: one prompt, or the local copy
     /// when no passkey can answer.
     public func unlockWrappingKey(_ passkeys: PasskeyAuthenticator?) async throws -> WrappingKey {
-        guard let record else { throw emptyVault() }
-        let ids = passkeyCredentialIDs
+        guard let record = try record else { throw emptyVault() }
+        let ids = record.copies.filter { $0.source == .prf }.map(\.credentialId)
         if !ids.isEmpty, let passkeys, passkeys.isAvailable {
             do {
                 let outcome = try await passkeys.assert(credentialIDs: ids)
@@ -228,12 +251,19 @@ public final class Vault {
 
     // MARK: Private
 
+    /// The record, nil only when the store says there is none. A record
+    /// that is there but does not decode is not absence either: it throws,
+    /// and only `reset` clears it.
     private var record: Record? {
-        store.getJSON(Record.self, Self.vaultKey)
+        get throws {
+            guard let raw = try store.read(Self.vaultKey) else { return nil }
+            guard let record = try? JSONDecoder().decode(Record.self, from: Data(raw)) else { throw unreadable() }
+            return record
+        }
     }
 
-    private func write(_ record: Record) {
-        store.putJSON(Self.vaultKey, record)
+    private func write(_ record: Record) throws {
+        try store.writeJSON(Self.vaultKey, record)
     }
 
     func userHandle() throws -> Bytes {
@@ -241,7 +271,7 @@ public final class Vault {
         // Stable per install, so a second passkey replaces the first in the
         // platform's list instead of stacking up identical entries.
         let handle = randomBytes(16)
-        store.put(Self.userHandleKey, handle)
+        try store.write(Self.userHandleKey, handle)
         return handle
     }
 
@@ -249,7 +279,7 @@ public final class Vault {
         let pair = Primitives.generateKeyPair()
         var pkcs8 = Self.pkcs8Prefix + pair.secretKey
         defer { wipe(&pkcs8) }
-        write(Record(publicKey: Data(pair.publicKey), copies: [try seal(wrapping, pkcs8)]))
+        try write(Record(publicKey: Data(pair.publicKey), copies: [try seal(wrapping, pkcs8)]))
         return pair
     }
 
@@ -277,6 +307,14 @@ public final class Vault {
 
     private func noCopy(_ credentialID: String) -> VaultError {
         VaultError(code: "E_VAULT_NO_COPY", message: "no wrapped copy for credential \(credentialID)", help: AppWords.text("This passkey has not been given access yet. Unlock with the one you set up first."))
+    }
+
+    /// The record is there but does not read. Pairing again would make a new
+    /// key over it, so the way out is removing this phone first.
+    static let unreadableHelp = "This phone can no longer read its key. Choose Remove this phone, then pair it again."
+
+    private func unreadable() -> VaultError {
+        VaultError(code: "E_VAULT_UNREADABLE", message: "the stored device key does not decode", help: AppWords.text(Self.unreadableHelp))
     }
 
     private func emptyVault() -> VaultError {
@@ -307,7 +345,8 @@ public enum StepUpOutcome: Equatable, Sendable {
 extension Vault {
     public func stepUp(_ passkeys: PasskeyAuthenticator?) async -> StepUpOutcome {
         guard let passkeys, passkeys.isAvailable else { return .unavailable }
-        let ids = passkeyCredentialIDs
+        // A store that cannot answer cannot say which passkey to ask.
+        let ids = (try? passkeyCredentialIDs) ?? []
         if ids.isEmpty { return .unavailable }
         do {
             // The ceremony is what is asked for, not its PRF output: reaching

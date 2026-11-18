@@ -524,7 +524,7 @@ private func holds(_ hay: Bytes, _ needle: Bytes) -> Bool {
         await task.value
         let siteID = try #require(app.site?.siteId)
         app.suspend()
-        app.sites.update(siteID) { $0.cloudHome = nil }
+        try app.sites.update(siteID) { $0.cloudHome = nil }
         let dials = world.service.dialled.count
         app.setVisible(true)
         await world.run(500)
