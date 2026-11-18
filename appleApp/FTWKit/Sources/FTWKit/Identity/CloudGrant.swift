@@ -174,6 +174,7 @@ public enum CloudWords {
         "Statistics are included with FTW Cloud": "Statistik ingår i FTW Cloud",
         "Update your box before accepting the new Cloud terms.": "Uppdatera boxen innan du godkänner de nya Cloud-villkoren.",
         "This phone has stopped using FTW Cloud. Your box keeps working locally.": "Den här telefonen har slutat använda FTW Cloud. Boxen fungerar vidare lokalt.",
+        "Not saved. Your earlier choice stands. Try again.": "Inte sparat. Ditt tidigare val gäller. Försök igen.",
         "Review Cloud terms": "Läs Cloud-villkoren",
         "Turning FTW Cloud off stops remote access for phones and assistants. The box keeps working locally. You may need to pair phones again later. Check the local box for the deletion receipt.": "Stänger du av FTW Cloud förlorar telefoner och assistenter sin fjärråtkomst. Boxen fungerar vidare lokalt. Du kan behöva parkoppla telefonerna igen senare. Boxens lokala sida visar kvittot på radering.",
         "Turn FTW Cloud off?": "Stänga av FTW Cloud?",

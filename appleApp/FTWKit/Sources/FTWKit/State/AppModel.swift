@@ -161,21 +161,36 @@ public final class AppModel {
 
     public var site: SiteModel? { home?.site }
     public private(set) var cloudPaused = false
+    /// A choice about FTW Cloud this phone could not keep, for where the
+    /// choice was made. Nil once one is kept.
+    public private(set) var cloudChoiceHelp: String?
+
+    /// Stopping FTW Cloud is a privacy choice. One the store did not keep
+    /// would end at the next start, and the phone would use FTW Cloud again
+    /// unasked, so it is not taken: the earlier choice stands and the
+    /// person is told to try again.
     public func pauseCloud() {
-        guard let id = site?.siteId else { return }
-        // This session stays paused either way; the next start keeps it
-        // once the store has.
-        try? sites.update(id) { $0.cloudPaused = true }
+        guard let id = site?.siteId, keepCloudChoice(id, paused: true) else { return }
         cloudPaused = true
         connectGeneration += 1
         site?.destroy()
         connectHelp = CloudWords.text("This phone has stopped using FTW Cloud. Your box keeps working locally.")
     }
     public func resumeCloud() {
-        guard let id = site?.siteId else { return }
-        try? sites.update(id) { $0.cloudPaused = false }
+        guard let id = site?.siteId, keepCloudChoice(id, paused: false) else { return }
         cloudPaused = false
         open(id)
+    }
+
+    private func keepCloudChoice(_ id: String, paused: Bool) -> Bool {
+        do {
+            try sites.update(id) { $0.cloudPaused = paused }
+            cloudChoiceHelp = nil
+            return true
+        } catch {
+            cloudChoiceHelp = CloudWords.text("Not saved. Your earlier choice stands. Try again.")
+            return false
+        }
     }
 
     /// Nothing paired and nothing to show: the only screen is pairing.
@@ -191,6 +206,7 @@ public final class AppModel {
     /// Point the app at a home and connect to it.
     public func open(_ siteId: String) {
         cloudPaused = sites.get(siteId)?.cloudPaused ?? false
+        cloudChoiceHelp = nil
         exitDemo()
         home?.site.destroy()
         let site = SiteModel(siteId: siteId, build: build, ua: ua, scheduler: scheduler, files: files, shared: shared)

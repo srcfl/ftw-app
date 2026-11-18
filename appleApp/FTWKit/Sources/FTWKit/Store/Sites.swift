@@ -63,16 +63,15 @@ public final class SiteList {
     /// list written then would drop the others), or when it did not keep
     /// the list. A home that returns from here is stored.
     public func put(_ site: StoredSite) throws {
-        let held = try store.read(Self.sitesKey)
-        let existing = held.flatMap { try? JSONDecoder().decode([StoredSite].self, from: Data($0)) } ?? []
-        var rows = existing.filter { $0.siteId != site.siteId }
+        var rows = try held().filter { $0.siteId != site.siteId }
         rows.append(site)
         try store.writeJSON(Self.sitesKey, rows)
     }
 
-    /// Changes one home, if it is here. Throws as `put`.
+    /// Changes one home, if it is here. Throws as `put`, so a store that
+    /// cannot answer never passes for a home that is not here.
     public func update(_ siteId: String, _ change: (inout StoredSite) -> Void) throws {
-        guard var row = get(siteId) else { return }
+        guard var row = try held().first(where: { $0.siteId == siteId }) else { return }
         change(&row)
         try put(row)
     }
@@ -90,6 +89,11 @@ public final class SiteList {
 
     public func setCurrent(_ siteId: String) {
         store.put(Self.currentKey, Array(siteId.utf8))
+    }
+
+    /// The homes as the store holds them, or an error when it cannot answer.
+    private func held() throws -> [StoredSite] {
+        try store.read(Self.sitesKey).flatMap { try? JSONDecoder().decode([StoredSite].self, from: Data($0)) } ?? []
     }
 
     public func clear() {

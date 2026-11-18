@@ -229,6 +229,16 @@ final class FlakyStore: SecureStore {
             restarted.launch()
             #expect(restarted.home != nil)
             #expect(app.cloudPaused == restarted.cloudPaused, "unreadable: \(unreadable)")
+            #expect(app.cloudChoiceHelp == CloudWords.text("Not saved. Your earlier choice stands. Try again."))
+
+            // Tried again once the store keeps it, the choice holds and
+            // survives the next start.
+            store.refuses = { _ in false }
+            app.pauseCloud()
+            #expect(app.cloudPaused && app.cloudChoiceHelp == nil)
+            let again = Self.app(store, nil)
+            again.launch()
+            #expect(again.cloudPaused)
         }
     }
 
