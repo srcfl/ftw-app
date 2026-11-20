@@ -40,7 +40,7 @@
 "Usage" = "Förbrukning";
 "Grid" = "Elnät";
 "Car" = "Bil";
-"making" = "producerar";
+"producing" = "producerar";
 "resting" = "vilar";
 "charging" = "laddar";
 "discharging" = "laddar ur";

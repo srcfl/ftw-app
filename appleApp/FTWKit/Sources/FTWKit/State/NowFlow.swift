@@ -56,7 +56,7 @@ public enum NowFlow {
             var level: Double?
             switch node {
             case .solar:
-                word = idle ? NodeWords.text("resting") : NodeWords.text("making")
+                word = idle ? NodeWords.text("resting") : NodeWords.text("producing")
                 tone = Flow.tone(.pv, w)
             case .battery:
                 word = idle ? NodeWords.text("resting") : (w > 0 ? NodeWords.text("charging") : NodeWords.text("discharging"))

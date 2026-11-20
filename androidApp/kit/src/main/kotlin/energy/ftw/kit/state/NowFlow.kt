@@ -75,7 +75,7 @@ public object NowFlow {
         val tone: Flow.Tone
         when (node) {
             EnergyNode.SOLAR -> {
-                word = if (idle) NodeWords.text("resting") else NodeWords.text("making")
+                word = if (idle) NodeWords.text("resting") else NodeWords.text("producing")
                 tone = Flow.tone(Flow.Role.PV, w)
             }
             EnergyNode.BATTERY -> {
