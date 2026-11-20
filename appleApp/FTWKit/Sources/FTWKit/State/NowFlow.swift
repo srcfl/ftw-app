@@ -133,27 +133,29 @@ extension NowFlow {
     }
 }
 
-/// Where the flow goes on Now, from the height there is: 72 % of the room
+/// Where the flow goes on Now, from the height there is: 60 % of the room
 /// between the bar and the plan, never less than 232 pt and never more
 /// than 420 pt, centred in that room so the ground above and below it
-/// match. The price row of the plan's strip takes 35 % of the ground the
-/// flow leaves, from 20 pt up to 72 pt, so its bars read as a chart. A
-/// function of the screen and the home's shape alone, so nothing on the
-/// page moves when data arrives.
+/// match. The price row of the plan's strip takes 60 % of the ground the
+/// flow leaves, from 20 pt up to 140 pt, so a day's prices read as a
+/// chart (xorath, 20 Nov 2026: at about 50 pt the bars were too low to get
+/// a feeling for the day). A function of the screen and the home's shape
+/// alone, so nothing on the page moves when data arrives.
 public struct NowLayout: Equatable, Sendable {
     public static let minFlow: CGFloat = 232
     /// The ring and the four corners around it need the height of the ring
     /// plus a label above and below it (Ring / Quiet, 24 October 2026).
     public static let maxFlow: CGFloat = 420
-    public static let share: CGFloat = 0.72
+    public static let share: CGFloat = 0.6
     /// The least ground between the flow and the plan.
     public static let gap: CGFloat = 16
     public static let minPrice = PlanStrip.leastPrice
-    /// The strip takes a third of the ground the flow leaves, so on a
-    /// phone with room the plan and its prices read as a chart (Fredrik,
-    /// 24 October 2026: there was much room above for the rest).
+    /// The strip takes most of the ground the flow leaves, so on a phone
+    /// with room the plan and its prices read as a chart (Fredrik,
+    /// 24 October 2026: there was much room above for the rest; xorath,
+    /// 20 November 2026: the bars were still too low).
     public static let maxPrice = PlanStrip.mostPrice
-    public static let priceShare: CGFloat = 0.35
+    public static let priceShare: CGFloat = 0.6
 
     public let flow: CGFloat
     /// From the top of the room to the top of the flow.

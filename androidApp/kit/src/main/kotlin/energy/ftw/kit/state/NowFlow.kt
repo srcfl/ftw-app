@@ -173,13 +173,14 @@ public object NowFlow {
 }
 
 /**
- * Where the flow goes on Now, from the height there is: 72 % of the room
+ * Where the flow goes on Now, from the height there is: 60 % of the room
  * between the bar and the plan, never less than 232 dp and never more than
  * 420 dp, centred in that room so the ground above and below it match. The
- * price row of the plan's strip takes 35 % of the ground the flow leaves,
- * from 20 dp up to 72 dp, so its bars read as a chart. A function of the
- * screen and the home's shape alone, so nothing on the page moves when
- * data arrives. All lengths in dp.
+ * price row of the plan's strip takes 60 % of the ground the flow leaves,
+ * from 20 dp up to 140 dp, so a day's prices read as a chart (xorath,
+ * 20 Nov 2026: at about 50 dp the bars were too low to get a feeling for
+ * the day). A function of the screen and the home's shape alone, so
+ * nothing on the page moves when data arrives. All lengths in dp.
  */
 public data class NowLayout(
     val flow: Double,
@@ -200,18 +201,18 @@ public data class NowLayout(
          * 2026).
          */
         public const val MAX_FLOW: Double = 420.0
-        public const val SHARE: Double = 0.72
+        public const val SHARE: Double = 0.6
 
         /** The least ground between the flow and the plan. */
         public const val GAP: Double = 16.0
         public const val MIN_PRICE: Double = PlanStrip.LEAST_PRICE
 
         /**
-         * The strip takes a third of the ground the flow leaves, so on a
-         * phone with room the plan and its prices read as a chart.
+         * The strip takes most of the ground the flow leaves, so on a phone
+         * with room the plan and its prices read as a chart.
          */
         public const val MAX_PRICE: Double = PlanStrip.MOST_PRICE
-        public const val PRICE_SHARE: Double = 0.35
+        public const val PRICE_SHARE: Double = 0.6
 
         /**
          * The layout for [room], the height between the bar and the plan's

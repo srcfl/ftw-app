@@ -19,18 +19,18 @@ import kotlin.test.assertTrue
  * `NowLayoutTests`.
  */
 class NowLayoutTests {
-    /** 72 % of the room, from 232 to 420, centred: the ground above the flow and the ground below it match. */
+    /** 60 % of the room, from 232 to 420, centred: the ground above the flow and the ground below it match. */
     @Test
     fun theFlowTakesItsShareOfTheRoomCentred() {
         // A small room: the floor, centred.
         val small = NowLayout.of(room = 300.0)
         assertEquals(232.0, small.flow)
-        // An SE: 72 % of the room.
+        // An SE: 60 % of the room.
         val se = NowLayout.of(room = 444.0)
-        assertNear(444 * 0.72, se.flow, 0.001)
-        // A Pro: 72 % of the room.
+        assertNear(444 * 0.6, se.flow, 0.001)
+        // A Pro: 60 % of the room.
         val pro = NowLayout.of(room = 520.0)
-        assertNear(520 * 0.72, pro.flow, 0.001)
+        assertNear(520 * 0.6, pro.flow, 0.001)
         // A Pro Max reaches the cap: never more than 420.
         val pm = NowLayout.of(room = 731.0)
         assertEquals(420.0, pm.flow)
@@ -42,15 +42,15 @@ class NowLayoutTests {
         }
     }
 
-    /** What the flow leaves, the price row takes 35 % of, from 20 to 72, and never the gap the flow keeps from the plan. */
+    /** What the flow leaves, the price row takes 60 % of, from 20 to 140, and never the gap the flow keeps from the plan. */
     @Test
     fun thePriceRowGrowsWithTheGround() {
         val pm = NowLayout.of(room = 731.0)
-        assertEquals(72.0, pm.price)
+        assertEquals(140.0, pm.price)
         val se = NowLayout.of(room = 444.0)
-        assertNear((444 - se.flow) * 0.35, se.price, 0.001)
-        assertEquals(72.0, NowLayout.of(room = 2_000.0).price)
-        assertNear((300.0 - 232) * 0.35, NowLayout.of(room = 300.0).price, 0.001)
+        assertNear((444 - se.flow) * 0.6, se.price, 0.001)
+        assertEquals(140.0, NowLayout.of(room = 2_000.0).price)
+        assertNear((300.0 - 232) * 0.6, NowLayout.of(room = 300.0).price, 0.001)
         assertEquals(20.0, NowLayout.of(room = 240.0).price)
         assertEquals(0.0, NowLayout.of(room = 240.0).grow)
     }
@@ -87,7 +87,7 @@ class NowLayoutTests {
     fun aNodeOnTheAxisAsksForMore() {
         val y = FlowPlan.least(listOf(SOLAR, BATTERY, HOME, GRID))
         assertTrue(y > NowLayout.MIN_FLOW)
-        // Where 72 % of the room is less than the axis needs.
+        // Where 60 % of the room is less than the axis needs.
         assertEquals(y, NowLayout.of(room = 400.0, least = y).flow)
         assertEquals(max(y, 420.0), NowLayout.of(room = 2_000.0, least = y).flow)
         assertEquals(250 - NowLayout.GAP, NowLayout.of(room = 250.0, least = y).flow)
