@@ -113,7 +113,7 @@ public data class PlanStrip(
          * same two.
          */
         public const val LEAST_PRICE: Double = 20.0
-        public const val MOST_PRICE: Double = 72.0
+        public const val MOST_PRICE: Double = 140.0
 
         /**
          * The strip at the moment's minute, from the plan the moment was
