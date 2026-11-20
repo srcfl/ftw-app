@@ -115,7 +115,7 @@ class NodeFreshnessTests {
         assertTrue(grid.freshness.live)
         // Solar shows what it makes, the grid what it buys; no minus sign.
         assertEquals(2_000.0, solar.watts)
-        assertEquals("making", solar.word)
+        assertEquals("producing", solar.word)
         assertEquals("buying", grid.word)
         // No battery and no car field: no node rather than a dead one.
         assertFalse(readings.any { it.node == EnergyNode.BATTERY || it.node == EnergyNode.CAR })

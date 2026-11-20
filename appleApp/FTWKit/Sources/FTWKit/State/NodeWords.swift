@@ -279,7 +279,7 @@ public enum NodeWords {
         "USAGE": "FÖRBRUKNING",
         "GRID": "ELNÄT",
         "CAR": "BIL",
-        "making": "producerar",
+        "producing": "producerar",
         "resting": "vilar",
         "charging": "laddar",
         "discharging": "laddar ur",

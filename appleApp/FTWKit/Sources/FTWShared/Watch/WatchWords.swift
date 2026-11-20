@@ -51,7 +51,7 @@ public enum WatchWord: String, CaseIterable, Sendable {
     case home = "Usage"
     case grid = "Grid"
     case car = "Car"
-    case making = "making"
+    case making = "producing"
     case resting = "resting"
     case charging = "charging"
     case giving = "discharging"

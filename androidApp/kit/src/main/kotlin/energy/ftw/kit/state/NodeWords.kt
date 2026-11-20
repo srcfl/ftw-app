@@ -38,7 +38,7 @@ public object NodeWords {
         "GRID" to "ELNÄT",
         "CAR" to "BIL",
         "resting" to "vilar",
-        "making" to "producerar",
+        "producing" to "producerar",
         "charging" to "laddar",
         "discharging" to "laddar ur",
         "using" to "använder",

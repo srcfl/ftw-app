@@ -18,11 +18,11 @@ public struct ChartReadout: Equatable, Sendable {
 
 /// Readouts, worded the way the node's view words its figures.
 public enum Readouts {
-    /// "charging", "giving power", "making", "using", "buying", "selling".
+    /// "charging", "giving power", "producing", "using", "buying", "selling".
     public static func word(_ node: EnergyNode, _ w: Double) -> String {
         if abs(w) <= Flow.idleW, node != .home { return NodeWords.text("resting") }
         switch node {
-        case .solar: return NodeWords.text("making")
+        case .solar: return NodeWords.text("producing")
         case .battery: return w > 0 ? NodeWords.text("charging") : NodeWords.text("discharging")
         case .home: return NodeWords.text("using")
         case .grid: return w > 0 ? NodeWords.text("buying") : NodeWords.text("selling")
