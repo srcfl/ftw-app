@@ -372,7 +372,13 @@ The rules below put these into practice.
   the same two switches (xorath, 11 Nov 2026). The price view reads like
   an instrument: dashed lines at three to five round prices
   (`PriceScale.ticks`) with their figures, an hour every three, a faint
-  rule at each midnight, and room before the first bar. A switch that is
+  rule at each midnight, and room before the first bar. Its bars take the
+  colour of what the plan does then, as Now's strip, stronger the dearer
+  (`PriceChart.planned`), and a line per run under the chart names each in
+  its colour; the window's dearest and cheapest price stand over their
+  bars (Erik and xorath, 21 Nov 2026: the chart Now's price opens was grey
+  where the strip showed the plan, and elklocka marks the day's high and
+  low). A switch that is
   on shows the live green (`OnSwitch`), since an ink track under a white
   knob looked the same as off. Every chart that shows it says which, and a box that
   does not send its rate gets the price the phone has, under its own name.
@@ -457,7 +463,7 @@ never their graphics or brands.
 | A level that fills with a spring, one hue per kind | Fitness | Battery and car levels, as a ring (`LevelRing`) with the car's goal marked |
 | Big state, three fixed controls, receipt under them | Tesla, Rivian | The car view's Plan · Charge now · Pause bar and its receipt log |
 | A plain "what happens next" timeline with times | Flighty | Now's plan sentence, plan view, plan widget |
-| Price as bars by level, with the cheap window marked | Tibber, Octopus | Price chart: ink bars by thirds and a cheapest bracket, never red and green |
+| Price as bars by level, with the cheap window marked | Tibber, Octopus | Price chart: bars by thirds, in the plan's colour where it acts, a cheapest bracket and the day's high and low, never red and green |
 | Calm lists, one prominent action, a quiet second one | Things, Apple Home | Pairing, mode sheet |
 | A control with a few stops: a tick at each, one command when the finger lets go | Camera's zoom control | The planning style scale, in the mode sheet and under the plan |
 | Liquid Glass only where the system puts it (bars, sheets, buttons) | iOS 26 | Toolbars, sheets, glass buttons; no custom glass panels |

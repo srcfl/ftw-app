@@ -304,10 +304,7 @@ class ChartFingerTests {
         val chart = PriceChart.build(slots, currency = "SEK", nowMs = from, plan = plan, clock = clock)
         val unit = PriceUnits.unit("SEK").label.uppercase(Locale.ROOT)
         assertEquals(PriceWord.STORES.format("09:15–15:30", "59–83") + " · " + PriceWord.GIVES.format("17–20", "150–172") + " " + unit, chart.planLine)
-        // Where both do not fit, the first part alone, never "…".
-        assertEquals(PriceWord.STORES.format("09:15–15:30", "59–83") + " " + unit, chart.planLineShort)
         assertTrue(PriceChart.build(slots, currency = "SEK", nowMs = from, clock = clock).planLine.isEmpty())
-        assertTrue(PriceChart.build(slots, currency = "SEK", nowMs = from, clock = clock).planLineShort.isEmpty())
         val idle = PlanEntry(battery = emptyList(), charges = emptyList(), prices = emptyList(), currency = "SEK", boxStale = false)
         assertTrue(PriceChart.build(slots, currency = "SEK", nowMs = from, plan = idle, clock = clock).planLine.isEmpty())
     }
