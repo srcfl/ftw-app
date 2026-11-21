@@ -548,6 +548,64 @@ class ChartRecipeTests {
     }
 
     /**
+     * Erik and xorath, 21 Nov 2026: the chart Now's price opens was grey
+     * where Now's strip showed the plan. Each slot carries what the plan
+     * does then: the battery's run first, then the car; nothing for a slot
+     * gone by.
+     */
+    @Test
+    fun thePlanColoursTheBarsItActsIn() = Words.withLanguage(Language.EN) {
+        val from = at(14, 0)
+        val hour = 3_600_000.0
+        val slots = quarters(from = from - hour, count = 100) { 40.0 }
+        val plan = PlanEntry(
+            battery = listOf(
+                PlanEntry.Slot(startMs = from - hour, durationMs = hour, batteryW = 3_000.0, reason = ""),
+                PlanEntry.Slot(startMs = from + hour, durationMs = 900_000.0, batteryW = 3_000.0, reason = ""),
+                PlanEntry.Slot(startMs = from + 2 * hour, durationMs = 900_000.0, batteryW = -3_000.0, reason = ""),
+                PlanEntry.Slot(startMs = from + 3 * hour, durationMs = 900_000.0, batteryW = -3_000.0, reason = "", gridW = -2_500.0),
+                PlanEntry.Slot(startMs = from + 4 * hour, durationMs = 900_000.0, batteryW = 0.0, reason = ""),
+                PlanEntry.Slot(startMs = from + 5 * hour, durationMs = 900_000.0, batteryW = 3_000.0, reason = ""),
+            ),
+            charges = listOf(
+                PlanEntry.Charge(loadpointID = "lp", fromMs = from + 4 * hour, toMs = from + 4 * hour + 900_000, energyWh = null, targetPct = null),
+                PlanEntry.Charge(loadpointID = "lp", fromMs = from + 5 * hour, toMs = from + 5 * hour + 900_000, energyWh = null, targetPct = null),
+            ),
+            prices = emptyList(), currency = "SEK", boxStale = false,
+        )
+        val chart = PriceChart.build(slots, currency = "SEK", nowMs = from, fromMs = from - hour, spanMs = 8 * hour, plan = plan, clock = clock)
+        // The hour before now charged, but it has gone by.
+        assertTrue((0..4).all { chart.planned[it] == null })
+        assertEquals(PriceChart.Planned.STORES, chart.planned[8])
+        assertEquals(PriceChart.Planned.GIVES, chart.planned[12])
+        assertEquals(PriceChart.Planned.SELLS, chart.planned[16])
+        // An idle battery leaves the slot to the car; a running one keeps it.
+        assertEquals(PriceChart.Planned.CAR, chart.planned[20])
+        assertEquals(PriceChart.Planned.STORES, chart.planned[24])
+        assertTrue(chart.planned[9] == null && chart.planned[21] == null)
+        // Without a plan, as the widgets build it, nothing is coloured.
+        assertTrue(PriceChart.build(slots, currency = "SEK", nowMs = from, clock = clock).planned.all { it == null })
+        // The line names each run with its kind, so its words take the bars' colours.
+        assertEquals(listOf(PriceChart.Planned.STORES, PriceChart.Planned.GIVES), chart.planParts.map { it.kind })
+        assertTrue(chart.planLine.startsWith(chart.planParts[0].text + " · " + chart.planParts[1].text))
+    }
+
+    /**
+     * xorath, 21 Nov 2026, from elklocka: the day's high and low, each
+     * marked by its bar and bumped under a finger. A flat day has neither.
+     */
+    @Test
+    fun theDearestAndTheCheapestSlotAreMarked() = Words.withLanguage(Language.EN) {
+        val from = at(14, 0)
+        val chart = PriceChart.build(quarters(from = from, count = 96) { if (it == 30) 290.0 else if (it == 70) 150.0 else if (it == 80) 290.0 else 200.0 }, currency = "SEK", nowMs = from, clock = clock)
+        assertEquals(30, chart.high)
+        assertEquals(70, chart.low)
+        assertTrue(30 in chart.landmarks && 70 in chart.landmarks)
+        val flat = PriceChart.build(quarters(from = from, count = 96) { 90.0 }, currency = "SEK", nowMs = from, clock = clock)
+        assertTrue(flat.high == null && flat.low == null)
+    }
+
+    /**
      * The audit found the price marker vanished at the right edge and in a
      * hole. Past either edge the finger keeps the edge's slot; a hole keeps
      * its own slot and says it has no price.

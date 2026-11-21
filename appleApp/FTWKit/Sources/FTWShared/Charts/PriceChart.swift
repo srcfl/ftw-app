@@ -4,7 +4,10 @@ import Foundation
 /// The price chart, worked out once per change of prices, plan or minute,
 /// for the app and the widget alike. A price holds across its slot, so
 /// each slot is a bar on a uniform grid that starts at the current slot.
-/// Bars are ink by thirds of the window's range. It carries the average,
+/// Bars are ink by thirds of the window's range, or, where a plan is given,
+/// the colour of what it does then, as on Now's strip (Erik and xorath,
+/// 21 Nov 2026: the chart Now's price opens was grey where the strip
+/// showed the plan). It carries the window's dearest and cheapest slot, the average,
 /// the cheapest two hours, now, tomorrow's slots still to come, and what a
 /// finger reads on every slot, so a touch costs a subscript. A view only
 /// maps it to its size.
@@ -13,6 +16,18 @@ public struct PriceChart: Equatable, Sendable {
     /// stronger the ink. No red and no green.
     public enum Third: Int, Equatable, Sendable {
         case cheap, middle, dear
+    }
+
+    /// What the plan does in a slot, for its bar's colour: the battery's
+    /// run, else the car charging.
+    public enum Planned: Equatable, Hashable, Sendable {
+        case stores, gives, sells, car
+    }
+
+    /// One part of the plan's line, with what it says the battery does.
+    public struct PlanPart: Equatable, Sendable {
+        public var kind: Planned
+        public var text: String
     }
 
     /// An hour label on the time axis.
@@ -33,6 +48,16 @@ public struct PriceChart: Equatable, Sendable {
     /// The same in the unit the chart draws (öre, cent).
     public var shown: [Double?]
     public var thirds: [Third?]
+    /// Per slot, what the plan does: the battery stores, gives or sells,
+    /// else the car charges. Nil where it does neither, where no plan was
+    /// given, and for a slot gone by.
+    public var planned: [Planned?]
+    /// The dearest and the cheapest priced slot in the window, the first
+    /// of equals, each marked with its figure (xorath, 21 Nov 2026: the
+    /// day's high and low, as elklocka marks them). Nil when the window's
+    /// prices are all one.
+    public var high: Int?
+    public var low: Int?
     /// Zero at the foot and the round top of `PriceScale` over the dearest,
     /// as every price in the app stands (Erik, 1 Nov 2026).
     public var domain: YDomain
@@ -65,14 +90,15 @@ public struct PriceChart: Equatable, Sendable {
     public var tag: [String]
     /// Per slot: a negative price in words, and what the plan does then.
     public var doing: [String]
-    /// What the plan does at these prices, in one mono line: the first time
-    /// in the window the battery stores and the first it gives power, each
-    /// with the prices it meets, `STORES 09:15–15:30 AT 58–90 · GIVES
-    /// 17–20 AT 150–176 ÖRE`. Empty with no plan, or none for the battery.
+    /// What the plan does at these prices, in one line for VoiceOver: the
+    /// first time in the window the battery charges and the first it
+    /// discharges, each with the prices it meets, `CHARGES 09:15–15:30 AT
+    /// 58–90 · DISCHARGES 17–20 AT 150–176 ÖRE`. Empty with no plan, or
+    /// none for the battery. The page shows `planParts`, a line each.
     public var planLine: String
-    /// The same with only its first part, for a width with no room for
-    /// both: the line drops a part rather than end in "…".
-    public var planLineShort: String
+    /// The line's parts in order, each with its kind, so the words can
+    /// take the colour of the bars they name.
+    public var planParts: [PlanPart]
     public var currency: String
     /// The clock at each slot's edge: entry `i` starts slot `i`, the last
     /// ends the window.
@@ -148,6 +174,28 @@ public struct PriceChart: Equatable, Sendable {
             guard hi > lo else { return .middle }
             return v < lo + third ? .cheap : v >= lo + 2 * third ? .dear : .middle
         }
+        // What the plan does in each slot still to come, by the strip's
+        // rules: the part of the slot from now on, the battery before the
+        // car.
+        var planned = [Planned?](repeating: nil, count: count)
+        if let plan {
+            let battery = (plan.battery ?? []).sorted { $0.startMs < $1.startMs }
+            let charges = plan.charges
+            for i in 0..<count where grid.endMs(i) > nowMs {
+                let a = max(grid.startMs(i), nowMs), b = grid.endMs(i)
+                if let s = Self.covering(battery, from: a, to: b) {
+                    if s.batteryW > PlanGlance.idleW { planned[i] = .stores; continue }
+                    if s.batteryW < -PlanGlance.idleW { planned[i] = s.sells ? .sells : .gives; continue }
+                }
+                if charges.contains(where: { $0.fromMs < b && $0.toMs > a }) { planned[i] = .car }
+            }
+        }
+        var high: Int?, low: Int?
+        if hi > lo {
+            high = minor.firstIndex { $0 == hi }
+            low = minor.firstIndex { $0 == lo }
+        }
+
         let scale = PriceScale(known, currency: currency)
         let domain = YDomain(lower: PriceUnits.display(scale.bottom, currency), upper: PriceUnits.display(scale.top, currency))
         let lines = scale.ticks.map { Line(value: PriceUnits.display($0, currency), label: scale.label($0)) }
@@ -212,6 +260,8 @@ public struct PriceChart: Equatable, Sendable {
             landmarks.insert(cheapest.lowerBound)
             landmarks.insert(cheapest.upperBound)
         }
+        if let high { landmarks.insert(high) }
+        if let low { landmarks.insert(low) }
         // One label per edge: each slot ends where the next starts.
         let edges = (0...count).map { clock.label(grid.startMs($0)) }
         for i in 0..<count {
@@ -237,8 +287,7 @@ public struct PriceChart: Equatable, Sendable {
 
         let planParts = plan.map { Self.planParts($0, grid: grid, minor: minor, currency: currency, clock: clock) } ?? []
         let unitWord = " " + PriceUnits.unit(currency).label.uppercased()
-        let planLine = planParts.isEmpty ? "" : planParts.joined(separator: " · ") + unitWord
-        let planLineShort = planParts.first.map { $0 + unitWord } ?? ""
+        let planLine = planParts.isEmpty ? "" : planParts.map(\.text).joined(separator: " · ") + unitWord
 
         var sums = [0.0], counts = [0]
         for m in minor {
@@ -251,6 +300,9 @@ public struct PriceChart: Equatable, Sendable {
             minor: minor,
             shown: shown,
             thirds: thirds,
+            planned: planned,
+            high: high,
+            low: low,
             domain: domain,
             lines: lines,
             midnights: midnights,
@@ -269,7 +321,7 @@ public struct PriceChart: Equatable, Sendable {
             tag: tags,
             doing: doing,
             planLine: planLine,
-            planLineShort: planLineShort,
+            planParts: planParts,
             currency: currency,
             edges: edges,
             sums: sums,
@@ -281,9 +333,9 @@ public struct PriceChart: Equatable, Sendable {
     /// The plan's first run of storing and of giving power inside the
     /// grid's window, in the order they come, each with the range of the
     /// prices under it in whole units.
-    static func planParts(_ plan: PlanEntry, grid: SlotGrid, minor: [Double?], currency: String, clock: ZoneClock) -> [String] {
+    static func planParts(_ plan: PlanEntry, grid: SlotGrid, minor: [Double?], currency: String, clock: ZoneClock) -> [PlanPart] {
         let runs = PlanGlance.events(plan, fromMs: grid.fromMs, toMs: grid.toMs).filter { $0.kind == .charge || $0.kind == .discharge }
-        var parts: [(startMs: Double, text: String)] = []
+        var parts: [(startMs: Double, part: PlanPart)] = []
         for kind in [PlanGlance.Kind.charge, .discharge] {
             guard let e = runs.first(where: { $0.kind == kind }) else { continue }
             let a = max(e.startMs, grid.fromMs), b = min(e.endMs, grid.toMs)
@@ -294,9 +346,20 @@ public struct PriceChart: Equatable, Sendable {
             let range = whole(lo) == whole(hi) ? whole(lo) : whole(lo) + "–" + whole(hi)
             let onHours = clock.minuteOfDay(a) % 60 == 0 && clock.minuteOfDay(b) % 60 == 0
             let span = onHours ? String(clock.label(a).prefix(2)) + "–" + String(clock.label(b).prefix(2)) : clock.label(a) + "–" + clock.label(b)
-            parts.append((a, (kind == .charge ? PriceWord.stores : PriceWord.gives).format(span, range)))
+            parts.append((a, PlanPart(kind: kind == .charge ? .stores : .gives, text: (kind == .charge ? PriceWord.stores : PriceWord.gives).format(span, range))))
         }
-        return parts.sorted { $0.startMs < $1.startMs }.map(\.text)
+        return parts.sorted { $0.startMs < $1.startMs }.map(\.part)
+    }
+
+    /// The battery slot that holds in `a..<b`: the one running at `a`, else
+    /// the first to start before `b`. The box starts its plan the moment it
+    /// makes it, so the first slot often begins inside the one running now.
+    static func covering(_ slots: [PlanEntry.Slot], from a: Double, to b: Double) -> PlanEntry.Slot? {
+        guard let i = SlotLookup.clamped(slots, at: a, start: { $0.startMs }) else { return nil }
+        let s = slots[i]
+        if s.startMs <= a, a < s.startMs + s.durationMs { return s }
+        let next = s.startMs > a ? i : i + 1
+        return next < slots.count && slots[next].startMs < b ? slots[next] : nil
     }
 
     /// The same from the bars a summary or a widget moment already holds.

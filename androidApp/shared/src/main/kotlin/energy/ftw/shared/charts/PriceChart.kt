@@ -18,7 +18,10 @@ import kotlin.math.min
  * The price chart, worked out once per change of prices, plan or minute,
  * for the app and the widget alike. A price holds across its slot, so each
  * slot is a bar on a uniform grid that starts at the current slot. Bars
- * are ink by thirds of the window's range. It carries the average, the
+ * are ink by thirds of the window's range, or, where a plan is given, the
+ * colour of what it does then, as on Now's strip (Erik and xorath, 21 Nov
+ * 2026: the chart Now's price opens was grey where the strip showed the
+ * plan). It carries the window's dearest and cheapest slot, the average, the
  * cheapest two hours, now, tomorrow's slots still to come, and what a
  * finger reads on every slot, so a touch costs a subscript. A view only
  * maps it to its size.
@@ -30,6 +33,20 @@ public data class PriceChart(
     /** The same in the unit the chart draws (öre, cent). */
     val shown: List<Double?>,
     val thirds: List<Third?>,
+    /**
+     * Per slot, what the plan does: the battery stores, gives or sells,
+     * else the car charges. Null where it does neither, where no plan was
+     * given, and for a slot gone by.
+     */
+    val planned: List<Planned?>,
+    /**
+     * The dearest and the cheapest priced slot in the window, the first of
+     * equals, each marked with its figure (xorath, 21 Nov 2026: the day's
+     * high and low, as elklocka marks them). Null when the window's prices
+     * are all one.
+     */
+    val high: Int?,
+    val low: Int?,
     /**
      * Zero at the foot and the round top of [PriceScale] over the dearest,
      * as every price in the app stands (Erik, 1 Nov 2026).
@@ -64,17 +81,15 @@ public data class PriceChart(
     /** Per slot: a negative price in words, and what the plan does then. */
     val doing: List<String>,
     /**
-     * What the plan does at these prices, in one mono line: the first time
-     * in the window the battery stores and the first it gives power, each
-     * with the prices it meets, `STORES 09:15–15:30 AT 58–90 · GIVES 17–20
-     * AT 150–176 ÖRE`. Empty with no plan, or none for the battery.
+     * What the plan does at these prices, in one line for TalkBack: the
+     * first time in the window the battery charges and the first it
+     * discharges, each with the prices it meets, `CHARGES 09:15–15:30 AT
+     * 58–90 · DISCHARGES 17–20 AT 150–176 ÖRE`. Empty with no plan, or none
+     * for the battery. The page shows [planParts], a line each.
      */
     val planLine: String,
-    /**
-     * The same with only its first part, for a width with no room for
-     * both: the line drops a part rather than end in "…".
-     */
-    val planLineShort: String,
+    /** The line's parts in order, each with its kind, so the words can take the colour of the bars they name. */
+    val planParts: List<PlanPart>,
     val currency: String,
     /** The clock at each slot's edge: entry `i` starts slot `i`, the last ends the window. */
     val edges: List<String>,
@@ -93,6 +108,12 @@ public data class PriceChart(
 ) {
     /** Which third of the window's range a price falls in: the dearer, the stronger the ink. No red and no green. */
     public enum class Third { CHEAP, MIDDLE, DEAR }
+
+    /** What the plan does in a slot, for its bar's colour: the battery's run, else the car charging. */
+    public enum class Planned { STORES, GIVES, SELLS, CAR }
+
+    /** One part of the plan's line, with what it says the battery does. */
+    public data class PlanPart(val kind: Planned, val text: String)
 
     /** An hour label on the time axis. */
     public data class Tick(val ms: Double, val label: String)
@@ -177,6 +198,28 @@ public data class PriceChart(
                     else -> Third.MIDDLE
                 }
             }
+            // What the plan does in each slot still to come, by the strip's
+            // rules: the part of the slot from now on, the battery before
+            // the car.
+            val planned = arrayOfNulls<Planned>(count).toMutableList()
+            if (plan != null) {
+                val battery = plan.battery.orEmpty().sortedBy { it.startMs }
+                for (i in 0 until count) {
+                    if (!(grid.endMs(i) > nowMs)) continue
+                    val a = max(grid.startMs(i), nowMs)
+                    val b = grid.endMs(i)
+                    val s = covering(battery, a, b)
+                    planned[i] = when {
+                        s != null && s.batteryW > PlanGlance.IDLE_W -> Planned.STORES
+                        s != null && s.batteryW < -PlanGlance.IDLE_W -> if (s.sells) Planned.SELLS else Planned.GIVES
+                        plan.charges.any { it.fromMs < b && it.toMs > a } -> Planned.CAR
+                        else -> null
+                    }
+                }
+            }
+            val high = if (hi > lo) minor.indexOfFirst { it == hi } else null
+            val low = if (hi > lo) minor.indexOfFirst { it == lo } else null
+
             val scale = PriceScale(known, currency = currency)
             val domain = YDomain(lower = PriceUnits.display(scale.bottom, currency), upper = PriceUnits.display(scale.top, currency))
             val lines = scale.ticks.map { Line(value = PriceUnits.display(it, currency), label = scale.label(it)) }
@@ -245,6 +288,8 @@ public data class PriceChart(
                 landmarks.add(cheapest.first)
                 landmarks.add(cheapest.last)
             }
+            if (high != null) landmarks.add(high)
+            if (low != null) landmarks.add(low)
             // One label per edge: each slot ends where the next starts.
             val edges = (0..count).map { clock.label(grid.startMs(it)) }
             for (i in 0 until count) {
@@ -271,8 +316,7 @@ public data class PriceChart(
 
             val planParts = plan?.let { planParts(it, grid = grid, minor = minor, currency = currency, clock = clock) } ?: emptyList()
             val unitWord = " " + PriceUnits.unit(currency).label.uppercase(Locale.ROOT)
-            val planLine = if (planParts.isEmpty()) "" else planParts.joinToString(" · ") + unitWord
-            val planLineShort = planParts.firstOrNull()?.let { it + unitWord } ?: ""
+            val planLine = if (planParts.isEmpty()) "" else planParts.joinToString(" · ") { it.text } + unitWord
 
             val sums = ArrayList<Double>(count + 1).apply { add(0.0) }
             val counts = ArrayList<Int>(count + 1).apply { add(0) }
@@ -286,6 +330,9 @@ public data class PriceChart(
                 minor = minor.toList(),
                 shown = shown,
                 thirds = thirds,
+                planned = planned.toList(),
+                high = high,
+                low = low,
                 domain = domain,
                 lines = lines,
                 midnights = midnights,
@@ -304,7 +351,7 @@ public data class PriceChart(
                 tag = tags,
                 doing = doing,
                 planLine = planLine,
-                planLineShort = planLineShort,
+                planParts = planParts,
                 currency = currency,
                 edges = edges,
                 sums = sums,
@@ -318,9 +365,9 @@ public data class PriceChart(
          * grid's window, in the order they come, each with the range of the
          * prices under it in whole units.
          */
-        internal fun planParts(plan: PlanEntry, grid: SlotGrid, minor: List<Double?>, currency: String, clock: ZoneClock): List<String> {
+        internal fun planParts(plan: PlanEntry, grid: SlotGrid, minor: List<Double?>, currency: String, clock: ZoneClock): List<PlanPart> {
             val runs = PlanGlance.events(plan, fromMs = grid.fromMs, toMs = grid.toMs).filter { it.kind == PlanGlance.Kind.CHARGE || it.kind == PlanGlance.Kind.DISCHARGE }
-            val parts = ArrayList<Pair<Double, String>>()
+            val parts = ArrayList<Pair<Double, PlanPart>>()
             for (kind in listOf(PlanGlance.Kind.CHARGE, PlanGlance.Kind.DISCHARGE)) {
                 val e = runs.firstOrNull { it.kind == kind } ?: continue
                 val a = max(e.startMs, grid.fromMs)
@@ -333,9 +380,24 @@ public data class PriceChart(
                 val range = if (whole(lo) == whole(hi)) whole(lo) else whole(lo) + "–" + whole(hi)
                 val onHours = clock.minuteOfDay(a) % 60 == 0 && clock.minuteOfDay(b) % 60 == 0
                 val span = if (onHours) clock.label(a).take(2) + "–" + clock.label(b).take(2) else clock.label(a) + "–" + clock.label(b)
-                parts.add(a to (if (kind == PlanGlance.Kind.CHARGE) PriceWord.STORES else PriceWord.GIVES).format(span, range))
+                val word = if (kind == PlanGlance.Kind.CHARGE) PriceWord.STORES else PriceWord.GIVES
+                parts.add(a to PlanPart(if (kind == PlanGlance.Kind.CHARGE) Planned.STORES else Planned.GIVES, word.format(span, range)))
             }
             return parts.sortedBy { it.first }.map { it.second }
+        }
+
+        /**
+         * The battery slot that holds in `a..<b`: the one running at [a],
+         * else the first to start before [b]. The box starts its plan the
+         * moment it makes it, so the first slot often begins inside the one
+         * running now.
+         */
+        internal fun covering(slots: List<PlanEntry.Slot>, a: Double, b: Double): PlanEntry.Slot? {
+            val i = SlotLookup.clamped(slots, a) { it.startMs } ?: return null
+            val s = slots[i]
+            if (s.startMs <= a && a < s.startMs + s.durationMs) return s
+            val next = if (s.startMs > a) i else i + 1
+            return if (next < slots.size && slots[next].startMs < b) slots[next] else null
         }
 
         /** The same from the bars a summary or a widget moment already holds. */
