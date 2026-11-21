@@ -179,15 +179,9 @@ public struct PriceChart: Equatable, Sendable {
         // car.
         var planned = [Planned?](repeating: nil, count: count)
         if let plan {
-            let battery = (plan.battery ?? []).sorted { $0.startMs < $1.startMs }
-            let charges = plan.charges
+            let kinds = PlanKinds(plan)
             for i in 0..<count where grid.endMs(i) > nowMs {
-                let a = max(grid.startMs(i), nowMs), b = grid.endMs(i)
-                if let s = Self.covering(battery, from: a, to: b) {
-                    if s.batteryW > PlanGlance.idleW { planned[i] = .stores; continue }
-                    if s.batteryW < -PlanGlance.idleW { planned[i] = s.sells ? .sells : .gives; continue }
-                }
-                if charges.contains(where: { $0.fromMs < b && $0.toMs > a }) { planned[i] = .car }
+                planned[i] = kinds.kind(from: max(grid.startMs(i), nowMs), to: grid.endMs(i))
             }
         }
         var high: Int?, low: Int?
@@ -349,6 +343,30 @@ public struct PriceChart: Equatable, Sendable {
             parts.append((a, PlanPart(kind: kind == .charge ? .stores : .gives, text: (kind == .charge ? PriceWord.stores : PriceWord.gives).format(span, range))))
         }
         return parts.sorted { $0.startMs < $1.startMs }.map(\.part)
+    }
+
+    /// What a plan does in a stretch of time, by the strip's rules: the
+    /// battery before the car. The chart's bars, the price widget's and the
+    /// watch's all take their colour from it, so they never differ.
+    public struct PlanKinds: Sendable {
+        let battery: [PlanEntry.Slot]
+        let charges: [PlanEntry.Charge]
+
+        public init(_ plan: PlanEntry) {
+            battery = (plan.battery ?? []).sorted { $0.startMs < $1.startMs }
+            charges = plan.charges
+        }
+
+        /// What the plan does in `a..<b`: the battery stores, gives or
+        /// sells, else the car charges. Nil where it does neither.
+        public func kind(from a: Double, to b: Double) -> Planned? {
+            guard b > a else { return nil }
+            if let s = PriceChart.covering(battery, from: a, to: b) {
+                if s.batteryW > PlanGlance.idleW { return .stores }
+                if s.batteryW < -PlanGlance.idleW { return s.sells ? .sells : .gives }
+            }
+            return charges.contains(where: { $0.fromMs < b && $0.toMs > a }) ? .car : nil
+        }
     }
 
     /// The battery slot that holds in `a..<b`: the one running at `a`, else

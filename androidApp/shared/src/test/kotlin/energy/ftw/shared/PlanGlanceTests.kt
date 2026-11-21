@@ -233,6 +233,49 @@ class PlanGlanceTests {
     }
 
     /**
+     * Other glances colour by a kept plan only while it says what
+     * happens: not once it is old, nor when the box could not plan.
+     */
+    @Test
+    fun aPlanColoursOthersOnlyWhileItSaysWhatHappens() {
+        val made = at(12, 20)
+        assertEquals(night(), PlanGlance.fresh(read(night(), readAtMs = made), atMs = made + PlanGlance.STALE_AFTER_MS - 60_000))
+        assertNull(PlanGlance.fresh(read(night(), readAtMs = made), atMs = made + PlanGlance.STALE_AFTER_MS))
+        assertNull(PlanGlance.fresh(read(night(), readAtMs = made, srcState = SourceState.STALE), atMs = made))
+        assertNull(PlanGlance.fresh(null, atMs = made))
+    }
+
+    /**
+     * Where most of what the battery gives leaves the home, the lanes
+     * draw it in the grid's colour, as Now's strip does: touching
+     * quarters are one stretch, and a quarter whose power covers the
+     * home keeps its gold.
+     */
+    @Test
+    fun theLanesKnowWhereTheBatterySells() {
+        // 20:00–20:30 the home sells most of what the battery gives,
+        // 20:30–20:45 a little, 20:45–21:15 most again.
+        val grid = listOf(-2_000.0, -1_800.0, -300.0, -1_000.0, -1_700.0)
+        val entry = night().let { n -> n.copy(battery = n.battery?.mapIndexed { i, s -> if (i < grid.size) s.copy(gridW = grid[i]) else s }) }
+        val m = PlanGlance.moment(read(entry, readAtMs = at(12, 20)), atMs = at(12, 20), zone = zone)
+        assertEquals(listOf(PlanEntry.Span(at(12, 20), at(12, 20, 30)), PlanEntry.Span(at(12, 20, 45), at(12, 21, 15))), m.sold)
+        // From 20:10 on, the first stretch starts at now.
+        val later = PlanGlance.moment(read(entry, readAtMs = at(12, 20)), atMs = at(12, 20, 10), zone = zone)
+        assertEquals(PlanEntry.Span(at(12, 20, 10), at(12, 20, 30)), later.sold.firstOrNull())
+        // A plan that sells nothing has no stretch.
+        assertTrue(PlanGlance.moment(read(night(), readAtMs = at(12, 20)), atMs = at(12, 20), zone = zone).sold.isEmpty())
+        // The lane cuts the run where selling starts and stops.
+        val run = m.events.first { it.kind == PlanGlance.Kind.DISCHARGE }
+        assertEquals(
+            listOf(PlanEntry.Span(at(12, 20), at(12, 20, 30)), PlanEntry.Span(at(12, 20, 30), at(12, 20, 45)), PlanEntry.Span(at(12, 20, 45), at(12, 21, 15))),
+            m.parts(run).map { it.span },
+        )
+        assertEquals(listOf(true, false, true), m.parts(run).map { it.sells })
+        val charge = m.events.first { it.kind == PlanGlance.Kind.CHARGE }
+        assertEquals(listOf(false), m.parts(charge).map { it.sells })
+    }
+
+    /**
      * A plan from a box this phone cannot reach is old at once, however
      * fresh: the box may have planned again since. Grey, dated, no "now".
      */

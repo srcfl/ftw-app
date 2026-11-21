@@ -13,7 +13,7 @@ struct PricePaths {
     var dear = Path()
     var now = Path()
     /// The bars where the plan acts, by what it does and by third. Empty
-    /// for a chart built without a plan, as the widgets' are.
+    /// for a chart built without a plan, or once the plan is old.
     var planned: [Planned: Path] = [:]
     struct Planned: Hashable {
         var kind: PriceChart.Planned
@@ -275,7 +275,8 @@ struct PriceBarsDrawing: ChartDrawing {
 }
 
 /// The same bars as still shapes, for a widget: no Canvas, no motion and
-/// no finger. Tinted and clear home screens draw them in one colour.
+/// no finger, in the plan's colours where it acts, as the price view.
+/// Tinted and clear home screens draw them in one colour, by level.
 struct PriceBarsStill: View {
     let chart: PriceChart
     var monochrome = false
@@ -291,6 +292,9 @@ struct PriceBarsStill: View {
                 p.cheap.fill(ink.opacity(0.32))
                 p.middle.fill(ink.opacity(0.5))
                 p.dear.fill(ink.opacity(0.8))
+                ForEach(p.planned.keys.sorted(by: Self.order), id: \.self) { key in
+                    p.planned[key]?.fill(monochrome ? ink.opacity(PlanStripDrawing.ink(key.third)) : PriceBarsDrawing.hue(key.kind).opacity(PriceBarsDrawing.strength(key.third)))
+                }
                 p.now.fill(ink).widgetAccentable()
                 p.zero.stroke(ink.opacity(0.35), style: StrokeStyle(lineWidth: 1 / max(scale, 1), lineCap: .butt, lineJoin: .round))
                 p.pendingHatch.stroke(ink.opacity(0.4), style: StrokeStyle(lineWidth: 1 / max(scale, 1), lineCap: .butt, lineJoin: .round))
@@ -305,6 +309,23 @@ struct PriceBarsStill: View {
                         .position(x: plot.minX + chart.grid.x(atMs: tick.ms, width: plot.width), y: geo.size.height - 6)
                 }
             }
+        }
+    }
+
+    /// A fixed order for the planned fills, so a redraw never shuffles them.
+    static func order(_ a: PricePaths.Planned, _ b: PricePaths.Planned) -> Bool {
+        (a.kind.order, a.third.rawValue) < (b.kind.order, b.third.rawValue)
+    }
+}
+
+extension PriceChart.Planned {
+    /// Storing first, then giving, selling and the car.
+    var order: Int {
+        switch self {
+        case .stores: return 0
+        case .gives: return 1
+        case .sells: return 2
+        case .car: return 3
         }
     }
 }

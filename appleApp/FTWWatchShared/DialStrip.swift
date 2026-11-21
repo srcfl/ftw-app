@@ -4,10 +4,11 @@ import WidgetKit
 
 /// The dial unrolled: the next hours from now on the left, one bar per
 /// quarter, its height the price in eight steps from zero and its colour what the
-/// battery does (cyan stores, ink gives, ink3 waits), the car's charging as
-/// dots under it. A quarter with no price yet is a stub. Still paths, one
-/// fill each, for a complication. A plan, so in full colour its hues are a
-/// ghost at `Theme.plan`, as on the dial.
+/// battery does, as on the dial and Now's strip (cyan stores, gold gives,
+/// the grid's magenta where most of what it gives leaves the home, ink3
+/// waits), the car's charging as dots under it. A quarter with no price
+/// yet is a stub. Still paths, one fill each, for a complication. A plan,
+/// so in full colour its hues are a ghost at `Theme.plan`, as on the dial.
 struct DialStrip: View {
     let dial: PlanDial
     /// How many quarters to draw: 48 is twelve hours.
@@ -25,7 +26,8 @@ struct DialStrip: View {
             let plan = renderingMode == .fullColor ? Theme.plan(contrast) : 1
             ZStack(alignment: .topLeading) {
                 bars(.waits, n: n, w: w, h: h).fill(grey ? Theme.oldPlan : Theme.ink3.opacity(0.6))
-                bars(.gives, n: n, w: w, h: h).fill(grey ? Theme.oldPlan : Theme.ink.opacity(plan))
+                bars(.gives, n: n, w: w, h: h).fill(grey ? Theme.oldPlan : Theme.gives.opacity(plan))
+                bars(.gives, sold: true, n: n, w: w, h: h).fill(grey ? Theme.oldPlan : Theme.grid.opacity(plan))
                 bars(.stores, n: n, w: w, h: h).fill(grey ? Theme.oldPlan : Theme.stores.opacity(plan))
                     .widgetAccentable()
                 stubs(n: n, w: w, h: h).fill(Theme.ink3.opacity(0.5))
@@ -38,11 +40,14 @@ struct DialStrip: View {
         .accessibilityHidden(true)
     }
 
-    private func bars(_ action: PlanDial.Battery, n: Int, w: CGFloat, h: CGFloat) -> Path {
+    /// The quarters where the battery does `action`; for giving, `sold`
+    /// picks the ones where most of it leaves the home.
+    private func bars(_ action: PlanDial.Battery, sold: Bool = false, n: Int, w: CGFloat, h: CGFloat) -> Path {
         var p = Path()
         for i in 0..<n {
             let q = dial.quarters[i]
             guard q.battery == action, let level = q.level else { continue }
+            if action == .gives, (dial.soldShare(i) >= 0.5) != sold { continue }
             let bh = h * CGFloat(level + 1) / CGFloat(PlanDial.levels)
             p.addRect(CGRect(x: CGFloat(i) * w, y: h - bh, width: max(0.6, w - 0.6), height: bh))
         }
