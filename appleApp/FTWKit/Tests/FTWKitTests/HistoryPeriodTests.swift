@@ -1,0 +1,404 @@
+import Foundation
+import Testing
+@testable import FTWKit
+@testable import FTWDemo
+import FTWShared
+
+/// History's Week and Month (HannesB, 21 Nov 2026): the days on the
+/// household's clock, the box's daily rows as each node's figures, today
+/// as so far, the month's steps, and the closed days kept and never asked
+/// for again.
+@Suite struct HistoryPeriodTests {
+    static let zone = TimeZone(identifier: "Europe/Stockholm")!
+    static var calendar: Calendar { EVText.calendar(zone) }
+
+    static func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 12, _ min: Int = 0) -> Double {
+        calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!.timeIntervalSince1970 * 1000
+    }
+
+    /// The week the clocks went back: seven days ending today, and 25 October
+    /// is 25 hours long, so the next midnight is where the box puts it.
+    @Test func aWeekIsSevenLocalDaysAndTheDayTheClocksChangeKeepsItsLength() {
+        let p = HistoryPeriod.week(nowMs: Self.at(2026, 10, 28), calendar: Self.calendar)
+        #expect(p.days.map(\.key) == ["2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25", "2026-10-26", "2026-10-27", "2026-10-28"])
+        #expect(p.days.map { $0.lengthMs / 3_600_000 } == [24, 24, 24, 25, 24, 24, 24])
+        #expect(p.days[0].startMs == Self.at(2026, 10, 22, 0))
+        #expect(p.days[4].startMs == Self.at(2026, 10, 26, 0))
+        #expect(zip(p.days, p.days.dropFirst()).allSatisfy { $0.endMs == $1.startMs })
+        #expect(p.todayIndex == 6)
+        #expect(p.begun.count == 7)
+        #expect(p.isOpen)
+    }
+
+    /// A month is its calendar days, all of them; a month that is over has
+    /// no today, and one still to come is no period.
+    @Test func aMonthIsItsCalendarDays() throws {
+        let march = try #require(HistoryPeriod.month(MonthKey(year: 2026, month: 3), nowMs: Self.at(2026, 4, 10), calendar: Self.calendar))
+        #expect(march.days.count == 31)
+        #expect(march.days.first?.key == "2026-03-01")
+        #expect(march.days.last?.key == "2026-03-31")
+        #expect(march.days[28].lengthMs == 23 * 3_600_000)
+        #expect(march.todayIndex == nil)
+        #expect(march.begun.count == 31)
+        #expect(!march.isOpen)
+
+        let november = try #require(HistoryPeriod.month(MonthKey(year: 2026, month: 11), nowMs: Self.at(2026, 11, 21, 9, 41), calendar: Self.calendar))
+        #expect(november.days.count == 30)
+        #expect(november.todayIndex == 20)
+        #expect(november.begun.count == 21)
+        #expect(HistoryPeriod.month(MonthKey(year: 2026, month: 12), nowMs: Self.at(2026, 11, 21), calendar: Self.calendar) == nil)
+    }
+
+    @Test func aMonthStepsAcrossTheYearAndNeverPastTheEnds() {
+        #expect(MonthKey(year: 2026, month: 1).adding(-1) == MonthKey(year: 2025, month: 12))
+        #expect(MonthKey(year: 2026, month: 12).adding(1) == MonthKey(year: 2027, month: 1))
+        #expect(MonthKey(year: 2026, month: 3).adding(-15) == MonthKey(year: 2024, month: 12))
+        #expect(MonthKey("2026-11") == MonthKey(year: 2026, month: 11))
+        #expect(MonthKey("2026-13") == nil)
+        #expect(MonthKey(year: 2026, month: 2).description == "2026-02")
+
+        let now = MonthKey(year: 2026, month: 11)
+        #expect(MonthSteps.of(now, current: now, earliest: nil) == MonthSteps(back: true, forward: false))
+        #expect(MonthSteps.of(now.adding(-1), current: now, earliest: nil) == MonthSteps(back: true, forward: true))
+        #expect(MonthSteps.of(now.adding(-3), current: now, earliest: now.adding(-3)) == MonthSteps(back: false, forward: true))
+    }
+
+    @Test func thePeriodSaysSoFarWhileItRuns() throws {
+        let nov = Self.at(2026, 11, 21, 9, 41)
+        let week = HistoryPeriod.week(nowMs: nov, calendar: Self.calendar)
+        let month = try #require(HistoryPeriod.month(MonthKey(year: 2026, month: 11), nowMs: nov, calendar: Self.calendar))
+        let october = try #require(HistoryPeriod.month(MonthKey(year: 2026, month: 10), nowMs: nov, calendar: Self.calendar))
+        let older = try #require(HistoryPeriod.month(MonthKey(year: 2025, month: 10), nowMs: nov, calendar: Self.calendar))
+        AppWords.$language.withValue(.en) {
+            #expect(week.title(nowMs: nov, calendar: Self.calendar) == "15–21 NOV · SO FAR")
+            #expect(month.title(nowMs: nov, calendar: Self.calendar) == "NOVEMBER · SO FAR")
+            #expect(october.title(nowMs: nov, calendar: Self.calendar) == "OCTOBER")
+            #expect(older.title(nowMs: nov, calendar: Self.calendar) == "OCTOBER 2025")
+            #expect(week.axis(calendar: Self.calendar).map(\.text) == ["SUN", "MON", "TUE", "WED", "THU", "FRI", "TODAY"])
+            #expect(month.axis(calendar: Self.calendar).map(\.text) == ["1", "8", "15", "22", "29"])
+            #expect(HistorySpan.allCases.map(\.label) == ["Today", "Week", "Month"])
+        }
+        AppWords.$language.withValue(.sv) {
+            #expect(week.title(nowMs: nov, calendar: Self.calendar) == "15–21 NOV · HITTILLS")
+            #expect(october.title(nowMs: nov, calendar: Self.calendar) == "OKTOBER")
+            #expect(HistorySpan.allCases.map(\.label) == ["I dag", "Vecka", "Månad"])
+        }
+    }
+
+    // MARK: The box's rows
+
+    /// Core's fields, a missing flow as null, and its coverage.
+    @Test func theBoxsRowsAreReadAsItGaveThem() throws {
+        let wire: JSON = ["days": [
+            ["day": "2026-11-20", "import_wh": 6_100, "export_wh": 2_400, "pv_wh": 11_800, "bat_charged_wh": 4_200, "bat_discharged_wh": 3_900,
+             "load_wh": 15_500, "coverage_ms": 86_400_000, "period_ms": 86_400_000, "history_quality": "complete"],
+            ["day": "2026-11-21", "import_wh": 900, "export_wh": 0, "pv_wh": .null, "bat_charged_wh": 0, "bat_discharged_wh": 1_100,
+             "load_wh": 2_000, "coverage_ms": 20_000_000, "period_ms": 34_860_000, "history_quality": "incomplete"],
+            ["day": "nonsense"],
+        ], "tz": "Europe/Stockholm"]
+        let rows = DayEnergy.rows(wire)
+        #expect(rows.map(\.day) == ["2026-11-20", "2026-11-21"])
+        let a = rows[0], b = rows[1]
+        #expect(a.flow(.solar)! == (11_800, 0))
+        #expect(a.flow(.home)! == (15_500, 0))
+        #expect(a.flow(.battery)! == (4_200, 3_900))
+        #expect(a.flow(.grid)! == (6_100, 2_400))
+        #expect(a.flow(.car) == nil)
+        #expect(!a.withGaps)
+        #expect(b.flow(.solar) == nil)
+        #expect(b.withGaps)
+        #expect(!b.empty)
+        #expect(DayEnergy(day: "2026-11-01").empty)
+        #expect(DayEnergy(day: "2026-11-01", loadWh: 1, quality: "balance_mismatch").withGaps)
+        // A box from before coverage names no gaps.
+        #expect(!DayEnergy(day: "2026-11-01", loadWh: 1).withGaps)
+    }
+
+    /// The row sums what the box recorded, today so far among it, says
+    /// the days it has no record of and the days with gaps, leaves the days
+    /// still to come empty, and holds its shape while a day is on its way.
+    @Test func aRowSumsTheRecordedDaysAndSaysTheRest() throws {
+        let nov = Self.at(2026, 11, 21, 9, 41)
+        let p = try #require(HistoryPeriod.month(MonthKey(year: 2026, month: 11), nowMs: nov, calendar: Self.calendar))
+        var days = [String: DayEnergy]()
+        for d in p.begun { days[d.key] = DayEnergy(day: d.key, importWh: 5_000, exportWh: 1_000, pvWh: 2_000, chargedWh: 3_000, dischargedWh: 2_500, loadWh: 9_000, coverageMs: d.lengthMs, periodMs: d.lengthMs) }
+        days["2026-11-03"]?.pvWh = nil
+        days["2026-11-04"]?.coverageMs = 0.5 * 86_400_000
+        days["2026-11-21"]?.pvWh = 400
+        AppWords.$language.withValue(.en) {
+            let solar = PeriodRows.make(.solar, period: p, energy: { days[$0] }, car: { _ in nil }, problem: nil)
+            #expect(solar.known)
+            // 19 whole days at 2 kWh and today's 0.4 kWh.
+            #expect(solar.line == "Made 38\u{00A0}kWh")
+            #expect(solar.note == "1 day not recorded · 1 day with gaps")
+            #expect(solar.bars.count == 30)
+            #expect(solar.bars[2].kind == .unrecorded)
+            #expect(solar.bars[3].kind == .gaps)
+            #expect(solar.bars[20].kind == .soFar)
+            #expect(solar.bars[20].inWh == 400)
+            #expect(solar.bars[21...].allSatisfy { $0.kind == .ahead })
+            #expect(solar.topWh == 2_000)
+
+            let grid = PeriodRows.make(.grid, period: p, energy: { days[$0] }, car: { _ in nil }, problem: nil)
+            #expect(grid.line == "Bought 105\u{00A0}kWh · sold 21\u{00A0}kWh")
+            #expect(grid.note == "1 day with gaps")
+
+            // The car from its ledger, a day at a time.
+            let car = PeriodRows.make(.car, period: p, energy: { days[$0] }, car: { _ in 11_000 }, problem: nil)
+            #expect(car.line == "Charged 231\u{00A0}kWh")
+            #expect(car.note == nil)
+
+            // A day on its way: the row's shape, never a smaller sum.
+            var short = days
+            short["2026-11-21"] = nil
+            let waiting = PeriodRows.make(.home, period: p, energy: { short[$0] }, car: { _ in nil }, problem: nil)
+            #expect(!waiting.known)
+            #expect(waiting.bars[20].kind == .waiting)
+            // With the box out of reach, what it gave stands, and the rest is said.
+            let away = PeriodRows.make(.home, period: p, energy: { short[$0] }, car: { _ in nil }, problem: "Away.")
+            #expect(away.known)
+            #expect(away.line == "Used 180\u{00A0}kWh")
+            #expect(away.note == "1 day with gaps · 1 day still to read")
+            // Nothing at all: what happens now.
+            let none = PeriodRows.make(.home, period: p, energy: { _ in nil }, car: { _ in nil }, problem: "Away.")
+            #expect(none.line == "Away.")
+
+            // A month the box holds nothing for.
+            let empty = PeriodRows.make(.solar, period: p, energy: { DayEnergy(day: $0) }, car: { _ in nil }, problem: nil)
+            #expect(empty.line == "Nothing recorded")
+            #expect(empty.note == nil)
+            // Nor did the car take nothing: the box recorded nothing.
+            let emptyCar = PeriodRows.make(.car, period: p, energy: { DayEnergy(day: $0) }, car: { _ in 0 }, problem: nil)
+            #expect(emptyCar.line == "Nothing recorded")
+        }
+        AppWords.$language.withValue(.sv) {
+            let solar = PeriodRows.make(.solar, period: p, energy: { days[$0] }, car: { _ in nil }, problem: nil)
+            #expect(solar.line == "Producerat 38\u{00A0}kWh")
+            #expect(solar.note == "1 dag saknas · 1 dag med luckor")
+            #expect(PeriodRows.days(3) == "3 dagar")
+        }
+    }
+
+    /// The car's reads keep to whole local days: a run of 24-hour days is
+    /// one read, the day the clocks change its own.
+    @Test func theCarsDaysAreReadInRunsOfOneLength() {
+        let p = HistoryPeriod.week(nowMs: Self.at(2026, 10, 28), calendar: Self.calendar)
+        let runs = PeriodEnergyModel.runs(p.days)
+        #expect(runs.map { $0.map { String($0.key.suffix(2)) }.joined(separator: ",") } == ["22,23,24", "25", "26,27,28"])
+        let points: [JSON] = [
+            ["flow": "vehicle_charge", "bucket_start_ms": .number(p.days[3].startMs), "energy_wh": 9_000, "quality": "measured"],
+            ["flow": "vehicle_charge", "bucket_start_ms": .number(p.days[3].startMs + 3_600_000), "energy_wh": 1_000, "quality": "measured"],
+            ["flow": "vehicle_charge", "bucket_start_ms": .number(p.days[4].startMs), "energy_wh": 5_000, "quality": "invalid"],
+            ["flow": "grid_import", "bucket_start_ms": .number(p.days[4].startMs), "energy_wh": 5_000, "quality": "measured"],
+        ]
+        #expect(PeriodEnergyModel.carDays(points, days: p.days) == ["2026-10-25": 10_000])
+    }
+
+    @Test func savingsFollowTheSpan() {
+        let now = MonthKey(year: 2026, month: 11)
+        AppWords.$language.withValue(.en) {
+            let past = SavingsGlance.history(.month, month: now.adding(-1), current: now, week: nil, monthSoFar: nil, problem: nil, nowMs: Self.at(2026, 11, 21), currency: "SEK")
+            #expect(past.reading.figure == "—")
+            #expect(past.reading.word == "Saved in October")
+            #expect(past.footer == "THE BOX COUNTS THIS MONTH ONLY")
+            #expect(!past.placeholder)
+            #expect(SavingsGlance.history(.week, month: now, current: now, week: nil, monthSoFar: nil, problem: nil, nowMs: 0, currency: "SEK").placeholder)
+        }
+    }
+}
+
+// MARK: The model
+
+@MainActor
+@Suite struct PeriodEnergyModelTests {
+    func daily(_ w: ReturnRig) -> [String] {
+        w.box.receivedQueries.filter { $0.hasPrefix("GET /api/energy/daily") }
+    }
+
+    func carReads(_ w: ReturnRig) -> [String] {
+        w.box.receivedQueries.filter { $0.hasPrefix("GET /api/energy/history") }
+    }
+
+    /// The week asks for its seven days once, then for today alone, by the
+    /// quarter hour, and never while nobody looks.
+    @Test func theWeekAsksItsDaysOnceThenTodayAlone() async throws {
+        let w = ReturnRig()
+        w.dial()
+        await w.run(3_000)
+        let m = w.home.nodes.periods
+        m.activate()
+        await w.run(2_000)
+        // Today is the tiles': nothing asked.
+        #expect(daily(w).isEmpty)
+
+        m.span = .week
+        await w.run(2_000)
+        #expect(daily(w) == ["GET /api/energy/daily days=7"])
+        let p = try #require(m.period(nowMs: w.scheduler.nowMs))
+        let row = AppWords.$language.withValue(.en) { m.row(.solar, period: p, nowMs: w.scheduler.nowMs) }
+        #expect(row.known)
+        #expect(row.bars.map(\.kind) == [.measured, .measured, .measured, .measured, .measured, .measured, .soFar])
+        #expect(AppWords.$language.withValue(.en) { m.asOf(p, nowMs: w.scheduler.nowMs) }?.hasPrefix("AS OF ") == true)
+
+        // Away and back within the quarter: nothing new.
+        m.deactivate()
+        await w.run(60_000, step: 1_000)
+        m.activate()
+        await w.run(2_000)
+        #expect(daily(w).count == 1)
+
+        // Hours hidden ask nothing.
+        m.deactivate()
+        await w.run(2 * 3_600_000, step: 10_000)
+        #expect(daily(w).count == 1)
+
+        // Looking in a later quarter asks for today alone.
+        m.activate()
+        await w.run(2_000)
+        #expect(daily(w) == ["GET /api/energy/daily days=7", "GET /api/energy/daily days=1"])
+    }
+
+    /// The car per day, from its ledger, in one bucket per day; again only
+    /// for today once the rest are closed.
+    @Test func theCarIsReadADayAtATime() async throws {
+        let w = ReturnRig()
+        w.dial()
+        await w.run(3_000)
+        let m = w.home.nodes.periods
+        m.withCar = true
+        m.span = .week
+        m.activate()
+        await w.run(3_000)
+        let reads = carReads(w)
+        #expect(reads.count == 1)
+        #expect(reads.first?.contains("bucket=1440m") == true)
+        let p = try #require(m.period(nowMs: w.scheduler.nowMs))
+        #expect(p.begun.allSatisfy { m.car[$0.key] != nil })
+        // The demo car charges in the small hours.
+        #expect(p.days.dropLast().contains { (m.car[$0.key]?.value ?? 0) > 0 })
+        let row = AppWords.$language.withValue(.en) { m.row(.car, period: p, nowMs: w.scheduler.nowMs) }
+        #expect(row.known)
+        #expect(row.line.hasPrefix("Charged "))
+
+        m.deactivate()
+        await w.run(20 * 60_000, step: 10_000)
+        m.activate()
+        await w.run(3_000)
+        let today = p.days[6]
+        #expect(carReads(w).last?.contains("since=\(Int64(today.startMs))") == true)
+    }
+
+    /// Back a month at a time by name, each asked once; a month the box holds
+    /// nothing for is as far back as the arrows go.
+    @Test func monthsStepBackToWhereTheBoxBegan() async throws {
+        let w = ReturnRig()
+        w.dial()
+        await w.run(3_000)
+        let m = w.home.nodes.periods
+        m.span = .month
+        m.activate()
+        await w.run(2_000)
+        // October so far, by days, as every box serves.
+        #expect(daily(w) == ["GET /api/energy/daily days=12"])
+        #expect(m.steps == MonthSteps(back: true, forward: false))
+
+        m.step(-1)
+        await w.run(2_000)
+        #expect(daily(w).last == "GET /api/energy/daily month=2026-09")
+        #expect(m.shownMonth == MonthKey(year: 2026, month: 9))
+        let september = try #require(m.period(nowMs: w.scheduler.nowMs))
+        AppWords.$language.withValue(.en) {
+            let solar = m.row(.solar, period: september, nowMs: w.scheduler.nowMs)
+            #expect(solar.note == "1 day not recorded")
+            #expect(m.asOf(september, nowMs: w.scheduler.nowMs) == nil)
+        }
+
+        for _ in 0..<3 {
+            m.step(-1)
+            await w.run(2_000)
+        }
+        #expect(daily(w).suffix(3) == ["GET /api/energy/daily month=2026-08", "GET /api/energy/daily month=2026-07", "GET /api/energy/daily month=2026-06"])
+        #expect(m.earliest == MonthKey(year: 2026, month: 6))
+        #expect(m.steps.back == false)
+        m.step(-1)
+        #expect(m.shownMonth == MonthKey(year: 2026, month: 6))
+
+        // A month whose days are all held closed asks nothing.
+        let asked = daily(w).count
+        m.step(1)
+        m.step(1)
+        await w.run(2_000)
+        #expect(m.shownMonth == MonthKey(year: 2026, month: 8))
+        #expect(daily(w).count == asked)
+
+        // Leaving Month comes back to this month.
+        m.span = .week
+        m.span = .month
+        #expect(m.shownMonth == MonthKey(year: 2026, month: 10))
+    }
+
+    /// A box from before Core 0.164 reads no month by name: the app asks
+    /// for the days since the month began, as far as `?days=` reaches.
+    @Test func aBoxThatCannotNameAMonthServesTheLastNinetyDays() async throws {
+        let w = ReturnRig()
+        w.box.readsMonths = false
+        w.dial()
+        await w.run(3_000)
+        let m = w.home.nodes.periods
+        m.span = .month
+        m.activate()
+        await w.run(2_000)
+        m.step(-1)
+        await w.run(2_000)
+        #expect(daily(w).suffix(2) == ["GET /api/energy/daily month=2026-09", "GET /api/energy/daily days=42"])
+        let september = try #require(m.period(nowMs: w.scheduler.nowMs))
+        #expect(september.days.allSatisfy { m.energy[$0.key] != nil })
+        // 90 days back from 12 October is 15 July: August is the last whole month.
+        #expect(m.earliest == MonthKey(year: 2026, month: 8))
+        m.step(-1)
+        await w.run(2_000)
+        #expect(daily(w).last == "GET /api/energy/daily days=73")
+        #expect(m.steps.back == false)
+    }
+
+    /// A second launch opens on the days kept, before the box says anything,
+    /// and then asks for today alone.
+    @Test func aSecondLaunchOpensOnTheKeptDays() async throws {
+        let files = SealedFiles(directory: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-periods-\(UUID().uuidString)"), store: MemoryStore())
+        let first = ReturnRig(files: files)
+        first.dial()
+        await first.run(3_000)
+        first.home.nodes.periods.span = .week
+        first.home.nodes.periods.activate()
+        await first.run(3_000)
+        let said = first.home.nodes.periods.energy
+        #expect(said.count == 7)
+        first.site.suspend()
+        first.site.destroy()
+
+        let second = ReturnRig(files: files, nowMs: first.scheduler.nowMs + 20 * 60_000)
+        let m = second.home.nodes.periods
+        #expect(m.energy == said)
+        m.span = .week
+        let p = try #require(m.period(nowMs: second.scheduler.nowMs))
+        AppWords.$language.withValue(.en) {
+            #expect(m.row(.home, period: p, nowMs: second.scheduler.nowMs).known)
+            #expect(m.asOf(p, nowMs: second.scheduler.nowMs)?.hasPrefix("SAVED ON THIS PHONE · AS OF") == true)
+        }
+        m.activate()
+        second.dial()
+        await second.run(3_000)
+        #expect(daily(second) == ["GET /api/energy/daily days=1"])
+    }
+
+    @Test func theFileKeepsTheNewestDays() {
+        var held = [String: Held<Double>]()
+        var c = HistoryPeriodTests.calendar
+        c.timeZone = HistoryPeriodTests.zone
+        let first = HistoryPeriodTests.at(2025, 1, 1)
+        for i in 0..<450 { held[Savings.dayName(first + Double(i) * 86_400_000, calendar: c)] = Held(1, atMs: 0) }
+        let kept = PeriodEnergyModel.pruned(held)
+        #expect(kept.count == PeriodEnergyModel.keptDays)
+        #expect(kept.keys.min() == held.keys.sorted(by: >)[PeriodEnergyModel.keptDays - 1])
+    }
+}

@@ -153,6 +153,16 @@ public class SimulatedBox(
     /** Every API request, as "METHOD /path", so a test can count reads. */
     public val receivedRequests: List<String> get() = requestList.toList()
 
+    /** The same with its query, sorted: "GET /api/energy/daily days=7". */
+    public val receivedQueries: List<String> get() = queryList.toList()
+    private val queryList = mutableListOf<String>()
+
+    /**
+     * A box from before Core 0.164, which reads no `?month=` and answers
+     * its last seven days.
+     */
+    public var readsMonths: Boolean = true
+
     /**
      * Every request frame in the order it came: `hist.query`, `plan.get`,
      * `price.get`, and each API request as "METHOD /path".
@@ -693,6 +703,7 @@ public class SimulatedBox(
         }
         val requestBody = body["body"]?.byteString?.let { parseJson(it) }
         requestList += "$method $path"
+        queryList += (listOf("$method $path") + query.entries.sortedBy { it.key }.map { "${it.key}=${it.value}" }).joinToString(" ")
         askList += "$method $path"
 
         val route = if (path.startsWith("/api/")) match(method, path) else null
@@ -888,18 +899,7 @@ public class SimulatedBox(
                 )
             }
             "GET" to "/api/control/journal" -> if (keepsJournal) 200 to journalJSON(nowMs = now, query = query) else 404 to obj()
-            "GET" to "/api/energy/daily" -> {
-                val days = max(1, min(90, query["days"].orDefault("7").toIntOrNull() ?: 7))
-                val rows = (days - 1 downTo 0).map { offset ->
-                    val l = house.ledger(dayOffset = offset, nowMs = now)
-                    obj(
-                        "day" to str(house.localDay(now - offset.toDouble() * 86_400_000)),
-                        "load_wh" to num(l.load), "pv_wh" to num(l.pv), "import_wh" to num(l.imp),
-                        "export_wh" to num(l.exp), "bat_charged_wh" to num(l.charged), "bat_discharged_wh" to num(l.discharged),
-                    )
-                }
-                200 to obj("days" to arr(rows))
-            }
+            "GET" to "/api/energy/daily" -> dailyEnergy(query, now)
             "GET" to "/api/savings/daily" -> {
                 val days = max(1, min(90, query["days"].orDefault("7").toIntOrNull() ?: 7))
                 200 to savingsAnswer(days = days, nowMs = now)
@@ -922,7 +922,7 @@ public class SimulatedBox(
                 val since = query["since"].orDefault("").toDoubleOrNull() ?: (until - 86_400_000)
                 200 to obj(
                     "scope" to str("system"), "since_ms" to num(since), "until_ms" to num(until), "truncated" to flag(false),
-                    "points" to arr(carEnergyRows(sinceMs = since, untilMs = until)),
+                    "points" to arr(carEnergyRows(sinceMs = since, untilMs = until, bucketMs = bucketMs(query["bucket"]))),
                 )
             }
             "GET" to "/api/mpc/plan" -> {

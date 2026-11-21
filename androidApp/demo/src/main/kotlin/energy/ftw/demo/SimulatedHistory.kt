@@ -318,24 +318,33 @@ internal fun SimulatedBox.mpcActions(): List<JsonElement> = house.plan(nowMs = s
 }
 
 /** The ledger's rows for the car, an hour at a time. */
-internal fun SimulatedBox.carEnergyRows(sinceMs: Double, untilMs: Double): List<JsonElement> {
-    val rows = mutableListOf<JsonElement>()
+internal fun SimulatedBox.carEnergyRows(sinceMs: Double, untilMs: Double, bucketMs: Double = 3_600_000.0): List<JsonElement> {
+    val byStart = sortedMapOf<Double, Double>()
     var t = floor(sinceMs / 3_600_000) * 3_600_000
     val now = scheduler.nowMs
     while (t < untilMs) {
         var wh = 0.0
-        for (m in 0 until 12) {
-            val b = house.bucket(t + m * SimulatedHouse.bucketMs, nowMs = now)
-            if (b != null) wh += b.ev * SimulatedHouse.bucketMs / 3_600_000
+        if (house.bucket(t, nowMs = now) == null && t <= now) {
+            // Before the made-up past: the nights the car charged, as far
+            // back as the box has kept.
+            if (now - t <= RECORDED_DAYS * 86_400_000.0) wh = house.pastCarW(t + 1_800_000)
+        } else {
+            for (m in 0 until 12) {
+                val b = house.bucket(t + m * SimulatedHouse.bucketMs, nowMs = now)
+                if (b != null) wh += b.ev * SimulatedHouse.bucketMs / 3_600_000
+            }
         }
-        if (wh > 0) {
-            rows += obj(
-                "schema_version" to num(1), "asset_id" to str("system"), "flow" to str("vehicle_charge"),
-                "bucket_start_ms" to num(t), "bucket_len_ms" to num(3_600_000), "energy_wh" to num(wh.rounded()),
-                "source" to str("meter"), "quality" to str("measured"), "provenance" to str("driver"), "sample_count" to num(12),
-            )
-        }
+        // Core's grid: buckets of the asked length from `since`.
+        val start = if (bucketMs <= 3_600_000) t else sinceMs + floor((t - sinceMs) / bucketMs) * bucketMs
+        if (wh > 0) byStart[start] = (byStart[start] ?: 0.0) + wh
         t += 3_600_000
     }
-    return rows
+    return byStart.map { (start, wh) ->
+        obj(
+            "schema_version" to num(1), "asset_id" to str("system"), "flow" to str("vehicle_charge"),
+            "bucket_start_ms" to num(start), "bucket_len_ms" to num(max(bucketMs, 3_600_000.0)), "energy_wh" to num(wh.rounded()),
+            "source" to str("meter"), "quality" to str("measured"), "provenance" to str("driver"), "sample_count" to num(12),
+        )
+    }
 }
+

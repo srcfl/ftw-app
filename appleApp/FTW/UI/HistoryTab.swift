@@ -1,31 +1,53 @@
 import FTWKit
 import SwiftUI
 
-/// History, the third tab: what the home did today, as the box recorded
-/// it. What it saved first, as the savings view's hero; then a row per
-/// node with the day's energy in its own words and the shape of the day so
-/// far, each a door into that node's day. Dated, never live: the rows read
-/// the five-minute tiles the node views draw, and the foot says where they
-/// end. Nothing here asks the box on a timer; the tiles come as the node
-/// views' do, when the five minutes turn.
+/// History, the third tab: what the home did, as the box recorded it. A
+/// header picks Today, the last seven days or a calendar month (HannesB,
+/// 21 Nov 2026; Fredrik chose these three first). What it saved first, as
+/// the savings view's hero; then a row per node with the period's energy in
+/// its own words, each a door into that node's day. Today draws the day's
+/// line from the five-minute tiles the node views draw; Week and Month a
+/// bar per day from the box's daily ledger. Dated, never live: the foot
+/// says where the figures end. Nothing here asks the box on a timer.
 struct HistoryTabView: View {
     let home: HomeModels
     let zoom: Namespace.ID
     @State private var visible = false
     @State private var carAsked = false
+    @State private var monthAsked = false
+    @State private var restored = false
 
     private var hasCharger: Bool { !home.loadpoints.points.isEmpty }
 
+    static let key = "ftw.history.span"
+
+    /// The last choice on this phone; debug builds take `-FTWHistorySpan
+    /// month` and `-FTWHistoryMonthsBack 1`, for screenshots.
+    static var remembered: HistorySpan {
+        #if DEBUG
+        if let asked = UserDefaults.standard.string(forKey: "FTWHistorySpan").flatMap(HistorySpan.init(rawValue:)) { return asked }
+        #endif
+        return UserDefaults.standard.string(forKey: key).flatMap(HistorySpan.init(rawValue:)) ?? .today
+    }
+
     var body: some View {
+        let periods = home.nodes.periods
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                SpanPicker(periods: periods)
+                    .padding(.bottom, 20)
                 HistorySavings(home: home, zoom: zoom)
-                    .padding(.bottom, 24)
-                Kicker(L("Today"))
-                    .padding(.bottom, 2)
-                DayRows(home: home, zoom: zoom)
-                DayFoot(history: home.nodes.history, minuteMs: home.site.minuteMs)
-                    .padding(.top, 10)
+                    .padding(.bottom, 20)
+                PeriodHeader(periods: periods, nowMs: home.site.minuteMs)
+                if periods.span == .today {
+                    DayRows(home: home, zoom: zoom)
+                    DayFoot(history: home.nodes.history, minuteMs: home.site.minuteMs)
+                        .padding(.top, 10)
+                } else {
+                    PeriodRowsView(home: home, zoom: zoom)
+                    PeriodFoot(periods: periods, minuteMs: home.site.minuteMs)
+                        .padding(.top, 10)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -35,9 +57,17 @@ struct HistoryTabView: View {
         .scrollBounceBehavior(.basedOnSize)
         .background(Theme.ground)
         .onAppear {
+            if !restored {
+                restored = true
+                periods.span = Self.remembered
+                #if DEBUG
+                for _ in 0..<max(0, UserDefaults.standard.integer(forKey: "FTWHistoryMonthsBack")) { periods.step(-1) }
+                #endif
+            }
             home.nodes.history.activate()
             home.savings.activate()
             home.prices.activate()
+            periods.activate()
             visible = true
             LaunchClock.mark("first content")
         }
@@ -45,20 +75,92 @@ struct HistoryTabView: View {
             home.nodes.history.deactivate()
             home.savings.deactivate()
             home.prices.deactivate()
+            periods.deactivate()
             visible = false
         }
+        .onChange(of: periods.span) { _, now in UserDefaults.standard.set(now.rawValue, forKey: Self.key) }
         // The car's ledger, once the box has said the home has a charger:
         // the chargers can arrive after the tab appears.
         .onChange(of: visible && hasCharger, initial: true) { _, want in
+            periods.withCar = hasCharger
             guard want != carAsked else { return }
             carAsked = want
             if want { home.nodes.carEnergy.activate() } else { home.nodes.carEnergy.deactivate() }
         }
+        // The month so far's savings, while Month shows this month.
+        .onChange(of: visible && periods.span == .month, initial: true) { _, want in
+            guard want != monthAsked else { return }
+            monthAsked = want
+            if want { home.savings.activate(month: true) } else { home.savings.deactivate(month: true) }
+        }
+    }
+}
+
+/// Today · Week · Month, in the thumb's reach over everything it changes.
+private struct SpanPicker: View {
+    let periods: PeriodEnergyModel
+
+    var body: some View {
+        Picker(L("Period"), selection: Binding(get: { periods.span }, set: { periods.span = $0 }).animation(.easeInOut(duration: 0.2))) {
+            ForEach(HistorySpan.allCases, id: \.self) { Text($0.label).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("history.span")
+    }
+}
+
+/// Over the rows: what they tell. "TODAY", "15–21 NOV · SO FAR", or the
+/// month with the arrows that step it, as a calendar's month header does:
+/// back no further than the box serves, on no further than this month. One
+/// height for all three, so the rows never move when the span does.
+private struct PeriodHeader: View {
+    let periods: PeriodEnergyModel
+    let nowMs: Double
+
+    var body: some View {
+        let title = periods.period(nowMs: nowMs)?.title(nowMs: nowMs, calendar: periods.calendar) ?? L("Today")
+        HStack(spacing: 0) {
+            Kicker(title)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if periods.span == .month {
+                let steps = periods.steps
+                StepButton(symbol: "chevron.left", label: L("Previous month"), enabled: steps.back) { periods.step(-1) }
+                    .accessibilityIdentifier("history.month.back")
+                StepButton(symbol: "chevron.right", label: L("Next month"), enabled: steps.forward) { periods.step(1) }
+                    .accessibilityIdentifier("history.month.forward")
+            }
+        }
+        .frame(minHeight: 36)
+    }
+}
+
+private struct StepButton: View {
+    let symbol: String
+    let label: String
+    let enabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(enabled ? Theme.ink : Theme.ink3.opacity(0.5))
+                .frame(width: 44, height: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .accessibilityLabel(label)
     }
 }
 
 /// "18,40 kr", "Saved yesterday", into the savings view. A day's saving
-/// is said once the day is over.
+/// is said once the day is over; Week says the last seven days and Month
+/// the month so far, as the savings view does.
 private struct HistorySavings: View {
     let home: HomeModels
     let zoom: Namespace.ID
@@ -66,7 +168,9 @@ private struct HistorySavings: View {
     @ScaledMetric(relativeTo: .title2) private var unitSize: CGFloat = 20
 
     var body: some View {
-        let glance = SavingsGlance.make(period: .day, answer: home.savings.week, problem: home.savings.problem, nowMs: home.site.minuteMs, currency: home.prices.currency)
+        let periods = home.nodes.periods
+        let glance = SavingsGlance.history(periods.span, month: periods.shownMonth, current: periods.currentMonth, week: home.savings.week, monthSoFar: home.savings.month,
+                                           problem: home.savings.problem, nowMs: home.site.minuteMs, currency: home.prices.currency)
         let r = glance.reading
         NavigationLink(value: HomeRoute.savings) {
             HStack(alignment: .center, spacing: 12) {
@@ -239,6 +343,9 @@ private struct DayRow: View, Equatable {
         case line([Point?])
         /// The car's hours from the box's energy ledger.
         case bars([Bar])
+        /// A bar per day of a week or a month, from the box's daily
+        /// ledger, on a scale of `topWh`.
+        case days([PeriodRow.Bar], topWh: Double)
     }
 
     struct Day: Equatable {
@@ -250,6 +357,8 @@ private struct DayRow: View, Equatable {
         var spark: Spark
         /// How far the day has got, 0 to 1.
         var elapsed: Double
+        /// A week's or a month's row: it opens the node's view on today.
+        var period = false
 
         static func waiting(_ node: EnergyNode) -> Day {
             Day(node: node, line: DayWords.shape(node), note: nil, known: false, spark: .none, elapsed: 0)
@@ -306,7 +415,7 @@ private struct DayRow: View, Equatable {
         .accessibilityLabel(day.node.title)
         // The redacted shape is not a value.
         .accessibilityValue(day.known ? [day.line, day.note].compactMap { $0 }.joined(separator: ", ") : L("Not read yet"))
-        .accessibilityHint(L("Opens this day's chart."))
+        .accessibilityHint(day.period ? L("Opens today's chart.") : L("Opens this day's chart."))
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -330,17 +439,21 @@ private struct DaySpark: View {
             axis.move(to: CGPoint(x: 0, y: base))
             axis.addLine(to: CGPoint(x: size.width, y: base))
             g.stroke(axis, with: .color(Theme.ink.opacity(scheme == .dark ? 0.16 : 0.12)), lineWidth: 1)
-            for quarter in 1...3 {
-                let x = size.width * CGFloat(quarter) / 4
-                var hour = Path()
-                hour.move(to: CGPoint(x: x, y: 0))
-                hour.addLine(to: CGPoint(x: x, y: size.height))
-                g.stroke(hour, with: .color(Theme.ink.opacity(scheme == .dark ? 0.08 : 0.06)), style: StrokeStyle(lineWidth: 1, dash: [1, 3]))
+            if case .days = spark {} else {
+                for quarter in 1...3 {
+                    let x = size.width * CGFloat(quarter) / 4
+                    var hour = Path()
+                    hour.move(to: CGPoint(x: x, y: 0))
+                    hour.addLine(to: CGPoint(x: x, y: size.height))
+                    g.stroke(hour, with: .color(Theme.ink.opacity(scheme == .dark ? 0.08 : 0.06)), style: StrokeStyle(lineWidth: 1, dash: [1, 3]))
+                }
             }
             let look = NodeChartLook.look(node)
             switch spark {
             case .none:
                 break
+            case .days(let days, let top):
+                Self.drawDays(days, top: top, in: &g, size: size, base: base, twoWay: twoWay, look: look, dark: scheme == .dark)
             case .bars(let bars):
                 let top = max(1_000, bars.map(\.wh).max() ?? 0)
                 for b in bars where b.wh > 0 {
@@ -392,6 +505,148 @@ private struct DaySpark: View {
                 g.stroke(tick, with: .color(Theme.ink3), lineWidth: 1)
             }
         }
+    }
+}
+
+extension DaySpark {
+    /// A bar per day, in the three tenses' grammar: a day that is over is
+    /// the box's measure, solid; one it recorded in part is fainter; today
+    /// is hatched, energy on its way to a whole day; a day the box has no
+    /// record of is a dotted baseline; a day still to come is empty. The
+    /// battery's charging and the grid's buying stand over the line, their
+    /// other way hangs under it. Never a glow: a day is never live.
+    static func drawDays(_ days: [PeriodRow.Bar], top: Double, in g: inout GraphicsContext, size: CGSize, base: CGFloat, twoWay: Bool, look: TraceLook, dark: Bool) {
+        guard !days.isEmpty else { return }
+        let slot = size.width / CGFloat(days.count)
+        let gap: CGFloat = slot > 8 ? 2 : 1
+        // A week's few days stand apart as bars; a month's sit close.
+        let w = max(1, slot > 12 ? min(22, slot * 0.6) : slot - gap)
+        let reach = twoWay ? size.height / 2 - 1.5 : size.height - 2
+        for (i, d) in days.enumerated() {
+            let x = CGFloat(i) * slot + (slot - w) / 2
+            switch d.kind {
+            case .ahead:
+                continue
+            case .unrecorded:
+                var dots = Path()
+                dots.move(to: CGPoint(x: x, y: base))
+                dots.addLine(to: CGPoint(x: x + w, y: base))
+                g.stroke(dots, with: .color(Theme.ink3), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0.5, 3]))
+            case .waiting:
+                g.fill(Path(CGRect(x: x, y: 0, width: w, height: size.height)), with: .color(Theme.ink.opacity(dark ? 0.035 : 0.025)))
+            case .measured, .gaps, .soFar:
+                for (wh, up) in [(d.inWh, true), (d.outWh, false)] where wh > 0 {
+                    let h = max(1.5, reach * CGFloat(min(1, wh / top)))
+                    // The two ways part at the line, so one never reads as the other.
+                    let rect = CGRect(x: x, y: up ? base - h - 0.5 : base + 0.5, width: w, height: h)
+                    let color = up ? look.up : look.down
+                    let bar = Path(roundedRect: rect, cornerRadius: min(1.5, w / 3))
+                    switch d.kind {
+                    case .soFar:
+                        g.fill(bar, with: .color(color.opacity(dark ? 0.22 : 0.16)))
+                        var hatch = Path()
+                        var t = -rect.height
+                        while t < rect.width {
+                            hatch.move(to: CGPoint(x: rect.minX + t, y: rect.maxY))
+                            hatch.addLine(to: CGPoint(x: rect.minX + t + rect.height, y: rect.minY))
+                            t += 3.5
+                        }
+                        var clipped = g
+                        clipped.clip(to: bar)
+                        clipped.stroke(hatch, with: .color(color.opacity(0.9)), lineWidth: 1)
+                    case .gaps:
+                        g.fill(bar, with: .color(color.opacity(0.4)))
+                    default:
+                        g.fill(bar, with: .color(color.opacity(0.85)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Week's and Month's rows: one per node, in Today's order, from the box's
+/// daily ledger. Reads the model and the minute; each row is a value.
+private struct PeriodRowsView: View {
+    let home: HomeModels
+    let zoom: Namespace.ID
+
+    var body: some View {
+        let site = home.site
+        let nodes = NowFlow.nodes(fields: site.session.fields, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
+        PeriodList(nodes: DayRows.order.filter { nodes.contains($0) }, home: home, zoom: zoom)
+            .equatable()
+    }
+}
+
+private struct PeriodList: View, Equatable {
+    let nodes: [EnergyNode]
+    let home: HomeModels
+    let zoom: Namespace.ID
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.nodes == b.nodes }
+
+    var body: some View {
+        let periods = home.nodes.periods
+        let now = home.site.minuteMs
+        if let period = periods.period(nowMs: now) {
+            VStack(spacing: 0) {
+                ForEach(Array(nodes.enumerated()), id: \.element) { i, node in
+                    if i > 0 { Divider().overlay(Theme.line).padding(.leading, DayRow.indent) }
+                    NavigationLink(value: HomeRoute.day(node)) {
+                        DayRow(day: Self.day(periods.row(node, period: period, nowMs: now)))
+                            .equatable()
+                    }
+                    .buttonStyle(.plain)
+                    .matchedTransitionSource(id: HomeRoute.day(node), in: zoom)
+                    .accessibilityIdentifier("history.node.\(node.rawValue)")
+                }
+                PeriodAxis(labels: period.axis(calendar: periods.calendar), count: period.days.count)
+                    .padding(.leading, DayRow.indent)
+            }
+        }
+    }
+
+    static func day(_ row: PeriodRow) -> DayRow.Day {
+        DayRow.Day(node: row.node, line: row.line, note: row.note, known: row.known, spark: .days(row.bars, topWh: row.topWh), elapsed: 0, period: true)
+    }
+}
+
+/// The days under the strips, each label under its own bar.
+private struct PeriodAxis: View {
+    let labels: [HistoryPeriod.AxisLabel]
+    let count: Int
+
+    var body: some View {
+        GeometryReader { geo in
+            let slot = geo.size.width / CGFloat(max(count, 1))
+            ForEach(labels, id: \.index) { label in
+                Text(verbatim: label.text)
+                    .font(Theme.mono())
+                    .foregroundStyle(Theme.ink3)
+                    .fixedSize()
+                    .position(x: (CGFloat(label.index) + 0.5) * slot, y: geo.size.height / 2)
+            }
+        }
+        .frame(height: 16)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityHidden(true)
+    }
+}
+
+/// `AS OF 14:35` for today's figures, or what happens now. A period that
+/// is over says nothing: its days never change.
+private struct PeriodFoot: View {
+    let periods: PeriodEnergyModel
+    let minuteMs: Double
+
+    var body: some View {
+        let text = periods.problem(nowMs: minuteMs) ?? periods.period(nowMs: minuteMs).flatMap { periods.asOf($0, nowMs: minuteMs) }
+        Text(text ?? " ")
+            .font(Theme.mono())
+            .tracking(0.5)
+            .foregroundStyle(Theme.ink3)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
