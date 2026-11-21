@@ -354,6 +354,9 @@ The rules below put these into practice.
   it gives. The dial's tick ends in magenta as far as that goes; on the
   strip and the lanes a quarter is magenta when most of the battery's
   power leaves the home, and the legend names it while the plan sells.
+  The plan widget's lanes and the watch's plan complication follow the
+  same rule (`PlanGlance.Moment.sold`, `PlanDial.soldShare`), and the
+  complication gives in gold, as the dial does.
 - **A price stands on zero.** Erik, 1 Nov 2026: the strip that put the
   window's cheapest at its floor made 450 against 550 öre look five times
   dearer. Every price bar, tick and glyph reads one `PriceScale`: zero at
@@ -378,7 +381,10 @@ The rules below put these into practice.
   its colour; the window's dearest and cheapest price stand over their
   bars (Erik and xorath, 21 Nov 2026: the chart Now's price opens was grey
   where the strip showed the plan, and elklocka marks the day's high and
-  low). A switch that is
+  low). The price widget and the watch's price page colour their bars by
+  the same rule (`PriceChart.PlanKinds`) while the kept plan still says
+  what happens (`PlanGlance.fresh`, an hour), then go back to ink by level
+  (Fredrik, 21 Nov 2026: the widgets and the watch had missed it). A switch that is
   on shows the live green (`OnSwitch`), since an ink track under a white
   knob looked the same as off. Every chart that shows it says which, and a box that
   does not send its rate gets the price the phone has, under its own name.

@@ -67,9 +67,11 @@ struct PriceTimeline: TimelineProvider {
         let reader = CacheReader.shared()
         let read = reader.flatMap { r in r.latestSiteID(PriceEntry.self).flatMap { r.read(PriceEntry.self, siteId: $0) } }
         if reader == nil { log.error("price widget: no App Group, nothing to read") }
+        // The same home's plan, so the bars take its colours while it holds.
+        let plan = read.flatMap { p in reader?.read(PlanEntry.self, siteId: p.record.siteId) }
         // The price the app shows, as chosen in Settings or over the chart.
         let shown = PriceShown.stored(in: PriceShown.defaults)
-        return PriceGlance.moments(read, shown: shown, nowMs: now.timeIntervalSince1970 * 1000)
+        return PriceGlance.moments(read, shown: shown, plan: plan, nowMs: now.timeIntervalSince1970 * 1000)
             .map { PriceWidgetEntry(date: Date(timeIntervalSince1970: $0.atMs / 1000), moment: $0) }
     }
 

@@ -44,6 +44,72 @@ class PriceGlanceTests {
 
     private fun en(block: () -> Unit) = Words.withLanguage(Words.Language.EN, block)
 
+    // The plan's colours
+
+    /**
+     * A plan read at [readAtMs]: the battery charges 14–16, discharges
+     * 17–19 and the home sells most of it 18–19; the car charges 22–23.
+     */
+    private fun plan(readAtMs: Double, srcState: SourceState = SourceState.LIVE): CacheRead<PlanEntry> {
+        val quarter = HOUR_MS / 4
+        val battery = (0 until 48).map { i ->
+            val t = at(12, 13) + i * quarter
+            val h = Instant.ofEpochMilli(t.toLong()).atZone(zone).hour
+            val w = if (h == 14 || h == 15) 3_000.0 else if (h == 17 || h == 18) -2_000.0 else 0.0
+            PlanEntry.Slot(startMs = t, durationMs = quarter, batteryW = w, reason = "idle", gridW = if (h == 18) -1_800.0 else 0.0)
+        }
+        val charge = PlanEntry.Charge(loadpointID = "garage", fromMs = at(12, 22), toMs = at(12, 23), energyWh = 10_000.0, targetPct = 80.0)
+        val entry = PlanEntry(battery = battery, charges = listOf(charge), prices = emptyList(), currency = "SEK", boxStale = false)
+        return CacheRead(CacheRecord(siteId = "home", carrier = CarrierKind.RELAY, srcState = srcState, readAtMs = readAtMs, value = entry), CacheOrigin.APP)
+    }
+
+    /**
+     * The widget's bars take the colour of what the plan does then, by
+     * the price view's rule (Fredrik, 21 Nov 2026: the widgets and the
+     * watch had missed it): each bar from now, and each hour of the
+     * block strip. The slot now is in keeps its ink.
+     */
+    @Test
+    fun theBarsTakeThePlansColours() {
+        val m = PriceGlance.moment(read(slots(at(12, 0), 48), readAtMs = at(12, 13, 5)), plan = plan(readAtMs = at(12, 13)), atMs = at(12, 13, 30), zone = zone)
+        fun kind(ms: Double): PriceChart.Planned? = m.curve.indexOfFirst { it.startMs == ms }.takeIf { it >= 0 }?.let { m.curvePlanned[it] }
+        assertNotNull(m.plan)
+        assertEquals(m.curve.size, m.curvePlanned.size)
+        assertEquals(at(12, 13), m.curve.firstOrNull()?.startMs)
+        assertNull(kind(at(12, 13)))
+        assertEquals(PriceChart.Planned.STORES, kind(at(12, 14)))
+        assertEquals(PriceChart.Planned.STORES, kind(at(12, 15)))
+        assertNull(kind(at(12, 16)))
+        assertEquals(PriceChart.Planned.GIVES, kind(at(12, 17)))
+        assertEquals(PriceChart.Planned.SELLS, kind(at(12, 18)))
+        assertEquals(PriceChart.Planned.CAR, kind(at(12, 22)))
+        val s = PriceChart.Planned.STORES
+        assertEquals(listOf(null, s, s, null, PriceChart.Planned.GIVES, PriceChart.Planned.SELLS, null, null, null, PriceChart.Planned.CAR, null, null), m.hours.map { it.planned })
+    }
+
+    /**
+     * A plan an hour old says nothing about now, so the bars go back to
+     * ink by level, and the timeline has a moment where that happens. A
+     * plan the box could not make colours nothing.
+     */
+    @Test
+    fun anOldPlanLeavesTheBarsInInk() {
+        val made = at(12, 13, 10)
+        val prices = read(slots(at(12, 0), 48), readAtMs = at(12, 13, 5))
+        val moments = PriceGlance.moments(prices, plan = plan(readAtMs = made), nowMs = at(12, 13, 30), zone = zone)
+        assertEquals(true, moments.firstOrNull()?.curvePlanned?.contains(PriceChart.Planned.STORES))
+        val turn = moments.firstOrNull { it.atMs == made + PlanGlance.STALE_AFTER_MS }
+        assertNotNull(turn)
+        assertNull(turn.plan)
+        assertTrue(turn.curvePlanned.isEmpty())
+        assertTrue(turn.hours.all { it.planned == null })
+        val stale = PriceGlance.moment(prices, plan = plan(readAtMs = made, srcState = SourceState.STALE), atMs = at(12, 13, 30), zone = zone)
+        assertNull(stale.plan)
+        assertTrue(stale.curvePlanned.isEmpty())
+        // Without a plan the widget draws as before.
+        assertTrue(PriceGlance.moment(prices, atMs = at(12, 13, 30), zone = zone).hours.all { it.planned == null })
+    }
+
     // The timeline
 
     @Test

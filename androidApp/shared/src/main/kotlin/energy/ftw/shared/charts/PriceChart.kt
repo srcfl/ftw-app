@@ -115,6 +115,33 @@ public data class PriceChart(
     /** One part of the plan's line, with what it says the battery does. */
     public data class PlanPart(val kind: Planned, val text: String)
 
+    /**
+     * What a plan does in a stretch of time, by the strip's rules: the
+     * battery before the car. The chart's bars, the price widget's and the
+     * watch's all take their colour from it, so they never differ.
+     */
+    public class PlanKinds(plan: PlanEntry) {
+        internal val battery: List<PlanEntry.Slot> = plan.battery.orEmpty().sortedBy { it.startMs }
+        internal val charges: List<PlanEntry.Charge> = plan.charges
+
+        /**
+         * What the plan does in `from..<to`: the battery stores, gives or
+         * sells, else the car charges. Null where it does neither.
+         */
+        public fun kind(from: Double, to: Double): Planned? {
+            val a = from
+            val b = to
+            if (!(b > a)) return null
+            val s = PriceChart.covering(battery, a, b)
+            return when {
+                s != null && s.batteryW > PlanGlance.IDLE_W -> Planned.STORES
+                s != null && s.batteryW < -PlanGlance.IDLE_W -> if (s.sells) Planned.SELLS else Planned.GIVES
+                charges.any { it.fromMs < b && it.toMs > a } -> Planned.CAR
+                else -> null
+            }
+        }
+    }
+
     /** An hour label on the time axis. */
     public data class Tick(val ms: Double, val label: String)
 
@@ -203,18 +230,10 @@ public data class PriceChart(
             // the car.
             val planned = arrayOfNulls<Planned>(count).toMutableList()
             if (plan != null) {
-                val battery = plan.battery.orEmpty().sortedBy { it.startMs }
+                val kinds = PlanKinds(plan)
                 for (i in 0 until count) {
                     if (!(grid.endMs(i) > nowMs)) continue
-                    val a = max(grid.startMs(i), nowMs)
-                    val b = grid.endMs(i)
-                    val s = covering(battery, a, b)
-                    planned[i] = when {
-                        s != null && s.batteryW > PlanGlance.IDLE_W -> Planned.STORES
-                        s != null && s.batteryW < -PlanGlance.IDLE_W -> if (s.sells) Planned.SELLS else Planned.GIVES
-                        plan.charges.any { it.fromMs < b && it.toMs > a } -> Planned.CAR
-                        else -> null
-                    }
+                    planned[i] = kinds.kind(from = max(grid.startMs(i), nowMs), to = grid.endMs(i))
                 }
             }
             val high = if (hi > lo) minor.indexOfFirst { it == hi } else null

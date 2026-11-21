@@ -1,10 +1,12 @@
 package energy.ftw.shared
 
+import energy.ftw.shared.charts.PriceChart
 import energy.ftw.shared.charts.ZoneClock
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.max
 
 /**
  * What a price widget shows at one moment, read from the cached prices and
@@ -104,6 +106,14 @@ public object PriceGlance {
         val asOfText: String?,
         /** The zone the clock in this moment is read in. */
         val timeZone: ZoneId,
+        /**
+         * The plan while it still says what happens now
+         * ([PlanGlance.fresh]), so the bars take its colours as the price
+         * view's do. Null without one, or once it is old.
+         */
+        val plan: PlanEntry? = null,
+        /** Per bar of [curve], what that plan does then. Empty without it. */
+        val curvePlanned: List<PriceChart.Planned?> = emptyList(),
     ) {
         /** Whether the widget should go grey: no price for this moment. */
         public val isEmpty: Boolean get() = state != State.Price
@@ -126,9 +136,10 @@ public object PriceGlance {
 
     /**
      * The timeline: one moment now and one at every boundary ahead, the
-     * last where the prices end, in the price the phone shows.
+     * last where the prices end, in the price the phone shows, its bars
+     * in the colours of [plan] until that plan is old.
      */
-    public fun moments(read: CacheRead<PriceEntry>?, shown: PriceShown = PriceShown(), nowMs: Double, zone: ZoneId? = null): List<Moment> {
+    public fun moments(read: CacheRead<PriceEntry>?, shown: PriceShown = PriceShown(), plan: CacheRead<PlanEntry>? = null, nowMs: Double, zone: ZoneId? = null): List<Moment> {
         val tz = zone ?: householdZone(read?.value?.timeZone)
         if (read == null) return listOf(moment(null, atMs = nowMs, zone = tz))
         val chosen = shown.apply(read)
@@ -140,12 +151,14 @@ public object PriceGlance {
             edges.add(s.startMs)
             edges.add(s.startMs + s.durationMs)
         }
+        // The colours go when the plan turns old.
+        if (plan != null) edges.add(plan.record.readAtMs + PlanGlance.STALE_AFTER_MS)
         val ahead = edges.filter { it > nowMs }.sorted()
-        return (listOf(nowMs) + ahead).map { moment(chosen, slots, included, it, tz) }
+        return (listOf(nowMs) + ahead).map { moment(chosen, slots, included, PlanGlance.fresh(plan, atMs = it), it, tz) }
     }
 
     /** The widget at one moment. */
-    public fun moment(read: CacheRead<PriceEntry>?, shown: PriceShown = PriceShown(), atMs: Double, zone: ZoneId? = null): Moment {
+    public fun moment(read: CacheRead<PriceEntry>?, shown: PriceShown = PriceShown(), plan: CacheRead<PlanEntry>? = null, atMs: Double, zone: ZoneId? = null): Moment {
         val tz = zone ?: householdZone(read?.value?.timeZone)
         if (read == null) {
             return Moment(
@@ -157,7 +170,7 @@ public object PriceGlance {
         }
         val chosen = shown.apply(read)
         val slots = usable(chosen.value.prices)
-        return moment(chosen, slots, included(slots, shown, chosen.value.prices.vatPermille), atMs, tz)
+        return moment(chosen, slots, included(slots, shown, chosen.value.prices.vatPermille), PlanGlance.fresh(plan, atMs = atMs), atMs, tz)
     }
 
     /**
@@ -173,7 +186,7 @@ public object PriceGlance {
         PriceShown.Kind.TOTAL_WITH_VAT -> if (vatPermille == null) included(slots) else Included.GRID_FEE_AND_VAT
     }
 
-    private fun moment(read: CacheRead<PriceEntry>, slots: List<PriceSlot>, included: Included, t: Double, zone: ZoneId): Moment {
+    private fun moment(read: CacheRead<PriceEntry>, slots: List<PriceSlot>, included: Included, plan: PlanEntry?, t: Double, zone: ZoneId): Moment {
         val prices = read.value.prices
         val unit = PriceUnits.unit(prices.currency)
         val current = slots.firstOrNull { t >= it.startMs && t < it.startMs + it.durationMs }
@@ -203,6 +216,15 @@ public object PriceGlance {
             is State.Ended -> if (slots.isEmpty()) GlanceWord.OPEN_TO_SEE.text else GlanceWord.NO_PRICES_AFTER.format(clock.at(state.lastMs, asEnd = true, from = t))
         }
 
+        // What the plan does under each bar from now on, by the price
+        // view's rule.
+        val kinds = plan?.let { PriceChart.PlanKinds(it) }
+        val curvePlanned = kinds?.let { k -> curve.map { k.kind(from = max(it.startMs, t), to = it.endMs) } } ?: emptyList()
+        var hours = PriceBlocks.hours(curve, nowMs = t, count = STRIP_HOURS, clock = ZoneClock.of(zone))
+        if (kinds != null) {
+            hours = hours.map { it.copy(planned = kinds.kind(from = max(it.startMs, t), to = it.startMs + PriceBlocks.HOUR_MS)) }
+        }
+
         return Moment(
             atMs = t,
             state = state,
@@ -213,7 +235,7 @@ public object PriceGlance {
             current = current,
             cheapest = cheapest,
             curve = curve,
-            hours = PriceBlocks.hours(curve, nowMs = t, count = STRIP_HOURS, clock = ZoneClock.of(zone)),
+            hours = hours,
             meanMinor = mean,
             included = included,
             priceText = current?.let { Words.decimal(PriceStrip.text(it.totalMinor, prices.currency)) },
@@ -226,6 +248,8 @@ public object PriceGlance {
             fetchedText = GlanceWord.FETCHED.format(clock.at(read.record.readAtMs, asEnd = false, from = t)),
             asOfText = GlanceWord.AS_OF.format(clock.at(read.record.readAtMs, asEnd = false, from = t).uppercase(Locale.ROOT)),
             timeZone = zone,
+            plan = plan,
+            curvePlanned = curvePlanned,
         )
     }
 

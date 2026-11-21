@@ -27,6 +27,11 @@ public object PriceBlocks {
         val third: PriceChart.Third,
         /** The hour that holds now. */
         val current: Boolean,
+        /**
+         * What the plan does in the hour, for its bar's colour, as the
+         * price view has it ([PriceChart.PlanKinds]). Null without a plan.
+         */
+        val planned: PriceChart.Planned? = null,
     )
 
     /**

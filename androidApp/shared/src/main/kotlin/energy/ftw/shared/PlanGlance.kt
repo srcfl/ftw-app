@@ -354,10 +354,38 @@ public object PlanGlance {
         val story: List<Phrase>,
         /** The battery's planned level at the end of each slot ahead, for a ghost line over the lanes. Empty when the box did not say. */
         val levels: List<LevelPoint>,
+        /**
+         * Where most of what the battery gives leaves the home, up to
+         * [toMs]: the lanes draw it in the grid's colour, as Now's strip.
+         */
+        val sold: List<PlanEntry.Span> = emptyList(),
         /** The zone the clock in this moment is read in. */
         val timeZone: ZoneId,
     ) {
         public val isGrey: Boolean get() = state != State.PLAN
+
+        /**
+         * A run cut where the home starts and stops selling most of what
+         * the battery gives ([sold]), each part with whether it sells, so
+         * a lane draws gold and magenta as Now's strip.
+         */
+        public fun parts(e: Event): List<Part> {
+            val run = PlanEntry.Span(fromMs = e.startMs, toMs = max(e.startMs, e.endMs))
+            if (e.kind != Kind.DISCHARGE) return listOf(Part(run, sells = false))
+            val out = ArrayList<Part>()
+            var at = run.fromMs
+            for (s in sold) {
+                if (!(s.toMs > run.fromMs && s.fromMs < run.toMs)) continue
+                val lo = max(s.fromMs, at)
+                val hi = min(s.toMs, run.toMs)
+                if (!(hi > lo)) continue
+                if (lo > at) out.add(Part(PlanEntry.Span(fromMs = at, toMs = lo), sells = false))
+                out.add(Part(PlanEntry.Span(fromMs = lo, toMs = hi), sells = true))
+                at = hi
+            }
+            if (at < run.toMs) out.add(Part(PlanEntry.Span(fromMs = at, toMs = run.toMs), sells = false))
+            return out
+        }
 
         /** Waiting with nothing to say yet: the line is drawn as its shape. */
         public val placeholder: Boolean get() = state == State.WAITING && summary == PlanWord.READING.text
@@ -373,6 +401,9 @@ public object PlanGlance {
             return "$start–${clock.wall(e.endMs, asEnd = true).hm}"
         }
     }
+
+    /** One part of a run on a lane, and whether the home sells most of what the battery gives in it. */
+    public data class Part(val span: PlanEntry.Span, val sells: Boolean)
 
     /** The widget's timeline: one moment now, one at every start and end ahead, and one where the plan turns old. */
     public fun moments(read: CacheRead<PlanEntry>?, nowMs: Double, zone: ZoneId? = null): List<Moment> {
@@ -397,9 +428,26 @@ public object PlanGlance {
                 ageText = null, nextText = PlanWord.OPEN_TO_SEE.text, nextShorter = emptyList(), story = emptyList(), levels = emptyList(), timeZone = tz,
             )
         }
+        return moment(read.value, state(read, atMs), read.record.readAtMs, atMs, tz)
+    }
+
+    /**
+     * What a kept plan is at [atMs]: old an hour after it was read, and
+     * nothing to go by when the box could not plan.
+     */
+    internal fun state(read: CacheRead<PlanEntry>, atMs: Double): State {
         val old = atMs - read.record.readAtMs >= STALE_AFTER_MS
-        val state = if (read.value.boxStale || read.srcState == SourceState.STALE) State.BOX_STALE else if (old) State.OLD else State.PLAN
-        return moment(read.value, state, read.record.readAtMs, atMs, tz)
+        return if (read.value.boxStale || read.srcState == SourceState.STALE) State.BOX_STALE else if (old) State.OLD else State.PLAN
+    }
+
+    /**
+     * The kept plan while it still says what happens at [atMs], as the
+     * plan widget draws it in colour; null once it is old or the box could
+     * not plan. The price widget and the watch colour their bars by it.
+     */
+    public fun fresh(read: CacheRead<PlanEntry>?, atMs: Double): PlanEntry? {
+        if (read == null || state(read, atMs) != State.PLAN) return null
+        return read.value
     }
 
     /** Now's own reading, straight from the session: never old. [whole] looks over the whole plan rather than [HORIZON_MS], for the lanes. */
@@ -494,8 +542,33 @@ public object PlanGlance {
             story = if (state == State.PLAN || state == State.OLD) story(list, entry, t, clock, ongoingIsNow = state == State.PLAN) else emptyList(),
             levels = (entry.battery ?: emptyList()).filter { it.startMs + it.durationMs > t && it.startMs < end }
                 .mapNotNull { s -> s.levelPct?.let { LevelPoint(ms = s.startMs + s.durationMs, pct = it) } },
+            sold = sold(entry, fromMs = t, toMs = end),
             timeZone = zone,
         )
+    }
+
+    /**
+     * The stretches from [fromMs] to [toMs] in which most of what the
+     * battery gives leaves the home ([PlanEntry.Slot.sells]), touching
+     * slots joined.
+     */
+    internal fun sold(entry: PlanEntry, fromMs: Double, toMs: Double): List<PlanEntry.Span> {
+        val a = fromMs
+        val b = toMs
+        val out = ArrayList<PlanEntry.Span>()
+        for (s in (entry.battery ?: emptyList()).sortedBy { it.startMs }) {
+            if (!s.sells) continue
+            val lo = max(a, s.startMs)
+            val hi = min(b, s.startMs + s.durationMs)
+            if (!(hi > lo)) continue
+            val last = out.lastOrNull()
+            if (last != null && last.toMs >= lo) {
+                out[out.size - 1] = last.copy(toMs = max(last.toMs, hi))
+            } else {
+                out.add(PlanEntry.Span(fromMs = lo, toMs = hi))
+            }
+        }
+        return out
     }
 
     /**
