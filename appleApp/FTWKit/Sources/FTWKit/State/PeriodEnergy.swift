@@ -234,10 +234,15 @@ public final class PeriodEnergyModel {
     public private(set) var energy: [String: Held<DayEnergy>] = [:]
     /// What the car took each day, in Wh, from the box's ledger.
     public private(set) var car: [String: Held<Double>] = [:]
-    /// The oldest month the box can serve, once an answer has said: a
-    /// month it holds nothing for, or the reach of `?days=` on a box that
-    /// cannot name a month.
-    public private(set) var earliest: MonthKey?
+    /// The newest month the box answered with nothing in it: there is
+    /// nothing before it to step to. Kept in the file.
+    public private(set) var emptyMonth: MonthKey?
+    /// On a box that answered a month by name with other days, the oldest
+    /// month `?days=` reaches. Each month's answer is judged on its own, so
+    /// this holds only until a month comes back by name; never kept.
+    public private(set) var reachFloor: MonthKey?
+    /// The oldest month the box can serve, as far as its answers have said.
+    public var earliest: MonthKey? { [emptyMonth, reachFloor].compactMap { $0 }.max() }
     /// The box answered since launch: what is shown is not only the file.
     public private(set) var answered = false
 
@@ -251,17 +256,14 @@ public final class PeriodEnergyModel {
     @ObservationIgnored private var active = 0
     /// What the last ask could not do, for the period it was for.
     private var failure: (period: String, text: String)?
-    /// Whether the box reads `?month=`: Core 0.164 and later. Nil until a
-    /// past month has been asked for.
-    @ObservationIgnored private var monthsByName: Bool?
 
     struct File: Codable, Equatable {
         static let version = 1
         var version = File.version
         var energy: [String: Held<DayEnergy>]
         var car: [String: Held<Double>]
+        /// `emptyMonth`.
         var earliest: String?
-        var monthsByName: Bool?
     }
 
     public init(site: SiteModel) {
@@ -269,12 +271,11 @@ public final class PeriodEnergyModel {
         if let kept = site.keptFile(File.self, "periods"), kept.version == File.version {
             energy = kept.energy
             car = kept.car
-            earliest = kept.earliest.flatMap(MonthKey.init)
-            monthsByName = kept.monthsByName
+            emptyMonth = kept.earliest.flatMap(MonthKey.init)
         }
         site.keepFile("periods") { [weak self] () -> File? in
             guard let self, !self.energy.isEmpty || !self.car.isEmpty else { return nil }
-            return File(energy: self.energy, car: self.car, earliest: self.earliest?.description, monthsByName: self.monthsByName)
+            return File(energy: self.energy, car: self.car, earliest: self.emptyMonth?.description)
         }
         ask = LiveAsk(site: site, want: { [weak self] in self?.wanted() }, ask: { [weak self] in try await self?.load() })
     }
@@ -377,15 +378,17 @@ public final class PeriodEnergyModel {
             rows = try await daily(["days": String(p.begun.count - from)])
         } else {
             guard case .month(let m) = p.kind else { return }
-            rows = []
-            if monthsByName != false {
-                rows = try await daily(["month": m.description])
-                // A box from before 0.164 answers its last seven days.
-                monthsByName = rows.contains { $0.day.hasPrefix(m.description) }
-            }
-            if monthsByName == false {
+            rows = try await daily(["month": m.description])
+            if Self.isMonth(rows, m) {
+                reachFloor = nil
+            } else {
+                // A box from before Core 0.164 reads no month and answers
+                // its last seven days, which early in a month hold days of
+                // the month before. Only an answer wholly inside the month
+                // is the month; anything else asks by days, as far back as
+                // they reach.
                 let reach = reachable(nowMs: now)
-                earliest = max(earliest ?? reach, reach)
+                reachFloor = max(reachFloor ?? reach, reach)
                 guard m >= reach else {
                     throw BoxAPIError(code: "E_MONTH", help: NodeWords.text("Update FTW on your box to see months this far back."), status: nil)
                 }
@@ -398,9 +401,9 @@ public final class PeriodEnergyModel {
         if !rows.isEmpty { answered = true }
         // A month the box holds nothing for: nothing before it to step to.
         if case .month(let m) = p.kind, p.begun.allSatisfy({ energy[$0.key]?.value.empty ?? false }) {
-            earliest = max(earliest ?? m, m)
+            emptyMonth = max(emptyMonth ?? m, m)
         }
-        energy = Self.pruned(energy)
+        energy = Self.pruned(energy, keeping: Set(p.days.map(\.key)))
     }
 
     private func daily(_ query: [String: String]) async throws -> [DayEnergy] {
@@ -434,7 +437,7 @@ public final class PeriodEnergyModel {
         }
         // A day the ledger has no row for, the car took nothing.
         for d in asked { car[d.key] = Held(wh[d.key] ?? 0, atMs: site.nowMs) }
-        car = Self.pruned(car)
+        car = Self.pruned(car, keeping: Set(p.days.map(\.key)))
     }
 
     /// Days in a row of the same length, in order.
@@ -463,10 +466,17 @@ public final class PeriodEnergyModel {
     }
 
     /// The newest days only, so the file stays small however far back the
-    /// viewer steps.
-    nonisolated static func pruned<V: Codable & Equatable & Sendable>(_ held: [String: Held<V>]) -> [String: Held<V>] {
+    /// viewer steps, and the days on screen whatever their age: an older
+    /// month just opened must not lose the days it was asked for.
+    nonisolated static func pruned<V: Codable & Equatable & Sendable>(_ held: [String: Held<V>], keeping shown: Set<String> = []) -> [String: Held<V>] {
         guard held.count > keptDays else { return held }
-        let keep = Set(held.keys.sorted(by: >).prefix(keptDays))
+        let keep = Set(held.keys.sorted(by: >).prefix(keptDays)).union(shown)
         return held.filter { keep.contains($0.key) }
+    }
+
+    /// An answer that is the month asked for: every day inside it.
+    nonisolated static func isMonth(_ rows: [DayEnergy], _ month: MonthKey) -> Bool {
+        let prefix = month.description + "-"
+        return !rows.isEmpty && rows.allSatisfy { $0.day.hasPrefix(prefix) }
     }
 }

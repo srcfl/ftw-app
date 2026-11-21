@@ -73,7 +73,8 @@ extension SimulatedHouse {
             if b > 0, soc >= 0.98 { b = 0 }
             if b < 0, soc <= Self.minSoc { b = 0 }
             soc = max(0, min(1, soc + b * Self.bucketMs / 3_600_000 * (b > 0 ? 0.95 : 1 / 0.95) / batteryCapacityWh))
-            pastBuckets[t] = Bucket(grid: (base + ev + b + pv).rounded(), pv: pv, battery: b.rounded(), load: base + ev, ev: ev)
+            // Load is the house without the car, as Core's consumer use is.
+            pastBuckets[t] = Bucket(grid: (base + ev + b + pv).rounded(), pv: pv, battery: b.rounded(), load: base, ev: ev)
             t += Self.bucketMs
         }
     }

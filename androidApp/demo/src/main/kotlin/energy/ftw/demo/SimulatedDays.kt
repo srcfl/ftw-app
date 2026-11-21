@@ -6,6 +6,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import kotlin.math.max
 import kotlin.math.min
 
 // The demo box's days, as Core's `GET /api/energy/daily` gives them:
@@ -43,12 +44,12 @@ internal fun SimulatedBox.dailyEnergy(query: Map<String, String>, nowMs: Double)
         val startMs = day.atStartOfDay(zone).toInstant().toEpochMilli().toDouble()
         val endMs = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli().toDouble()
         val offset = ChronoUnit.DAYS.between(day, today).toInt()
-        dayRow(house.localDay(startMs), offset, min(nowMs, endMs) - startMs, nowMs)
+        dayRow(house.localDay(startMs), startMs, endMs, offset, min(nowMs, endMs) - startMs, nowMs)
     }
     return 200 to obj("days" to arr(rows), "tz" to str(zone.id))
 }
 
-private fun SimulatedBox.dayRow(day: String, offset: Int, periodMs: Double, nowMs: Double): JsonElement {
+private fun SimulatedBox.dayRow(day: String, startMs: Double, endMs: Double, offset: Int, periodMs: Double, nowMs: Double): JsonElement {
     if (offset > RECORDED_DAYS) {
         return obj(
             "day" to str(day), "coverage_ms" to num(0), "period_ms" to num(periodMs), "history_quality" to str("incomplete"),
@@ -56,7 +57,7 @@ private fun SimulatedBox.dayRow(day: String, offset: Int, periodMs: Double, nowM
             "bat_charged_wh" to JsonNull, "bat_discharged_wh" to JsonNull,
         )
     }
-    val l = house.ledger(dayOffset = offset, nowMs = nowMs)
+    val l = bucketDay(startMs, endMs, nowMs) ?: house.ledger(dayOffset = offset, nowMs = nowMs)
     val sunless = offset == DAY_WITHOUT_SUN
     return obj(
         "day" to str(day),
@@ -66,6 +67,41 @@ private fun SimulatedBox.dayRow(day: String, offset: Int, periodMs: Double, nowM
         "load_wh" to num(l.load), "pv_wh" to if (sunless) JsonNull else num(l.pv), "import_wh" to num(l.imp),
         "export_wh" to num(l.exp), "bat_charged_wh" to num(l.charged), "bat_discharged_wh" to num(l.discharged),
     )
+}
+
+/**
+ * A day the tiles cover, from midnight on: summed from the same five-minute
+ * buckets, rounded to the watt as the tiles carry them and closed ones
+ * only, as Core's day and its tiles come from one ledger. So today's bar
+ * under Week says what Today says. Null for a day older than the made-up
+ * past.
+ */
+internal fun SimulatedBox.bucketDay(startMs: Double, endMs: Double, nowMs: Double): SimulatedHouse.Ledger? {
+    if (house.bucket(startMs, nowMs) == null) return null
+    val step = SimulatedHouse.bucketMs
+    val h = step / 3_600_000
+    var load = 0.0
+    var pv = 0.0
+    var imp = 0.0
+    var exp = 0.0
+    var charged = 0.0
+    var discharged = 0.0
+    var t = startMs
+    while (t + step <= min(endMs, nowMs)) {
+        val b = house.bucket(t, nowMs)
+        if (b != null) {
+            val grid = b.grid.rounded()
+            val battery = b.battery.rounded()
+            load += max(0.0, b.load.rounded()) * h
+            pv += max(0.0, -b.pv.rounded()) * h
+            imp += max(0.0, grid) * h
+            exp += max(0.0, -grid) * h
+            charged += max(0.0, battery) * h
+            discharged += max(0.0, -battery) * h
+        }
+        t += step
+    }
+    return SimulatedHouse.Ledger(load, pv, imp, exp, charged, discharged)
 }
 
 /** Core's bucket: "1h", "24h", "1440m". */

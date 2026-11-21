@@ -217,7 +217,9 @@ native, and smooth enough to impress.
   first; its arrows go back to where the box's record begins and on to
   this month) draw a bar per day from the box's daily ledger
   (`GET /api/energy/daily`, the car from its energy ledger a day at a
-  time). Today's bar is hatched and the header says "so far"; a day with
+  time). Used is the house without the car in all three spans, as Core's
+  tiles and daily ledger both count it; the car has its own row. Today's
+  bar is hatched and the header says "so far"; a day with
   gaps is fainter and named; a day the box has no record of is a dotted
   baseline. A day the box answered once it was over is kept in
   `periods-<site>` and never asked for again; the open day is asked for by

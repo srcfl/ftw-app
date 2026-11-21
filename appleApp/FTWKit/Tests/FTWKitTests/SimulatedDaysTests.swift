@@ -54,6 +54,28 @@ import Testing
         #expect(days(b.dailyEnergy(query: ["month": "2026-09"], nowMs: Self.now)).count == 7)
     }
 
+    /// Today, and every day the tiles cover, comes from the tiles' own
+    /// buckets: the house without the car, as Core's consumer use and its
+    /// daily `load_wh` both are.
+    @Test func theDaysTheTilesCoverComeFromTheirBuckets() throws {
+        let b = box()
+        let today = try #require(days(b.dailyEnergy(query: ["days": "1"], nowMs: Self.now)).first)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = CarTextTests.stockholm
+        let midnight = cal.startOfDay(for: Date(timeIntervalSince1970: Self.now / 1000)).timeIntervalSince1970 * 1000
+        var load = 0.0
+        var t = midnight
+        while t + 300_000 <= Self.now {
+            if let x = b.house.bucket(t, nowMs: Self.now) { load += max(0, x.load.rounded()) / 12 }
+            t += 300_000
+        }
+        #expect(abs((today["load_wh"]?.number ?? -1) - load) < 0.001)
+        // 02:00, the car charging: the house's load holds none of it.
+        let night = try #require(b.house.bucket(midnight + 2 * 3_600_000, nowMs: Self.now))
+        #expect(night.ev > 0)
+        #expect(night.load < night.ev)
+    }
+
     /// The car's ledger in buckets of the asked length from `since`.
     @Test func theCarsLedgerKeepsTheAskedBucket() {
         let b = box()

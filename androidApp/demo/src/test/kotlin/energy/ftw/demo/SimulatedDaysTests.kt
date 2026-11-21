@@ -7,7 +7,10 @@ import energy.ftw.wire.support.number
 import energy.ftw.wire.support.string
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import java.time.Instant
 import java.time.ZoneId
+import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.roundToLong
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -66,6 +69,31 @@ class SimulatedDaysTests {
         b.readsMonths = false
         assertEquals("2026-10-28", days(b.dailyEnergy(mapOf("month" to "2026-09"), now)).last()["day"]?.string)
         assertEquals(7, days(b.dailyEnergy(mapOf("month" to "2026-09"), now)).size)
+    }
+
+    /**
+     * Today, and every day the tiles cover, comes from the tiles' own
+     * buckets: the house without the car, as Core's consumer use and its
+     * daily `load_wh` both are.
+     */
+    @Test
+    fun theDaysTheTilesCoverComeFromTheirBuckets() {
+        val b = box()
+        val today = days(b.dailyEnergy(mapOf("days" to "1"), now)).first()
+        val midnight = Instant.ofEpochMilli(now.toLong()).atZone(ZoneId.of("Europe/Stockholm")).toLocalDate()
+            .atStartOfDay(ZoneId.of("Europe/Stockholm")).toInstant().toEpochMilli().toDouble()
+        var load = 0.0
+        var t = midnight
+        while (t + 300_000 <= now) {
+            val x = b.house.bucket(t, now)
+            if (x != null) load += max(0.0, x.load.rounded()) / 12
+            t += 300_000
+        }
+        assertTrue(abs((today["load_wh"]?.number ?: -1.0) - load) < 0.001)
+        // 02:00, the car charging: the house's load holds none of it.
+        val night = assertNotNull(b.house.bucket(midnight + 2 * 3_600_000, now))
+        assertTrue(night.ev > 0)
+        assertTrue(night.load < night.ev)
     }
 
     /** The car's ledger in buckets of the asked length from `since`. */
