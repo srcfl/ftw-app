@@ -67,7 +67,7 @@ struct PlanDialCard: View {
             DialCentre(dial: dial, model: scrub, spoken: spoken)
         }
         .aspectRatio(1, contentMode: .fit)
-        .frame(maxWidth: 340)
+        .frame(maxWidth: StripPlace.mostDial)
         .frame(maxWidth: .infinity)
         // Where the dial is on the screen, for the page's touches: written
         // to a plain reference, so a scroll redraws nothing here.
