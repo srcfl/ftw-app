@@ -614,14 +614,23 @@ public class SimulatedBox(
                 result(cmdId, "applied", observed = house.manualHoldW ?: 0.0)
             }
             Contract.OP_LOADPOINT_BOOST -> {
+                // Core's own check, in its order, with its reasons: Charge now
+                // and a boost run together.
+                val reserve = (args["min_battery_soc_pct"]?.double ?: 30.0) / 100
+                val refusal = when {
+                    !house.carPluggedIn -> "vehicle_unplugged"
+                    house.surplusOnly -> "surplus_only"
+                    house.socFraction <= reserve -> "battery_reserve_reached"
+                    else -> null
+                }
                 if (args["cancel"]?.bool == true) {
                     house.boostUntilMs = null
                     house.lastBoostStop = "cancelled"
-                } else if (house.manualHoldW != null || house.surplusOnly) {
-                    result(cmdId, "rejected", error = "E_UNAVAILABLE" to listOf("op" to Cbor.Text(op)))
+                } else if (refusal != null) {
+                    result(cmdId, "rejected", error = "E_UNAVAILABLE" to listOf("op" to Cbor.Text(op), "reason" to Cbor.Text(refusal)))
                     return
                 } else {
-                    house.boostReserve = (args["min_battery_soc_pct"]?.double ?: 30.0) / 100
+                    house.boostReserve = reserve
                     house.boostUntilMs = scheduler.nowMs + (args["duration_s"]?.double ?: 3_600.0) * 1000
                 }
                 result(cmdId, "applied")
