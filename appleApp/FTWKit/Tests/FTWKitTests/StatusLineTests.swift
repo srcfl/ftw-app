@@ -388,12 +388,12 @@ import FTWShared
         // A small room: the floor, centred.
         let small = NowLayout(room: 300)
         #expect(small.flow == 232)
-        // An SE: 60 % of the room.
+        // A middle room: 60 % of the room, then the ground past the air.
         let se = NowLayout(room: 444)
-        #expect(abs(se.flow - 444 * 0.6) < 0.001)
-        // A Pro: 60 % of the room.
+        #expect(se.flow > 444 * 0.6)
+        #expect(abs(se.flow - (444 - se.grow - 2 * NowLayout.air)) < 0.001)
         let pro = NowLayout(room: 520)
-        #expect(abs(pro.flow - 520 * 0.6) < 0.001)
+        #expect(abs(pro.flow - (520 - pro.grow - 2 * NowLayout.air)) < 0.001)
         // A Pro Max reaches the cap: never more than 420 pt.
         let pm = NowLayout(room: 731)
         #expect(pm.flow == 420)
@@ -405,13 +405,13 @@ import FTWShared
         }
     }
 
-    /// What the flow leaves, the price row takes 60 % of, from 20 pt to
-    /// 140 pt, and never the gap the flow keeps from the plan.
+    /// What the flow's 60 % leaves, the price row takes 60 % of, from 20 pt
+    /// to 140 pt, and never the gap the flow keeps from the plan.
     @Test func thePriceRowGrowsWithTheGround() {
         let pm = NowLayout(room: 731)
         #expect(pm.price == 140)
         let se = NowLayout(room: 444)
-        #expect(abs(se.price - (444 - se.flow) * 0.6) < 0.001)
+        #expect(abs(se.price - (444 - 444 * 0.6) * 0.6) < 0.001)
         #expect(NowLayout(room: 2_000).price == 140)
         #expect(abs(NowLayout(room: 300).price - (300 - 232) * 0.6) < 0.001)
         #expect(NowLayout(room: 240).price == 20)
@@ -429,6 +429,26 @@ import FTWShared
             #expect(l.above >= 0 && l.flow > 0, "\(room)")
             #expect(l.price >= PlanStrip.leastPrice && l.price <= PlanStrip.mostPrice, "\(room)")
         }
+    }
+
+    /// Past 32 pt above the flow and below it, the ground goes to the flow
+    /// up to its cap, so the ring is as large as the page allows; the price
+    /// row keeps what it had (Fredrik, 21 Nov 2026).
+    @Test func theFlowTakesTheGroundPastTheAir() {
+        for room in stride(from: CGFloat(232), through: 1_200, by: 7) {
+            let l = NowLayout(room: room)
+            let below = room - l.above - l.flow - l.grow
+            #expect(l.above <= NowLayout.air + 0.001 || l.flow == NowLayout.maxFlow, "\(room)")
+            #expect(below <= NowLayout.air + 0.001 || l.flow == NowLayout.maxFlow, "\(room)")
+            #expect(l.flow >= min(NowLayout.maxFlow, max(NowLayout.minFlow, room * NowLayout.share)) - 0.001 || l.flow == room - NowLayout.gap, "\(room)")
+        }
+        // A middle room: the ground is 32 pt each side.
+        let pro = NowLayout(room: 444)
+        #expect(abs(pro.above - NowLayout.air) < 0.001)
+        // A small phone has no ground to spare and is as it was.
+        #expect(NowLayout(room: 300).flow == 232)
+        // A Pro Max is at the cap already.
+        #expect(NowLayout(room: 731).flow == NowLayout.maxFlow)
     }
 
     /// A small room: the flow gives way before the gap does, and nothing is
