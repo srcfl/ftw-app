@@ -533,7 +533,13 @@ draw that one face. The plan view opens on the dial; the lanes are one
 tap away in the toolbar, and the phone keeps the viewer's choice. Both
 put Now's strip under them: the lanes' over the whole plan with the
 battery's level in a row of its own, and the dial's over the twelve hours
-from now, as on Now. The cheapest line under the dial names the cheapest
+from now, as on Now. Under the dial the strip has Now's height and Now's
+place on the screen (`StripPlace`, from the page and the home's shape, so
+either tab may open first), and a switch between the two tabs leaves it
+where it was (Hannes, 21 Nov 2026). The dial takes the room over it, up to
+340 pt; the legend, the lines, the price and the levers follow under the
+fold. The lanes, the accessibility sizes and a window wider than high
+scroll from the top as before. The cheapest line under the dial names the cheapest
 two hours of the whole plan ahead, the ones Now's and the lanes' sentence
 name, marked on the face of the turn that holds them. A drag round the
 ring costs one lookup per event, and only a change of quarter redraws,

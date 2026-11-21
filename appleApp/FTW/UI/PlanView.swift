@@ -9,6 +9,11 @@ import SwiftUI
 /// when, and why, in the box's own reasons. The dial is the default; the
 /// lanes are one tap away in the toolbar, and the phone keeps the viewer's
 /// choice.
+///
+/// On the dial the first screen is the dial over Now's strip, at Now's
+/// height and in Now's place (`StripPlace`, Hannes, 21 Nov 2026), so a
+/// switch between the two tabs leaves the strip where it was. The rest
+/// follows under it as the page scrolls.
 struct PlanView: View {
     let app: AppModel
     let home: HomeModels
@@ -20,31 +25,38 @@ struct PlanView: View {
     @State private var dialHolds = false
     @State private var dialTouch = DialTouch()
 
+    /// How far under the bar the page's content starts.
+    static let inset: CGFloat = 12
+
     private var models: NodeModels { home.nodes }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    PlanBody(site: home.site, models: models, control: home.control, loadpoints: home.loadpoints, prices: home.prices, style: style, chooseMode: { choosingMode = true }, dialHolds: $dialHolds, dialTouch: dialTouch) { levers in
-                        withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(levers ? PlanBody.leversID : PlanBody.topID, anchor: levers ? .bottom : .top) }
+        // The page's size, as Now's has it, in the same pass as the page:
+        // the strip's place comes from it, so the first frame has it.
+        GeometryReader { page in
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        PlanBody(site: home.site, models: models, control: home.control, loadpoints: home.loadpoints, prices: home.prices, style: style, page: page.size, chooseMode: { choosingMode = true }, dialHolds: $dialHolds, dialTouch: dialTouch) { levers in
+                            withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(levers ? PlanBody.leversID : PlanBody.topID, anchor: levers ? .bottom : .top) }
+                        }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, Self.inset)
+                    .frame(maxWidth: 640, alignment: .topLeading)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: 640, alignment: .topLeading)
-                .frame(maxWidth: .infinity)
+                .scrollDisabled(dialHolds)
+                // Every touch, beside the scroll, for the dial's ring: a
+                // gesture on the ring itself stops the page scrolling. None
+                // from the screen's leading 20 pt, which are the back swipe's.
+                .leavesTheEdge()
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                        .onChanged { dialTouch.change($0) }
+                        .onEnded { _ in dialTouch.end() }
+                )
             }
-            .scrollDisabled(dialHolds)
-            // Every touch, beside the scroll, for the dial's ring: a
-            // gesture on the ring itself stops the page scrolling. None
-            // from the screen's leading 20 pt, which are the back swipe's.
-            .leavesTheEdge()
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                    .onChanged { dialTouch.change($0) }
-                    .onEnded { _ in dialTouch.end() }
-            )
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(Theme.ground)
@@ -113,6 +125,8 @@ private struct PlanBody: View {
     let loadpoints: LoadpointsModel
     let prices: PriceModel
     let style: PlanStyle
+    /// The page between the bar and the tab bar, as Now has it.
+    let page: CGSize
     let chooseMode: () -> Void
     @Binding var dialHolds: Bool
     let dialTouch: DialTouch
@@ -125,6 +139,7 @@ private struct PlanBody: View {
     @State private var chosenID: String?
     @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
     @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Namespace private var zoom
 
     static let topID = "plan.top"
@@ -136,7 +151,6 @@ private struct PlanBody: View {
         // as on a clock, and a finger winds it on through the rest.
         let minute = site.minuteMs
         let moment = models.planShare.moment(nowMs: minute, whole: style == .lanes)
-        let moved = models.planShare.moved
         let entry = models.planShare.entry
         let quarters = Int(((moment.toMs - minute) / PlanStrip.quarterMs).rounded(.up)) + 1
         // The price this phone chose to show, in the strip and its header.
@@ -149,63 +163,101 @@ private struct PlanBody: View {
         // Under the block below, the strip's line says it is the plan
         // rather than show "Charges" as a figure.
         let offPlan = moment.state == .plan && control.planWords != nil
-        Group {
-            switch style {
-            case .dial:
-                if let dial {
-                    PlanDialCard(dial: dial, grey: moment.isGrey, fade: DialFade.make(models.planShare.before, dial: dial, nowMs: minute), lit: chosen.map { $0.startMs...$0.endMs }, holds: $dialHolds, touch: dialTouch)
-                        .transition(.opacity)
+        // On the dial, where Now is a page with the plan under the flow,
+        // the strip stands where Now has it and the dial over it. The
+        // lanes, the accessibility sizes and a window wider than high
+        // scroll from the top, as before.
+        let placed = style == .dial && !typeSize.isAccessibilitySize && !StripPlace.sideBySide(page)
+        // The same strip as Now's, under the dial or as the lanes: the
+        // passes, the price from zero, and the chosen pass's figures. On the
+        // lanes it runs the whole plan, with the battery's level.
+        let stripView = PlanStripView(
+            strip: strip,
+            sentence: offPlan ? ControlWords.format("The plan: %@", moment.nextText) : moment.nextText,
+            shorter: offPlan ? moment.nextShorter.map { ControlWords.format("The plan: %@", $0) } : moment.nextShorter,
+            placeholder: moment.placeholder,
+            priceNow: priceNow(window, minute),
+            unit: PriceUnits.unit(prices.prices?.currency).label.uppercased(),
+            zoom: zoom,
+            chosenID: $chosenID,
+            opensPlan: false,
+            sentenceFirst: offPlan,
+            levelHeight: style == .lanes ? 50 : 0,
+            // Placed, the strip measures as Now's does and takes the
+            // height Now gives it.
+            leastPrice: placed ? PlanStripLayout.leastPrice : 56,
+            priceLabel: window.map { PriceShown.label(choice.kind(vatPermille: $0.vatPermille)) },
+            touch: dialTouch,
+            holds: $dialHolds,
+            site: site
+        )
+        .equatable()
+        .fitCap(.xLarge)
+        if placed, let dial {
+            PlanTop(column: page.height - StripPlace.foot, inset: PlanView.inset) {
+                PlanDialCard(dial: dial, grey: moment.isGrey, fade: DialFade.make(models.planShare.before, dial: dial, nowMs: minute), lit: chosen.map { $0.startMs...$0.endMs }, holds: $dialHolds, touch: dialTouch)
+                NowShapeProbe(site: site, loadpoints: loadpoints)
+                stripView
+            }
+            .transition(.opacity)
+            .id(Self.topID)
+            nowBlock(moment)
+            notes(dial: dial, strip: strip, moment: moment, entry: entry, minute: minute)
+        } else {
+            Group {
+                switch style {
+                case .dial:
+                    if let dial {
+                        PlanDialCard(dial: dial, grey: moment.isGrey, fade: DialFade.make(models.planShare.before, dial: dial, nowMs: minute), lit: chosen.map { $0.startMs...$0.endMs }, holds: $dialHolds, touch: dialTouch)
+                            .transition(.opacity)
+                    }
+                case .lanes:
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(moment.summary)
+                            .font(.headline)
+                            .foregroundStyle(moment.isGrey ? Theme.fgDim : Theme.fg)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .redacted(reason: moment.placeholder ? .placeholder : [])
+                        Text(stateLine(moment))
+                            .font(.footnote)
+                            .foregroundStyle(moment.state == .boxStale ? Theme.alarm : Theme.fgDim)
+                    }
+                    .transition(.opacity)
                 }
-            case .lanes:
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(moment.summary)
-                        .font(.headline)
-                        .foregroundStyle(moment.isGrey ? Theme.fgDim : Theme.fg)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .redacted(reason: moment.placeholder ? .placeholder : [])
-                    Text(stateLine(moment))
-                        .font(.footnote)
-                        .foregroundStyle(moment.state == .boxStale ? Theme.alarm : Theme.fgDim)
-                }
-                .transition(.opacity)
+            }
+            .id(Self.topID)
+            nowBlock(moment)
+            VStack(alignment: .leading, spacing: 10) {
+                stripView
+                notes(dial: dial, strip: strip, moment: moment, entry: entry, minute: minute)
             }
         }
-        .id(Self.topID)
-        // What the batteries do now, when it is not what the plan said.
+        PriceRow(prices: prices, minute: minute)
+        Levers(mode: models.mode, loadpoints: loadpoints, minute: minute, choose: chooseMode, reveal: reveal)
+            .id(Self.leversID)
+    }
+
+    /// What the batteries do now, when it is not what the plan said. On
+    /// the dial it stands under the strip, so the strip never moves when it
+    /// comes or goes.
+    @ViewBuilder private func nowBlock(_ moment: PlanGlance.Moment) -> some View {
         if moment.state == .plan, let words = control.planWords {
             PlanNowBlock(words: words)
                 .padding(12)
                 .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .transition(.opacity)
         }
-        // The same strip as Now's, under the dial or as the lanes: the
-        // passes, the price from zero, and the chosen pass's figures. On the
-        // lanes it runs the whole plan, with the battery's level.
+    }
+
+    /// Under the strip: what each colour means, the moved line, and the
+    /// mono lines on the cheapest hours, the saving, when the box planned
+    /// and the style.
+    @ViewBuilder private func notes(dial: PlanDial?, strip: PlanStrip, moment: PlanGlance.Moment, entry: PlanEntry, minute: Double) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            PlanStripView(
-                strip: strip,
-                sentence: offPlan ? ControlWords.format("The plan: %@", moment.nextText) : moment.nextText,
-                shorter: offPlan ? moment.nextShorter.map { ControlWords.format("The plan: %@", $0) } : moment.nextShorter,
-                placeholder: moment.placeholder,
-                priceNow: priceNow(window, minute),
-                unit: PriceUnits.unit(prices.prices?.currency).label.uppercased(),
-                zoom: zoom,
-                chosenID: $chosenID,
-                opensPlan: false,
-                sentenceFirst: offPlan,
-                levelHeight: style == .lanes ? 50 : 0,
-                leastPrice: 56,
-                priceLabel: window.map { PriceShown.label(choice.kind(vatPermille: $0.vatPermille)) },
-                touch: dialTouch,
-                holds: $dialHolds,
-                site: site
-            )
-            .equatable()
-            .fitCap(.xLarge)
             Legend(sun: dial.map { !$0.sun.isEmpty } ?? false,
                    sells: dial?.quarters.contains { $0.soldW > 0 } == true || strip.battery.contains(.sells),
                    level: style == .lanes && strip.levelPct.contains { $0 != nil })
-            MovedLine(text: moved)
+            MovedLine(text: models.planShare.moved)
             // Mono stops growing at accessibility1.
             Group {
                 if let cheapest = dial?.cheapestText {
@@ -232,9 +284,6 @@ private struct PlanBody: View {
             .fixedSize(horizontal: false, vertical: true)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
-        PriceRow(prices: prices, minute: minute)
-        Levers(mode: models.mode, loadpoints: loadpoints, minute: minute, choose: chooseMode, reveal: reveal)
-            .id(Self.leversID)
     }
 
     /// The price now in whole units, for the strip's header.
@@ -263,6 +312,82 @@ private struct PlanBody: View {
         if m.state == .boxStale { return L("Your box couldn't plan ahead just now, so it runs on safe defaults.") }
         guard let at = models.plan.receivedAtMs ?? m.readAtMs else { return L("Reading the plan from your box…") }
         return NodeWords.format("Planned by your box at %@. It plans again every quarter of an hour.", AppWords.clock(at, zone: m.timeZone))
+    }
+}
+
+/// The top of the plan on the dial: the strip at Now's height and in Now's
+/// place, and the dial centred in the room over it (`StripPlace`). Three
+/// parts: the dial, Now's shape (`NowShapeProbe`, hidden) and the strip.
+/// It ends where Now's strip ends, so what follows starts under the fold.
+/// Where the room over the strip holds no dial worth the name, the dial
+/// stands at its own size over the strip and the page scrolls.
+private struct PlanTop: Layout {
+    /// Now's column on this screen: from the bar to `StripPlace.foot` over
+    /// the tab bar.
+    let column: CGFloat
+    /// How far under the bar the page's content starts.
+    let inset: CGFloat
+
+    private struct Parts {
+        var dialY: CGFloat = 0
+        var dial: CGFloat = 0
+        var stripY: CGFloat = 0
+        var strip: CGFloat = 0
+        var height: CGFloat { stripY + strip }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? StripPlace.mostDial
+        return CGSize(width: width, height: parts(width, subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let p = parts(bounds.width, subviews)
+        let x = bounds.minX
+        subviews[0].place(at: CGPoint(x: x, y: bounds.minY + p.dialY), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: p.dial))
+        subviews[1].place(at: CGPoint(x: x, y: bounds.minY + p.stripY), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: 0))
+        subviews[2].place(at: CGPoint(x: x, y: bounds.minY + p.stripY), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: p.strip))
+    }
+
+    private func parts(_ width: CGFloat, _ subviews: Subviews) -> Parts {
+        guard subviews.count == 3 else { return Parts() }
+        let dial = subviews[0], shape = subviews[1], strip = subviews[2]
+        let now = shape[NowShape.self]
+        // Each measured as Now measures its plan block: at no height.
+        let least = ProposedViewSize(width: width, height: 0)
+        let place = StripPlace.parts(column: column, strip: strip.sizeThatFits(least).height,
+                                     car: now.car ? shape.sizeThatFits(least).height : nil, least: now.least)
+        if let d = place.dial(width: width, inset: inset) {
+            return Parts(dialY: d.y - inset, dial: d.side, stripY: place.top - inset, strip: place.height)
+        }
+        let side = dial.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        return Parts(dialY: 0, dial: side, stripY: side + StripPlace.dialGap, strip: place.height)
+    }
+}
+
+/// Now's shape, for the plan's top: the height Now's flow needs and
+/// whether its car row stands over the strip, from the nodes Now draws.
+private struct NowShape: LayoutValueKey, Equatable {
+    static let defaultValue = NowShape(least: NowLayout.minFlow, car: false)
+    let least: CGFloat
+    let car: Bool
+}
+
+/// Now's car row with no words, hidden, carrying Now's shape: `PlanTop`
+/// measures it as Now's row. Only this reads the stream, so a reading
+/// redraws it and nothing over or under it.
+private struct NowShapeProbe: View {
+    let site: SiteModel
+    let loadpoints: LoadpointsModel
+
+    var body: some View {
+        let nodes = NowFlow.drawn(site: site, loadpoints: loadpoints).map(\.node)
+        CarRowFace.shape
+            .hidden()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .layoutValue(key: NowShape.self, value: NowShape(least: FlowPlan.least(nodes), car: nodes.contains(.car)))
     }
 }
 
