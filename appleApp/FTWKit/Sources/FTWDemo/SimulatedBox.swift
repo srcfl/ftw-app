@@ -486,17 +486,21 @@ public final class SimulatedBox {
             }
             result(cmdId, "applied", observed: house.manualHoldW ?? 0)
         case Contract.opLoadpointBoost:
+            // Core's own check, in its order, with its reasons: Charge now
+            // and a boost run together.
+            let reserve = (args["min_battery_soc_pct"]?.double ?? 30) / 100
+            let refusal: String? = !house.carPluggedIn ? "vehicle_unplugged"
+                : house.surplusOnly ? "surplus_only"
+                : house.socFraction <= reserve ? "battery_reserve_reached"
+                : nil
             if args["cancel"]?.bool == true {
                 house.boostUntilMs = nil
                 house.lastBoostStop = "cancelled"
-            } else if house.manualHoldW != nil || house.surplusOnly {
-                result(cmdId, "rejected", error: ("E_UNAVAILABLE", [("op", .text(op))]))
-                return
-            } else if !house.carPluggedIn {
-                result(cmdId, "rejected", error: ("E_UNAVAILABLE", [("op", .text(op))]))
+            } else if let refusal {
+                result(cmdId, "rejected", error: ("E_UNAVAILABLE", [("op", .text(op)), ("reason", .text(refusal))]))
                 return
             } else {
-                house.boostReserve = (args["min_battery_soc_pct"]?.double ?? 30) / 100
+                house.boostReserve = reserve
                 house.boostUntilMs = scheduler.nowMs + (args["duration_s"]?.double ?? 3_600) * 1000
                 house.lastBoostStop = nil
             }

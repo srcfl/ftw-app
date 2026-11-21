@@ -152,10 +152,7 @@ struct BatteryBlock: View {
                         Text(AppWords.percent(Double(reservePct)))
                             .fixedSize()
                             .contentTransition(.numericText(value: Double(reservePct)))
-                        Stepper(ChargeWords.text("Keep at least"), value: $reservePct, in: (ChargeText.reserves.first ?? 5)...(ChargeText.reserves.last ?? 95), step: 5)
-                            .labelsHidden()
-                            .accessibilityValue(AppWords.percent(Double(reservePct)))
-                            .accessibilityIdentifier("car.battery.reserve")
+                        ReserveSteps(pct: $reservePct)
                     }
                 }
             }
@@ -225,6 +222,43 @@ struct BatteryBlock: View {
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Five down or five up from what the battery keeps. Two SwiftUI buttons,
+/// not the system's Stepper: the car view's page-wide drag for the plan
+/// took every touch from the Stepper's UIKit buttons, so neither moved the
+/// figure (xorath, 21 Nov 2026). VoiceOver and Voice Control still meet a
+/// Stepper.
+struct ReserveSteps: View {
+    @Binding var pct: Int
+
+    var body: some View {
+        HStack(spacing: 0) {
+            step("minus", to: ChargeText.reserve(pct, up: false))
+            Divider().frame(height: 18)
+            step("plus", to: ChargeText.reserve(pct, up: true))
+        }
+        .background(Theme.raised, in: Capsule())
+        .accessibilityRepresentation {
+            Stepper(ChargeWords.text("Keep at least"), value: $pct, in: (ChargeText.reserves.first ?? 5)...(ChargeText.reserves.last ?? 95), step: 5)
+                .accessibilityValue(AppWords.percent(Double(pct)))
+        }
+        .accessibilityIdentifier("car.battery.reserve")
+    }
+
+    private func step(_ symbol: String, to next: Int) -> some View {
+        Button {
+            withAnimation(Theme.spring) { pct = next }
+        } label: {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(next == pct ? Theme.ink3 : Theme.ink)
+                .frame(width: 46, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(next == pct)
     }
 }
 
