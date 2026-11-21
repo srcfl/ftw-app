@@ -139,8 +139,11 @@ extension NowFlow {
 /// match. The price row of the plan's strip takes 60 % of the ground the
 /// flow leaves, from 20 pt up to 140 pt, so a day's prices read as a
 /// chart (xorath, 20 Nov 2026: at about 50 pt the bars were too low to get
-/// a feeling for the day). A function of the screen and the home's shape
-/// alone, so nothing on the page moves when data arrives.
+/// a feeling for the day). Then the flow takes the ground past 32 pt above
+/// it and below it, up to its cap, so the ring grows into room that would
+/// stand empty (Fredrik, 21 Nov 2026: with the taller price row the ring
+/// could be a little bigger). A function of the screen and the home's
+/// shape alone, so nothing on the page moves when data arrives.
 public struct NowLayout: Equatable, Sendable {
     public static let minFlow: CGFloat = 232
     /// The ring and the four corners around it need the height of the ring
@@ -156,6 +159,9 @@ public struct NowLayout: Equatable, Sendable {
     /// 20 November 2026: the bars were still too low).
     public static let maxPrice = PlanStrip.mostPrice
     public static let priceShare: CGFloat = 0.6
+    /// The most ground above the flow, and below it: past this the flow
+    /// takes it, so the ring is as large as the page allows.
+    public static let air: CGFloat = 32
 
     public let flow: CGFloat
     /// From the top of the room to the top of the flow.
@@ -171,9 +177,10 @@ public struct NowLayout: Equatable, Sendable {
     ///   node on the middle axis needs more than the four corners do.
     public init(room: CGFloat, least: CGFloat = NowLayout.minFlow) {
         let free = max(0, room)
-        flow = min(max(0, free - Self.gap), max(least, min(Self.maxFlow, max(Self.minFlow, free * Self.share))))
-        let wanted = min(Self.maxPrice, max(Self.minPrice, (free - flow) * Self.priceShare))
-        price = Self.minPrice + max(0, min(wanted - Self.minPrice, free - flow - Self.gap))
+        let share = min(max(0, free - Self.gap), max(least, min(Self.maxFlow, max(Self.minFlow, free * Self.share))))
+        let wanted = min(Self.maxPrice, max(Self.minPrice, (free - share) * Self.priceShare))
+        price = Self.minPrice + max(0, min(wanted - Self.minPrice, free - share - Self.gap))
+        flow = max(share, min(Self.maxFlow, free - (price - Self.minPrice) - 2 * Self.air))
         let ground = free - flow - (price - Self.minPrice)
         above = max(0, min(ground / 2, ground - Self.gap))
     }

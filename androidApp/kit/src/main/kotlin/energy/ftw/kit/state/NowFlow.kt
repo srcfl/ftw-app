@@ -179,7 +179,10 @@ public object NowFlow {
  * price row of the plan's strip takes 60 % of the ground the flow leaves,
  * from 20 dp up to 140 dp, so a day's prices read as a chart (xorath,
  * 20 Nov 2026: at about 50 dp the bars were too low to get a feeling for
- * the day). A function of the screen and the home's shape alone, so
+ * the day). Then the flow takes the ground past 32 dp above it and below
+ * it, up to its cap, so the ring grows into room that would stand empty
+ * (Fredrik, 21 Nov 2026: with the taller price row the ring could be a
+ * little bigger). A function of the screen and the home's shape alone, so
  * nothing on the page moves when data arrives. All lengths in dp.
  */
 public data class NowLayout(
@@ -215,6 +218,12 @@ public data class NowLayout(
         public const val PRICE_SHARE: Double = 0.6
 
         /**
+         * The most ground above the flow, and below it: past this the flow
+         * takes it, so the ring is as large as the page allows.
+         */
+        public const val AIR: Double = 32.0
+
+        /**
          * The layout for [room], the height between the bar and the plan's
          * strip at its least, with a 20 dp price row; [least] is the height
          * the home's shape needs ([FlowPlan.least]): a node on the middle
@@ -222,9 +231,10 @@ public data class NowLayout(
          */
         public fun of(room: Double, least: Double = MIN_FLOW): NowLayout {
             val free = max(0.0, room)
-            val flow = min(max(0.0, free - GAP), max(least, min(MAX_FLOW, max(MIN_FLOW, free * SHARE))))
-            val wanted = min(MAX_PRICE, max(MIN_PRICE, (free - flow) * PRICE_SHARE))
-            val price = MIN_PRICE + max(0.0, min(wanted - MIN_PRICE, free - flow - GAP))
+            val share = min(max(0.0, free - GAP), max(least, min(MAX_FLOW, max(MIN_FLOW, free * SHARE))))
+            val wanted = min(MAX_PRICE, max(MIN_PRICE, (free - share) * PRICE_SHARE))
+            val price = MIN_PRICE + max(0.0, min(wanted - MIN_PRICE, free - share - GAP))
+            val flow = max(share, min(MAX_FLOW, free - (price - MIN_PRICE) - 2 * AIR))
             val ground = free - flow - (price - MIN_PRICE)
             val above = max(0.0, min(ground / 2, ground - GAP))
             return NowLayout(flow, above, price)
