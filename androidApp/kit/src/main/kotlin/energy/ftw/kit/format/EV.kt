@@ -775,13 +775,13 @@ public object EVText {
             val at = l.atMs?.let { AppWords.clock(it, zone) } ?: "—"
             val set = l.setPct
             if (set != null) {
-                AppWords.format("You set %1\$@ at %2\$@. FTW adds what has charged since.", AppWords.percent(set), at)
+                AppWords.format("Set to %1\$@ at %2\$@, plus what has charged since.", AppWords.percent(set), at)
             } else {
                 AppWords.format("You set %1\$@ at %2\$@", AppWords.percent(l.pct), at)
             }
         }
         Level.Origin.ESTIMATED -> AppWords.text("FTW's estimate from energy delivered")
-        Level.Origin.ASSUMED -> AppWords.format("FTW assumes %@. Nobody has told it the real level.", AppWords.percent(l.pct))
+        Level.Origin.ASSUMED -> AppWords.format("FTW assumes %@.", AppWords.percent(l.pct))
         Level.Origin.UNCONFIRMED -> AppWords.text("The car stopped charging. Its level is not confirmed.")
     }
 

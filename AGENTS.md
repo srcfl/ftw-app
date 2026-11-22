@@ -110,6 +110,10 @@ Read those before changing anything structural.
 - Errors say what happens now, not what broke inside.
 - Least code that does the whole job.
 
+**Few words.** A screen shows facts. An explanation shows only when
+something is off, or one tap away. A hint that says what the screen
+already shows goes (xorath, 21 Nov 2026).
+
 ## Feel and speed
 
 The API names in this section are the iPhone's. Each platform's form is in

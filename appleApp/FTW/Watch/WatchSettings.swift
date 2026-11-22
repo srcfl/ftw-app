@@ -35,9 +35,7 @@ struct WatchSettingsSection: View {
                 if let failure = watch.failure {
                     Text(failure).foregroundStyle(Theme.alarm)
                 }
-                Text(AppWords.text(watch.isAdded(home)
-                    ? "The watch charges the car and reads your home through FTW Cloud when this iPhone is away. Your box checks every command."
-                    : "Confirm with your passkey. The watch can then charge the car from anywhere, never more than this phone may."))
+                Text(AppWords.text("The watch works through FTW Cloud when this iPhone is away. It never does more than this phone may."))
             }
         }
     }

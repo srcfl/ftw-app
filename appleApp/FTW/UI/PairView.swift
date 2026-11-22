@@ -106,7 +106,6 @@ struct PairView: View {
             }
 
         case .pairing:
-            Text(L("Confirm with Face ID or Touch ID if your phone asks."))
             ProgressView()
 
         case .demoing:
@@ -195,8 +194,6 @@ struct PairView: View {
             Text(problem)
         } else if model.canOpen {
             Text(L("Your key is still on this phone. Nothing to set up again."))
-        } else {
-            Text(app.canDemo ? L("Connect your own box, or try a live simulated home first.") : L("Connect your own box."))
         }
         if let message = model.message { Problem(message) }
 
@@ -215,7 +212,7 @@ struct PairView: View {
         Card {
             Kicker(L("Interactive demo"))
             Text(L("See a home running")).font(.title3.weight(.semibold))
-            Text(L("Explore live solar, battery, grid, prices and EV charging. The data is simulated and nothing is saved."))
+            Text(L("Simulated data. Nothing is saved."))
                 .foregroundStyle(Theme.fgDim)
             Button(L("Try the live demo")) { model.tryDemo() }
                 .buttonStyle(.glass)
@@ -228,7 +225,7 @@ struct PairView: View {
     private var setup: some View {
         Card {
             Text(L("Connect your own box")).font(.title3.weight(.semibold))
-            Text(L("Have only this iPhone? Open the box in Safari, then Settings → FTW app. Open the pairing link in FTW or use a pairing code."))
+            Text(L("Only this iPhone? Open your box in Safari, then Settings → FTW app, and use a pairing code."))
                 .font(.callout)
             DisclosureGroup(L("How?")) {
                 VStack(alignment: .leading, spacing: 6) {

@@ -338,7 +338,7 @@ class PlanDialTests {
     @Test
     fun thePlannedLine() = Words.withLanguage(Language.EN) {
         val zone = ZoneId.of(WatchTests.ZONE)
-        assertEquals("PLANNED 16:51 · REPLANS EVERY 15 MIN", PlanDial.planned(atMs = at(14, 16, 51), old = false, zone = zone))
+        assertEquals("PLANNED 16:51", PlanDial.planned(atMs = at(14, 16, 51), old = false, zone = zone))
         assertEquals("PLAN FROM 14:05 · OLD", PlanDial.planned(atMs = at(14, 14, 5), old = true, zone = zone))
     }
 

@@ -486,7 +486,7 @@ enum DialWord: String, CaseIterable {
     case car = "CAR"
     case carTo = "CAR TO %@"
     case noPrice = "NO PRICE YET"
-    case planned = "PLANNED %@ · REPLANS EVERY 15 MIN"
+    case planned = "PLANNED %@"
     case plannedOld = "PLAN FROM %@ · OLD"
     case saving = "ABOUT %@ LESS THAN NO BATTERY · TO %@"
     case title = "Plan dial"
@@ -509,8 +509,7 @@ extension PlanDial {
     public static var title: String { DialWord.title.text }
     public static var summary: String { DialWord.summary.text }
 
-    /// "PLANNED 16:51 · REPLANS EVERY 15 MIN", or once old, "PLAN FROM
-    /// 14:05 · OLD".
+    /// "PLANNED 16:51", or once old, "PLAN FROM 14:05 · OLD".
     public static func planned(atMs: Double, old: Bool, zone: TimeZone) -> String {
         (old ? DialWord.plannedOld : DialWord.planned).format(ZoneClock.of(zone).label(atMs))
     }

@@ -755,9 +755,9 @@ public enum ControlWords {
 
         // What happened: the box's journal
         "What happened": "Det här hände",
-        "From your box’s record of the last 24 hours.": "Ur boxens logg för det senaste dygnet.",
+        "The last 24 hours.": "Det senaste dygnet.",
+        "The last 24 hours, newest only.": "Det senaste dygnet, bara de nyaste.",
         "Nothing needed a look in the last 24 hours.": "Inget behövde ses över det senaste dygnet.",
-        "Only the newest are shown.": "Bara de senaste visas.",
         "Show %@ more": "Visa %@ till",
         "Your box didn’t answer. Open this again to ask.": "Boxen svarade inte. Öppna igen för att fråga.",
         "since %@": "sedan %@",
