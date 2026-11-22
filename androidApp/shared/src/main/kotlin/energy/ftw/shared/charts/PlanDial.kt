@@ -378,7 +378,7 @@ public class PlanDial private constructor(
         public val title: String get() = DialWord.TITLE.text
         public val summary: String get() = DialWord.SUMMARY.text
 
-        /** "PLANNED 16:51 · REPLANS EVERY 15 MIN", or once old, "PLAN FROM 14:05 · OLD". */
+        /** "PLANNED 16:51", or once old, "PLAN FROM 14:05 · OLD". */
         public fun planned(atMs: Double, old: Boolean, zone: ZoneId): String =
             (if (old) DialWord.PLANNED_OLD else DialWord.PLANNED).format(ZoneClock.of(zone).label(atMs))
 
@@ -587,7 +587,7 @@ internal enum class DialWord(val raw: String) {
     CAR("CAR"),
     CAR_TO("CAR TO %@"),
     NO_PRICE("NO PRICE YET"),
-    PLANNED("PLANNED %@ · REPLANS EVERY 15 MIN"),
+    PLANNED("PLANNED %@"),
     PLANNED_OLD("PLAN FROM %@ · OLD"),
     SAVING("ABOUT %@ LESS THAN NO BATTERY · TO %@"),
     TITLE("Plan dial"),
@@ -609,7 +609,7 @@ internal enum class DialWord(val raw: String) {
             "CAR" to "BILEN",
             "CAR TO %@" to "BILEN TILL %@",
             "NO PRICE YET" to "INGET PRIS ÄN",
-            "PLANNED %@ · REPLANS EVERY 15 MIN" to "PLANERAD %@ · PLANERAS OM VAR 15:E MIN",
+            "PLANNED %@" to "PLANERAD %@",
             "PLAN FROM %@ · OLD" to "PLAN FRÅN %@ · GAMMAL",
             "Plan dial" to "Plantavla",
             "The next twelve hours as a clock: what the battery does and when the car charges." to "De kommande tolv timmarna som en klocka: vad batteriet gör och när bilen laddar.",

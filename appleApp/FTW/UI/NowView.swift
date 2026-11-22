@@ -56,7 +56,7 @@ struct NowView: View {
     @ViewBuilder private var content: some View {
         switch site.session.phase {
         case .booting:
-            Notice(title: L("Your box is starting"), text: L("This can take a few minutes after an update. Nothing is wrong. Your home appears here when it is ready."), hint: site.session.boot.map { "\($0.pct)%" })
+            Notice(title: L("Your box is starting"), text: L("This can take a few minutes after an update."), hint: site.session.boot.map { "\($0.pct)%" })
         case .terminated:
             Notice(title: L("Access ended"), text: site.session.terminated == .revoked ? L("Your access to this home was withdrawn by its owner.") : L("This session ended.")) {
                 if site.session.terminated == .revoked {
@@ -341,7 +341,7 @@ private struct NothingYet: View {
             Text(L("Nothing from your box yet"))
                 .font(.headline)
                 .foregroundStyle(Theme.ink)
-            Text(app.connectHelp ?? L("This phone is paired to it and keeps trying on its own. Your home appears here as soon as the box answers."))
+            Text(app.connectHelp ?? L("This phone keeps trying on its own."))
                 .font(.subheadline)
                 .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)

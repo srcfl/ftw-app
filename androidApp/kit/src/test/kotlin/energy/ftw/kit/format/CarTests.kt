@@ -70,7 +70,7 @@ class CarTextTests {
             val a = assertNotNull(EVText.level(assumed, answeredAtMs = t, nowMs = t))
             assertEquals(EVText.Level.Origin.ASSUMED, a.origin)
             assertEquals(20.0, a.pct)
-            assertEquals("FTW assumes 20 %. Nobody has told it the real level.", EVText.origin(a, zone = utc))
+            assertEquals("FTW assumes 20 %.", EVText.origin(a, zone = utc))
             assertEquals("FTW assumes", EVText.originShort(a, zone = utc))
 
             val estimated = lp("""{"id":"a","plugged_in":true,"current_soc":0.46,"soc_source":"inferred"}""")
@@ -82,7 +82,7 @@ class CarTextTests {
             val you = assertNotNull(EVText.level(estimated, answeredAtMs = t, nowMs = t, set = set))
             assertEquals(EVText.Level.Origin.YOU, you.origin)
             assertEquals(46.0, you.pct)
-            assertEquals("You set 40 % at 09:50. FTW adds what has charged since.", EVText.origin(you, zone = utc))
+            assertEquals("Set to 40 % at 09:50, plus what has charged since.", EVText.origin(you, zone = utc))
             val same = assertNotNull(
                 EVText.level(lp("""{"id":"a","plugged_in":true,"current_soc":0.4,"soc_source":"inferred"}"""), answeredAtMs = t, nowMs = t, set = set),
             )
@@ -141,7 +141,7 @@ class CarTextTests {
             val assumed = assertNotNull(
                 EVText.level(lp("""{"id":"a","plugged_in":true,"current_soc":0.2,"soc_source":"assumed"}"""), answeredAtMs = t, nowMs = t),
             )
-            assertEquals("FTW antar 20 %. Ingen har angett den riktiga nivån.", EVText.origin(assumed, zone = utc))
+            assertEquals("FTW antar 20 %.", EVText.origin(assumed, zone = utc))
             val old = assertNotNull(
                 EVText.level(
                     lp("""{"id":"a","plugged_in":true,"soc_source":"inferred","vehicle_driver":"vag","vehicle_soc":0.64,"vehicle_soc_age_s":2400}"""),

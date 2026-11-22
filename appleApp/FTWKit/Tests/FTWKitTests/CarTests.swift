@@ -27,7 +27,7 @@ import FTWDemo
             let a = try #require(EVText.level(assumed, answeredAtMs: t, nowMs: t))
             #expect(a.origin == .assumed)
             #expect(a.pct == 20)
-            #expect(EVText.origin(a, zone: Self.utc) == "FTW assumes 20\u{00A0}%. Nobody has told it the real level.")
+            #expect(EVText.origin(a, zone: Self.utc) == "FTW assumes 20\u{00A0}%.")
             #expect(EVText.originShort(a, zone: Self.utc) == "FTW assumes")
 
             let estimated = try lp(#"{"id":"a","plugged_in":true,"current_soc":0.46,"soc_source":"inferred"}"#)
@@ -39,7 +39,7 @@ import FTWDemo
             let you = try #require(EVText.level(estimated, answeredAtMs: t, nowMs: t, set: set))
             #expect(you.origin == .you)
             #expect(you.pct == 46)
-            #expect(EVText.origin(you, zone: Self.utc) == "You set 40\u{00A0}% at 09:50. FTW adds what has charged since.")
+            #expect(EVText.origin(you, zone: Self.utc) == "Set to 40\u{00A0}% at 09:50, plus what has charged since.")
             let same = try #require(EVText.level(try lp(#"{"id":"a","plugged_in":true,"current_soc":0.4,"soc_source":"inferred"}"#), answeredAtMs: t, nowMs: t, set: set))
             #expect(EVText.origin(same, zone: Self.utc) == "You set 40\u{00A0}% at 09:50")
 
@@ -92,7 +92,7 @@ import FTWDemo
         try AppWords.$language.withValue(.sv) {
             let t = Self.t
             let assumed = try #require(EVText.level(try lp(#"{"id":"a","plugged_in":true,"current_soc":0.2,"soc_source":"assumed"}"#), answeredAtMs: t, nowMs: t))
-            #expect(EVText.origin(assumed, zone: Self.utc) == "FTW antar 20\u{00A0}%. Ingen har angett den riktiga nivån.")
+            #expect(EVText.origin(assumed, zone: Self.utc) == "FTW antar 20\u{00A0}%.")
             let old = try #require(EVText.level(try lp(#"{"id":"a","plugged_in":true,"soc_source":"inferred","vehicle_driver":"vag","vehicle_soc":0.64,"vehicle_soc_age_s":2400}"#), answeredAtMs: t, nowMs: t))
             #expect(EVText.origin(old, zone: Self.stockholm) == "Från bilen, senast rapporterad 11:20")
             let you = EVText.Level(pct: 40, origin: .you, atMs: t, setPct: nil)

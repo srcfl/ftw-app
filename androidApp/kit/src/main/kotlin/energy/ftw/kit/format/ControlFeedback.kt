@@ -842,9 +842,9 @@ public object ControlWords {
 
         // What happened: the box's journal
         "What happened" to "Det här hände",
-        "From your box’s record of the last 24 hours." to "Ur boxens logg för det senaste dygnet.",
+        "The last 24 hours." to "Det senaste dygnet.",
+        "The last 24 hours, newest only." to "Det senaste dygnet, bara de nyaste.",
         "Nothing needed a look in the last 24 hours." to "Inget behövde ses över det senaste dygnet.",
-        "Only the newest are shown." to "Bara de senaste visas.",
         "Show %@ more" to "Visa %@ till",
         "Your box didn’t answer. Open this again to ask." to "Boxen svarade inte. Öppna igen för att fråga.",
         "since %@" to "sedan %@",

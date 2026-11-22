@@ -51,7 +51,7 @@ struct SurplusSwitch: View {
             .disabled(sending)
             .frame(minHeight: 44)
             .accessibilityIdentifier("car.surplus")
-            ReceiptSlot(hint: ChargeWords.text("The car charges only from solar the home does not use, and may miss its goal."), receipt: receipt, outcome: outcome)
+            ReceiptSlot(hint: ChargeWords.text("It may miss its goal."), receipt: receipt, outcome: outcome)
         }
         .sensoryFeedback(trigger: outcome?.tone) { _, tone in LevelBlock.feedback(tone) }
     }
@@ -104,7 +104,6 @@ struct SpeedBlock: View {
             .disabled(model.holdSending(lp))
             .accessibilityValue(ChargeText.speed(lp, amps: amps))
             .accessibilityIdentifier("car.speed")
-            Hint(ChargeWords.text("Charge now starts at this speed. While it runs, a new speed goes to FTW when you let go."), tone: Theme.ink2)
         }
         .sensoryFeedback(.selection, trigger: amps)
     }

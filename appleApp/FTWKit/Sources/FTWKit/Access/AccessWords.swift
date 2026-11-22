@@ -527,8 +527,8 @@ public enum AccessWords {
         "%@ waiting": "%@ väntar",
         "No assistant can reach your home.": "Ingen assistent når ditt hem.",
         "Add an assistant": "Lägg till en assistent",
-        "Assistants such as Claude or ChatGPT reach your home through FTW Cloud, with what you let them. Your box checks every call.":
-            "Assistenter som Claude eller ChatGPT når ditt hem genom FTW Cloud, med det du låter dem. Boxen kontrollerar varje anrop.",
+        "Assistants such as Claude or ChatGPT reach your home through FTW Cloud, with what you let them.":
+            "Assistenter som Claude eller ChatGPT når ditt hem genom FTW Cloud, med det du låter dem.",
         "Verified by FTW Cloud": "Verifierad av FTW Cloud",
         "Not verified": "Inte verifierad",
         "FTW Cloud doesn't know this client. Check that the address is the one you expect.":
@@ -681,8 +681,6 @@ public enum AccessWords {
         "Ran a check": "Körde en kontroll",
         // The key
         "Approvals on this phone use %@.": "Godkännanden på den här telefonen använder %@.",
-        "This phone makes its approval key the first time you approve, under the same %@.":
-            "Telefonen gör sin godkännandenyckel första gången du godkänner, med samma %@.",
         "Replace the approval key": "Byt godkännandenyckel",
         "Replace the approval key on this phone": "Byt godkännandenyckeln på den här telefonen",
         "The approval key on this phone stopped working when %@ changed. Replace it on your box's page with the house password.":

@@ -100,7 +100,7 @@ public enum ChargeText {
             if let why = stopped(reason) { return (ChargeWords.format("Last time it stopped because %@.", why), false) }
             return (ChargeWords.text("Last time it stopped."), false)
         }
-        return (ChargeWords.text("FTW stops it at what the battery keeps, when the time is up or when the car is unplugged."), false)
+        return (ChargeWords.text("Stops at the reserve, at the end of the time or when unplugged."), false)
     }
 
     /// A boost's own refusals before the door's: Core refuses a lease it
@@ -171,7 +171,7 @@ public enum ChargeWords {
     static let sv: [String: String] = [
         // Only spare solar
         "Only spare solar": "Bara solöverskott",
-        "The car charges only from solar the home does not use, and may miss its goal.": "Bilen laddar bara med sol som hemmet inte använder och kan missa målet.",
+        "It may miss its goal.": "Bilen kan missa målet.",
         "Saved. The car charges only from spare solar.": "Sparat. Bilen laddar bara med solöverskott.",
         "Saved. FTW may buy power to reach the goal.": "Sparat. FTW får köpa el för att nå målet.",
         "Not saved. Your earlier choice stands. Try again.": "Inte sparat. Ditt tidigare val gäller. Försök igen.",
@@ -180,7 +180,6 @@ public enum ChargeWords {
 
         // Speed
         "Charging speed": "Laddfart",
-        "Charge now starts at this speed. While it runs, a new speed goes to FTW when you let go.": "Ladda nu startar i den här farten. Medan den pågår går en ny fart till FTW när du släpper.",
 
         // The home battery
         "Home battery": "Husets batteri",
@@ -195,7 +194,7 @@ public enum ChargeWords {
         "Turn off Only spare solar to use the home battery.": "Stäng av Bara solöverskott för att använda husets batteri.",
         "Last time it stopped because %@.": "Förra gången stoppade det eftersom %@.",
         "Last time it stopped.": "Förra gången stoppade det.",
-        "FTW stops it at what the battery keeps, when the time is up or when the car is unplugged.": "FTW stoppar när batteriet når det som sparas, när tiden är slut eller när bilen kopplas ur.",
+        "Stops at the reserve, at the end of the time or when unplugged.": "Stoppar vid reserven, när tiden är slut eller när bilen kopplas ur.",
         "The home battery may now charge the car.": "Husets batteri får nu ladda bilen.",
         "Stopped. The home battery keeps its power.": "Stoppat. Husets batteri behåller sin energi.",
         "It stopped at once because %@.": "Det stoppade direkt eftersom %@.",

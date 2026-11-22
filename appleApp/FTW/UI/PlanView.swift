@@ -293,7 +293,7 @@ private struct PlanBody: View {
         return current.map { PriceStrip.whole($0.totalMinor, window.currency) }
     }
 
-    /// "PLANNED 16:51 · REPLANS EVERY 15 MIN", or that the box could not.
+    /// "PLANNED 16:51", or that the box could not.
     private func plannedLine(_ m: PlanGlance.Moment, zone: TimeZone) -> String {
         if m.state == .boxStale { return L("Your box couldn't plan ahead just now, so it runs on safe defaults.") }
         guard let at = models.plan.receivedAtMs ?? m.readAtMs else { return L("Reading the plan from your box…") }
@@ -311,7 +311,7 @@ private struct PlanBody: View {
     private func stateLine(_ m: PlanGlance.Moment) -> String {
         if m.state == .boxStale { return L("Your box couldn't plan ahead just now, so it runs on safe defaults.") }
         guard let at = models.plan.receivedAtMs ?? m.readAtMs else { return L("Reading the plan from your box…") }
-        return NodeWords.format("Planned by your box at %@. It plans again every quarter of an hour.", AppWords.clock(at, zone: m.timeZone))
+        return NodeWords.format("Planned %@", AppWords.clock(at, zone: m.timeZone))
     }
 }
 

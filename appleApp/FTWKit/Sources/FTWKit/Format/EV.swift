@@ -341,10 +341,8 @@ public enum AppWords {
         "Apple Watch": "Apple Watch",
         "Let the watch work without your iPhone": "Låt klockan fungera utan din iPhone",
         "Works without your iPhone": "Fungerar utan din iPhone",
-        "The watch charges the car and reads your home through FTW Cloud when this iPhone is away. Your box checks every command.":
-            "Klockan laddar bilen och läser hemmet genom FTW Cloud när den här iPhonen är borta. Boxen kontrollerar varje kommando.",
-        "Confirm with your passkey. The watch can then charge the car from anywhere, never more than this phone may.":
-            "Bekräfta med din passkey. Klockan kan sedan ladda bilen var som helst, aldrig mer än den här telefonen får.",
+        "The watch works through FTW Cloud when this iPhone is away. It never does more than this phone may.":
+            "Klockan fungerar genom FTW Cloud när den här iPhonen är borta. Den gör aldrig mer än den här telefonen får.",
         // Connecting, and the device key (AppModel.connect, Vault)
         "This phone has no record of that home.": "Telefonen har inga uppgifter om det hemmet.",
         "This device has no key for that home.": "Den här enheten har ingen nyckel till det hemmet.",
@@ -383,18 +381,17 @@ public enum AppWords {
         "From the car": "Från bilen",
         "From the car, last reported %@": "Från bilen, senast rapporterad %@",
         "You set %1$@ at %2$@": "Du angav %1$@ kl. %2$@",
-        "You set %1$@ at %2$@. FTW adds what has charged since.": "Du angav %1$@ kl. %2$@. FTW räknar in det som laddats sedan.",
+        "Set to %1$@ at %2$@, plus what has charged since.": "Satt till %1$@ kl. %2$@, plus det som laddats sedan.",
         "FTW's estimate from energy delivered": "FTW:s uppskattning från laddad energi",
-        "FTW assumes %@. Nobody has told it the real level.": "FTW antar %@. Ingen har angett den riktiga nivån.",
+        "FTW assumes %@.": "FTW antar %@.",
         "FTW assumes": "FTW antar",
-        "Nobody has told FTW the car's level yet. Choose it below.": "Ingen har angett bilens nivå än. Välj den nedan.",
+        "Level unknown. Choose it below.": "Nivån är okänd. Välj den nedan.",
         "from the car": "från bilen",
         "reported %@": "rapporterad %@",
         "you set": "du angav",
         "estimated": "uppskattad",
         "not confirmed": "inte bekräftad",
         "The car stopped charging. Its level is not confirmed.": "Bilen slutade ladda. Nivån är inte bekräftad.",
-        "Only correct it if the car shows something else.": "Rätta bara om bilen visar något annat.",
 
         "Goal": "Mål",
         "Ready by": "Klar till",
@@ -438,7 +435,7 @@ public enum AppWords {
         "Charge now": "Ladda nu",
         "Pause": "Pausa",
         "Back to the plan": "Tillbaka till planen",
-        "Charge now runs until you go back to the plan or unplug.": "Ladda nu kör tills du går tillbaka till planen eller kopplar ur.",
+        "Runs until you go back to the plan or unplug.": "Kör tills du går tillbaka till planen eller kopplar ur.",
         "Sent": "Skickat",
         "Received": "Mottaget",
         "Done": "Utfört",
@@ -567,12 +564,12 @@ public enum AppWords {
         "Unplug the car": "Koppla ur bilen",
         "The demo plugs in a car FTW cannot read, so FTW assumes 20 %.": "Demon kopplar in en bil som FTW inte kan läsa av, så FTW antar 20 %.",
         "Your box is starting": "Din box startar",
-        "This can take a few minutes after an update. Nothing is wrong. Your home appears here when it is ready.": "Det kan ta några minuter efter en uppdatering. Inget är fel. Hemmet visas här när boxen är klar.",
+        "This can take a few minutes after an update.": "Det kan ta några minuter efter en uppdatering.",
         "Access ended": "Åtkomsten är avslutad",
         "This session ended.": "Sessionen är avslutad.",
         "Your box won't let this phone in?": "Släpper boxen inte in telefonen?",
         "Nothing from your box yet": "Inget från din box än",
-        "This phone is paired to it and keeps trying on its own. Your home appears here as soon as the box answers.": "Telefonen är parkopplad och försöker själv. Hemmet visas här så fort boxen svarar.",
+        "This phone keeps trying on its own.": "Telefonen fortsätter att försöka av sig själv.",
         "Get this phone back in": "Släpp in telefonen igen",
         "This app is older than your box. Some things are hidden until it updates.": "Appen är äldre än din box. En del döljs tills appen uppdateras.",
 
@@ -820,10 +817,10 @@ public enum EVText {
         case .carEarlier: return AppWords.format("From the car, last reported %@", l.atMs.map { AppWords.clock($0, zone: zone) } ?? "—")
         case .you:
             let at = l.atMs.map { AppWords.clock($0, zone: zone) } ?? "—"
-            if let set = l.setPct { return AppWords.format("You set %1$@ at %2$@. FTW adds what has charged since.", AppWords.percent(set), at) }
+            if let set = l.setPct { return AppWords.format("Set to %1$@ at %2$@, plus what has charged since.", AppWords.percent(set), at) }
             return AppWords.format("You set %1$@ at %2$@", AppWords.percent(l.pct), at)
         case .estimated: return AppWords.text("FTW's estimate from energy delivered")
-        case .assumed: return AppWords.format("FTW assumes %@. Nobody has told it the real level.", AppWords.percent(l.pct))
+        case .assumed: return AppWords.format("FTW assumes %@.", AppWords.percent(l.pct))
         case .unconfirmed: return AppWords.text("The car stopped charging. Its level is not confirmed.")
         }
     }

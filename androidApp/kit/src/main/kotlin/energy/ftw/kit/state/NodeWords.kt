@@ -76,17 +76,17 @@ public object NodeWords {
         "Peak shaving" to "Kapa toppar",
         "Charge the battery" to "Ladda batteriet",
         "Stop batteries" to "Stoppa batterierna",
-        "Charges when power is cheap or the sun shines, covers the home when it is dear, and never sells from the battery." to
-            "Laddar när elen är billig eller solen skiner, täcker hemmet när den är dyr och säljer aldrig från batteriet.",
+        "Charges when cheap, covers the home when dear, and never sells from the battery." to
+            "Laddar när det är billigt, täcker hemmet när det är dyrt och säljer aldrig från batteriet.",
         "Like Plan, and also sells from the battery when the price is high enough." to
             "Som Plan, och säljer också från batteriet när priset är tillräckligt högt.",
-        "No plan. The battery takes spare solar and covers the home as it happens." to
-            "Ingen plan. Batteriet tar överskott från solen och täcker hemmet allt eftersom.",
-        "No plan. The battery holds what the home buys under the peak limit." to
-            "Ingen plan. Batteriet håller köpet från elnätet under effekttaket.",
-        "No plan. Charges the battery full whatever the price." to "Ingen plan. Laddar batteriet fullt oavsett pris.",
-        "No plan. Every battery holds at 0 W. Fuse protection and car charging carry on." to
-            "Ingen plan. Alla batterier står still på 0 W. Säkringsskyddet och billaddningen fortsätter.",
+        "The battery takes spare solar and covers the home as it happens." to
+            "Batteriet tar överskott från solen och täcker hemmet allt eftersom.",
+        "The battery holds what the home buys under the peak limit." to
+            "Batteriet håller köpet från elnätet under effekttaket.",
+        "Charges the battery full whatever the price." to "Laddar batteriet fullt oavsett pris.",
+        "Every battery holds at 0 W. Fuse protection and car charging carry on." to
+            "Alla batterier står still på 0 W. Säkringsskyddet och billaddningen fortsätter.",
         // Planning styles
         "Very careful" to "Mycket försiktig",
         "Careful" to "Försiktig",
@@ -167,13 +167,12 @@ public object ModeWords {
     )
 
     internal val helps: Map<String, String> = mapOf(
-        "planner_passive_arbitrage" to
-            "Charges when power is cheap or the sun shines, covers the home when it is dear, and never sells from the battery.",
+        "planner_passive_arbitrage" to "Charges when cheap, covers the home when dear, and never sells from the battery.",
         "planner_arbitrage" to "Like Plan, and also sells from the battery when the price is high enough.",
-        "self_consumption" to "No plan. The battery takes spare solar and covers the home as it happens.",
-        "peak_shaving" to "No plan. The battery holds what the home buys under the peak limit.",
-        "charge" to "No plan. Charges the battery full whatever the price.",
-        "idle" to "No plan. Every battery holds at 0 W. Fuse protection and car charging carry on.",
+        "self_consumption" to "The battery takes spare solar and covers the home as it happens.",
+        "peak_shaving" to "The battery holds what the home buys under the peak limit.",
+        "charge" to "Charges the battery full whatever the price.",
+        "idle" to "Every battery holds at 0 W. Fuse protection and car charging carry on.",
     )
 
     public fun name(mode: ModeInfo?): String {

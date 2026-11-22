@@ -86,9 +86,9 @@ struct ControlSheet: View {
     /// status line's own dots: the rule every screen keeps.
     private var legend: some View {
         Section {
-            Label { Text(L("Lit and moving means live: your box read it just now.")) } icon: { StatusDot(lit: true) }
-            Label { Text(L("Grey is the last reading your box sent. The status line says when.")) } icon: { StatusDot(lit: false) }
-            Label { Text(L("Pale colour is the plan: what FTW means to do.")) } icon: {
+            Label { Text(L("Lit: read just now.")) } icon: { StatusDot(lit: true) }
+            Label { Text(L("Grey: the last reading.")) } icon: { StatusDot(lit: false) }
+            Label { Text(L("Pale: the plan.")) } icon: {
                 Capsule().fill(Theme.stores.opacity(Theme.plan(contrast))).frame(width: 10, height: 4).frame(width: StatusDot.side, height: StatusDot.side)
             }
         } header: {
@@ -260,7 +260,7 @@ private struct HappenedSection: View {
         } footer: {
             if journal.answer != nil {
                 let more = journal.answer?.more == true || journal.answer?.noticesMore == true
-                Text(ControlWords.text("From your box’s record of the last 24 hours.") + (more ? " " + ControlWords.text("Only the newest are shown.") : ""))
+                Text(more ? ControlWords.text("The last 24 hours, newest only.") : ControlWords.text("The last 24 hours."))
             }
         }
         .listRowBackground(Theme.raised)
