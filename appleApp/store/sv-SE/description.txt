@@ -1,30 +1,45 @@
-Se hemmets energi i din iPhone, direkt från FTW-boxen hemma. Styr bilens laddning och se elpriset.
+Se hemmets energi i din iPhone och Apple Watch, direkt från FTW-boxen hemma. Planera batteriet, styr bilens laddning och följ elpriset.
 
 FTW är hemenergi från Sourceful. Kärnan har öppen källkod och körs på en box hemma hos dig, läser av mätare och enheter, planerar batteriet och bilen och styr dem på plats. Appen visar dig boxen. Du säger vad du vill, och boxen bestämmer hur.
 
 NU
-• Styr FTW? En rad svarar, och säger varför när svaret är nej.
-• Effekten just nu mellan sol, batteri, hem, elnät och bil.
-• Hur stor del av dagens el hemmet gjorde själv.
-• Elpriset nu, de två billigaste timmarna och timmarna framåt.
-• Varje värde visar sin ålder. Bryts kontakten säger appen det och ansluter igen av sig själv.
+• Styr FTW? En rad under varje rubrik svarar, och ett tryck visar hur FTW vet.
+• Effekten just nu mellan sol, batteri, hem, elnät och bil, som en ring av ljus som bara rör sig medan värdet är live.
+• De närmaste tolv timmarna: priset från noll, i färgen för det planen gör då.
+
+PLAN
+• De närmaste tolv timmarna som en klocka, eller hela planen i körfält.
+• När batteriet laddar och laddar ur, när bilen laddar och när elen är billigast.
+• Välj hur hemmet styrs, från Försiktig till Djärv, och om batteriet får sälja till elnätet.
 
 BILEN
 • Bilens nivå, och var den kommer ifrån: bilen, du eller FTW:s uppskattning.
-• Rätta den med 20, 40, 60 eller 80 %, eller 5 % upp eller ner.
 • Sätt ett mål: hur full och till när, en gång eller vissa dagar.
-• Se om planen hinner.
-• Ladda nu, Pausa eller Tillbaka till planen. Varje kommando visar när det skickades, när boxen fick det och när det var utfört.
+• Ladda nu, Pausa eller Tillbaka till planen. Varje kommando visar när det skickades, togs emot, mättes och var klart.
+• Ladda i den fart du väljer, eller låt husets batteri hjälpa till en stund.
 
-PRISWIDGETAR
-• Elpriset på hemskärmen, låsskärmen och i Vänteläge.
-• Widgetarna visar det appen senast läste från boxen, och hur gammalt det är.
+HISTORIK OCH PRISER
+• Vad hemmet sparat, dag för dag.
+• Dagen för varje del av hemmet, ritad från midnatt till midnatt.
+• Elpriset med eller utan nätavgift, skatt och moms.
+
+PÅ HANDLEDEN OCH HEMSKÄRMEN
+• En app för Apple Watch med planen som klocka, bilen och priset.
+• Widgetar för priset, planen och dagens el från nätet, på hemskärmen, låsskärmen och i Vänteläge.
+• Ladda nu från Kontrollcenter eller Siri.
+
+ASSISTENTER
+• Låt en AI-assistent läsa hemmet eller be om ändringar, med det du tillåter. Du godkänner varje ändring i telefonen.
+
+NOTISER
+• När bilen kopplas in eller är klar, om den kanske inte hinner, när en enhet tystnar och när en nyare FTW finns.
 
 INTEGRITET
 • Inget konto och inget lösenord. Skanna parkopplingskoden som boxen visar och bekräfta med en lösenordsnyckel.
-• Boxen behåller historiken. FTW Cloud kopplar appen till boxen och kan hålla en läsbar kopia av läget; Sourceful kan läsa den kopian.
-• Ingen reklam eller reklamspårning. Cloud-villkoren omfattar projektstatistik; timinsamlingen väntar på godkänd integritetsgranskning. Rapporter sparas i 48 timmar och publika summor kräver minst 20 hem. Lokal drift kan bidra efter en separat Ja/Nej-fråga.
+• Boxen behåller historiken och bestämmer. FTW Cloud bär appens anslutning till boxen, krypterad hela vägen. En läsbar kopia, för snabbare vyer och notiser, är av tills du slår på den.
+• FTW Clouds villkor omfattar projektstatistik. Integritetspolicyn säger vad som sparas och hur länge.
+• Ingen reklam och ingen spårning mellan appar.
 
 DET HÄR BEHÖVER DU
 • En FTW-box hemma med FTW-appen påslagen i boxens inställningar. FTW körs på en Raspberry Pi eller en annan Linuxdator. Läs mer på ftw.energy.
-• Ingen box? Prova demon, ett simulerat hem som körs i appen.
+• Ingen box? Prova demon, ett simulerat hem i appen.

@@ -51,6 +51,9 @@ shoot() {
 for pair in sv-SE:sv en-US:en; do
   dir=${pair%%:*} lang=${pair##*:}
   shoot "$dir" "$lang" 1-now -FTWDemo YES
-  shoot "$dir" "$lang" 2-car -FTWDemo YES -FTWTab car
-  shoot "$dir" "$lang" 3-charging -FTWDemo YES -FTWTab car -FTWDemoCar charging
+  shoot "$dir" "$lang" 2-plan -FTWDemo YES -FTWTab plan
+  shoot "$dir" "$lang" 3-car -FTWDemo YES -FTWTab car
+  shoot "$dir" "$lang" 4-charging -FTWDemo YES -FTWTab car -FTWDemoCar charging
+  shoot "$dir" "$lang" 5-price -FTWDemo YES -FTWTab price
+  shoot "$dir" "$lang" 6-history -FTWDemo YES -FTWTab history
 done

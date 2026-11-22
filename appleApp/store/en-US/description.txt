@@ -1,30 +1,45 @@
-See your home's energy on your iPhone, straight from the FTW box at home. Steer the car's charging and check electricity prices.
+See your home's energy on your iPhone and Apple Watch, straight from the FTW box at home. Plan the battery, steer the car's charging and follow the electricity price.
 
 FTW is home energy software from Sourceful. Its open-source core runs on a box in your home, reads your meters and devices, plans the battery and the car, and controls them on site. This app shows you that box. You say what you want; the box decides how.
 
 NOW
-• Is FTW in control? One line tells you, and why not when it isn't.
-• Live power between solar, battery, home, grid and car.
-• How much of today's power your home made itself.
-• The electricity price now, the cheapest two hours and the hours ahead.
-• Every reading shows its age. When the link drops, the app says so and reconnects on its own.
+• Is FTW in control? One line under every title says it, and a tap shows how it knows.
+• Live power between solar, battery, home, grid and car, as a ring of light that moves only while the reading is live.
+• The next twelve hours: the price from zero, in the colour of what the plan does then.
+
+PLAN
+• The next twelve hours as a clock, or the whole plan in lanes.
+• When the battery charges and discharges, when the car charges and when power is cheapest.
+• Choose how the home is run, from Careful to Bold, and whether the battery may sell to the grid.
 
 YOUR CAR
 • The car's level, and where it came from: the car, you or FTW's estimate.
-• Correct it with 20, 40, 60 or 80 %, or by 5 % up or down.
 • Set a goal: how full and by when, once or on chosen days.
-• See whether the plan will reach it.
-• Charge now, Pause or Back to the plan. Each command shows when it was sent, when the box got it and when it was done.
+• Charge now, Pause or Back to the plan. Each command shows when it was sent, received, measured and done.
+• Charge at a speed you choose, or let the home battery help for a while.
 
-PRICE WIDGETS
-• The electricity price on your Home Screen, Lock Screen and in StandBy.
-• Widgets show what the app last read from your box, and how old it is.
+HISTORY AND PRICES
+• What the home saved, day by day.
+• Today for each part of the home, drawn midnight to midnight.
+• The electricity price with or without grid fee, tax and VAT.
+
+ON YOUR WRIST AND HOME SCREEN
+• An Apple Watch app with the plan as a clock, the car and the price.
+• Widgets for the price, the plan and today's grid energy, on the Home Screen, Lock Screen and in StandBy.
+• Charge now from Control Center or Siri.
+
+ASSISTANTS
+• Let an AI assistant read your home or ask for changes, with what you allow. You approve each change on this phone.
+
+NOTIFICATIONS
+• When the car is plugged in or done, if it may not be ready in time, when a device goes quiet and when a newer FTW is ready.
 
 PRIVACY
 • No account and no password. Scan the pairing code your box shows and confirm with a passkey.
-• Your box keeps the record. FTW Cloud connects the app and can hold a readable state copy; Sourceful can access that copy.
-• No ads or advertising tracking. Cloud terms include project statistics; hourly collection waits for privacy approval. Reports stay for 48 hours and public totals need at least 20 homes. Local use can contribute after a separate Yes/No question.
+• Your box keeps the record and decides. FTW Cloud carries the app's connection to your box, encrypted end to end. A readable copy, for quicker views and notifications, is off unless you turn it on.
+• FTW Cloud's terms include project statistics. The privacy policy says what is kept and for how long.
+• No ads and no tracking across apps.
 
 WHAT YOU NEED
 • An FTW box at home with the FTW app turned on in its settings. FTW runs on a Raspberry Pi or another Linux computer. Learn more at ftw.energy.
-• No box? Try the demo, a simulated home that runs inside the app.
+• No box? Try the demo, a simulated home inside the app.
