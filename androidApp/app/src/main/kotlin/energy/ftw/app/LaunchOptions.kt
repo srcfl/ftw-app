@@ -1,6 +1,5 @@
 package energy.ftw.app
 
-import energy.ftw.demo.DemoBatteryLimit
 import energy.ftw.demo.DemoOptions
 import energy.ftw.shared.Words
 
@@ -17,7 +16,7 @@ import energy.ftw.shared.Words
  * language, on the simulated home with nothing kept.
  *
  * None of them points the app at a server or a key: two change the look,
- * and three change only the simulated home. So unlike the iPhone, which reads
+ * and two change only the simulated home. So unlike the iPhone, which reads
  * its `-FTWDemo…` arguments in a debug build alone, a release build reads
  * them too, and that is where Android measures (Macrobenchmark runs the
  * release build).
@@ -37,12 +36,6 @@ data class LaunchOptions(
      * keeps it streaming.
      */
     val demoQuiet: Double? = null,
-    /**
-     * As `-FTWDemoBatteryLimit learned`: the simulated battery at its usual
-     * limit (`learned`), at a limit it reports (`reported`) or on standby
-     * (`standby`). Null keeps it following FTW.
-     */
-    val demoBatteryLimit: String? = null,
 ) {
     /** The look, as `-appearance` on iPhone. */
     enum class Appearance {
@@ -61,15 +54,14 @@ data class LaunchOptions(
         Appearance.SYSTEM -> systemDark
     }
 
-    /** The simulated home's options: [demoQuiet] and [demoBatteryLimit] map into them so far. */
-    val demo: DemoOptions get() = DemoOptions(quiet = demoQuiet, batteryLimit = demoBatteryLimit)
+    /** The simulated home's options: only [demoQuiet] maps into them so far. */
+    val demo: DemoOptions get() = DemoOptions(quiet = demoQuiet)
 
     companion object {
         const val APPEARANCE: String = "appearance"
         const val LANGUAGE: String = "language"
         const val DEMO_CACHE: String = "demoCache"
         const val DEMO_QUIET: String = "demoQuiet"
-        const val DEMO_BATTERY_LIMIT: String = "demoBatteryLimit"
 
         /**
          * The options from a launch's extras, each read through [extra] as
@@ -89,7 +81,6 @@ data class LaunchOptions(
             },
             demoCache = yes(extra(DEMO_CACHE)),
             demoQuiet = number(extra(DEMO_QUIET))?.takeIf { it > 0 && it.isFinite() },
-            demoBatteryLimit = text(extra(DEMO_BATTERY_LIMIT))?.takeIf { DemoBatteryLimit.of(it) != null },
         )
 
         private fun text(v: Any?): String? = (v as? String)?.trim()?.lowercase()

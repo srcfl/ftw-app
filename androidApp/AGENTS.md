@@ -106,9 +106,9 @@ in the base. How it runs on Android:
   text grows to 1.35 times and the bar's to 1.25, then holds, as the
   iPhone caps them; Now has no row layout for the largest sizes yet.
 - Launch extras mirror the iPhone's arguments: `appearance`, `language`,
-  `demoCache`, `demoQuiet` and `demoBatteryLimit` (README, Android). They
-  point the app at no server and no key, so they work in the release
-  build, where Android is measured.
+  `demoCache` and `demoQuiet` (README, Android). They point the app at no
+  server and no key, so they work in the release build, where Android is
+  measured.
 
 ## Feel and speed on Android
 

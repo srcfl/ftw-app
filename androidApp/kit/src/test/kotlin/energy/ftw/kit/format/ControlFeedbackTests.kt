@@ -223,9 +223,10 @@ class ControlFeedbackTests {
                 "The inverter sends at most 3.0 kW to the grid.",
                 ControlFeedback.status(limited { it.copy(limitKind = "grid_export", limitW = 3000.0, sentW = -5000.0) }).text,
             )
-            // A battery's current limit is no charger's: the sentence says it.
+            // A battery's current limit is the battery's, not a charger's.
             val numbers = ControlFeedback.numbers(current).toMap()
             assertTrue(numbers["Charger lets the car take"] == null && numbers["Load balancing allows"] == null)
+            assertEquals("22 A", numbers["Battery current limit"])
         }
         AppWords.withLanguage(Language.SV) {
             val shown = ControlFeedback.status(grid.copy(limitEarlierW = 4900.0), zone = utc)
@@ -317,11 +318,14 @@ class ControlFeedbackTests {
             assertEquals("Batteriet är vid en gräns det har visat förut.", ControlFeedback.status(limited { it }).text)
             assertEquals("Batteriet rapporterar en gräns under det FTW bad om: 5,0 kW laddning.", ControlFeedback.status(limited { it.copy(reason = "battery_limit") }).text)
         }
-        val codes = Regex("""_|undefined|NaN|null|%@|cannot describe|inte kan beskriva|unknown|okänt|\b0 W""")
+        val codes = Regex("""_|undefined|NaN|null|%@|cannot describe|inte kan beskriva|unknown|okänt|\b0 W|\bthe the\b""")
         val rows = listOf(
             limited { it }, limited { it.copy(limitKind = "grid_import") }, limited { it.copy(reason = "battery_limit") },
             limited { it.copy(limitKind = "battery_current", limitSeen = 4) }, limited { it.copy(limitKind = "grid_export", limitRoomW = 1200.0) },
             limited { it.copy(reason = "device_standby", status = "not_following", severity = "warning", sentW = null) },
+            limited { it.copy(reason = "battery_limit", limitKind = "inverter_import") },
+            limited { it.copy(reason = "battery_limit", limitKind = "inverter_export", sentW = null) },
+            limited { it.copy(reason = "battery_limit", sentW = null, requestedW = null) },
         )
         for (language in listOf(Language.EN, Language.SV)) {
             AppWords.withLanguage(language) {
@@ -331,6 +335,102 @@ class ControlFeedbackTests {
                     assertFalse(codes.containsMatchIn(text), "$row: $text")
                 }
             }
+        }
+    }
+
+    /**
+     * The inverter's grid headroom (srcfl/ftw#2070): a battery_limit whose
+     * limit_kind is inverter_import or inverter_export, with limit_w the
+     * headroom the inverter reports it has left. The box's
+     * web/control-feedback-battery-limits.test.mjs, case for case.
+     */
+    @Test
+    fun anInverterWithNoGridHeadroomLeftNamesTheInverter() {
+        val discharge = { w: Double? ->
+            limited {
+                it.copy(
+                    reason = "battery_limit", limitSource = "device", limitKind = "inverter_export", limitW = w,
+                    sentW = -5000.0, requestedW = -5000.0, actualW = -3150.0,
+                )
+            }
+        }
+        AppWords.withLanguage(Language.EN) {
+            val shown = ControlFeedback.status(limited { it.copy(reason = "battery_limit", limitSource = "device", limitKind = "inverter_import", limitW = 0.0) })
+            assertEquals("Limited by the inverter", shown.title)
+            assertEquals("The inverter reports that it can take no more from the grid now. FTW asked for 5.0 kW charge.", shown.text)
+            assertEquals("", shown.next)
+            assertEquals(ControlFeedback.Tone.NEUTRAL, shown.tone)
+            assertEquals(
+                "The inverter reports that it can take only 600 W more from the grid now. FTW asked for 5.0 kW charge.",
+                ControlFeedback.status(limited { it.copy(reason = "battery_limit", limitKind = "inverter_import", limitW = 600.0) }).text,
+            )
+            assertEquals("The inverter reports that it can send no more to the grid now. FTW asked for 5.0 kW discharge.", ControlFeedback.status(discharge(0.0)).text)
+            assertEquals("The inverter reports that it can send no more to the grid now. FTW asked for 5.0 kW discharge.", ControlFeedback.status(discharge(null)).text)
+            assertEquals(
+                "The inverter reports that it can send only 60 W more to the grid now. FTW asked for 5.0 kW discharge.",
+                ControlFeedback.status(discharge(60.0)).text,
+            )
+            // The battery's own report keeps the battery's words.
+            assertEquals(
+                "Limited by the battery",
+                ControlFeedback.status(limited { it.copy(reason = "battery_limit", limitKind = "battery_reported", limitW = 3600.0) }).title,
+            )
+            // An inverter kind on another reason is that reason's.
+            assertEquals("At its usual limit", ControlFeedback.status(limited { it.copy(limitKind = "inverter_import", limitW = 0.0) }).title)
+        }
+        AppWords.withLanguage(Language.SV) {
+            val shown = ControlFeedback.status(limited { it.copy(reason = "battery_limit", limitKind = "inverter_import", limitW = 600.0) })
+            assertEquals("Begränsad av växelriktaren", shown.title)
+            assertEquals("Växelriktaren rapporterar att den bara kan ta 600 W mer från nätet nu. FTW bad om 5,0 kW laddning.", shown.text)
+            assertEquals("Växelriktaren rapporterar att den inte kan skicka mer till nätet nu. FTW bad om 5,0 kW urladdning.", ControlFeedback.status(discharge(0.0)).text)
+        }
+    }
+
+    /** Core names each inverter limit it sets; each one has the inverter's words. */
+    @Test
+    fun everyInverterLimitCoreSetsHasWords() {
+        for (language in listOf(Language.EN, Language.SV)) {
+            AppWords.withLanguage(language) {
+                for (kind in listOf("inverter_import", "inverter_export")) {
+                    val shown = ControlFeedback.status(limited { it.copy(reason = "battery_limit", limitKind = kind, limitW = 0.0) })
+                    assertEquals(ControlWords.text("Limited by the inverter"), shown.title, kind)
+                    assertTrue(shown.text.startsWith(ControlWords.text("the inverter").replaceFirstChar { it.uppercase() }), "$kind: ${shown.text}")
+                }
+            }
+        }
+    }
+
+    /** srcfl/ftw-webapp#144 found "the the new target": without a target the sentence says what FTW asked for once. */
+    @Test
+    fun aReportedLimitWithoutATargetSaysWhatFTWAskedForOnce() {
+        AppWords.withLanguage(Language.EN) {
+            assertEquals(
+                "The battery reports a limit below what FTW asked for.",
+                ControlFeedback.status(limited { it.copy(reason = "battery_limit", sentW = null, requestedW = null) }).text,
+            )
+            assertEquals("The battery reports a limit below the 5.0 kW charge FTW asked for.", ControlFeedback.status(limited { it.copy(reason = "battery_limit") }).text)
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals(
+                "Batteriet rapporterar en gräns under det FTW bad om.",
+                ControlFeedback.status(limited { it.copy(reason = "battery_limit", sentW = null, requestedW = null) }).text,
+            )
+        }
+    }
+
+    /** limit_a is a charger's limit, or a battery's learned current limit. */
+    @Test
+    fun aBatteryCurrentLimitIsTheBatterysNotAChargers() {
+        AppWords.withLanguage(Language.EN) {
+            val numbers = ControlFeedback.numbers(limited { it.copy(limitKind = "battery_current", limitA = 22.4, sentW = -5000.0) })
+            assertEquals("22 A", numbers.toMap()["Battery current limit"])
+            assertFalse(numbers.any { (label, _) -> label.contains("Charger") || label.contains("car") }, numbers.toString())
+            val charger = ControlFeedback.numbers(ControlRow(driver = "easee", kind = "ev", status = "limited", reason = "offered_current_lower", limitA = 10.0))
+            assertEquals("10 A", charger.toMap()["Charger lets the car take"])
+        }
+        AppWords.withLanguage(Language.SV) {
+            val numbers = ControlFeedback.numbers(limited { it.copy(limitKind = "battery_current", limitA = 22.4) }).toMap()
+            assertEquals("22 A", numbers["Batteriets strömgräns"])
         }
     }
 

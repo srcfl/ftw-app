@@ -110,15 +110,4 @@ class NowLookTest {
         // The cache is the app model's, not the box's.
         assertEquals(DemoOptions(), options(LaunchOptions.DEMO_CACHE to true).demo)
     }
-
-    /** `-FTWDemoBatteryLimit learned`, `reported` or `standby`; anything else is off. */
-    @Test
-    fun theBatteryLimitExtraMapsIntoTheDemo() {
-        assertEquals(null, options().demoBatteryLimit)
-        assertEquals(DemoOptions(batteryLimit = "standby"), options(LaunchOptions.DEMO_BATTERY_LIMIT to "standby").demo)
-        assertEquals("learned", options(LaunchOptions.DEMO_BATTERY_LIMIT to " Learned ").demoBatteryLimit)
-        assertEquals("reported", options(LaunchOptions.DEMO_BATTERY_LIMIT to "reported").demoBatteryLimit)
-        assertEquals(null, options(LaunchOptions.DEMO_BATTERY_LIMIT to "flat").demoBatteryLimit)
-        assertEquals(DemoOptions(), options(LaunchOptions.DEMO_BATTERY_LIMIT to 3).demo)
-    }
 }

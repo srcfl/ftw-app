@@ -162,8 +162,9 @@ internal fun SimulatedBox.journalJSON(nowMs: Double, query: Map<String, String>)
  * (srcfl/ftw#2068), as the owner's box met them: the inverter holds grid
  * import at 4.3 kW while FTW charges at 5 kW, which Core learned as the
  * battery's usual limit; the battery reports it can discharge only 3.2 kW;
- * the inverter sits on standby. The `demoBatteryLimit` launch extra
- * (`-FTWDemoBatteryLimit` on iPhone) puts one on the demo's battery.
+ * the inverter sits on standby. [SimulatedBox.batteryLimit], or
+ * [DemoOptions.batteryLimit] (`-FTWDemoBatteryLimit` on iPhone), puts one
+ * on the demo's battery.
  */
 public enum class DemoBatteryLimit(public val raw: String) {
     LEARNED("learned"),
