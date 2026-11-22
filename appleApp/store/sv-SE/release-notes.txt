@@ -1,3 +1,5 @@
+Nytt i 1.0, den första versionen i App Store: skärmarna säger mindre. De visar fakta och förklarar bara när något avviker eller ett tryck bort. Priswidgeten, klockans prissida och dess plankort får planens färger, som prisvyn.
+
 Nytt i 0.6.19: prisvyn visar planen i färg, som remsan på Nu: cyan där batteriet laddar, guld där det laddar ur, magenta där hemmet säljer och violett där bilen laddar, med varje pass på en egen rad under diagrammet. Dygnets högsta och lägsta pris står över sina staplar. På Nu är ringen lite större igen. På Plan har prisremsan under tavlan samma höjd och plats som på Nu, så den står still när du byter flik. I bilvyn fungerar knapparna för vad husets batteri sparar igen, och när husets batteri inte kan ladda bilen säger appen varför, till exempel att batteriet redan är nere på det som sparas; orsaken kräver boxens nästa uppdatering.
 
 Nytt i 0.6.18: på Nu är ringen lite mindre och prisstaplarna under den ungefär dubbelt så höga, så dagens priser går lättare att läsa. En telefon vars nyckelring inte gick att läsa en stund ber inte längre om att paras igen.
