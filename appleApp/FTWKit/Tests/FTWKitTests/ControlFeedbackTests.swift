@@ -237,12 +237,12 @@ import FTWShared
         AppWords.$language.withValue(.sv) {
             let shown = ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitKind = "inverter_import"; $0.limitW = 1200 })
             #expect(shown.title == "Begränsad av växelriktaren")
-            #expect(shown.text == "Växelriktaren rapporterar att den bara kan ta ytterligare 1,2 kW från nätet nu. FTW bad om 5,0 kW laddning.")
+            #expect(shown.text == "Växelriktaren rapporterar att den bara kan ta 1,2 kW mer från nätet nu. FTW bad om 5,0 kW laddning.")
             #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitKind = "inverter_import" }).text
                 == "Växelriktaren rapporterar att den inte kan ta mer från nätet nu. FTW bad om 5,0 kW laddning.")
             var export = discharge
             export.limitW = 60
-            #expect(ControlFeedback.status(export).text == "Växelriktaren rapporterar att den bara kan skicka ytterligare 60 W till nätet nu. FTW bad om 5,0 kW urladdning.")
+            #expect(ControlFeedback.status(export).text == "Växelriktaren rapporterar att den bara kan skicka 60 W mer till nätet nu. FTW bad om 5,0 kW urladdning.")
             #expect(ControlFeedback.status(discharge).text == "Växelriktaren rapporterar att den inte kan skicka mer till nätet nu. FTW bad om 5,0 kW urladdning.")
         }
     }
