@@ -385,7 +385,7 @@ To start a device from the command line, use
 Device Manager was used). With more than one device attached, set
 `ANDROID_SERIAL=<serial>` for Gradle and pass `adb -s <serial>`.
 
-**Launch extras.** The app reads three intent extras, the twins of the
+**Launch extras.** The app reads five intent extras, the twins of the
 iPhone's launch arguments, for screenshots, recordings and benchmarks:
 
 | Extra | Values | Default |
@@ -394,6 +394,7 @@ iPhone's launch arguments, for screenshots, recordings and benchmarks:
 | `language` | `en`, `sv` | the phone's language |
 | `demoCache` | `true`: the demo keeps its sealed cache like a paired home, so the next cold start paints it first (`-FTWDemoCache YES`) | off: the demo writes nothing |
 | `demoQuiet` | seconds: the simulated box goes quiet for that long, then streams as long, in turn, so live ends, the ring cools and lights again (`-FTWDemoQuiet 8`) | off |
+| `demoBatteryLimit` | `learned`, `reported` or `standby`: the simulated battery is at its usual limit, at a limit it reports, or on standby, as Core says since srcfl/ftw#2068 (`-FTWDemoBatteryLimit learned`) | off: the battery follows FTW |
 
 ```bash
 adb shell am start -S -n energy.ftw.app/.MainActivity \
