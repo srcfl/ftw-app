@@ -1,11 +1,18 @@
 package energy.ftw.kit.format
 
+import energy.ftw.demo.DemoBatteryLimit
+import energy.ftw.wire.protocol.ApiMethod
 import energy.ftw.kit.state.ControlCheck
 import energy.ftw.kit.state.DemoRig
 import energy.ftw.kit.state.NodeWords
+import energy.ftw.kit.state.StatusLine
+import energy.ftw.kit.state.callBox
 import energy.ftw.kit.task
 import energy.ftw.shared.Words.Language
 import energy.ftw.shared.parseJson
+import energy.ftw.wire.support.array
+import energy.ftw.wire.support.get
+import energy.ftw.wire.support.string
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.time.ZoneId
@@ -37,7 +44,11 @@ class ControlFeedbackTests {
             "setpoint_changed", "device_fault", "telemetry_stale", "readings_lost", "command_failed", "command_unconfirmed",
             "default_failed", "response_unknown", "observe_only", "disabled", "device_control", "site_meter_stale",
             "site_phase_currents_stale", "import_limit", "load_balancer_limit", "charger_pilot_limit", "one_phase", "vehicle_declined",
+            "battery_limit", "learned_limit", "device_standby",
         )
+
+        /** 8 Nov 2026 02:00 UTC: when the box's test home first saw its night limit. */
+        val nov8: Double = 1_794_103_200_000.0
 
         /** Why the site may not dispatch: the journal's dispatch line says it. */
         val dispatchReasons = listOf(
@@ -157,6 +168,381 @@ class ControlFeedbackTests {
         }
     }
 
+    /**
+     * Core's verdict when a battery gives less than ordered because that
+     * is what it can do now (srcfl/ftw#2068): a limit its driver reports,
+     * a limit Core learned from its own record, or a battery on standby.
+     * Case for case with the box's web/control-feedback-battery-limits.test.mjs,
+     * in the app's one word pair for the battery: it charges or discharges.
+     */
+    private fun limited(change: (ControlRow) -> ControlRow): ControlRow = change(
+        ControlRow(
+            driver = "sungrow", kind = "battery", mode = "planner_arbitrage", status = "limited", reason = "learned_limit", severity = "info",
+            evidence = "measured", readingsFresh = true, sentW = 5000.0, requestedW = 5000.0, actualW = 3600.0,
+        ),
+    )
+
+    @Test
+    fun aLearnedLimitSaysWhatHoldsTheBatteryAndSinceWhen() {
+        val grid = limited {
+            it.copy(limitSource = "learned", limitKind = "grid_import", limitW = 4316.0, limitRoomW = 3610.0, limitSeen = 14, limitSinceMs = nov8)
+        }
+        val current = limited {
+            it.copy(
+                sentW = -5000.0, requestedW = -5000.0, actualW = -4190.0, limitKind = "battery_current", limitA = 22.4, limitW = 4189.0,
+                limitSeen = 5, limitSinceMs = nov8,
+            )
+        }
+        AppWords.withLanguage(Language.EN) {
+            val shown = ControlFeedback.status(grid, zone = utc)
+            assertEquals("At its usual limit", shown.title)
+            assertEquals(
+                "The inverter takes at most 4.3 kW from the grid, which leaves 3.6 kW for the battery. FTW has seen this 14 times since 8 Nov.",
+                shown.text,
+            )
+            assertEquals("", shown.next)
+            assertEquals(ControlFeedback.Tone.NEUTRAL, shown.tone)
+            // A learned limit that replaced another names both.
+            val lower = ControlFeedback.status(
+                limited { it.copy(limitKind = "grid_import", limitW = 3100.0, limitSeen = 3, limitSinceMs = 1_795_312_800_000.0, limitEarlierW = 4316.0) },
+                zone = utc,
+            )
+            assertEquals("The inverter takes at most 3.1 kW from the grid. FTW has seen this 3 times since 22 Nov. Earlier it was 4.3 kW.", lower.text)
+            assertEquals(
+                "The inverter takes at most 4.3 kW from the grid. FTW has seen this 1 time since 8 Nov.",
+                ControlFeedback.status(limited { it.copy(limitKind = "grid_import", limitW = 4316.0, limitSeen = 1, limitSinceMs = nov8) }, zone = utc).text,
+            )
+            // A current limit gives amps and the watts they make now.
+            assertEquals("The battery discharges at most 22 A (4.2 kW now). FTW has seen this 5 times since 8 Nov.", ControlFeedback.status(current, zone = utc).text)
+            assertEquals(
+                "The battery discharges at most 22 A. FTW has seen this 5 times since 8 Nov.",
+                ControlFeedback.status(current.copy(limitW = null), zone = utc).text,
+            )
+            assertEquals("The battery charges at most 4.2 kW.", ControlFeedback.status(limited { it.copy(limitKind = "battery_power", limitW = 4200.0) }).text)
+            assertEquals(
+                "The inverter sends at most 3.0 kW to the grid.",
+                ControlFeedback.status(limited { it.copy(limitKind = "grid_export", limitW = 3000.0, sentW = -5000.0) }).text,
+            )
+            // A battery's current limit is the battery's, not a charger's.
+            val numbers = ControlFeedback.numbers(current).toMap()
+            assertTrue(numbers["Charger lets the car take"] == null && numbers["Load balancing allows"] == null)
+            assertEquals("22 A", numbers["Battery current limit"])
+        }
+        AppWords.withLanguage(Language.SV) {
+            val shown = ControlFeedback.status(grid.copy(limitEarlierW = 4900.0), zone = utc)
+            assertEquals("Vid sin vanliga gräns", shown.title)
+            assertEquals(
+                "Växelriktaren tar högst 4,3 kW från nätet, vilket lämnar 3,6 kW åt batteriet. FTW har sett det här 14 gånger sedan 8 nov. Tidigare låg gränsen på 4,9 kW.",
+                shown.text,
+            )
+            assertEquals("Batteriet laddar ur högst 22 A (4,2 kW nu). FTW har sett det här 5 gånger sedan 8 nov.", ControlFeedback.status(current, zone = utc).text)
+            assertEquals(
+                "Växelriktaren skickar högst 3,0 kW till nätet.",
+                ControlFeedback.status(limited { it.copy(limitKind = "grid_export", limitW = 3000.0, sentW = -5000.0) }).text,
+            )
+        }
+    }
+
+    @Test
+    fun aLimitTheBatteryReportsExplainsItself() {
+        val reported = limited {
+            it.copy(
+                reason = "battery_limit", limitSource = "device", limitKind = "battery_reported", limitW = 3200.0,
+                sentW = -5000.0, requestedW = -5000.0, actualW = -3150.0,
+            )
+        }
+        AppWords.withLanguage(Language.EN) {
+            val shown = ControlFeedback.status(reported)
+            assertEquals("Limited by the battery", shown.title)
+            assertEquals("The battery reports that it can discharge at most 3.2 kW now. FTW asked for 5.0 kW discharge.", shown.text)
+            assertEquals("", shown.next)
+            assertEquals(ControlFeedback.Tone.NEUTRAL, shown.tone)
+            assertEquals(
+                "The battery reports that it cannot charge now. FTW asked for 5.0 kW charge.",
+                ControlFeedback.status(limited { it.copy(reason = "battery_limit", limitW = 0.0, actualW = 0.0) }).text,
+            )
+            assertEquals(
+                "The battery reports that it can charge at most 3.2 kW now. FTW asked for 5.0 kW charge.",
+                ControlFeedback.status(limited { it.copy(reason = "battery_limit", limitW = 3200.0) }).text,
+            )
+        }
+        AppWords.withLanguage(Language.SV) {
+            val shown = ControlFeedback.status(reported)
+            assertEquals("Begränsad av batteriet", shown.title)
+            assertEquals("Batteriet rapporterar att det kan ladda ur högst 3,2 kW nu. FTW bad om 5,0 kW urladdning.", shown.text)
+            assertEquals(
+                "Batteriet rapporterar att det inte kan ladda nu. FTW bad om 5,0 kW laddning.",
+                ControlFeedback.status(limited { it.copy(reason = "battery_limit", limitW = 0.0) }).text,
+            )
+        }
+    }
+
+    @Test
+    fun aBatteryOnStandbyStillAsksForALook() {
+        val standby = limited { it.copy(status = "not_following", severity = "warning", reason = "device_standby", sentW = -5000.0, actualW = 0.0) }
+        AppWords.withLanguage(Language.EN) {
+            val shown = ControlFeedback.status(standby)
+            assertEquals("On standby", shown.title)
+            assertEquals("Asked for 5.0 kW discharge, but the battery reports that it is on standby or starting up.", shown.text)
+            assertEquals("The battery usually starts again by itself. If it stays on standby, check its app or display.", shown.next)
+            assertEquals(ControlFeedback.Tone.WARNING, shown.tone)
+        }
+        AppWords.withLanguage(Language.SV) {
+            val shown = ControlFeedback.status(standby)
+            assertEquals("I viloläge", shown.title)
+            assertEquals("Bad om 5,0 kW urladdning, men batteriet rapporterar viloläge eller uppstart.", shown.text)
+            assertEquals("Batteriet brukar starta igen på egen hand. Om viloläget håller i sig, titta i dess app eller display.", shown.next)
+        }
+    }
+
+    /** A missing number stays out of the sentence: never a code, a zero or "unknown". */
+    @Test
+    fun limitWordsNeverShowCodesOrInventNumbers() {
+        AppWords.withLanguage(Language.EN) {
+            assertEquals("The battery is at a limit it has shown before.", ControlFeedback.status(limited { it.copy(limitKind = "grid_import") }).text)
+            assertEquals(
+                "The battery is at a limit it has shown before.",
+                ControlFeedback.status(limited { it.copy(limitKind = "battery_current", limitW = 4200.0, limitSeen = 4) }).text,
+            )
+            assertEquals(
+                "The battery reports a limit below the 5.0 kW charge FTW asked for.",
+                ControlFeedback.status(limited { it.copy(reason = "battery_limit") }).text,
+            )
+            // Seen, but not since when: the count alone says nothing.
+            assertEquals(
+                "The battery charges at most 4.2 kW.",
+                ControlFeedback.status(limited { it.copy(limitKind = "battery_power", limitW = 4200.0, limitSeen = 4) }).text,
+            )
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals("Batteriet är vid en gräns det har visat förut.", ControlFeedback.status(limited { it }).text)
+            assertEquals("Batteriet rapporterar en gräns under det FTW bad om: 5,0 kW laddning.", ControlFeedback.status(limited { it.copy(reason = "battery_limit") }).text)
+        }
+        val codes = Regex("""_|undefined|NaN|null|%@|cannot describe|inte kan beskriva|unknown|okänt|\b0 W|\bthe the\b""")
+        val rows = listOf(
+            limited { it }, limited { it.copy(limitKind = "grid_import") }, limited { it.copy(reason = "battery_limit") },
+            limited { it.copy(limitKind = "battery_current", limitSeen = 4) }, limited { it.copy(limitKind = "grid_export", limitRoomW = 1200.0) },
+            limited { it.copy(reason = "device_standby", status = "not_following", severity = "warning", sentW = null) },
+            limited { it.copy(reason = "battery_limit", limitKind = "inverter_import") },
+            limited { it.copy(reason = "battery_limit", limitKind = "inverter_export", sentW = null) },
+            limited { it.copy(reason = "battery_limit", sentW = null, requestedW = null) },
+        )
+        for (language in listOf(Language.EN, Language.SV)) {
+            AppWords.withLanguage(language) {
+                for (row in rows) {
+                    val shown = ControlFeedback.status(row, zone = utc)
+                    val text = listOf(shown.title, shown.text, shown.next).joinToString(" ")
+                    assertFalse(codes.containsMatchIn(text), "$row: $text")
+                }
+            }
+        }
+    }
+
+    /**
+     * The inverter's grid headroom (srcfl/ftw#2070): a battery_limit whose
+     * limit_kind is inverter_import or inverter_export, with limit_w the
+     * headroom the inverter reports it has left. The box's
+     * web/control-feedback-battery-limits.test.mjs, case for case.
+     */
+    @Test
+    fun anInverterWithNoGridHeadroomLeftNamesTheInverter() {
+        val discharge = { w: Double? ->
+            limited {
+                it.copy(
+                    reason = "battery_limit", limitSource = "device", limitKind = "inverter_export", limitW = w,
+                    sentW = -5000.0, requestedW = -5000.0, actualW = -3150.0,
+                )
+            }
+        }
+        AppWords.withLanguage(Language.EN) {
+            val shown = ControlFeedback.status(limited { it.copy(reason = "battery_limit", limitSource = "device", limitKind = "inverter_import", limitW = 0.0) })
+            assertEquals("Limited by the inverter", shown.title)
+            assertEquals("The inverter reports that it can take no more from the grid now. FTW asked for 5.0 kW charge.", shown.text)
+            assertEquals("", shown.next)
+            assertEquals(ControlFeedback.Tone.NEUTRAL, shown.tone)
+            assertEquals(
+                "The inverter reports that it can take only 600 W more from the grid now. FTW asked for 5.0 kW charge.",
+                ControlFeedback.status(limited { it.copy(reason = "battery_limit", limitKind = "inverter_import", limitW = 600.0) }).text,
+            )
+            assertEquals("The inverter reports that it can send no more to the grid now. FTW asked for 5.0 kW discharge.", ControlFeedback.status(discharge(0.0)).text)
+            assertEquals("The inverter reports that it can send no more to the grid now. FTW asked for 5.0 kW discharge.", ControlFeedback.status(discharge(null)).text)
+            assertEquals(
+                "The inverter reports that it can send only 60 W more to the grid now. FTW asked for 5.0 kW discharge.",
+                ControlFeedback.status(discharge(60.0)).text,
+            )
+            // The battery's own report keeps the battery's words.
+            assertEquals(
+                "Limited by the battery",
+                ControlFeedback.status(limited { it.copy(reason = "battery_limit", limitKind = "battery_reported", limitW = 3600.0) }).title,
+            )
+            // An inverter kind on another reason is that reason's.
+            assertEquals("At its usual limit", ControlFeedback.status(limited { it.copy(limitKind = "inverter_import", limitW = 0.0) }).title)
+        }
+        AppWords.withLanguage(Language.SV) {
+            val shown = ControlFeedback.status(limited { it.copy(reason = "battery_limit", limitKind = "inverter_import", limitW = 600.0) })
+            assertEquals("Begränsad av växelriktaren", shown.title)
+            assertEquals("Växelriktaren rapporterar att den bara kan ta 600 W mer från nätet nu. FTW bad om 5,0 kW laddning.", shown.text)
+            assertEquals("Växelriktaren rapporterar att den inte kan skicka mer till nätet nu. FTW bad om 5,0 kW urladdning.", ControlFeedback.status(discharge(0.0)).text)
+        }
+    }
+
+    /** Core names each inverter limit it sets; each one has the inverter's words. */
+    @Test
+    fun everyInverterLimitCoreSetsHasWords() {
+        for (language in listOf(Language.EN, Language.SV)) {
+            AppWords.withLanguage(language) {
+                for (kind in listOf("inverter_import", "inverter_export")) {
+                    val shown = ControlFeedback.status(limited { it.copy(reason = "battery_limit", limitKind = kind, limitW = 0.0) })
+                    assertEquals(ControlWords.text("Limited by the inverter"), shown.title, kind)
+                    assertTrue(shown.text.startsWith(ControlWords.text("the inverter").replaceFirstChar { it.uppercase() }), "$kind: ${shown.text}")
+                }
+            }
+        }
+    }
+
+    /** srcfl/ftw-webapp#144 found "the the new target": without a target the sentence says what FTW asked for once. */
+    @Test
+    fun aReportedLimitWithoutATargetSaysWhatFTWAskedForOnce() {
+        AppWords.withLanguage(Language.EN) {
+            assertEquals(
+                "The battery reports a limit below what FTW asked for.",
+                ControlFeedback.status(limited { it.copy(reason = "battery_limit", sentW = null, requestedW = null) }).text,
+            )
+            assertEquals("The battery reports a limit below the 5.0 kW charge FTW asked for.", ControlFeedback.status(limited { it.copy(reason = "battery_limit") }).text)
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals(
+                "Batteriet rapporterar en gräns under det FTW bad om.",
+                ControlFeedback.status(limited { it.copy(reason = "battery_limit", sentW = null, requestedW = null) }).text,
+            )
+        }
+    }
+
+    /** limit_a is a charger's limit, or a battery's learned current limit. */
+    @Test
+    fun aBatteryCurrentLimitIsTheBatterysNotAChargers() {
+        AppWords.withLanguage(Language.EN) {
+            val numbers = ControlFeedback.numbers(limited { it.copy(limitKind = "battery_current", limitA = 22.4, sentW = -5000.0) })
+            assertEquals("22 A", numbers.toMap()["Battery current limit"])
+            assertFalse(numbers.any { (label, _) -> label.contains("Charger") || label.contains("car") }, numbers.toString())
+            val charger = ControlFeedback.numbers(ControlRow(driver = "easee", kind = "ev", status = "limited", reason = "offered_current_lower", limitA = 10.0))
+            assertEquals("10 A", charger.toMap()["Charger lets the car take"])
+        }
+        AppWords.withLanguage(Language.SV) {
+            val numbers = ControlFeedback.numbers(limited { it.copy(limitKind = "battery_current", limitA = 22.4) }).toMap()
+            assertEquals("22 A", numbers["Batteriets strömgräns"])
+        }
+    }
+
+    /** The fields Core added for a battery's limit; a null stays null, never 0. */
+    @Test
+    fun readsTheBatteryLimitFields() {
+        val json = checkNotNull(
+            parseJson(
+                """{"driver": "sungrow", "kind": "battery", "status": "limited", "reason": "learned_limit", "severity": "info", "limit_w": 4316, "limit_room_w": 3610, "limit_a": 22.4, "limit_kind": "grid_import", "limit_source": "learned", "limit_seen": 14, "limit_since_ms": 1794103200000, "limit_earlier_w": 5000}""",
+            ),
+        )
+        val r = assertNotNull(ControlRow.from(json))
+        assertTrue(r.limitW == 4316.0 && r.limitRoomW == 3610.0 && r.limitA == 22.4 && r.limitEarlierW == 5000.0)
+        assertTrue(r.limitKind == "grid_import" && r.limitSource == "learned" && r.limitSeen == 14 && r.limitSinceMs == nov8)
+        val bare = assertNotNull(ControlRow.from(checkNotNull(parseJson("""{"driver": "sungrow", "kind": "battery", "status": "limited", "reason": "battery_limit"}"""))))
+        assertTrue(
+            listOf(bare.limitW, bare.limitRoomW, bare.limitA, bare.limitEarlierW, bare.limitSinceMs, bare.limitSeen, bare.limitKind, bare.limitSource).all { it == null },
+        )
+    }
+
+    /**
+     * A battery at its limit is in control: the status line and the
+     * summary stay calm. One on standby takes the line with its own title,
+     * never "not following".
+     */
+    @Test
+    fun onlyStandbyTakesTheStatusLine() {
+        val learned = limited { it.copy(limitKind = "grid_import", limitW = 4316.0) }
+        val reported = limited { it.copy(reason = "battery_limit", limitW = 3200.0) }
+        val standby = limited { it.copy(status = "not_following", severity = "warning", reason = "device_standby", actualW = 0.0) }
+        fun line(rows: List<ControlRow>): String =
+            StatusLine.make(StatusLine.Facts(reach = StatusLine.Reach.Live, control = StatusLine.Control.Attention(rows), zone = utc)).text
+        AppWords.withLanguage(Language.EN) {
+            assertEquals("Yes, FTW is in control", ControlFeedback.summary(listOf(learned, reported)).title)
+            assertEquals(ControlFeedback.Tone.OK, ControlFeedback.summary(listOf(learned, reported)).tone)
+            assertEquals("1 device needs a look", ControlFeedback.summary(listOf(learned, standby)).title)
+            assertEquals("LIVE · ▲ BATTERY · ON STANDBY", line(listOf(standby)))
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals("LIVE · ▲ BATTERI · I VILOLÄGE", line(listOf(standby)))
+        }
+    }
+
+    /**
+     * The demo box answers with each verdict on its battery: the two
+     * limits leave the line alone, standby takes it.
+     */
+    @Test
+    fun theDemoBoxShowsEachBatteryVerdict() = runTest {
+        for (limit in DemoBatteryLimit.entries) {
+            val rig = DemoRig(this)
+            rig.app.startDemo()
+            val home = assertNotNull(rig.app.home)
+            val box = assertNotNull(rig.box)
+            box.batteryLimit = limit
+            rig.run(1_500.0)
+            home.control.activate()
+            rig.run(1_500.0)
+            val battery = assertNotNull(home.control.rows.firstOrNull { it.kind == "battery" })
+            val line = AppWords.withLanguage(Language.SV) {
+                val control = StatusLine.control(home.site, home.nodes.mode, attention = home.control.attention)
+                StatusLine.make(StatusLine.Facts(reach = StatusLine.Reach.Live, control = control)).text
+            }
+            val words = AppWords.withLanguage(Language.EN) { ControlFeedback.status(battery, zone = home.site.householdZone) }
+            when (limit) {
+                DemoBatteryLimit.LEARNED -> {
+                    assertTrue(battery.status == "limited" && battery.reason == "learned_limit")
+                    assertTrue(
+                        words.text.startsWith("The inverter takes at most 4.3 kW from the grid, which leaves 3.6 kW for the battery. FTW has seen this 14 times since "),
+                        words.text,
+                    )
+                    assertEquals("LIVE · FTW STYR", line)
+                }
+                DemoBatteryLimit.REPORTED -> {
+                    assertTrue(battery.status == "limited" && battery.reason == "battery_limit")
+                    assertEquals("The battery reports that it can discharge at most 3.2 kW now. FTW asked for 5.0 kW discharge.", words.text)
+                    assertEquals("LIVE · FTW STYR", line)
+                }
+                DemoBatteryLimit.STANDBY -> {
+                    assertTrue(battery.status == "not_following" && battery.reason == "device_standby")
+                    assertEquals("On standby", words.title)
+                    assertEquals("LIVE · ▲ BATTERI · I VILOLÄGE", line)
+                }
+            }
+            home.control.deactivate()
+        }
+    }
+
+    /**
+     * The demo box keeps the night before the morning: two stretches at the
+     * battery's usual limit with six minutes on standby between, each row
+     * in Core's shape and the live rows' words.
+     */
+    @Test
+    fun theDemoJournalKeepsTheNightsBatteryVerdicts() = runTest {
+        val rig = DemoRig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        rig.run(3_000.0)
+        val read = task { home.site.callBox(ApiMethod.GET, "/api/control/journal") }
+        rig.run(1_000.0)
+        val spans = read.value?.get("spans")?.array.orEmpty()
+        val night = spans.filter { it["reason"]?.string in setOf("learned_limit", "device_standby") }
+        assertEquals(listOf("learned_limit", "device_standby", "learned_limit"), night.map { it["reason"]?.string })
+        assertEquals(listOf("info", "warning", "info"), night.map { it["severity"]?.string })
+        AppWords.withLanguage(Language.EN) {
+            val rows = night.map { assertNotNull(it["last"]?.let { r -> ControlRow.from(r) }) }
+            assertTrue(rows[0].limitKind == "grid_import" && rows[0].limitSeen == 14)
+            assertEquals("At its usual limit", ControlFeedback.status(rows[0], zone = home.site.householdZone).title)
+            assertEquals("Asked for 5.0 kW charge, but the battery reports that it is on standby or starting up.", ControlFeedback.status(rows[1]).text)
+        }
+    }
     /** The box's row carries the charger's newer fields. */
     @Test
     fun readsTheChargersNewerFields() {

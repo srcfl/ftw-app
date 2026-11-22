@@ -75,6 +75,9 @@ class PlanNowTests {
             assertEquals("", p.words?.then)
             p = p.copy(why = "device", deviceReason = "fuse_limit")
             assertEquals("Limited by the main fuse.", p.words?.why)
+            // A battery at what it can do now (srcfl/ftw#2068).
+            assertEquals("At its usual limit.", p.copy(deviceReason = "learned_limit").words?.why)
+            assertEquals("On standby.", p.copy(deviceReason = "device_standby").words?.why)
             p = p.copy(why = "other")
             assertEquals("FTW follows what the home and the sun do now, not the forecast.", p.words?.why)
             p = morning.copy(why = "less_home", plannedBatteryW = -3000.0, batteryW = -1000.0)

@@ -188,6 +188,12 @@ public class SimulatedBox(
      */
     public var batteryNotFollowing: Boolean = false
 
+    /**
+     * A battery held by a limit or on standby, as Core reports it since
+     * srcfl/ftw#2068.
+     */
+    public var batteryLimit: DemoBatteryLimit? = null
+
     /** The battery covers the home while the plan means to charge it. */
     public var offPlan: Boolean = false
 
@@ -733,7 +739,10 @@ public class SimulatedBox(
             "site_confirmation" to str(if (moved) "confirmed" else "no_clear_change"),
             "on_plan" to flag(!offPlan),
         )
-        if (batteryNotFollowing) {
+        val limit = batteryLimit
+        if (limit != null) {
+            battery = limit.row(battery, nowMs = now, sinceMs = now - 14 * 86_400_000.0)
+        } else if (batteryNotFollowing) {
             val asked = if (bat >= 0) -812.0 else 812.0
             battery = battery.setting("status", str("not_following")).setting("severity", str("warning"))
                 .setting("reason", str(if (moved) "power_wrong_direction" else "no_power_response")).setting("evidence", str("measured"))
@@ -1301,6 +1310,7 @@ public class SimulatedBox(
             // did on 5 Nov 2026.
             if (options.notFollowing) box.batteryNotFollowing = true
             if (options.offPlan) box.offPlan = true
+            options.batteryLimit?.let { DemoBatteryLimit.of(it) }?.let { box.batteryLimit = it }
             // The box lost sight of the charger during Charge now and waits
             // for a choice.
             if (options.chargerUnconfirmed) {
@@ -1384,6 +1394,8 @@ public data class DemoOptions(
     val notFollowing: Boolean = false,
     /** `-FTWDemoOffPlan`: the battery covers the home while the plan means to charge it. */
     val offPlan: Boolean = false,
+    /** A [DemoBatteryLimit] by its raw value, as `-FTWDemoBatteryLimit` on iPhone. No launch extra sets it on Android yet. */
+    val batteryLimit: String? = null,
     /** `-FTWDemoChargerUnconfirmed`: the box lost sight of the charger during Charge now. */
     val chargerUnconfirmed: Boolean = false,
     /** `-FTWDemoCars`: a [DemoCars] by its raw value; [DemoCars.ONE] when not set. */
