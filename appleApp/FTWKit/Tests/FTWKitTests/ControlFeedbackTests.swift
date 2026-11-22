@@ -204,6 +204,49 @@ import FTWShared
         }
     }
 
+    /// srcfl/ftw#2070: the inverter reports the grid headroom it has left,
+    /// in the way FTW asked the battery to go.
+    @Test func anInverterWithNoGridHeadroomLeftNamesTheInverter() {
+        let discharge = limited { $0.reason = "battery_limit"; $0.limitSource = "device"; $0.limitKind = "inverter_export"
+            $0.sentW = -5000; $0.requestedW = -5000; $0.actualW = -3150 }
+        AppWords.$language.withValue(.en) {
+            let shown = ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitSource = "device"; $0.limitKind = "inverter_import"; $0.limitW = 0 })
+            #expect(shown.title == "Limited by the inverter")
+            #expect(shown.text == "The inverter reports that it can take no more from the grid now. FTW asked for 5.0 kW charge.")
+            #expect(shown.next == "")
+            #expect(shown.tone == .neutral)
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitKind = "inverter_import"; $0.limitW = 1200 }).text
+                == "The inverter reports that it can take only 1.2 kW more from the grid now. FTW asked for 5.0 kW charge.")
+            // A missing headroom is none left, never a number.
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitKind = "inverter_import" }).text
+                == "The inverter reports that it can take no more from the grid now. FTW asked for 5.0 kW charge.")
+            var export = discharge
+            #expect(ControlFeedback.status(export).text == "The inverter reports that it can send no more to the grid now. FTW asked for 5.0 kW discharge.")
+            export.limitW = 0
+            #expect(ControlFeedback.status(export).text == "The inverter reports that it can send no more to the grid now. FTW asked for 5.0 kW discharge.")
+            export.limitW = 60
+            #expect(ControlFeedback.status(export).title == "Limited by the inverter")
+            #expect(ControlFeedback.status(export).text == "The inverter reports that it can send only 60 W more to the grid now. FTW asked for 5.0 kW discharge.")
+            // The battery's own report keeps the battery's words.
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitKind = "battery_reported"; $0.limitW = 3600 }).title == "Limited by the battery")
+            // An inverter kind on another reason is not the inverter's limit.
+            #expect(ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.limitKind = "inverter_import"; $0.limitW = 4200 }).title == "At its usual limit")
+            // At its limit, the inverter leaves the line alone.
+            #expect(ControlFeedback.summary([discharge]).title == "Yes, FTW is in control")
+        }
+        AppWords.$language.withValue(.sv) {
+            let shown = ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitKind = "inverter_import"; $0.limitW = 1200 })
+            #expect(shown.title == "Begränsad av växelriktaren")
+            #expect(shown.text == "Växelriktaren rapporterar att den bara kan ta ytterligare 1,2 kW från nätet nu. FTW bad om 5,0 kW laddning.")
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitKind = "inverter_import" }).text
+                == "Växelriktaren rapporterar att den inte kan ta mer från nätet nu. FTW bad om 5,0 kW laddning.")
+            var export = discharge
+            export.limitW = 60
+            #expect(ControlFeedback.status(export).text == "Växelriktaren rapporterar att den bara kan skicka ytterligare 60 W till nätet nu. FTW bad om 5,0 kW urladdning.")
+            #expect(ControlFeedback.status(discharge).text == "Växelriktaren rapporterar att den inte kan skicka mer till nätet nu. FTW bad om 5,0 kW urladdning.")
+        }
+    }
+
     @Test func aBatteryOnStandbyStillAsksForALook() {
         let standby = limited { $0.status = "not_following"; $0.severity = "warning"; $0.reason = "device_standby"; $0.sentW = -5000; $0.actualW = 0 }
         AppWords.$language.withValue(.en) {
@@ -227,6 +270,10 @@ import FTWShared
         AppWords.$language.withValue(.en) {
             #expect(ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.limitKind = "grid_import" }).text == "The battery is at a limit it has shown before.")
             #expect(ControlFeedback.status(limited { $0.reason = "battery_limit" }).text == "The battery reports a limit below the 5.0 kW charge FTW asked for.")
+            // No target either: once "what", never "the the new target"
+            // (srcfl/ftw-webapp#144, srcfl/ftw#2070).
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.sentW = nil; $0.requestedW = nil }).text
+                == "The battery reports a limit below what FTW asked for.")
             // How often without since when says neither.
             #expect(ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.limitKind = "battery_power"; $0.limitW = 4200; $0.limitSeen = 4 }).text
                 == "The battery charges at most 4.2 kW.")
@@ -234,6 +281,7 @@ import FTWShared
         AppWords.$language.withValue(.sv) {
             #expect(ControlFeedback.status(limited { $0.reason = "learned_limit" }).text == "Batteriet är vid en gräns det har visat förut.")
             #expect(ControlFeedback.status(limited { $0.reason = "battery_limit" }).text == "Batteriet rapporterar en gräns under det FTW bad om: 5,0 kW laddning.")
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.sentW = nil }).text == "Batteriet rapporterar en gräns under det FTW bad om.")
         }
         let cases: [(inout ControlRow) -> Void] = [
             { $0.reason = "learned_limit" }, { $0.reason = "learned_limit"; $0.limitKind = "grid_import" }, { $0.reason = "battery_limit" },
@@ -241,6 +289,8 @@ import FTWShared
             { $0.reason = "learned_limit"; $0.limitKind = "grid_export"; $0.limitSinceMs = Self.nov8 },
             { $0.reason = "learned_limit"; $0.limitKind = "battery_current"; $0.limitA = 22; $0.limitSeen = 2; $0.limitSinceMs = Self.nov8 },
             { $0.reason = "device_standby"; $0.status = "not_following"; $0.severity = "warning"; $0.sentW = nil },
+            { $0.reason = "battery_limit"; $0.limitKind = "inverter_import" }, { $0.reason = "battery_limit"; $0.limitKind = "inverter_export"; $0.sentW = nil },
+            { $0.reason = "battery_limit"; $0.sentW = nil },
         ]
         for language in [AppWords.Language.en, .sv] {
             AppWords.$language.withValue(language) {
@@ -248,7 +298,7 @@ import FTWShared
                     let r = limited(change)
                     let shown = ControlFeedback.status(r, zone: Self.stockholm)
                     let text = [shown.title, shown.text, shown.next].joined(separator: " ")
-                    #expect(text.range(of: #"_|undefined|NaN|null|%@|cannot describe|inte kan beskriva|unknown|okänt|\b0 W"#, options: .regularExpression) == nil,
+                    #expect(text.range(of: #"_|undefined|NaN|null|%@|cannot describe|inte kan beskriva|unknown|okänt|\b0 W|\bthe the\b|\bdet det\b"#, options: .regularExpression) == nil,
                             "\(r.reason) \(r.limitKind ?? "-"): \(text)")
                 }
             }
@@ -264,10 +314,17 @@ import FTWShared
         #expect(r.limitSeen == 5 && r.limitSinceMs == Self.nov8 && r.limitEarlierW == 4316)
         let bare = try #require(ControlRow(try JSON(parsing: Array(#"{"driver": "sungrow", "kind": "battery", "status": "limited", "reason": "battery_limit", "limit_kind": ""}"#.utf8))))
         #expect(bare.limitW == nil && bare.limitKind == nil && bare.limitSeen == nil && bare.limitSinceMs == nil)
-        // A battery's current limit is not the charger's.
+        // A battery's current limit is the battery's, not the charger's
+        // (srcfl/ftw#2070).
         AppWords.$language.withValue(.en) {
             let numbers = Dictionary(uniqueKeysWithValues: ControlFeedback.numbers(r))
+            #expect(numbers["Battery current limit"] == "22 A")
             #expect(numbers["Charger lets the car take"] == nil && numbers["Load balancing allows"] == nil)
+            let charger = Dictionary(uniqueKeysWithValues: ControlFeedback.numbers(row { $0.kind = "ev"; $0.limitA = 10 }))
+            #expect(charger["Charger lets the car take"] == "10 A" && charger["Battery current limit"] == nil)
+        }
+        AppWords.$language.withValue(.sv) {
+            #expect(Dictionary(uniqueKeysWithValues: ControlFeedback.numbers(r))["Batteriets strömgräns"] == "22 A")
         }
     }
 
