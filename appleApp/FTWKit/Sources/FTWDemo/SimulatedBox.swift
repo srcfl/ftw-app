@@ -97,6 +97,9 @@ public final class SimulatedBox {
     /// A battery that does the opposite of what FTW asked, as Core then
     /// reports it: asked for 812 W one way while it runs the other.
     public var batteryNotFollowing = false
+    /// A battery held by a limit or on standby, as Core reports it since
+    /// srcfl/ftw#2068.
+    public var batteryLimit: DemoBatteryLimit?
     /// The battery covers the home while the plan means to charge it.
     public var offPlan = false
     /// A Core with the control journal (GET /api/control/journal). Off, it
@@ -650,7 +653,9 @@ public final class SimulatedBox {
             "site_confirmation": moved ? "confirmed" : "no_clear_change",
             "on_plan": .bool(!offPlan),
         ]
-        if batteryNotFollowing {
+        if let batteryLimit {
+            battery = batteryLimit.row(sungrow: battery, nowMs: now, sinceMs: now - 14 * 86_400_000)
+        } else if batteryNotFollowing {
             let asked: Double = bat >= 0 ? -812 : 812
             battery = battery.setting("status", "not_following").setting("severity", "warning")
                 .setting("reason", .string(moved ? "power_wrong_direction" : "no_power_response")).setting("evidence", "measured")
@@ -1152,6 +1157,8 @@ extension SimulatedBox {
         // what FTW asked, as xorath's did on 5 Nov 2026.
         if UserDefaults.standard.bool(forKey: "FTWDemoNotFollowing") { box.batteryNotFollowing = true }
         if UserDefaults.standard.bool(forKey: "FTWDemoOffPlan") { box.offPlan = true }
+        // `-FTWDemoBatteryLimit learned`, `reported` or `standby`.
+        box.batteryLimit = UserDefaults.standard.string(forKey: "FTWDemoBatteryLimit").flatMap(DemoBatteryLimit.init)
         // `-FTWDemoChargerUnconfirmed YES`: the box lost sight of the charger
         // during Charge now and waits for a choice.
         if UserDefaults.standard.bool(forKey: "FTWDemoChargerUnconfirmed") {
