@@ -1394,7 +1394,7 @@ public data class DemoOptions(
     val notFollowing: Boolean = false,
     /** `-FTWDemoOffPlan`: the battery covers the home while the plan means to charge it. */
     val offPlan: Boolean = false,
-    /** `-FTWDemoBatteryLimit`: a [DemoBatteryLimit] by its raw value. */
+    /** A [DemoBatteryLimit] by its raw value, as `-FTWDemoBatteryLimit` on iPhone. No launch extra sets it on Android yet. */
     val batteryLimit: String? = null,
     /** `-FTWDemoChargerUnconfirmed`: the box lost sight of the charger during Charge now. */
     val chargerUnconfirmed: Boolean = false,

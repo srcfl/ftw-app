@@ -139,7 +139,7 @@ public data class ControlRow(
                 limitRoomW = j["limit_room_w"]?.number,
                 limitKind = j["limit_kind"]?.string?.takeIf { it.isNotEmpty() },
                 limitSource = j["limit_source"]?.string?.takeIf { it.isNotEmpty() },
-                limitSeen = j["limit_seen"]?.number?.takeIf { it >= 1 }?.toInt(),
+                limitSeen = j["limit_seen"]?.number?.takeIf { it >= 1 }?.let { Math.round(it).toInt() },
                 limitSinceMs = j["limit_since_ms"]?.number?.takeIf { it > 0 },
                 limitEarlierW = j["limit_earlier_w"]?.number,
                 make = j["make"]?.string?.takeIf { it.isNotEmpty() },
