@@ -233,16 +233,29 @@ class PlanGlanceTests {
     }
 
     /**
-     * Other glances colour by a kept plan only while it says what
-     * happens: not once it is old, nor when the box could not plan.
+     * The widgets and the watch keep a kept plan's colours once it is
+     * old, dated; only a box that could not plan is drawn in ink (Fredrik,
+     * 23 Nov 2026: Hannes's widgets lost their colour an hour after he
+     * closed the app). Other glances colour by it on the same terms.
      */
     @Test
-    fun aPlanColoursOthersOnlyWhileItSaysWhatHappens() {
+    fun anOldPlanKeepsItsColours() = Words.withLanguage(Language.EN) {
         val made = at(12, 20)
-        assertEquals(night(), PlanGlance.fresh(read(night(), readAtMs = made), atMs = made + PlanGlance.STALE_AFTER_MS - 60_000))
-        assertNull(PlanGlance.fresh(read(night(), readAtMs = made), atMs = made + PlanGlance.STALE_AFTER_MS))
-        assertNull(PlanGlance.fresh(read(night(), readAtMs = made, srcState = SourceState.STALE), atMs = made))
-        assertNull(PlanGlance.fresh(null, atMs = made))
+        val recent = PlanGlance.moment(read(night(), readAtMs = made), atMs = made + 60_000, zone = zone)
+        val old = PlanGlance.moment(read(night(), readAtMs = made), atMs = made + PlanGlance.STALE_AFTER_MS, zone = zone)
+        assertFalse(recent.drawsInk)
+        assertEquals(PlanGlance.State.OLD, old.state)
+        assertFalse(old.drawsInk)
+        assertEquals("Plan from 20:00 · open FTW", old.ageText)
+        val stale = night().copy(boxStale = true)
+        assertTrue(PlanGlance.moment(read(stale, readAtMs = made, srcState = SourceState.STALE), atMs = made, zone = zone).drawsInk)
+        assertTrue(PlanGlance.moment(null, atMs = made, zone = zone).drawsInk)
+
+        assertEquals(night(), PlanGlance.inColour(read(night(), readAtMs = made), atMs = made + PlanGlance.STALE_AFTER_MS - 60_000))
+        assertEquals(night(), PlanGlance.inColour(read(night(), readAtMs = made), atMs = made + PlanGlance.STALE_AFTER_MS))
+        assertEquals(night(), PlanGlance.inColour(read(night(), readAtMs = made), atMs = made + 20 * 3_600_000))
+        assertNull(PlanGlance.inColour(read(night(), readAtMs = made, srcState = SourceState.STALE), atMs = made))
+        assertNull(PlanGlance.inColour(null, atMs = made))
     }
 
     /**

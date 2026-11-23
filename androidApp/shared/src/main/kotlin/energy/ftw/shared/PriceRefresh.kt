@@ -38,4 +38,18 @@ public object PriceRefresh {
         val retry = afterMs + RETRY_MS
         return if (retry <= at(0, LAST_RETRY_HOUR, 0)) retry else at(1, HOUR, MINUTE)
     }
+
+    /**
+     * How often the widgets would like a fresh plan. The system decides
+     * when it actually runs the refresh, if at all; this is only the
+     * earliest.
+     */
+    public const val PLAN_EVERY_MS: Double = 30 * 60_000.0
+
+    /**
+     * The earliest the refresh should run for the widgets: for tomorrow's
+     * prices, or for the box's newest plan, whichever comes first.
+     */
+    public fun nextWake(afterMs: Double, pricesEndMs: Double?, zone: ZoneId = ZoneId.systemDefault()): Double =
+        minOf(next(afterMs, pricesEndMs, zone), afterMs + PLAN_EVERY_MS)
 }

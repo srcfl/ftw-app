@@ -135,11 +135,12 @@ struct FTWApp: App {
     }
 }
 
-/// Tomorrow's prices for the widgets without opening the app. iOS wakes the
-/// app shortly after 13:05 if it allows it at all; the app opens a session,
-/// asks for prices, leaves them in the App Group and closes again. No silent
-/// push and no server: when iOS does not wake the app, the widgets wait for
-/// the next time it is opened.
+/// Tomorrow's prices and the box's newest plan for the widgets without
+/// opening the app. The app asks to be woken every half hour, and shortly
+/// after 13:05 for prices; iOS decides how often it does, if at all. The app
+/// opens a session, asks for prices and the plan, leaves them in the App
+/// Group and closes again. No silent push and no server: when iOS does not
+/// wake the app, the widgets keep the last plan, dated, in its colours.
 @MainActor
 enum PricesInBackground {
     /// Listed under BGTaskSchedulerPermittedIdentifiers in FTW-Info.plist.
@@ -153,7 +154,7 @@ enum PricesInBackground {
         guard let site = app.site, site.siteId != nil, !app.isDemo else { return }
         let pricesEndMs = await site.sharedPricesEndMs()
         let nowMs = Date.now.timeIntervalSince1970 * 1000
-        let at = Date(timeIntervalSince1970: PriceRefresh.next(afterMs: nowMs, pricesEndMs: pricesEndMs) / 1000)
+        let at = Date(timeIntervalSince1970: PriceRefresh.nextWake(afterMs: nowMs, pricesEndMs: pricesEndMs) / 1000)
         let request = BGAppRefreshTaskRequest(identifier: id)
         request.earliestBeginDate = at
         do {
@@ -173,6 +174,11 @@ enum PricesInBackground {
         await app.refresh()
         let prices = await site.refreshSharedPrices()
         log.info("background prices: \(prices == nil ? "nothing written" : "\(prices!.slots.count) slots written", privacy: .public)")
+        // The plan too, so the widgets show the box's newest; the plan share
+        // writes it as it lands, and the writes finish before iOS suspends.
+        let plan = await app.home?.nodes.plan.loadOnce() ?? false
+        await site.flushShared()
+        log.info("background plan: \(plan ? "read" : "not read", privacy: .public)")
         // Someone may have opened the app meanwhile; their session stays.
         if inBackground { app.suspend() }
         await schedule(app)

@@ -69,19 +69,19 @@ import Testing
         #expect(m.hours.map(\.planned) == [nil, .stores, .stores, nil, .gives, .sells, nil, nil, nil, .car, nil, nil])
     }
 
-    /// A plan an hour old says nothing about now, so the bars go back to
-    /// ink by level, and the timeline has a moment where that happens. A
-    /// plan the box could not make colours nothing.
-    @Test func anOldPlanLeavesTheBarsInInk() {
+    /// A plan an hour old keeps the bars in its colours, as the plan
+    /// widget keeps its own (Fredrik, 23 Nov 2026), so the timeline needs
+    /// no moment where it turns old. A plan the box could not make colours
+    /// nothing.
+    @Test func anOldPlanKeepsTheBarsInItsColours() {
         let made = at(12, 13, 10)
         let prices = read(slots(from: at(12, 0), count: 48), readAtMs: at(12, 13, 5))
         let moments = PriceGlance.moments(prices, plan: plan(readAtMs: made), nowMs: at(12, 13, 30), calendar: calendar)
         #expect(moments.first?.curvePlanned.contains(.stores) == true)
-        let turn = moments.first { $0.atMs == made + PlanGlance.staleAfterMs }
-        #expect(turn != nil)
-        #expect(turn?.plan == nil)
-        #expect(turn?.curvePlanned.isEmpty == true)
-        #expect(turn?.hours.allSatisfy { $0.planned == nil } == true)
+        #expect(!moments.contains { $0.atMs == made + PlanGlance.staleAfterMs })
+        let later = PriceGlance.moment(prices, plan: plan(readAtMs: made), atMs: at(12, 15, 30), calendar: calendar)
+        #expect(later.plan != nil)
+        #expect(later.hours.contains { $0.planned == .gives })
         let stale = PriceGlance.moment(prices, plan: plan(readAtMs: made, srcState: .stale), atMs: at(12, 13, 30), calendar: calendar)
         #expect(stale.plan == nil)
         #expect(stale.curvePlanned.isEmpty)

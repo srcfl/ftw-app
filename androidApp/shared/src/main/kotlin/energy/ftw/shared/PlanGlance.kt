@@ -365,6 +365,14 @@ public object PlanGlance {
         public val isGrey: Boolean get() = state != State.PLAN
 
         /**
+         * The widgets and the watch keep a kept plan's colours, dated, for
+         * as long as it covers now; only a box that could not plan, or no
+         * plan at all, is drawn in ink (Fredrik, 23 Nov 2026: Hannes's
+         * widgets lost their colour an hour after he closed the app).
+         */
+        public val drawsInk: Boolean get() = state != State.PLAN && state != State.OLD
+
+        /**
          * A run cut where the home starts and stops selling most of what
          * the battery gives ([sold]), each part with whether it sells, so
          * a lane draws gold and magenta as Now's strip.
@@ -441,13 +449,15 @@ public object PlanGlance {
     }
 
     /**
-     * The kept plan while it still says what happens at [atMs], as the
-     * plan widget draws it in colour; null once it is old or the box could
-     * not plan. The price widget and the watch colour their bars by it.
+     * The kept plan for colouring at [atMs], as the plan widget draws it:
+     * a recent plan and an old one alike, since the widgets date it; null
+     * when the box could not plan. The price widget and the watch colour
+     * their bars by it.
      */
-    public fun fresh(read: CacheRead<PlanEntry>?, atMs: Double): PlanEntry? {
-        if (read == null || state(read, atMs) != State.PLAN) return null
-        return read.value
+    public fun inColour(read: CacheRead<PlanEntry>?, atMs: Double): PlanEntry? {
+        if (read == null) return null
+        val s = state(read, atMs)
+        return if (s == State.PLAN || s == State.OLD) read.value else null
     }
 
     /** Now's own reading, straight from the session: never old. [whole] looks over the whole plan rather than [HORIZON_MS], for the lanes. */

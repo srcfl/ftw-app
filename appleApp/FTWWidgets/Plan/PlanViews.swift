@@ -17,7 +17,7 @@ struct PlanWidgetView: View {
     private var background: AnyShapeStyle {
         switch family {
         case .accessoryRectangular, .accessoryInline, .accessoryCircular: return AnyShapeStyle(.clear)
-        default: return AnyShapeStyle(moment.isGrey ? Theme.hairline : Theme.ground)
+        default: return AnyShapeStyle(moment.drawsInk ? Theme.hairline : Theme.ground)
         }
     }
 
@@ -38,7 +38,7 @@ struct SmallPlan: View {
         VStack(alignment: .leading, spacing: 2) {
             Kicker(text: PlanGlance.title)
             if let when = moment.nextWhen, let what = moment.nextWhat {
-                NextEvent(when: when, what: what, until: moment.nextUntil, kind: moment.next?.kind, grey: moment.isGrey)
+                NextEvent(when: when, what: what, until: moment.nextUntil, kind: moment.next?.kind, grey: moment.drawsInk)
                 Spacer(minLength: 2)
                 CheapLine(moment: moment)
             } else {
@@ -66,7 +66,7 @@ struct MediumPlan: View {
             VStack(alignment: .leading, spacing: 2) {
                 Kicker(text: PlanGlance.title)
                 if let when = moment.nextWhen, let what = moment.nextWhat {
-                    NextEvent(when: when, what: what, until: moment.nextUntil, kind: moment.next?.kind, grey: moment.isGrey)
+                    NextEvent(when: when, what: what, until: moment.nextUntil, kind: moment.next?.kind, grey: moment.drawsInk)
                 } else {
                     Text(moment.summary)
                         .font(.footnote.weight(.medium))
@@ -133,7 +133,8 @@ struct RectangularPlan: View {
 // MARK: Parts
 
 /// "Now" or "02:00", large, in the colour of what happens; what; until
-/// when. An old plan says it in ink: it is no longer a plan for now.
+/// when. An old plan keeps its colours and says when it was made; only a
+/// box that could not plan is drawn in ink.
 struct NextEvent: View {
     let when: String
     let what: String
@@ -225,7 +226,7 @@ struct PlanLanes: View {
     var body: some View {
         GeometryReader { geo in
             let full = renderingMode == .fullColor
-            let fade = moment.isGrey ? 0.45 : 1.0
+            let fade = moment.drawsInk ? 0.45 : 1.0
             let px = 1 / max(displayScale, 1)
             let w = geo.size.width
             let from = moment.atMs, span = PlanGlance.horizonMs
@@ -239,7 +240,7 @@ struct PlanLanes: View {
                 Self.idle(y: carY + Self.lane / 2, width: w, px: px).stroke(ink.opacity(0.08), lineWidth: px)
                 Self.idle(y: batteryY + Self.lane / 2, width: w, px: px).stroke(ink.opacity(0.08), lineWidth: px)
                 ForEach(lanes(x: x, carY: carY, batteryY: batteryY)) { run in
-                    run.path.fill(!full ? Color.primary : moment.isGrey ? Theme.ink3 : run.color.opacity(Theme.plan(contrast)))
+                    run.path.fill(!full ? Color.primary : moment.drawsInk ? Theme.ink3 : run.color.opacity(Theme.plan(contrast)))
                         .opacity(fade)
                         .widgetAccentable()
                 }

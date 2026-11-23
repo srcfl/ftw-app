@@ -66,7 +66,7 @@ struct PlanComplicationView: View {
     private var circular: some View {
         ZStack {
             if let dial = face.dial {
-                PlanDialView(dial: dial, grey: face.plan.isGrey, size: .small)
+                PlanDialView(dial: dial, grey: face.plan.drawsInk, size: .small)
             } else {
                 Circle().stroke(Theme.ink3, lineWidth: 1)
             }
@@ -102,7 +102,7 @@ struct PlanComplicationView: View {
                 }
             }
             if let dial = face.dial {
-                DialStrip(dial: dial, quarters: 48, grey: face.plan.isGrey)
+                DialStrip(dial: dial, quarters: 48, grey: face.plan.drawsInk)
                     .frame(maxHeight: .infinity)
             }
         }
