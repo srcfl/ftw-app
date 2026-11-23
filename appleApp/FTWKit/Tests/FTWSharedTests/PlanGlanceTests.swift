@@ -200,14 +200,28 @@ import Testing
         #expect(moments.allSatisfy { $0.atMs <= at(12, 20, 5) + PlanGlance.horizonMs })
     }
 
-    /// Other glances colour by a kept plan only while it says what
-    /// happens: not once it is old, nor when the box could not plan.
-    @Test func aPlanColoursOthersOnlyWhileItSaysWhatHappens() {
+    /// The widgets and the watch keep a kept plan's colours once it is
+    /// old, dated; only a box that could not plan is drawn in ink (Fredrik,
+    /// 23 Nov 2026: Hannes's widgets lost their colour an hour after he
+    /// closed the app). Other glances colour by it on the same terms.
+    @Test func anOldPlanKeepsItsColours() {
         let made = at(12, 20)
-        #expect(PlanGlance.fresh(read(night(), readAtMs: made), atMs: made + PlanGlance.staleAfterMs - 60_000) == night())
-        #expect(PlanGlance.fresh(read(night(), readAtMs: made), atMs: made + PlanGlance.staleAfterMs) == nil)
-        #expect(PlanGlance.fresh(read(night(), readAtMs: made, srcState: .stale), atMs: made) == nil)
-        #expect(PlanGlance.fresh(nil, atMs: made) == nil)
+        let recent = PlanGlance.moment(read(night(), readAtMs: made), atMs: made + 60_000, calendar: calendar)
+        let old = PlanGlance.moment(read(night(), readAtMs: made), atMs: made + PlanGlance.staleAfterMs, calendar: calendar)
+        #expect(!recent.drawsInk)
+        #expect(old.state == .old)
+        #expect(!old.drawsInk)
+        #expect(old.ageText == "Plan from 20:00 · open FTW")
+        var entry = night()
+        entry.boxStale = true
+        #expect(PlanGlance.moment(read(entry, readAtMs: made, srcState: .stale), atMs: made, calendar: calendar).drawsInk)
+        #expect(PlanGlance.moment(nil, atMs: made, calendar: calendar).drawsInk)
+
+        #expect(PlanGlance.inColour(read(night(), readAtMs: made), atMs: made + PlanGlance.staleAfterMs - 60_000) == night())
+        #expect(PlanGlance.inColour(read(night(), readAtMs: made), atMs: made + PlanGlance.staleAfterMs) == night())
+        #expect(PlanGlance.inColour(read(night(), readAtMs: made), atMs: made + 20 * 3_600_000) == night())
+        #expect(PlanGlance.inColour(read(night(), readAtMs: made, srcState: .stale), atMs: made) == nil)
+        #expect(PlanGlance.inColour(nil, atMs: made) == nil)
     }
 
     /// Where most of what the battery gives leaves the home, the lanes

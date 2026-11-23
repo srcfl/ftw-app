@@ -386,9 +386,10 @@ The rules below put these into practice.
   bars (Erik and xorath, 21 Nov 2026: the chart Now's price opens was grey
   where the strip showed the plan, and elklocka marks the day's high and
   low). The price widget and the watch's price page colour their bars by
-  the same rule (`PriceChart.PlanKinds`) while the kept plan still says
-  what happens (`PlanGlance.fresh`, an hour), then go back to ink by level
-  (Fredrik, 21 Nov 2026: the widgets and the watch had missed it). A switch that is
+  the same rule (`PriceChart.PlanKinds`) from the plan the phone kept
+  (`PlanGlance.inColour`), and go back to ink by level only when the box
+  could not plan (Fredrik, 21 Nov 2026: the widgets and the watch had
+  missed it). A switch that is
   on shows the live green (`OnSwitch`), since an ink track under a white
   knob looked the same as off. Every chart that shows it says which, and a box that
   does not send its rate gets the price the phone has, under its own name.
@@ -451,6 +452,12 @@ The rules below put these into practice.
   line with its body, as the grid's Today. The lock screen writes the price
   as block glyphs from `PriceBlocks`. Tinted and clear home screens draw in
   `.primary`, with the line or the now bar marked `.widgetAccentable()`.
+  A plan widget and the watch keep a plan over an hour old in its colours
+  and date it ("Plan from 14:05"); only a box that could not plan draws in
+  ink (`Moment.drawsInk`; Fredrik, 23 Nov 2026, after Hannes's widgets went
+  grey an hour after he closed the app). The app asks iOS to wake it every
+  half hour for the box's newest plan (`PriceRefresh.nextWake`); iOS
+  decides whether it does.
 - **The receipt log** (`ReceiptLog`, drawn by `ReceiptRow`) keeps four
   slots on one line and lights each on its own evidence: SENT on the local
   send, ACCEPTED on `cmd.ack`, MEASURED once the box has the command and

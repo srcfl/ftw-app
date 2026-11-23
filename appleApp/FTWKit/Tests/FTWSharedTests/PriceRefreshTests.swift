@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import FTWShared
 
-/// When the app asks iOS to wake it for tomorrow's prices.
+/// When the app asks iOS to wake it for tomorrow's prices and the plan.
 @Suite struct PriceRefreshTests {
     let calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)
@@ -36,5 +36,13 @@ import Testing
         let next = PriceRefresh.next(afterMs: at(24, 14), pricesEndMs: at(26, 0), calendar: calendar)
         #expect(next == at(25, 13, 5))
         #expect(next - at(24, 13, 5) == 25 * 3_600_000)
+    }
+
+    /// The plan changes every quarter, so the app asks to be woken every
+    /// half hour for it, and sooner when the prices are due first.
+    @Test func thePlanAsksForAWakeEveryHalfHour() {
+        #expect(PriceRefresh.nextWake(afterMs: at(12, 8), pricesEndMs: at(13, 0), calendar: calendar) == at(12, 8, 30))
+        #expect(PriceRefresh.nextWake(afterMs: at(12, 12, 50), pricesEndMs: at(13, 0), calendar: calendar) == at(12, 13, 5))
+        #expect(PriceRefresh.nextWake(afterMs: at(12, 22), pricesEndMs: at(14, 0), calendar: calendar) == at(12, 22, 30))
     }
 }

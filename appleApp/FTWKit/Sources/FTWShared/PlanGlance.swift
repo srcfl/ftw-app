@@ -344,6 +344,11 @@ public enum PlanGlance {
         public let timeZone: TimeZone
 
         public var isGrey: Bool { state != .plan }
+        /// The widgets and the watch keep a kept plan's colours, dated, for
+        /// as long as it covers now; only a box that could not plan, or no
+        /// plan at all, is drawn in ink (Fredrik, 23 Nov 2026: Hannes's
+        /// widgets lost their colour an hour after he closed the app).
+        public var drawsInk: Bool { state != .plan && state != .old }
 
         /// A run cut where the home starts and stops selling most of what
         /// the battery gives (`sold`), each part with whether it sells, so
@@ -409,12 +414,14 @@ public enum PlanGlance {
         return read.value.boxStale || read.srcState == .stale ? .boxStale : (old ? .old : .plan)
     }
 
-    /// The kept plan while it still says what happens at `t`, as the plan
-    /// widget draws it in colour; nil once it is old or the box could not
-    /// plan. The price widget and the watch colour their bars by it.
-    public static func fresh(_ read: CacheRead<PlanEntry>?, atMs t: Double) -> PlanEntry? {
-        guard let read, state(read, atMs: t) == .plan else { return nil }
-        return read.value
+    /// The kept plan for colouring at `t`, as the plan widget draws it:
+    /// a recent plan and an old one alike, since the widgets date it; nil
+    /// when the box could not plan. The price widget and the watch colour
+    /// their bars by it.
+    public static func inColour(_ read: CacheRead<PlanEntry>?, atMs t: Double) -> PlanEntry? {
+        guard let read else { return nil }
+        let s = state(read, atMs: t)
+        return s == .plan || s == .old ? read.value : nil
     }
 
     /// Now's own reading, straight from the session: never old. `whole`

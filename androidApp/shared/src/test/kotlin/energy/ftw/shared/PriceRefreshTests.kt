@@ -43,4 +43,15 @@ class PriceRefreshTests {
         assertEquals(at(25, 13, 5), next)
         assertEquals(25 * 3_600_000.0, next - at(24, 13, 5))
     }
+
+    /**
+     * The plan changes every quarter, so the app asks to be woken every
+     * half hour for it, and sooner when the prices are due first.
+     */
+    @Test
+    fun thePlanAsksForAWakeEveryHalfHour() {
+        assertEquals(at(12, 8, 30), PriceRefresh.nextWake(afterMs = at(12, 8), pricesEndMs = at(13, 0), zone = zone))
+        assertEquals(at(12, 13, 5), PriceRefresh.nextWake(afterMs = at(12, 12, 50), pricesEndMs = at(13, 0), zone = zone))
+        assertEquals(at(12, 22, 30), PriceRefresh.nextWake(afterMs = at(12, 22), pricesEndMs = at(14, 0), zone = zone))
+    }
 }

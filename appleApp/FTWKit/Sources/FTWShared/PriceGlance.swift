@@ -79,9 +79,9 @@ public enum PriceGlance {
         public let asOfText: String?
         /// The zone the clock in this moment is read in.
         public let timeZone: TimeZone
-        /// The plan while it still says what happens now
-        /// (`PlanGlance.fresh`), so the bars take its colours as the price
-        /// view's do. Nil without one, or once it is old.
+        /// The plan kept for the widgets (`PlanGlance.inColour`), so the
+        /// bars take its colours as the price view's do. Nil without one, or
+        /// when the box could not plan.
         public var plan: PlanEntry? = nil
         /// Per bar of `curve`, what that plan does then. Empty without it.
         public var curvePlanned: [PriceChart.Planned?] = []
@@ -104,7 +104,7 @@ public enum PriceGlance {
 
     /// The timeline: one moment now and one at every boundary ahead, the
     /// last where the prices end, in the price the phone shows, its bars
-    /// in the colours of `plan` until that plan is old.
+    /// in the colours of `plan` for as long as it reaches.
     public static func moments(_ read: CacheRead<PriceEntry>?, shown: PriceShown = PriceShown(), plan: CacheRead<PlanEntry>? = nil, nowMs: Double, calendar given: Calendar? = nil) -> [Moment] {
         let calendar = given ?? .household(read?.value.timeZone)
         guard let given = read else { return [moment(nil, atMs: nowMs, calendar: calendar)] }
@@ -117,10 +117,8 @@ public enum PriceGlance {
             edges.insert(s.startMs)
             edges.insert(s.startMs + s.durationMs)
         }
-        // The colours go when the plan turns old.
-        if let plan { edges.insert(plan.record.readAtMs + PlanGlance.staleAfterMs) }
         let ahead = edges.filter { $0 > nowMs }.sorted()
-        return ([nowMs] + ahead).map { moment(read, slots: slots, included: included, plan: PlanGlance.fresh(plan, atMs: $0), atMs: $0, calendar: calendar) }
+        return ([nowMs] + ahead).map { moment(read, slots: slots, included: included, plan: PlanGlance.inColour(plan, atMs: $0), atMs: $0, calendar: calendar) }
     }
 
     /// The widget at one moment.
@@ -136,7 +134,7 @@ public enum PriceGlance {
         }
         let chosen = shown.apply(read)
         let slots = usable(chosen.value.prices)
-        return moment(chosen, slots: slots, included: included(slots, shown: shown, vatPermille: chosen.value.prices.vatPermille), plan: PlanGlance.fresh(plan, atMs: t), atMs: t, calendar: calendar)
+        return moment(chosen, slots: slots, included: included(slots, shown: shown, vatPermille: chosen.value.prices.vatPermille), plan: PlanGlance.inColour(plan, atMs: t), atMs: t, calendar: calendar)
     }
 
     /// What the shown price holds, in the words the app uses for it. A box

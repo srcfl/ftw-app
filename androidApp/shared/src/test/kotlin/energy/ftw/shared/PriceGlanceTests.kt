@@ -88,21 +88,21 @@ class PriceGlanceTests {
     }
 
     /**
-     * A plan an hour old says nothing about now, so the bars go back to
-     * ink by level, and the timeline has a moment where that happens. A
-     * plan the box could not make colours nothing.
+     * A plan an hour old keeps the bars in its colours, as the plan
+     * widget keeps its own (Fredrik, 23 Nov 2026), so the timeline needs
+     * no moment where it turns old. A plan the box could not make colours
+     * nothing.
      */
     @Test
-    fun anOldPlanLeavesTheBarsInInk() {
+    fun anOldPlanKeepsTheBarsInItsColours() {
         val made = at(12, 13, 10)
         val prices = read(slots(at(12, 0), 48), readAtMs = at(12, 13, 5))
         val moments = PriceGlance.moments(prices, plan = plan(readAtMs = made), nowMs = at(12, 13, 30), zone = zone)
         assertEquals(true, moments.firstOrNull()?.curvePlanned?.contains(PriceChart.Planned.STORES))
-        val turn = moments.firstOrNull { it.atMs == made + PlanGlance.STALE_AFTER_MS }
-        assertNotNull(turn)
-        assertNull(turn.plan)
-        assertTrue(turn.curvePlanned.isEmpty())
-        assertTrue(turn.hours.all { it.planned == null })
+        assertTrue(moments.none { it.atMs == made + PlanGlance.STALE_AFTER_MS })
+        val later = PriceGlance.moment(prices, plan = plan(readAtMs = made), atMs = at(12, 15, 30), zone = zone)
+        assertNotNull(later.plan)
+        assertTrue(later.hours.any { it.planned == PriceChart.Planned.GIVES })
         val stale = PriceGlance.moment(prices, plan = plan(readAtMs = made, srcState = SourceState.STALE), atMs = at(12, 13, 30), zone = zone)
         assertNull(stale.plan)
         assertTrue(stale.curvePlanned.isEmpty())

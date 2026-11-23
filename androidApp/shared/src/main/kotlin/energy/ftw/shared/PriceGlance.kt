@@ -107,9 +107,9 @@ public object PriceGlance {
         /** The zone the clock in this moment is read in. */
         val timeZone: ZoneId,
         /**
-         * The plan while it still says what happens now
-         * ([PlanGlance.fresh]), so the bars take its colours as the price
-         * view's do. Null without one, or once it is old.
+         * The plan kept for the widgets ([PlanGlance.inColour]), so the
+         * bars take its colours as the price view's do. Null without one, or
+         * when the box could not plan.
          */
         val plan: PlanEntry? = null,
         /** Per bar of [curve], what that plan does then. Empty without it. */
@@ -137,7 +137,7 @@ public object PriceGlance {
     /**
      * The timeline: one moment now and one at every boundary ahead, the
      * last where the prices end, in the price the phone shows, its bars
-     * in the colours of [plan] until that plan is old.
+     * in the colours of [plan] for as long as it reaches.
      */
     public fun moments(read: CacheRead<PriceEntry>?, shown: PriceShown = PriceShown(), plan: CacheRead<PlanEntry>? = null, nowMs: Double, zone: ZoneId? = null): List<Moment> {
         val tz = zone ?: householdZone(read?.value?.timeZone)
@@ -151,10 +151,8 @@ public object PriceGlance {
             edges.add(s.startMs)
             edges.add(s.startMs + s.durationMs)
         }
-        // The colours go when the plan turns old.
-        if (plan != null) edges.add(plan.record.readAtMs + PlanGlance.STALE_AFTER_MS)
         val ahead = edges.filter { it > nowMs }.sorted()
-        return (listOf(nowMs) + ahead).map { moment(chosen, slots, included, PlanGlance.fresh(plan, atMs = it), it, tz) }
+        return (listOf(nowMs) + ahead).map { moment(chosen, slots, included, PlanGlance.inColour(plan, atMs = it), it, tz) }
     }
 
     /** The widget at one moment. */
@@ -170,7 +168,7 @@ public object PriceGlance {
         }
         val chosen = shown.apply(read)
         val slots = usable(chosen.value.prices)
-        return moment(chosen, slots, included(slots, shown, chosen.value.prices.vatPermille), PlanGlance.fresh(plan, atMs = atMs), atMs, tz)
+        return moment(chosen, slots, included(slots, shown, chosen.value.prices.vatPermille), PlanGlance.inColour(plan, atMs = atMs), atMs, tz)
     }
 
     /**
