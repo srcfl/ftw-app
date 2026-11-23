@@ -1,3 +1,5 @@
+Nytt i 1.0.1: när du parar med boxen godkänner du villkoren för FTW Cloud, så appen stannar inte längre vid en Cloud-skärm. Kan boxen inte ta emot villkoren än släpper appen in dig och ger dem till boxen när den kan. Planwidgetarna och klockan behåller planens färger när planen är över en timme gammal och visar när den gjordes. Appen ber också iOS hämta en ny plan under dagen.
+
 Nytt i 1.0, den första versionen i App Store: skärmarna säger mindre. De visar fakta och förklarar bara när något avviker eller ett tryck bort. Priswidgeten, klockans prissida och dess plankort får planens färger, som prisvyn.
 
 Nytt i 0.6.19: prisvyn visar planen i färg, som remsan på Nu: cyan där batteriet laddar, guld där det laddar ur, magenta där hemmet säljer och violett där bilen laddar, med varje pass på en egen rad under diagrammet. Dygnets högsta och lägsta pris står över sina staplar. På Nu är ringen lite större igen. På Plan har prisremsan under tavlan samma höjd och plats som på Nu, så den står still när du byter flik. I bilvyn fungerar knapparna för vad husets batteri sparar igen, och när husets batteri inte kan ladda bilen säger appen varför, till exempel att batteriet redan är nere på det som sparas; orsaken kräver boxens nästa uppdatering.
@@ -15,5 +17,3 @@ Nytt i 0.6.14: prisdiagrammet har en prisaxel med linjer, en timme var tredje oc
 Nytt i 0.6.13: när du drar fingret längs ett diagram står det du läser ovanför diagrammet, där tummen inte skymmer det. Historik och besparingen visar gårdagens besparing: en dags besparing räknas när dagen är slut. Om appen visar appens nya villkor. Appen har nu Sourcefuls klientlicens, och de tidigare öppna versionerna finns kvar i ett publikt arkiv.
 
 Nytt i 0.6.12: när batteriet inte gör som planen sa säger appen det. Nu och planen visar vad batteriet gör, vad planen sa och varför, till exempel mindre sol än prognosen. Kontrollbladet säger enligt planen bara när det stämmer. Det kräver boxens nästa uppdatering.
-
-Nytt i 0.6.11: när FTW inte fick som den bad finns det kvar. Öppna Har vi kontroll? så visar Vad hände det senaste dygnet ur boxens egen logg: vad FTW bad om, vad enheten levererade, när styrningen stod still och vilken enhet som tystnade. Det kräver boxens nästa uppdatering. I bilvyn säger två rader under ringen vad bilen gör nu och när den är klar.
