@@ -11,10 +11,9 @@ public final class CloudConsent {
     nonisolated public static let statisticsDetails = "Recorded hourly energy, configured battery capacity, battery and charger power limits, and solar capacity help Sourceful improve FTW and publish group totals. Values are rounded to 10 Wh or W. No names, addresses or device ids."
     nonisolated public static let statisticsPrivacy = "Sourceful links reports to your Cloud home for deletion. They are not anonymous and stay for 48 hours. Public values need at least 20 homes, with no home above 30% of a sum. Turning FTW Cloud off deletes unpublished reports when the box reaches Cloud; published totals remain."
     nonisolated public static let statisticsWaiting = "Your box sends no hourly reports yet."
-    /// Why an owner cannot accept here, and where to: the box's own page,
-    /// which an owner may already have used, and which an old box lacks.
-    nonisolated public static let acceptOnBox = "Accept the terms on your box's own page: Settings → FTW app. If they are not there, update your box."
-    nonisolated public static let boxSilent = "Your box has not answered. Accept the terms on your box's own page: Settings → FTW app."
+    /// Under the pairing buttons: pairing is how the terms are accepted
+    /// (Fredrik, 23 Nov 2026). A tap opens the privacy page.
+    nonisolated public static let pairingNote = "By pairing you accept the FTW Cloud terms."
     nonisolated public static let included = "Everyone using FTW Cloud contributes to project statistics. There is no separate statistics switch. If you do not want to contribute, use FTW locally without Cloud. Local users can choose to share statistics without enabling remote access."
 
     public struct BoxState: Equatable, Sendable {
@@ -41,8 +40,6 @@ public final class CloudConsent {
     public private(set) var help: String?
     public private(set) var statisticsReady = false
     public private(set) var policyAvailable = false
-    /// The box answered a policy read, so `policyAvailable` says something.
-    public private(set) var policyChecked = false
     @ObservationIgnored private let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) {
@@ -51,30 +48,57 @@ public final class CloudConsent {
     }
     public func shouldAsk(_ site: SiteModel?) -> Bool {
         guard let site, !site.isDemo, site.siteId != nil else { return false }
+        // Read again: pairing may have answered since this was made.
+        let answered = answered || defaults.string(forKey: Keys.answered) == Self.policy
         let accepted = acceptedHome == site.siteId || defaults.string(forKey: Keys.asked(site.siteId!)) == Self.policy
         return !answered || !accepted || defaults.string(forKey: Keys.pending(site.siteId!)) == Self.policy
+    }
+    /// Pairing a home accepts the current terms for it (Fredrik, 23 Nov
+    /// 2026: "if you pair, the terms come with it"). The box gets the grant
+    /// when this phone next reaches it as its owner (`finishPendingAcceptance`).
+    public static func acceptByPairing(_ siteId: String, defaults: UserDefaults = .standard) {
+        defaults.set(policy, forKey: Keys.answered)
+        defaults.set(policy, forKey: Keys.asked(siteId))
+        defaults.set(policy, forKey: Keys.grant(siteId))
     }
     public static func audience(_ site: SiteModel) -> Audience {
         guard site.heardFromBox else { return .unknown }
         guard site.canConfigure else { return .viewer }
         return site.session.caps.contains(Contract.capCloudLink) ? .owner : .ownerLater
     }
+    /// The person accepts the current terms, and is let in at once. An
+    /// owner's box gets the grant now if it can take it, or else when it
+    /// next can: a box that has not answered, is too old or did not save it
+    /// never holds the app shut (Fredrik, 23 Nov 2026: a tester could not
+    /// get past a grey button). A viewer accepts for this phone alone;
+    /// only an owner can grant the home's scope.
     @discardableResult
     public func accept(_ site: SiteModel?) async -> Bool {
         guard let site else { return false }
-        switch Self.audience(site) {
-        case .owner:
-            guard await turnOn(site) else { return false }
-        case .viewer:
-            // This phone accepts the terms; only an owner can grant the
-            // home's scope. Cloud enforces that scope for the whole home.
-            break
-        case .ownerLater, .unknown:
-            help = CloudWords.text("Update your box before accepting the new Cloud terms.")
-            return false
-        }
         record(site)
+        guard Self.audience(site) != .viewer else { return true }
+        if let id = site.siteId { defaults.set(Self.policy, forKey: Keys.grant(id)) }
+        await grant(site, takeBoxAnswer: false)
         return true
+    }
+    /// Give the box the grant this phone owes it, if the box can take it
+    /// now; a box that already runs Cloud on these terms needs none.
+    private func grantIfDue(_ site: SiteModel) async {
+        guard let id = site.siteId, defaults.string(forKey: Keys.grant(id)) == Self.policy else { return }
+        await grant(site, takeBoxAnswer: true)
+    }
+    /// The grant is kept as owed until the box takes it; a viewer owes none.
+    private func grant(_ site: SiteModel, takeBoxAnswer: Bool) async {
+        let id = site.siteId
+        switch Self.audience(site) {
+        case .viewer: if let id { defaults.removeObject(forKey: Keys.grant(id)) }
+        case .ownerLater, .unknown: return
+        case .owner:
+            var given = false
+            if takeBoxAnswer { given = await adoptBoxAcceptance(site) }
+            if !given { given = await turnOn(site) }
+            if given, let id { defaults.removeObject(forKey: Keys.grant(id)) }
+        }
     }
     /// The owner accepted the current terms on the box's own page, and the
     /// box runs FTW Cloud with them: that is this phone's answer too, so the
@@ -86,17 +110,6 @@ public final class CloudConsent {
         guard let box, box.on, box.termsAccepted else { return false }
         record(site)
         return true
-    }
-    /// Why the accept button cannot be used now, in words that say where to
-    /// go, or nil while it can, while it works, or before the box answered
-    /// a policy read. A viewer and an old box have their own line already.
-    public func blocked(_ site: SiteModel?) -> String? {
-        guard !working else { return nil }
-        switch site.map(Self.audience) ?? .unknown {
-        case .unknown: return CloudWords.text(Self.boxSilent)
-        case .owner: return policyChecked && !policyAvailable ? CloudWords.text(Self.acceptOnBox) : nil
-        case .viewer, .ownerLater: return nil
-        }
     }
     private func record(_ site: SiteModel) {
         if let id = site.siteId {
@@ -116,8 +129,8 @@ public final class CloudConsent {
     public func prepareReconnect(_ id: String) { defaults.set(Self.policy,forKey:Keys.pending(id)) }
     public func cancelReconnect(_ id: String) { defaults.removeObject(forKey:Keys.pending(id)) }
     public func finishPendingAcceptance(_ site: SiteModel) async {
-        guard let id=site.siteId, site.heardFromBox, !working,
-              defaults.string(forKey:Keys.pending(id))==Self.policy else { return }
+        guard let id=site.siteId, site.heardFromBox, !working else { return }
+        guard defaults.string(forKey:Keys.pending(id))==Self.policy else { return await grantIfDue(site) }
         working=true
         defer { working=false }
         _ = await accept(site)
@@ -160,7 +173,6 @@ public final class CloudConsent {
             policyAvailable = p?["policy"]?.string == Self.statsPolicy && p?["cloud_policy"]?.string == Self.policy && p?["cloud_includes_statistics"]?.bool == true
             statisticsReady = policyAvailable && p?["available"]?.bool == true
         } catch { policyAvailable = false; statisticsReady = false }
-        policyChecked = true
     }
     private func act(_ work: () async throws -> Void) async -> Bool {
         working = true
@@ -174,6 +186,8 @@ public final class CloudConsent {
         static let answered = "FTWCloudConsent"
         static func asked(_ id: String) -> String { "FTWCloudAsked-\(id)" }
         static func pending(_ id: String) -> String { "FTWCloudPending-\(id)" }
+        /// The grant this phone owes the box, after the person accepted.
+        static func grant(_ id: String) -> String { "FTWCloudGrant-\(id)" }
     }
 }
 
@@ -197,9 +211,8 @@ public enum CloudWords {
         "Demo: no reports leave this phone.":        "Demo: inga rapporter lämnar telefonen.",
         CloudConsent.statisticsDetails: "Dela registrerad timenergi, inställd batterikapacitet, effektgränser för batterier och laddare samt solkapacitet med Sourceful för att förbättra FTW och publicera gruppsummor. Värden avrundas till 10 Wh eller W. Inga namn, adresser eller enhets-id:n.",
         CloudConsent.statisticsPrivacy: "Sourceful kopplar rapporterna till ditt Cloud-hem för att kunna radera dem. De är inte anonyma och sparas i 48 timmar. Publika värden kräver minst 20 hem och att inget hem står för mer än 30 procent av summan. Stänger du av FTW Cloud raderas opublicerade rapporter när boxen når Cloud; publicerade gruppsummor finns kvar.",
+        CloudConsent.pairingNote: "Genom att para godkänner du villkoren för FTW Cloud.",
         CloudConsent.statisticsWaiting: "Boxen skickar inga timrapporter än.",
-        CloudConsent.acceptOnBox: "Godkänn villkoren på boxens egen sida: Settings → FTW app. Finns de inte där, uppdatera boxen.",
-        CloudConsent.boxSilent: "Boxen har inte svarat. Godkänn villkoren på boxens egen sida: Settings → FTW app.",
         CloudConsent.included: "Alla som använder FTW Cloud bidrar till projektstatistik. Det finns inget separat statistikval. Vill du inte bidra använder du FTW lokalt utan Cloud. Lokala användare kan välja att dela statistik utan att slå på fjärråtkomst.",
         "Accept Cloud terms": "Godkänn Cloud-villkoren",
         "Homes": "Hem",

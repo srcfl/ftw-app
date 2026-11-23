@@ -129,6 +129,7 @@ struct PairView: View {
             prominent(L("Connect")) { Task { await model.connectCode() } }
                 .disabled(model.codeBusy || model.code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button(L("Cancel")) { model.cancel() }.buttonStyle(.quiet)
+            termsNote
         case .scanning, .pairing:
             Button(L("Cancel")) { model.cancel() }
                 .buttonStyle(.glass)
@@ -141,6 +142,7 @@ struct PairView: View {
                     Task { await model.acceptOffer() }
                 }
                 Button(L("Not now")) { model.declineOffer() }.buttonStyle(.quiet)
+                termsNote
             } else if model.canOpen, let known = model.known {
                 prominent(NodeWords.format("Open %@", known.label)) { model.openKnown() }
                 Button(L("Scan a new pairing QR")) { model.stage = .scanning }.buttonStyle(.quiet)
@@ -153,8 +155,17 @@ struct PairView: View {
                 if canDismiss {
                     Button(L("Not now")) { model.dismiss() }.buttonStyle(.quiet)
                 }
+                termsNote
             }
         }
+    }
+
+    /// Pairing accepts the FTW Cloud terms; a tap opens them.
+    private var termsNote: some View {
+        Link(CloudWords.text(CloudConsent.pairingNote), destination: Origin.privacyURL())
+            .font(.footnote)
+            .foregroundStyle(Theme.fgDim)
+            .multilineTextAlignment(.center)
     }
 
     private func prominent(_ label: String, _ action: @escaping () -> Void) -> some View {
