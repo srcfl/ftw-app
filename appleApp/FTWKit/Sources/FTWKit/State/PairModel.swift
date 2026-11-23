@@ -52,6 +52,8 @@ public final class PairModel {
         message = nil
         do {
             let site = try await app.pairing.pair(scanned: raw)
+            // The pairing screen says pairing accepts the FTW Cloud terms.
+            CloudConsent.acceptByPairing(site.siteId)
             app.paired(site.siteId)
         } catch is PasskeyCancelled {
             // A dismissed sheet is not a fault and gets no error voice.
