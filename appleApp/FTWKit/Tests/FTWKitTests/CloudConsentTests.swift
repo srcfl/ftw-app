@@ -156,8 +156,51 @@ import Testing
         await c.finishPendingAcceptance(w.site)
         #expect(w.relay.calls.isEmpty)
     }
+    // A tester could not get past the consent: the button was grey and said
+    // nothing (22 Nov 2026). The owner had to accept on the box's own page.
+    @Test func anOwnerWhoAcceptedOnTheBoxIsNotAskedAgain() async throws {
+        let w = try await home()
+        w.relay.api = { method, path, _ in
+            switch (method, path) {
+            case ("GET", "/api/cloud"): return (200, Self.granted)
+            case ("GET", "/api/cloud/stats-policy"): return (200, Self.currentPolicy)
+            default: return (404, #"{"code":"E_NOT_FOUND"}"#)
+            }
+        }
+        let d = try defaults()
+        let c = CloudConsent(defaults: d)
+        #expect(c.shouldAsk(w.site))
+        #expect(await c.adoptBoxAcceptance(w.site))
+        #expect(c.answered && !c.shouldAsk(w.site))
+        #expect(w.relay.calls.allSatisfy { $0.method == "GET" }, "taking the box's answer never grants")
+    }
+    @Test func aBoxThatIsOffOrOnOlderTermsIsNotTakenAsAnAnswer() async throws {
+        let old = #"{"state":"on","cloudPolicy":"ftw-cloud-2026-10","cloudTermsAccepted":true,"connected":true}"#
+        let off = #"{"state":"off","cloudPolicy":"ftw-cloud-2026-10-v3","cloudTermsAccepted":true}"#
+        for box in [old, off] {
+            let w = try await home()
+            w.relay.api = { _, path, _ in path == "/api/cloud" ? (200, box) : (200, Self.currentPolicy) }
+            let c = CloudConsent(defaults: try defaults())
+            #expect(await c.adoptBoxAcceptance(w.site) == false)
+            #expect(!c.answered)
+        }
+    }
+    @Test func aGreyButtonSaysWhereToAccept() async throws {
+        let c = CloudConsent(defaults: try defaults())
+        #expect(c.blocked(nil) == CloudConsent.boxSilent, "no answer from the box yet")
+        let w = try await home()
+        #expect(c.blocked(w.site) == nil, "before the policy read there is nothing to say")
+        w.relay.api = { _, _, _ in (503, #"{"code":"E_UNAVAILABLE"}"#) }
+        await c.refreshStatisticsPolicy(w.site)
+        #expect(c.blocked(w.site) == CloudConsent.acceptOnBox)
+        w.relay.api = { _, _, _ in (200, Self.currentPolicy) }
+        await c.refreshStatisticsPolicy(w.site)
+        #expect(c.blocked(w.site) == nil, "the button works")
+        let viewer = try await home(role: Contract.roleViewer)
+        #expect(c.blocked(viewer.site) == nil, "a viewer has its own line")
+    }
     @Test func theWordsAreInBothLanguages() {
-        for key in [CloudConsent.included, CloudConsent.statisticsDetails, CloudConsent.statisticsPrivacy, CloudConsent.statisticsWaiting, "Accept Cloud terms", "Use the box locally", "Review Cloud terms"] {
+        for key in [CloudConsent.included, CloudConsent.statisticsDetails, CloudConsent.statisticsPrivacy, CloudConsent.statisticsWaiting, CloudConsent.acceptOnBox, CloudConsent.boxSilent, "Accept Cloud terms", "Use the box locally", "Review Cloud terms"] {
             #expect(CloudWords.sv[key] != nil, "Missing translation: \(key)")
         }
     }

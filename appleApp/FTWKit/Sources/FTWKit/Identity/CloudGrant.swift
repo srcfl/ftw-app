@@ -10,7 +10,11 @@ public final class CloudConsent {
     nonisolated public static let statsPolicy = "ftw-project-stats-2026-10-v3"
     nonisolated public static let statisticsDetails = "Recorded hourly energy, configured battery capacity, battery and charger power limits, and solar capacity help Sourceful improve FTW and publish group totals. Values are rounded to 10 Wh or W. No names, addresses or device ids."
     nonisolated public static let statisticsPrivacy = "Sourceful links reports to your Cloud home for deletion. They are not anonymous and stay for 48 hours. Public values need at least 20 homes, with no home above 30% of a sum. Turning FTW Cloud off deletes unpublished reports when the box reaches Cloud; published totals remain."
-    nonisolated public static let statisticsWaiting = "Hourly collection waits for privacy review and policy activation. Your choice can be saved now; no hourly report leaves before approval."
+    nonisolated public static let statisticsWaiting = "Your box sends no hourly reports yet."
+    /// Why an owner cannot accept here, and where to: the box's own page,
+    /// which an owner may already have used, and which an old box lacks.
+    nonisolated public static let acceptOnBox = "Accept the terms on your box's own page: Settings → FTW app. If they are not there, update your box."
+    nonisolated public static let boxSilent = "Your box has not answered. Accept the terms on your box's own page: Settings → FTW app."
     nonisolated public static let included = "Everyone using FTW Cloud contributes to project statistics. There is no separate statistics switch. If you do not want to contribute, use FTW locally without Cloud. Local users can choose to share statistics without enabling remote access."
 
     public struct BoxState: Equatable, Sendable {
@@ -37,6 +41,8 @@ public final class CloudConsent {
     public private(set) var help: String?
     public private(set) var statisticsReady = false
     public private(set) var policyAvailable = false
+    /// The box answered a policy read, so `policyAvailable` says something.
+    public private(set) var policyChecked = false
     @ObservationIgnored private let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) {
@@ -67,6 +73,32 @@ public final class CloudConsent {
             help = CloudWords.text("Update your box before accepting the new Cloud terms.")
             return false
         }
+        record(site)
+        return true
+    }
+    /// The owner accepted the current terms on the box's own page, and the
+    /// box runs FTW Cloud with them: that is this phone's answer too, so the
+    /// owner is never asked twice. Reads only; it never grants.
+    @discardableResult
+    public func adoptBoxAcceptance(_ site: SiteModel) async -> Bool {
+        guard Self.audience(site) == .owner else { return false }
+        await refresh(site)
+        guard let box, box.on, box.termsAccepted else { return false }
+        record(site)
+        return true
+    }
+    /// Why the accept button cannot be used now, in words that say where to
+    /// go, or nil while it can, while it works, or before the box answered
+    /// a policy read. A viewer and an old box have their own line already.
+    public func blocked(_ site: SiteModel?) -> String? {
+        guard !working else { return nil }
+        switch site.map(Self.audience) ?? .unknown {
+        case .unknown: return CloudWords.text(Self.boxSilent)
+        case .owner: return policyChecked && !policyAvailable ? CloudWords.text(Self.acceptOnBox) : nil
+        case .viewer, .ownerLater: return nil
+        }
+    }
+    private func record(_ site: SiteModel) {
         if let id = site.siteId {
             defaults.set(Self.policy, forKey: Keys.asked(id))
             defaults.removeObject(forKey: Keys.pending(id))
@@ -74,7 +106,6 @@ public final class CloudConsent {
         defaults.set(Self.policy, forKey: Keys.answered)
         acceptedHome = site.siteId
         answered = true
-        return true
     }
     public func review() {
         defaults.removeObject(forKey: Keys.answered)
@@ -129,6 +160,7 @@ public final class CloudConsent {
             policyAvailable = p?["policy"]?.string == Self.statsPolicy && p?["cloud_policy"]?.string == Self.policy && p?["cloud_includes_statistics"]?.bool == true
             statisticsReady = policyAvailable && p?["available"]?.bool == true
         } catch { policyAvailable = false; statisticsReady = false }
+        policyChecked = true
     }
     private func act(_ work: () async throws -> Void) async -> Bool {
         working = true
@@ -165,7 +197,9 @@ public enum CloudWords {
         "Demo: no reports leave this phone.":        "Demo: inga rapporter lämnar telefonen.",
         CloudConsent.statisticsDetails: "Dela registrerad timenergi, inställd batterikapacitet, effektgränser för batterier och laddare samt solkapacitet med Sourceful för att förbättra FTW och publicera gruppsummor. Värden avrundas till 10 Wh eller W. Inga namn, adresser eller enhets-id:n.",
         CloudConsent.statisticsPrivacy: "Sourceful kopplar rapporterna till ditt Cloud-hem för att kunna radera dem. De är inte anonyma och sparas i 48 timmar. Publika värden kräver minst 20 hem och att inget hem står för mer än 30 procent av summan. Stänger du av FTW Cloud raderas opublicerade rapporter när boxen når Cloud; publicerade gruppsummor finns kvar.",
-        CloudConsent.statisticsWaiting: "Timinsamlingen väntar på integritetsgranskning och aktivering. Ditt val kan sparas nu; ingen timrapport lämnar boxen före godkännandet.",
+        CloudConsent.statisticsWaiting: "Boxen skickar inga timrapporter än.",
+        CloudConsent.acceptOnBox: "Godkänn villkoren på boxens egen sida: Settings → FTW app. Finns de inte där, uppdatera boxen.",
+        CloudConsent.boxSilent: "Boxen har inte svarat. Godkänn villkoren på boxens egen sida: Settings → FTW app.",
         CloudConsent.included: "Alla som använder FTW Cloud bidrar till projektstatistik. Det finns inget separat statistikval. Vill du inte bidra använder du FTW lokalt utan Cloud. Lokala användare kan välja att dela statistik utan att slå på fjärråtkomst.",
         "Accept Cloud terms": "Godkänn Cloud-villkoren",
         "Homes": "Hem",

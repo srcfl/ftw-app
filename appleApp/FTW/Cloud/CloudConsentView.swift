@@ -65,7 +65,8 @@ struct CloudConsentView: View {
             }
         }
         .task(id: audience) {
-            if !app.cloudPaused, let site = app.site, audience == .owner { await consent.refreshStatisticsPolicy(site) }
+            // An owner who accepted on the box's own page is not asked again.
+            if !app.cloudPaused, let site = app.site, audience == .owner { await consent.adoptBoxAcceptance(site) }
         }
         .animation(Theme.spring, value: audience)
         .sensoryFeedback(.success, trigger: consent.answered)
@@ -74,6 +75,14 @@ struct CloudConsentView: View {
 
     private var actions: some View {
         VStack(spacing: 8) {
+            // Over the buttons, so a grey button always says why and where to go.
+            if !app.cloudPaused, let why = consent.blocked(app.site) {
+                Text(why)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.fgDim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
+            }
             Button(CloudWords.text("Accept Cloud terms")) {
                 if app.cloudPaused, let id=app.site?.siteId {
                     consent.prepareReconnect(id)
