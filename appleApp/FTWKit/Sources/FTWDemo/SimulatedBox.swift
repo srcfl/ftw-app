@@ -79,6 +79,11 @@ public final class SimulatedBox {
     public private(set) var lastCommandArgs: CBOR?
     /// Every API request, as "METHOD /path", so a test can count reads.
     public private(set) var receivedRequests: [String] = []
+    /// The same with its query, sorted: "GET /api/energy/daily days=7".
+    public private(set) var receivedQueries: [String] = []
+    /// A box from before Core 0.164, which reads no `?month=` and answers
+    /// its last seven days.
+    public var readsMonths = true
     /// Every request frame in the order it came: `hist.query`, `plan.get`,
     /// `price.get`, and each API request as "METHOD /path".
     public private(set) var asks: [String] = []
@@ -603,6 +608,7 @@ public final class SimulatedBox {
             return
         }
         receivedRequests.append("\(method) \(path)")
+        receivedQueries.append(([method + " " + path] + query.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }).joined(separator: " "))
         asks.append("\(method) \(path)")
 
         guard path.hasPrefix("/api/"), let route = Self.match(method, path) else {
@@ -800,16 +806,7 @@ public final class SimulatedBox {
         case ("GET", "/api/control/journal"):
             return keepsJournal ? (200, journalJSON(nowMs: now, query: query)) : (404, [:])
         case ("GET", "/api/energy/daily"):
-            let days = max(1, min(90, Int(query["days"] ?? "7") ?? 7))
-            let rows: [JSON] = (0..<days).reversed().map { offset in
-                let l = house.ledger(dayOffset: offset, nowMs: now)
-                return [
-                    "day": .string(house.localDay(now - Double(offset) * 86_400_000)),
-                    "load_wh": .number(l.load), "pv_wh": .number(l.pv), "import_wh": .number(l.imp),
-                    "export_wh": .number(l.exp), "bat_charged_wh": .number(l.charged), "bat_discharged_wh": .number(l.discharged),
-                ]
-            }
-            return (200, ["days": .array(rows)])
+            return dailyEnergy(query: query, nowMs: now)
         case ("GET", "/api/savings/daily"):
             let days = max(1, min(90, Int(query["days"] ?? "7") ?? 7))
             return (200, savingsAnswer(days: days, nowMs: now))
@@ -830,7 +827,7 @@ public final class SimulatedBox {
         case ("GET", "/api/energy/history"):
             let until = min(now, Double(query["until"] ?? "") ?? now)
             let since = Double(query["since"] ?? "") ?? until - 86_400_000
-            return (200, ["scope": "system", "since_ms": .number(since), "until_ms": .number(until), "truncated": false, "points": .array(carEnergyRows(sinceMs: since, untilMs: until))])
+            return (200, ["scope": "system", "since_ms": .number(since), "until_ms": .number(until), "truncated": false, "points": .array(carEnergyRows(sinceMs: since, untilMs: until, bucketMs: Self.bucketMs(query["bucket"])))])
         case ("GET", "/api/mpc/plan"):
             var plan: JSON = ["actions": .array(mpcActions())]
             // The planner's own reckoning: its cost and the same hours with

@@ -282,6 +282,28 @@ public struct SavingsGlance: Equatable, Sendable {
         return SavingsGlance(period: period, reading: reading, chart: .empty, footer: " ", placeholder: true)
     }
 
+    /// History under Month for a month that is over: the box sums savings
+    /// for the days up to today alone, and the app adds no money up, so the
+    /// hero says what it shows and why there is no figure.
+    public static func pastMonth(_ month: MonthKey, now: MonthKey, currency: String) -> SavingsGlance {
+        let money = SavingsMoney(currency: currency)
+        let reading = Reading(figure: "—", unit: money.unit, word: NodeWords.format("Saved in %@", month.title(now: now)), kicker: nil, known: false, lines: [])
+        return SavingsGlance(period: .month, reading: reading, chart: .empty, footer: NodeWords.text("THE BOX COUNTS THIS MONTH ONLY"), placeholder: false)
+    }
+
+    /// History's savings line for the span shown: yesterday under Today,
+    /// the last seven days under Week, the month so far under Month.
+    public static func history(_ span: HistorySpan, month: MonthKey, current: MonthKey, week: Stamped<Savings.Answer>?, monthSoFar: Stamped<Savings.Answer>?,
+                               problem: String?, nowMs: Double, currency: String) -> SavingsGlance {
+        switch span {
+        case .today: return make(period: .day, answer: week, problem: problem, nowMs: nowMs, currency: currency)
+        case .week: return make(period: .week, answer: week, problem: problem, nowMs: nowMs, currency: currency)
+        case .month:
+            guard month == current else { return pastMonth(month, now: current, currency: currency) }
+            return make(period: .month, answer: monthSoFar, problem: problem, nowMs: nowMs, currency: currency)
+        }
+    }
+
     /// The home node's row: "18,40 kr yesterday", or nil when the box has
     /// no priced row for yesterday. Today is said once it is over.
     public static func row(_ answer: Stamped<Savings.Answer>?, nowMs: Double, currency: String) -> String? {

@@ -1,0 +1,482 @@
+import Foundation
+import FTWShared
+import Observation
+
+/// One day of the box's ledger, from `GET /api/energy/daily`, as the box
+/// gave it. A flow the box missed for any part of the day comes as nil:
+/// the box keeps such a day unknown rather than a smaller number.
+public struct DayEnergy: Codable, Equatable, Sendable {
+    /// "2026-11-21", on the household's clock.
+    public var day: String
+    public var importWh: Double?
+    public var exportWh: Double?
+    public var pvWh: Double?
+    public var chargedWh: Double?
+    public var dischargedWh: Double?
+    public var loadWh: Double?
+    /// The time the box recorded, and the day's time so far: all of it for
+    /// a day that is over. Nil from a box that does not send them.
+    public var coverageMs: Double?
+    public var periodMs: Double?
+    /// The box's word for the day: complete, estimated, incomplete or
+    /// balance_mismatch.
+    public var quality: String?
+
+    public init(day: String, importWh: Double? = nil, exportWh: Double? = nil, pvWh: Double? = nil, chargedWh: Double? = nil,
+                dischargedWh: Double? = nil, loadWh: Double? = nil, coverageMs: Double? = nil, periodMs: Double? = nil, quality: String? = nil) {
+        self.day = day
+        self.importWh = importWh
+        self.exportWh = exportWh
+        self.pvWh = pvWh
+        self.chargedWh = chargedWh
+        self.dischargedWh = dischargedWh
+        self.loadWh = loadWh
+        self.coverageMs = coverageMs
+        self.periodMs = periodMs
+        self.quality = quality
+    }
+
+    /// The box's days, as it named them. A row with no day is not one.
+    public static func rows(_ wire: JSON?) -> [DayEnergy] {
+        (wire?["days"]?.array ?? []).compactMap { row in
+            guard let day = row["day"]?.string, Savings.dayParts(day) != nil else { return nil }
+            func wh(_ key: String) -> Double? { row[key]?.number.map { max(0, $0) } }
+            return DayEnergy(
+                day: day, importWh: wh("import_wh"), exportWh: wh("export_wh"), pvWh: wh("pv_wh"),
+                chargedWh: wh("bat_charged_wh"), dischargedWh: wh("bat_discharged_wh"), loadWh: wh("load_wh"),
+                coverageMs: row["coverage_ms"]?.number, periodMs: row["period_ms"]?.number, quality: row["history_quality"]?.string
+            )
+        }
+    }
+
+    /// What one node did that day, into the site and out of it, in the
+    /// words' order: made, used, charged and discharged, bought and sold.
+    /// Nil when the box has no whole record of it. The car is not here: the
+    /// box counts it in its energy ledger.
+    public func flow(_ node: EnergyNode) -> (inWh: Double, outWh: Double)? {
+        switch node {
+        case .solar: return pvWh.map { ($0, 0) }
+        case .home: return loadWh.map { ($0, 0) }
+        case .battery: return chargedWh.flatMap { c in dischargedWh.map { (c, $0) } }
+        case .grid: return importWh.flatMap { i in exportWh.map { (i, $0) } }
+        case .car: return nil
+        }
+    }
+
+    /// The box recorded less than 95 % of the day's time, or its readings
+    /// did not add up.
+    public var withGaps: Bool {
+        if quality == "balance_mismatch" { return true }
+        guard let c = coverageMs, let p = periodMs, p > 0 else { return false }
+        return c < p * Savings.wholeCoverage
+    }
+
+    /// The box holds nothing at all for the day.
+    public var empty: Bool {
+        [importWh, exportWh, pvWh, chargedWh, dischargedWh, loadWh].allSatisfy { $0 == nil }
+    }
+}
+
+/// A value the box gave, and when, by the phone's clock. A day the box
+/// answered for after it was over never changes again.
+public struct Held<Value: Codable & Equatable & Sendable>: Codable, Equatable, Sendable {
+    public var value: Value
+    public var atMs: Double
+
+    public init(_ value: Value, atMs: Double) {
+        self.value = value
+        self.atMs = atMs
+    }
+
+    /// Answered once `day` was over, and the box's last word on it: Core
+    /// keeps a day open a few minutes past midnight for readings still on
+    /// their way, so a quarter of an hour is the margin.
+    public func closed(_ day: PeriodDay) -> Bool { atMs >= day.endMs + PeriodEnergyModel.closeMarginMs }
+}
+
+/// One node's row under Week or Month: its energy over the period in
+/// Today's words and order, and a bar per day.
+public struct PeriodRow: Equatable, Sendable {
+    public struct Bar: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable {
+            /// A day that is over, as the box recorded it.
+            case measured
+            /// A day that is over, that the box recorded only in part.
+            case gaps
+            /// Today: what the box has recorded so far, never a whole day.
+            case soFar
+            /// The box has no record of this node that day.
+            case unrecorded
+            /// Asked for and not here yet.
+            case waiting
+            /// A day of this month still to come.
+            case ahead
+        }
+
+        public var inWh: Double
+        public var outWh: Double
+        public var kind: Kind
+    }
+
+    public var node: EnergyNode
+    public var line: String
+    public var note: String?
+    /// The box said; false holds the row's shape before it does.
+    public var known: Bool
+    public var bars: [Bar]
+    /// The strip's scale: the most any day moved one way, 1 kWh at least,
+    /// so a quiet week stays small.
+    public var topWh: Double
+}
+
+public enum PeriodRows {
+    /// One node's row from the days held. Sums only what the box recorded,
+    /// today so far included; days it has no record of are said, never
+    /// counted as nothing.
+    public static func make(_ node: EnergyNode, period: HistoryPeriod, energy: (String) -> DayEnergy?, car: (String) -> Double?, problem: String?) -> PeriodRow {
+        var bars = [PeriodRow.Bar]()
+        bars.reserveCapacity(period.days.count)
+        var sumIn = 0.0, sumOut = 0.0
+        var measured = 0, unrecorded = 0, gaps = 0, waiting = 0
+        for (i, day) in period.days.enumerated() {
+            if let t = period.todayIndex, i > t {
+                bars.append(.init(inWh: 0, outWh: 0, kind: .ahead))
+                continue
+            }
+            let row = energy(day.key)
+            let flow: (inWh: Double, outWh: Double)?
+            let held: Bool
+            if node == .car {
+                // A day the box recorded nothing at all, the ledger's
+                // silence is no zero for the car either.
+                let wh = car(day.key)
+                held = wh != nil
+                flow = row?.empty == true ? nil : wh.map { ($0, 0) }
+            } else {
+                held = row != nil
+                flow = row?.flow(node)
+            }
+            guard held else {
+                waiting += 1
+                bars.append(.init(inWh: 0, outWh: 0, kind: .waiting))
+                continue
+            }
+            guard let flow else {
+                unrecorded += 1
+                bars.append(.init(inWh: 0, outWh: 0, kind: .unrecorded))
+                continue
+            }
+            measured += 1
+            sumIn += flow.inWh
+            sumOut += flow.outWh
+            // The car's ledger names no gaps of its own.
+            let partial = node != .car && row?.withGaps == true
+            if partial { gaps += 1 }
+            let kind: PeriodRow.Bar.Kind = i == period.todayIndex ? .soFar : partial ? .gaps : .measured
+            bars.append(.init(inWh: flow.inWh, outWh: flow.outWh, kind: kind))
+        }
+        let top = max(1_000, bars.filter { [.measured, .gaps, .soFar].contains($0.kind) }.map { max($0.inWh, $0.outWh) }.max() ?? 0)
+
+        // Nothing told yet: the shape, or what happens now.
+        if waiting > 0, problem == nil || measured + unrecorded == 0 {
+            if let problem { return PeriodRow(node: node, line: problem, note: nil, known: true, bars: bars, topWh: top) }
+            return PeriodRow(node: node, line: DayWords.shape(node), note: nil, known: false, bars: bars, topWh: top)
+        }
+        if measured == 0 {
+            return PeriodRow(node: node, line: NodeWords.text("Nothing recorded"), note: nil, known: true, bars: bars, topWh: top)
+        }
+        let line = node == .car ? DayWords.car(wh: sumIn) : DayWords.line(node, EnergyToday(inWh: sumIn, outWh: sumOut, missingMs: 0))
+        var notes = [String]()
+        if unrecorded > 0 { notes.append(NodeWords.format("%@ not recorded", days(unrecorded))) }
+        if gaps > 0 { notes.append(NodeWords.format("%@ with gaps", days(gaps))) }
+        if waiting > 0 { notes.append(NodeWords.format("%@ still to read", days(waiting))) }
+        return PeriodRow(node: node, line: line, note: notes.isEmpty ? nil : notes.joined(separator: " · "), known: true, bars: bars, topWh: top)
+    }
+
+    /// "1 day", "3 days".
+    static func days(_ n: Int) -> String {
+        n == 1 ? NodeWords.text("1 day") : NodeWords.format("%@ days", String(n))
+    }
+}
+
+/// Week and Month under History: the box's energy per day, from
+/// `GET /api/energy/daily`, and the car's from its energy ledger.
+///
+/// A day the box answered for once it was over never changes, so it is
+/// kept in `periods-<site>` and never asked for again: a week asks for
+/// today alone, a month that is over nothing at all. The open day is asked
+/// for by the data's age, at most once a quarter hour while someone looks,
+/// as the savings are. First frame from the file; no timer runs.
+@Observable
+@MainActor
+public final class PeriodEnergyModel {
+    /// How long past midnight the box may still change a day.
+    nonisolated static let closeMarginMs: Double = 15 * 60_000
+    /// How far `?days=` reaches back, today included.
+    nonisolated static let daysReach = 90
+    /// Days the file keeps, newest first: a year and a month of stepping.
+    nonisolated static let keptDays = 400
+    /// The ledger's name for energy into a car.
+    nonisolated static let carFlow = "vehicle_charge"
+
+    /// What the header shows. Leaving Month goes back to this month.
+    public var span: HistorySpan = .today {
+        didSet {
+            guard span != oldValue else { return }
+            if span != .month { month = nil }
+            ask?.evaluate()
+        }
+    }
+
+    /// The month Month shows; nil is this month.
+    public private(set) var month: MonthKey?
+    /// The box's days, by name, and when it gave each.
+    public private(set) var energy: [String: Held<DayEnergy>] = [:]
+    /// What the car took each day, in Wh, from the box's ledger.
+    public private(set) var car: [String: Held<Double>] = [:]
+    /// The newest month the box answered with nothing in it: there is
+    /// nothing before it to step to. Kept in the file.
+    public private(set) var emptyMonth: MonthKey?
+    /// On a box that answered a month by name with other days, the oldest
+    /// month `?days=` reaches. Each month's answer is judged on its own, so
+    /// this holds only until a month comes back by name; never kept.
+    public private(set) var reachFloor: MonthKey?
+    /// The oldest month the box can serve, as far as its answers have said.
+    public var earliest: MonthKey? { [emptyMonth, reachFloor].compactMap { $0 }.max() }
+    /// The box answered since launch: what is shown is not only the file.
+    public private(set) var answered = false
+
+    /// The home has a charger, so the car's row is asked for.
+    public var withCar = false {
+        didSet { if withCar != oldValue { ask?.evaluate() } }
+    }
+
+    @ObservationIgnored private unowned let site: SiteModel
+    @ObservationIgnored private var ask: LiveAsk?
+    @ObservationIgnored private var active = 0
+    /// What the last ask could not do, for the period it was for.
+    private var failure: (period: String, text: String)?
+
+    struct File: Codable, Equatable {
+        static let version = 1
+        var version = File.version
+        var energy: [String: Held<DayEnergy>]
+        var car: [String: Held<Double>]
+        /// `emptyMonth`.
+        var earliest: String?
+    }
+
+    public init(site: SiteModel) {
+        self.site = site
+        if let kept = site.keptFile(File.self, "periods"), kept.version == File.version {
+            energy = kept.energy
+            car = kept.car
+            emptyMonth = kept.earliest.flatMap(MonthKey.init)
+        }
+        site.keepFile("periods") { [weak self] () -> File? in
+            guard let self, !self.energy.isEmpty || !self.car.isEmpty else { return nil }
+            return File(energy: self.energy, car: self.car, earliest: self.emptyMonth?.description)
+        }
+        ask = LiveAsk(site: site, want: { [weak self] in self?.wanted() }, ask: { [weak self] in try await self?.load() })
+    }
+
+    public func activate() {
+        active += 1
+        ask?.evaluate()
+    }
+
+    public func deactivate() {
+        active = max(0, active - 1)
+        ask?.evaluate()
+    }
+
+    /// The household's clock: the box's zone once it has named one.
+    public var calendar: Calendar { EVText.calendar(EVText.householdZone(boxTZ: site.session.box?.tz)) }
+
+    public var currentMonth: MonthKey { MonthKey.of(site.nowMs, calendar: calendar) }
+    public var shownMonth: MonthKey { month ?? currentMonth }
+
+    /// What the header's arrows may do for the month shown.
+    public var steps: MonthSteps { MonthSteps.of(shownMonth, current: currentMonth, earliest: earliest) }
+
+    /// One month back or on, within what the box can serve.
+    public func step(_ by: Int) {
+        let next = shownMonth.adding(by)
+        guard by < 0 ? steps.back : steps.forward else { return }
+        month = next == currentMonth ? nil : next
+        ask?.evaluate()
+    }
+
+    /// The days shown; nil under Today, which the tiles tell.
+    public func period(nowMs: Double) -> HistoryPeriod? {
+        switch span {
+        case .today: return nil
+        case .week: return .week(nowMs: nowMs, calendar: calendar)
+        case .month: return .month(month ?? MonthKey.of(nowMs, calendar: calendar), nowMs: nowMs, calendar: calendar)
+        }
+    }
+
+    /// What happens now, for the period shown, while it lacks something.
+    public func problem(nowMs: Double) -> String? {
+        if site.heardFromBox, !site.hasPassthrough { return NodeWords.text("Update FTW on your box to see weeks and months.") }
+        guard let f = failure, f.period == period(nowMs: nowMs)?.id else { return nil }
+        return f.text
+    }
+
+    /// One node's row for `period`.
+    public func row(_ node: EnergyNode, period: HistoryPeriod, nowMs: Double) -> PeriodRow {
+        PeriodRows.make(node, period: period, energy: { self.energy[$0]?.value }, car: { self.car[$0]?.value }, problem: problem(nowMs: nowMs))
+    }
+
+    /// "AS OF 14:35" for the open day's figures; nothing for a period that
+    /// is over, whose days never change.
+    public func asOf(_ period: HistoryPeriod, nowMs: Double) -> String? {
+        guard let t = period.todayIndex, let at = energy[period.days[t].key]?.atMs else { return nil }
+        let zone = calendar.timeZone
+        let clock = Savings.dayName(at, calendar: calendar) == period.days[t].key ? AppWords.clock(at, zone: zone) : AppWords.day(at, nowMs: nowMs, zone: zone)
+        let text = NodeWords.format("AS OF %@", clock)
+        return (answered ? text : NodeWords.text("SAVED ON THIS PHONE") + " · " + text).uppercased()
+    }
+
+    // MARK: Asking
+
+    /// The period and, while it runs, the quarter hour: a new quarter makes
+    /// today's figures old. A period whose days are all held closed asks
+    /// nothing.
+    private func wanted() -> String? {
+        guard active > 0, site.documentVisible, site.hasPassthrough, let p = period(nowMs: site.nowMs) else { return nil }
+        if p.isOpen { return "period \(p.id) \(withCar) \(Int(site.nowMs / 900_000))" }
+        return unheld(p, energy) == nil && (!withCar || unheld(p, car) == nil) ? nil : "period \(p.id) \(withCar)"
+    }
+
+    /// The first begun day of `p` not held closed.
+    private func unheld<V: Codable & Equatable & Sendable>(_ p: HistoryPeriod, _ held: [String: Held<V>]) -> Int? {
+        p.begun.firstIndex { day in !(held[day.key]?.closed(day) ?? false) }
+    }
+
+    func load() async throws {
+        guard let p = period(nowMs: site.nowMs) else { return }
+        do {
+            if let from = unheld(p, energy) { try await loadEnergy(p, from: from) }
+            if withCar, let from = unheld(p, car) { try await loadCar(p, from: from) }
+            answered = true
+            if failure?.period == p.id { failure = nil }
+        } catch {
+            if failure?.period != p.id || !p.begun.contains(where: { energy[$0.key] != nil }) {
+                failure = (p.id, (error as? HelpfulError)?.help ?? HistoryModel.failure(error, hadSome: false))
+            }
+            throw error
+        }
+    }
+
+    /// From the first day not held closed: the days since it for a period
+    /// that runs, which every box serves, or the month by name.
+    private func loadEnergy(_ p: HistoryPeriod, from: Int) async throws {
+        let now = site.nowMs
+        var rows: [DayEnergy]
+        if p.isOpen {
+            rows = try await daily(["days": String(p.begun.count - from)])
+        } else {
+            guard case .month(let m) = p.kind else { return }
+            rows = try await daily(["month": m.description])
+            if Self.isMonth(rows, m) {
+                reachFloor = nil
+            } else {
+                // A box from before Core 0.164 reads no month and answers
+                // its last seven days, which early in a month hold days of
+                // the month before. Only an answer wholly inside the month
+                // is the month; anything else asks by days, as far back as
+                // they reach.
+                let reach = reachable(nowMs: now)
+                reachFloor = max(reachFloor ?? reach, reach)
+                guard m >= reach else {
+                    throw BoxAPIError(code: "E_MONTH", help: NodeWords.text("Update FTW on your box to see months this far back."), status: nil)
+                }
+                let today = calendar.startOfDay(for: Date(timeIntervalSince1970: now / 1000))
+                let n = (calendar.dateComponents([.day], from: Date(timeIntervalSince1970: p.days[0].startMs / 1000), to: today).day ?? 0) + 1
+                rows = try await daily(["days": String(n)])
+            }
+        }
+        for r in rows { energy[r.day] = Held(r, atMs: now) }
+        if !rows.isEmpty { answered = true }
+        // A month the box holds nothing for: nothing before it to step to.
+        if case .month(let m) = p.kind, p.begun.allSatisfy({ energy[$0.key]?.value.empty ?? false }) {
+            emptyMonth = max(emptyMonth ?? m, m)
+        }
+        energy = Self.pruned(energy, keeping: Set(p.days.map(\.key)))
+    }
+
+    private func daily(_ query: [String: String]) async throws -> [DayEnergy] {
+        DayEnergy.rows(try await site.callBox(.get, "/api/energy/daily", query: query))
+    }
+
+    /// The oldest month whose first day `?days=` still reaches.
+    func reachable(nowMs: Double) -> MonthKey {
+        let today = calendar.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000))
+        let edge = calendar.date(byAdding: .day, value: -(Self.daysReach - 1), to: today) ?? today
+        let m = MonthKey.of(edge.timeIntervalSince1970 * 1000, calendar: calendar)
+        return calendar.component(.day, from: edge) == 1 ? m : m.adding(1)
+    }
+
+    /// The car per day from the box's ledger: one bucket per day, a read
+    /// for each run of days of one length, so a day the clocks change keeps
+    /// its own 23 or 25 hours.
+    private func loadCar(_ p: HistoryPeriod, from: Int) async throws {
+        let asked = Array(p.begun[from...])
+        let now = site.nowMs.rounded(.down)
+        var wh = [String: Double]()
+        for run in Self.runs(asked) {
+            guard let first = run.first, let last = run.last else { continue }
+            let until = min(last.endMs, now)
+            guard until > first.startMs else { continue }
+            let wire = try await site.callBox(.get, "/api/energy/history", query: [
+                "since": String(Int64(first.startMs)), "until": String(Int64(until)),
+                "bucket": "\(Int((first.lengthMs / 60_000).rounded()))m", "scope": "system",
+            ])
+            wh.merge(Self.carDays(wire?["points"]?.array ?? [], days: run)) { $1 }
+        }
+        // A day the ledger has no row for, the car took nothing.
+        for d in asked { car[d.key] = Held(wh[d.key] ?? 0, atMs: site.nowMs) }
+        car = Self.pruned(car, keeping: Set(p.days.map(\.key)))
+    }
+
+    /// Days in a row of the same length, in order.
+    nonisolated static func runs(_ days: [PeriodDay]) -> [[PeriodDay]] {
+        var out = [[PeriodDay]]()
+        for d in days {
+            if let last = out.last?.last, last.lengthMs == d.lengthMs, last.endMs == d.startMs {
+                out[out.count - 1].append(d)
+            } else {
+                out.append([d])
+            }
+        }
+        return out
+    }
+
+    /// The ledger's rows for the car, summed into the day each starts in.
+    /// A row the box marks invalid is not the car's energy.
+    nonisolated static func carDays(_ points: [JSON], days: [PeriodDay]) -> [String: Double] {
+        var out = [String: Double]()
+        for p in points where p["flow"]?.string == carFlow && p["quality"]?.string != "invalid" {
+            guard let start = p["bucket_start_ms"]?.number, let wh = p["energy_wh"]?.number,
+                  let day = days.first(where: { $0.startMs <= start && start < $0.endMs }) else { continue }
+            out[day.key, default: 0] += max(0, wh)
+        }
+        return out
+    }
+
+    /// The newest days only, so the file stays small however far back the
+    /// viewer steps, and the days on screen whatever their age: an older
+    /// month just opened must not lose the days it was asked for.
+    nonisolated static func pruned<V: Codable & Equatable & Sendable>(_ held: [String: Held<V>], keeping shown: Set<String> = []) -> [String: Held<V>] {
+        guard held.count > keptDays else { return held }
+        let keep = Set(held.keys.sorted(by: >).prefix(keptDays)).union(shown)
+        return held.filter { keep.contains($0.key) }
+    }
+
+    /// An answer that is the month asked for: every day inside it.
+    nonisolated static func isMonth(_ rows: [DayEnergy], _ month: MonthKey) -> Bool {
+        let prefix = month.description + "-"
+        return !rows.isEmpty && rows.allSatisfy { $0.day.hasPrefix(prefix) }
+    }
+}

@@ -212,9 +212,25 @@ native, and smooth enough to impress.
   all, so a car that is away is one tap from its goal, and each car's page
   in Settings › Cars opens its goal too (xorath, 14 Nov 2026: his wife's
   car, away, had no way to its goal).
-  History tells today: the savings, then a row per node with its energy in
-  words and its day drawn midnight to midnight on one shared axis, each
-  into that node's view on Today. Settings holds what the title's menu and the
+  History opens with a header of Today, Week and Month (HannesB, 21 Nov
+  2026; Fredrik chose these three first). Under it come the savings for
+  that span, then a row per node with its energy in Today's words, each
+  into that node's view on Today. Today draws the day midnight to midnight
+  on one shared axis from the tiles. Week (the last seven days on the
+  household's clock, today last) and Month (a calendar month, this one
+  first; its arrows go back to where the box's record begins and on to
+  this month) draw a bar per day from the box's daily ledger
+  (`GET /api/energy/daily`, the car from its energy ledger a day at a
+  time). Used is the house without the car in all three spans, as Core's
+  tiles and daily ledger both count it; the car has its own row. Today's
+  bar is hatched and the header says "so far"; a day with
+  gaps is fainter and named; a day the box has no record of is a dotted
+  baseline. A day the box answered once it was over is kept in
+  `periods-<site>` and never asked for again; the open day is asked for by
+  the quarter hour while someone looks (`PeriodEnergyModel`). A month that
+  is over shows no money: the box sums savings for the days up to today
+  alone. Year waits for Core, and so do months more than 90 days back on a
+  box before Core 0.164, which cannot name a month. Settings holds what the title's menu and the
   settings sheet held: the cars, assistants, the watch, the homes, this
   phone and About. Under the home's name sits the box's version, from the
   box's hello; on a native box an owner's phone shows a newer version, its
