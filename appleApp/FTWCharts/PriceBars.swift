@@ -280,15 +280,60 @@ struct PriceBarsDrawing: ChartDrawing {
 struct PriceBarsStill: View {
     let chart: PriceChart
     var monochrome = false
+    /// A price axis in a right gutter, as the price view has: a faint dashed
+    /// line at each round price with its figure, and the average's word and
+    /// figure by its dotted rule (HuggeK, srcfl/ftw-app#97: what does the
+    /// dashed line say?).
+    var axis = false
     @Environment(\.displayScale) private var scale
+
+    /// The axis figures' mono size.
+    static let axisSize: CGFloat = 9
 
     var body: some View {
         GeometryReader { geo in
-            let frame = ChartFrame(top: 2, bottom: 22, trailing: 0)
+            let labels = [PriceChart.averageWord, chart.meanText] + chart.lines.map(\.label)
+            let gutter = axis ? ChartGutter.trailing(labels, size: Self.axisSize) : 0
+            let frame = ChartFrame(top: 2, bottom: 22, trailing: gutter)
             let plot = frame.plot(in: geo.size)
             let p = PricePaths(chart, plot: plot, scale: scale)
             let ink: Color = monochrome ? .primary : Theme.ink
+            let dim: AnyShapeStyle = monochrome ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.ink3)
+            let px = 1 / max(scale, 1)
+            let map = YMap(domain: chart.domain, height: plot.height)
+            let lineYs: [(label: String, y: CGFloat)] = axis ? chart.lines.map { line in
+                (line.label, ((plot.minY + map.y(line.value)) * max(scale, 1)).rounded() / max(scale, 1) + px / 2)
+            } : []
             ZStack(alignment: .topLeading) {
+                if axis {
+                    Path { path in
+                        for line in lineYs {
+                            path.move(to: CGPoint(x: plot.minX, y: line.y))
+                            path.addLine(to: CGPoint(x: plot.maxX, y: line.y))
+                        }
+                    }
+                    .stroke(ink.opacity(0.16), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round, dash: [3, 3]))
+                    ForEach(lineYs.filter { line in p.averageY.map { abs($0 - line.y) >= Self.axisSize * 2.4 } ?? true }, id: \.label) { line in
+                        Text(verbatim: line.label)
+                            .font(.system(size: Self.axisSize, design: .monospaced))
+                            .foregroundStyle(dim)
+                            .fixedSize()
+                            .frame(width: gutter, alignment: .leading)
+                            .position(x: plot.maxX + 3 + gutter / 2, y: line.y)
+                    }
+                    if let y = p.averageY {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(verbatim: PriceChart.averageWord)
+                            Text(verbatim: chart.meanText)
+                                .foregroundStyle(monochrome ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.ink2))
+                        }
+                        .font(.system(size: Self.axisSize, design: .monospaced))
+                        .foregroundStyle(dim)
+                        .fixedSize()
+                        .frame(width: gutter, alignment: .leading)
+                        .position(x: plot.maxX + 3 + gutter / 2, y: y)
+                    }
+                }
                 p.cheap.fill(ink.opacity(0.32))
                 p.middle.fill(ink.opacity(0.5))
                 p.dear.fill(ink.opacity(0.8))
