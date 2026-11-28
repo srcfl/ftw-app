@@ -36,6 +36,10 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import energy.ftw.app.about.AboutView
+import energy.ftw.app.car.C
+import energy.ftw.app.car.CarSettingsView
+import energy.ftw.app.car.CarView
+import energy.ftw.app.car.CarsSettingsView
 import energy.ftw.app.about.LicenseView
 import energy.ftw.app.about.RemovePhoneView
 import energy.ftw.app.cloud.CloudConsentView
@@ -45,6 +49,7 @@ import energy.ftw.app.cloud.rememberConsent
 import energy.ftw.app.now.HomeBar
 import energy.ftw.app.now.NowScreen
 import energy.ftw.charts.Theme
+import energy.ftw.kit.format.shownName
 import energy.ftw.kit.identity.AboutWords
 import energy.ftw.kit.identity.CloudWords
 import energy.ftw.kit.identity.LicenseText
@@ -125,6 +130,15 @@ internal sealed interface HomeRoute {
     /** FTW Cloud's terms, to read again from About. */
     data object CloudTerms : HomeRoute
 
+    /** The car view: the car or the charger named by [id], or the first. */
+    data class Car(val id: String?) : HomeRoute
+
+    /** Settings › Cars. */
+    data object Cars : HomeRoute
+
+    /** One car's page under Settings › Cars. */
+    data class CarSettings(val id: String) : HomeRoute
+
     /** The name in the bar, the same as the screen's own title. */
     val title: String
         get() = when (this) {
@@ -134,13 +148,17 @@ internal sealed interface HomeRoute {
             is Document -> document.title
             RemovePhone -> AboutWords.text("Remove this phone")
             CloudSettings, CloudTerms -> CloudWords.text("FTW Cloud")
+            is Car -> L("Car")
+            Cars -> C("Cars")
+            // The car's own name, which its page reads from the model.
+            is CarSettings -> C("Car")
         }
 
     /**
      * Whether the bar carries the status line. The iPhone shows About and
      * what it opens in a sheet of their own, with a plain title.
      */
-    val statusLine: Boolean get() = this == Version
+    val statusLine: Boolean get() = this == Version || this is Car
 
     /** A name to keep the stack by across a rotation. */
     val raw: String
@@ -152,6 +170,9 @@ internal sealed interface HomeRoute {
             RemovePhone -> "remove"
             CloudSettings -> "statistics"
             CloudTerms -> "cloud-terms"
+            is Car -> "car:${id ?: ""}"
+            Cars -> "cars"
+            is CarSettings -> "car-settings:$id"
         }
 
     companion object {
@@ -163,6 +184,9 @@ internal sealed interface HomeRoute {
             raw == "remove" -> RemovePhone
             raw == "statistics" -> CloudSettings
             raw == "cloud-terms" -> CloudTerms
+            raw.startsWith("car:") -> Car(raw.removePrefix("car:").ifEmpty { null })
+            raw == "cars" -> Cars
+            raw.startsWith("car-settings:") -> CarSettings(raw.removePrefix("car-settings:"))
             else -> null
         }
 
@@ -186,6 +210,8 @@ internal sealed interface HomeRoute {
                 "plan" -> HomeStart(HomeTab.PLAN, emptyList())
                 "history" -> HomeStart(HomeTab.HISTORY, emptyList())
                 "home", "settings" -> HomeStart(HomeTab.HOME, emptyList())
+                "car" -> HomeStart(HomeTab.NOW, listOf(Car(null)))
+                "cars" -> HomeStart(HomeTab.HOME, listOf(Cars))
                 "version" -> HomeStart(HomeTab.HOME, listOf(Version))
                 else -> HomeStart(HomeTab.NOW, emptyList())
             }
@@ -250,10 +276,14 @@ internal fun HomeView(app: AppModel, home: HomeModels, start: HomeStart, openVer
         app.versionAsked = true
     }
     // Now and the car read the chargers from one model, so a screen
-    // appearing asks the box once.
+    // appearing asks the box once; the cars after each hello.
     DisposableEffect(home) {
         home.loadpoints.activate()
-        onDispose { home.loadpoints.deactivate() }
+        home.cars.activate()
+        onDispose {
+            home.loadpoints.deactivate()
+            home.cars.deactivate()
+        }
     }
 }
 
@@ -294,7 +324,7 @@ private fun TabStack(app: AppModel, home: HomeModels, tab: HomeTab, stack: Snaps
             NavEntry(route, contentKey = route.raw) { r ->
                 when (r) {
                     HomeRoute.Root -> when (tab) {
-                        HomeTab.NOW -> NowScreen(app, home)
+                        HomeTab.NOW -> NowScreen(app, home, open)
                         HomeTab.PLAN -> PlanView(app, home)
                         HomeTab.HISTORY -> HistoryTabView(app, home)
                         HomeTab.HOME -> HomeTabView(app, home, open)
@@ -306,6 +336,12 @@ private fun TabStack(app: AppModel, home: HomeModels, tab: HomeTab, stack: Snaps
                     HomeRoute.RemovePhone -> Page(app, home, r, back) { RemovePhoneView(app) { stack.toTop() } }
                     HomeRoute.CloudSettings -> Page(app, home, r, back) { CloudSettingsView(app) }
                     HomeRoute.CloudTerms -> Page(app, home, r, back) { CloudConsentView(app, rememberConsent()) }
+                    is HomeRoute.Car -> Page(app, home, r, back) { CarView(app, home, r.id) }
+                    HomeRoute.Cars -> Page(app, home, r, back) { CarsSettingsView(home.cars) { id -> open(HomeRoute.CarSettings(id)) } }
+                    is HomeRoute.CarSettings -> Column(Modifier.fillMaxSize().background(Theme.ground)) {
+                        HomeBar(app, home, home.cars.car(r.id)?.shownName ?: C("Car"), back = back, line = false)
+                        CarSettingsView(home.cars, r.id, back)
+                    }
                 }
             }
         },

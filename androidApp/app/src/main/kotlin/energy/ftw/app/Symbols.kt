@@ -49,6 +49,16 @@ internal enum class Symbol(val sfName: String) {
     UP_DOWN("chevron.up.chevron.down"),
     SHARE("square.and.arrow.up"),
     QR("qrcode.viewfinder"),
+    PAUSE_FILL("pause.fill"),
+    PLAN_CLOCK("calendar.badge.clock"),
+    DOTTED("circle.dotted"),
+    STOP_FILL("stop.fill"),
+    PLUS("plus"),
+    MINUS("minus"),
+    CHEVRON_DOWN("chevron.down"),
+    CAR_SIDE("car.side"),
+    WARNING_FILL("exclamationmark.triangle.fill"),
+    CHECK_CIRCLE("checkmark.circle"),
     ;
 
     val vector: ImageVector get() = built.getOrPut(this) { build(this) }
@@ -103,6 +113,16 @@ internal enum class Symbol(val sfName: String) {
                 fill = listOf("M7,7h4v4H7Z", "M13,7h4v4h-4Z", "M7,13h4v4H7Z", "M14,14h3v3h-3Z"),
                 stroke = listOf("M3,8V5a2,2 0 0 1 2,-2h3M16,3h3a2,2 0 0 1 2,2v3M21,16v3a2,2 0 0 1 -2,2h-3M8,21H5a2,2 0 0 1 -2,-2v-3"),
             )
+            PAUSE_FILL -> vector(fill = listOf("M6.5,4.5h3.6v15H6.5Z", "M13.9,4.5h3.6v15h-3.6Z"))
+            PLAN_CLOCK -> vector(stroke = listOf("M13,20.5H5.5A2.5,2.5 0 0 1 3,18v-10.5A2.5,2.5 0 0 1 5.5,5h13A2.5,2.5 0 0 1 21,7.5V11", "M3,10h18", CALENDAR_RINGS, "M17.5,13.2a4,4 0 1 0 0.01,0Z", "M17.5,15.2v2l1.4,0.9"))
+            DOTTED -> vector(stroke = listOf(dots()), width = 2.2f)
+            STOP_FILL -> vector(fill = listOf("M7,5h10a2,2 0 0 1 2,2v10a2,2 0 0 1 -2,2H7a2,2 0 0 1 -2,-2V7a2,2 0 0 1 2,-2Z"))
+            PLUS -> vector(stroke = listOf("M12,5v14M5,12h14"), width = 2f)
+            MINUS -> vector(stroke = listOf("M5,12h14"), width = 2f)
+            CHEVRON_DOWN -> vector(stroke = listOf("M6,9.5l6,6l6,-6"), width = 2f)
+            CAR_SIDE -> vector(stroke = listOf("M3,15.5v-3.2l2.3,-4.3a2,2 0 0 1 1.8,-1h7.6a2,2 0 0 1 1.6,0.8L19.5,11.5l1.5,0.6v3.4", "M3,15.5h1.6M9.4,15.5h5.2M19.4,15.5H21", circle(7.0, 15.8, 2.2), circle(17.0, 15.8, 2.2)))
+            WARNING_FILL -> vector(fill = listOf("M10.3,4.1a2,2 0 0 1 3.4,0l7.4,12.8a2,2 0 0 1 -1.7,3H4.6a2,2 0 0 1 -1.7,-3Z M11,9h2v5.5h-2Z M12,15.9a1.2,1.2 0 1 0 0.01,0Z"))
+            CHECK_CIRCLE -> vector(stroke = listOf(RING, "M8,12.3l2.7,2.7L16.2,9.5"))
             SHARE -> vector(stroke = listOf("M8,9H6.5a1.5,1.5 0 0 0 -1.5,1.5v9a1.5,1.5 0 0 0 1.5,1.5h11a1.5,1.5 0 0 0 1.5,-1.5v-9A1.5,1.5 0 0 0 17.5,9H16", "M12,15V3", "M8.3,6.7L12,3l3.7,3.7"))
         }
 
@@ -117,6 +137,18 @@ internal enum class Symbol(val sfName: String) {
                 )
             }
             return b.build()
+        }
+
+        /** Eight short arcs round the middle: something on its way. */
+        private fun dots(): String {
+            val out = StringBuilder()
+            for (i in 0 until 8) {
+                val a = 2 * PI * i / 8
+                val b = a + PI / 10
+                out.append("M").append(f(12 + 8 * cos(a))).append(',').append(f(12 + 8 * sin(a)))
+                out.append("L").append(f(12 + 8 * cos(b))).append(',').append(f(12 + 8 * sin(b)))
+            }
+            return out.toString()
         }
 
         /** A circle as path text, for a hole or a dot. */
