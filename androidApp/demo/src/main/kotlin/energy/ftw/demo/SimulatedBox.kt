@@ -163,6 +163,10 @@ public class SimulatedBox(
 
     public val receivedCommands: List<String> get() = commandList.toList()
 
+    /** The arguments of the last command, as sent. */
+    public var lastCommandArgs: Cbor? = null
+        private set
+
     /** Every API request, as "METHOD /path", so a test can count reads. */
     public val receivedRequests: List<String> get() = requestList.toList()
 
@@ -562,6 +566,7 @@ public class SimulatedBox(
         val op = body["op"]?.string ?: ""
         val args = body["args"] ?: Cbor.EMPTY_MAP
         commandList += op
+        lastCommandArgs = args
         val notAfter = body["notValidAfterMs"]?.double
         if (notAfter != null && notAfter < uptimeMs) {
             result(cmdId, "expired", error = "E_CMD_EXPIRED" to emptyList())
@@ -661,8 +666,10 @@ public class SimulatedBox(
                 } else {
                     house.boostReserve = reserve
                     house.boostUntilMs = scheduler.nowMs + (args["duration_s"]?.double ?: 3_600.0) * 1000
+                    house.lastBoostStop = null
                 }
-                result(cmdId, "applied")
+                // Read back, as Core does: 1 while it runs, 0 once stopped.
+                result(cmdId, "applied", observed = if (house.boostUntilMs == null) 0.0 else 1.0)
             }
             Contract.OP_LOADPOINT_SOC_SET -> {
                 if (!house.carPluggedIn) {
