@@ -10,9 +10,12 @@
 # at [ref] (origin/main unless given), after a fetch. The APK records that
 # commit for About (FTW_SOURCE_REVISION).
 #
-# versionName is <version>; versionCode is the date and hour, 2026112814,
-# as the iPhone's release.sh makes its build numbers, so each build is
-# higher than the last.
+# versionName is <version>; versionCode is the UTC year, day of the year,
+# hour and minute (263321415: 2026, day 332, 14:15 UTC), as the iPhone's
+# release.sh makes build numbers from the date and time. UTC never turns
+# back an hour in the autumn, two builds a minute apart differ, and nine
+# digits stay under Android's limit (2,100,000,000); the ten digits of
+# yymmddHHMM would not (2611281415).
 #
 # Signing. The test key is ~/.ftw/android/ftw-android-test.p12 (PKCS12,
 # alias ftw-test) unless FTW_ANDROID_KEYSTORE and FTW_ANDROID_KEY_ALIAS name
@@ -60,7 +63,8 @@ want=$(curl -fsS --max-time 20 "$assetlinks" |
 [[ -n $want ]] || fail "$assetlinks names no certificate for $package"
 
 # --- Build -------------------------------------------------------------------
-code=$(date +%Y%m%d%H)
+code=$(date -u +%y%j%H%M)
+code=$((10#$code))
 password=$(security find-generic-password -a "$USER" -s "$service" -w 2>/dev/null) ||
   fail "no password in the Keychain for service $service"
 say "FTW for Android $version ($code) from ${sha:0:8}"

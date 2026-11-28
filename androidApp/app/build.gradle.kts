@@ -15,9 +15,10 @@ android {
         applicationId = "energy.ftw.app"
         minSdk = 33
         targetSdk = 36
-        // scripts/release.sh sets both: the code from the date and hour
-        // (2026112814), as the iPhone's release.sh makes its build numbers,
-        // and the name it is given. A build by hand keeps these.
+        // scripts/release.sh sets both: the code from the UTC year, day of
+        // the year, hour and minute (263321415), as the iPhone's release.sh
+        // makes its build numbers, and the name it is given. A build by hand
+        // keeps these.
         versionCode = providers.gradleProperty("ftw.versionCode").orNull?.toInt() ?: 1
         versionName = providers.gradleProperty("ftw.versionName").orNull ?: "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

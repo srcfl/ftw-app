@@ -290,10 +290,13 @@ these yet.
   off and on. The camera asked, showed the emulated back camera's
   preview and closed on Cancel. Not shown: a phone, a real passkey, and
   the camera reading a real QR.
-- A wall clock that steps while the stream runs (a phone setting its time
-  from the network) no longer holds the readings for as long as the step,
-  nor dates them by the old clock (`aClockThatStepsKeepsTheStreamLive`).
-  The iPhone still has both.
+- Ages are measured on a monotonic clock (`Scheduler.monoMs`): a wall
+  clock that steps while the stream runs (a phone setting its time from
+  the network) neither holds the readings, nor keeps a silent stream live,
+  nor dates readings by the old clock; a reading that comes late keeps its
+  time. The iPhone still measures on the wall clock.
+- Cancel stops a pairing under way, passkey sheet included, and a
+  rotation keeps the step and what was typed, never the house password.
 
 | Check | Result |
 |---|---|
@@ -455,15 +458,15 @@ can, the key `https://app.ftw.energy/.well-known/assetlinks.json` names.
 at the ref (origin/main unless given), the test key in
 `~/.ftw/android/ftw-android-test.p12` and its password in the login
 Keychain (service `ftw-android-test-signing`). It sets `versionCode` from
-the date and hour, signs with the test key, refuses an APK whose
+the UTC year, day of the year, hour and minute, signs with the test key, refuses an APK whose
 certificate `assetlinks.json` does not name, and prints the APK's size and
 SHA-256.
 
 **Install a test build.** You get a file such as
-`ftw-android-0.3.0-2026112812.apk`. With the phone on USB debugging, run:
+`ftw-android-0.3.0-263321415.apk`. With the phone on USB debugging, run:
 
 ```bash
-adb install -r ftw-android-0.3.0-2026112812.apk
+adb install -r ftw-android-0.3.0-263321415.apk
 ```
 
 Or copy the file to the phone, open it, and let Android install apps from
