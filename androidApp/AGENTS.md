@@ -30,18 +30,22 @@ detail lives with Fredrik (`design/android/android-plan-2026-11-11.md` in
 the FTW-stack workspace, in Swedish).
 
 - **A0 Base.** The project, pinned versions, an empty dark app, one
-  `verify` command, a cold-start benchmark.
+  `verify` command, a cold-start benchmark. Done.
 - **A1 The wire.** `:wire` and the identity, proven by the shared vector
-  files and the contract test.
+  files and the contract test. Done.
 - **A2 First light.** `:demo`, the core of the site model, the sealed
-  cache, the palette and Now with the ring, driven by the demo box.
+  cache, the palette and Now with the ring, driven by the demo box. Done.
 - **A3 Pairing and live.** QR, passkey with PRF, the vault, WebSocket
-  through FTW Cloud, background and return.
-- **A4 The car and commands.**
-- **A5 The timeline.** Chart geometry and drawing, node views, history.
-- **A6 The plan.** The dial, the lanes, the strip, the mode sheet.
-- **A7 Settings and access.**
-- **A8 Notifications** through Firebase Cloud Messaging.
+  through FTW Cloud, background and return. Done (#202, #225).
+- **A4 The car and commands.** Done (#227).
+- **A5 The timeline.** Chart geometry and drawing, node views, history,
+  the price view and Price shown. Done (#226 the chart layer, #230).
+- **A6 The plan.** The dial, the lanes, the strip, the mode sheet. Done
+  (#228).
+- **A7 Settings and access.** The four tabs, Settings, the box update and
+  FTW Cloud's terms are done (#203). Access and assistants are to come.
+- **A8 Notifications** through Firebase Cloud Messaging. Waits for a
+  Firebase project and an FCM sender in FTW Cloud; Fredrik chose to wait.
 - **A9 The surfaces.** Widgets, a quick settings tile, Live Update,
   shortcuts.
 - **A10 Release** through Play.
@@ -115,10 +119,138 @@ in the base. How it runs on Android:
 - Figures roll digit by digit (`RollingText`) on `Theme.spring`. The flow's
   text grows to 1.35 times and the bar's to 1.25, then holds, as the
   iPhone caps them; Now has no row layout for the largest sizes yet.
-- Launch extras mirror the iPhone's arguments: `appearance`, `language`,
-  `demo`, `demoCache` and `demoQuiet` (README, Android). They point the app at no
-  server and no key, so they work in the release build, where Android is
-  measured.
+- Launch extras mirror the iPhone's arguments; the list is below. They
+  point the app at no server and no key, so they work in the release
+  build, where Android is measured.
+
+A3 to A7's first part, 28 November 2026 (#202, #203, #225):
+
+- **Pairing.** `PairView` offers the iPhone's ways in: scan, a picture, a
+  pasted link, the short code, the live demo. `Passkeys` uses Credential
+  Manager with PRF. `ApprovalKeychain` keeps one Keystore P-256 key per
+  home, in StrongBox when the phone has one, and asks for a fingerprint on
+  every signature, so a first grant asks twice where the iPhone asks once.
+  `OkHttpWebSocket` carries FTW Cloud's session. `LocalPairing` sends the
+  short code over plain HTTP only after it resolves the host and finds
+  every address private, link-local or loopback; the app allows cleartext
+  and that check is the guard.
+- **Links.** App Links for `https://app.ftw.energy/p` and `/a`. A pairing
+  link opens an offer; an assistant's link says assistants come later.
+- **Ages on a clock that never steps.** `Scheduler.monoMs` (`elapsedRealtime`
+  in the app) times a reading's age, the stream's quiet and the relay's
+  offset. The wall clock dates things only where the protocol needs it.
+- **Tabs and Settings.** Now, Plan, History and Settings in one Material 3
+  bar, each tab with its own back stack (Navigation 3). Settings holds the
+  homes, the box update, FTW Cloud's terms and About.
+
+A4, the car (#227): `CarsModel`, the car view, Charge now and its speed,
+Only spare solar, the goal editor, Settings > Cars.
+
+A5, the timeline (#226, #230): one timeline per node, History in Today,
+Week and Month, the savings, the price view and Settings > Price shown.
+
+A6, the plan (#228): `PlanModel`, the dial, the lanes, the strip on Now
+and Plan, the mode sheet and the control sheet with the journal.
+
+## Builds for testers
+
+`androidApp/scripts/release.sh <version> <folder> [ref]` builds a signed
+APK from a clean checkout at `ref` (`origin/main` by default). It signs
+with the test key that `https://app.ftw.energy/.well-known/assetlinks.json`
+names, refuses an APK with another certificate and prints the size and
+SHA-256. The key's password lives only in this Mac's Keychain. `versionCode`
+is the UTC year, day of the year, hour and minute.
+
+Only that key makes passkeys and opens the app's links. A build from any
+other key, a debug build included, does neither.
+
+Community builds so far, shared by Fredrik in Discord:
+
+| Version | versionCode | From |
+|---|---|---|
+| 0.3.0 | 263320619 | `df7c61bc` |
+| 0.4.0 | 263320903 | `7fb66af1` |
+
+## Launch extras and build properties
+
+Read once per process, from `LaunchOptions.kt`, as `adb shell am start
+--es name value`. Each is optional.
+
+| Extra | Does |
+|---|---|
+| `appearance`, `language` | The look (`dark`, `light`, `system`); `en` or `sv` |
+| `demo` | Opens the simulated home |
+| `demoCache` | The demo keeps its sealed cache |
+| `demoQuiet` | The box goes quiet that many seconds in every twice as many |
+| `demoUpdate` | What the simulated updater knows (`fails`, `docker`, ...) |
+| `demoCar`, `demoCars` | The car situation; the box's cars (`two`, `away`, `asking`, `old`) |
+| `demoGap` | The box holds a history tile back for 2 s |
+| `demoHistory` | `empty`, `unavailable` or `waiting` |
+| `tab` | The tab or screen a home opens on (`plan`, `history`, `home`, `version`, `car`, `cars`, `price`, `savings`) |
+| `about` | A page under Settings: `about`, `remove`, `statistics`, `cloud-terms` or a license file |
+| `openVersion` | Opens the version page once the home is up |
+| `sheet` | Opens a sheet (`control`) |
+| `planStyle` | The plan's look, `dial` or `lanes` |
+| `node` | A node's view over Now (`battery`, `solar`, ...; `car`) |
+| `timelineHours`, `timelineBackHours` | A node's timeline width, and how far back it ends |
+| `enlarge` | A node's chart opens on the whole screen |
+| `historySpan`, `monthsBack` | History's span (`today`, `week`, `month`) and months back |
+| `savingsPeriod` | `day`, `week` or `month` |
+| `chartGallery` | Debug build only: the chart gallery (`on`, `slot`, `span`, `auto`) |
+
+Build properties, for Gradle: `-Pftw.releaseLike=true` makes the debug
+build non-debuggable and minified, to measure frames in the gallery.
+`-Pftw.fakePasskey=true` (debug only, with `-Pftw.cloudUrl` and
+`-Pftw.cloudKey`) swaps in a fixed passkey, so the emulator can pair with
+no Google account. The release build holds neither.
+
+## The chart layer
+
+`:charts` is the one material every chart draws with. A screen calls:
+
+- `ChartSurface` with a drawing (`PriceBarsDrawing`, `TimelineDrawing`,
+  `HistoryDrawing`, `PlanDialFace`): one surface in its own layer that
+  never sees the finger. An equal `ChartDrawing` skips.
+- `ScrubOverlay` with a `ScrubTrack`: the finger, read in the draw phase
+  only, over the surface.
+- `TraceInk` for stroke passes and `LiveTraceSurface` for a live trace. A
+  chart and a live trace each draw on their own layer. Only a live trace
+  glows, and only in the dark.
+- `ChartPath.toPath(density)`: paths are made once per value and size.
+- `Modifier.chartPinchGuard()` in `:app`: with a second finger down, a
+  scrolling page holds still.
+
+Haptics, through the view: selection plays `SEGMENT_FREQUENT_TICK` and the
+impact at a landmark plays `SEGMENT_TICK` on Android 14 and newer; Android
+13 plays `CLOCK_TICK` and `CONTEXT_CLICK`. A selection tick comes at most
+every 40 ms.
+
+`:shared` and `:charts` build with the return-value checker as an error
+(`-Xreturn-value-checker=check`). `:app` cannot take it yet: seven
+`runCatching` results are dropped in `ApprovalKeychain.kt` and
+`Passkeys.kt`.
+
+## Evidence so far
+
+Every figure comes from an emulator (Android 17 `FTW_Pixel`), a floor for
+the code and not a phone's figure. Nothing has run on a phone yet.
+
+- The first live value through FTW Cloud came 0.9 to 1.05 s after the
+  process started, on a debug build.
+- Frames at the 99th percentile: a drag on a node's timeline 22 ms, a
+  pinch 23 ms, winding the plan dial 22 ms, a swipe across the price chart
+  21 ms (release-like build).
+- Tap to "Sent" on Charge now: 8.5 ms.
+
+A phone's frame times, haptics, a real passkey with PRF and the camera
+reading a real QR are still unproven.
+
+## Known flaky test
+
+`PriceHistoryTests.theDaysBehindArePaintedFromThePhoneOnTheNextLaunch`
+fails now and then in a full `verify` and passes on a rerun. It is the
+`SealedFiles` race in `HANDOVER.md`: a write queued by `writeLater` can
+land after the next one.
 
 ## Feel and speed on Android
 
