@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -72,12 +73,14 @@ public data class ChartFrame(
 /**
  * One chart's picture: a single surface that never sees the scrub. The
  * finger has its own small layer on top (`ScrubOverlay`), so a touch
- * redraws that and nothing here.
+ * redraws that and nothing here. It draws in a layer of its own, so a
+ * neighbour that redraws every frame (a live trace) never makes it record
+ * its paths again.
  */
 @Composable
 public fun ChartSurface(drawing: ChartDrawing, modifier: Modifier = Modifier) {
     val chart = rememberChartContext()
-    Spacer(modifier.drawBehind { with(drawing) { draw(chart) } })
+    Spacer(modifier.graphicsLayer().drawBehind { with(drawing) { draw(chart) } })
 }
 
 /** The context every chart on this screen draws with. */

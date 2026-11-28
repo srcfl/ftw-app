@@ -8,6 +8,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.geometry.Rect
+import energy.ftw.shared.charts.BarRun
+import energy.ftw.shared.charts.CGPoint
 import energy.ftw.shared.charts.CGRect
 import energy.ftw.shared.charts.ChartGutter
 import energy.ftw.shared.charts.ChartPaths
@@ -19,148 +22,204 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * The price chart's shapes on one plot, from its [PriceChart], in pixels.
- * A price holds across its slot, so each slot is a bar: slot width less
- * 1 px, top corners rounded to 1.25 pt, square on zero, equal neighbours
- * merged into one pixel-snapped shape. Positions named here ([averageY],
- * [nowX], [bracketSpan], [pendingRect], [baseline]) are in points.
+ * The price chart's shapes on one plot, from its [PriceChart], in points,
+ * snapped to device pixels at [scale]: a value, so it is tested and made
+ * once per data and size. A price holds across its slot, so each slot is a
+ * bar: slot width less 1 px, top corners rounded to 1.25 pt, square on
+ * zero, equal neighbours merged into one shape. A slot with no price, a
+ * zero price or one that is not a number draws no bar.
+ */
+public data class PriceShapes(
+    /** The bars by third of the window's range, the now slot apart, offset to the plot. */
+    val cheap: List<BarRun>,
+    val middle: List<BarRun>,
+    val dear: List<BarRun>,
+    val now: List<BarRun>,
+    /** The bars where the plan acts, in a fixed order: storing, giving, selling, the car; by third. */
+    val planned: List<Pair<PricePaths.Planned, List<BarRun>>>,
+    /** Zero, the left and right ends of the plot. */
+    val baseline: Double,
+    val left: Double,
+    val right: Double,
+    val top: Double,
+    val bottom: Double,
+    /** The window's average, when it has one. */
+    val averageY: Double?,
+    /** The now rule's x, when now is in the window. */
+    val nowX: Double?,
+    /** Where tomorrow's prices are still to come: the stubs, and the hatch's lines. */
+    val pendingRect: CGRect?,
+    val pendingHatch: List<Pair<CGPoint, CGPoint>>,
+    /** `└──┘` under the cheapest two hours: its four points, and its span. */
+    val bracket: List<CGPoint>,
+    val bracketSpan: ClosedFloatingPointRange<Double>?,
+) {
+    public companion object {
+        public const val STUB: Double = 6.0
+
+        public fun of(chart: PriceChart, plot: CGRect, scale: Double): PriceShapes {
+            val sc = max(scale, 1.0)
+            fun snap(v: Double): Double = (v * sc).roundedHalfUp() / sc
+            val ox = snap(plot.minX)
+            val oy = snap(plot.minY)
+            val map = YMap(chart.domain, plot.height)
+            val width = plot.width
+            val baseline = oy + snap(map.baseline)
+            val px = 1 / sc
+            val n = minOf(chart.shown.size, chart.thirds.size, chart.planned.size)
+
+            fun bars(keep: (Int) -> Boolean): List<BarRun> {
+                val values = (0 until n).map { i -> chart.shown[i]?.takeIf { keep(i) && it.isFinite() } }
+                return ChartPaths.runs(values, chart.grid, width, map, scale = sc, maxRadius = 1.25)
+                    .filter { it.rect.size.width > 0 && it.rect.size.height > 0 }
+                    .map { it.copy(rect = CGRect(ox + it.rect.minX, oy + it.rect.minY, it.rect.width, it.rect.height)) }
+            }
+            val nowIndex = chart.nowIndex
+            fun plain(i: Int): Boolean = i != nowIndex && chart.planned[i] == null
+            val keys = HashSet<PricePaths.Planned>()
+            for (i in 0 until n) {
+                if (i == nowIndex) continue
+                val kind = chart.planned[i] ?: continue
+                val third = chart.thirds[i] ?: continue
+                keys.add(PricePaths.Planned(kind, third))
+            }
+            val planned = keys.sortedWith(compareBy({ it.kind.ordinal }, { it.third.ordinal })).map { key ->
+                key to bars { it != nowIndex && chart.planned[it] == key.kind && chart.thirds[it] == key.third }
+            }
+
+            val mean = chart.meanShown?.takeIf { it.isFinite() }
+            val averageY = mean?.let { oy + snap(map.y(it)) + px / 2 }?.takeIf { it.isFinite() }
+            val nowX = if (nowIndex != null && width > 0) ox + snap(chart.grid.x(atMs = chart.nowMs, width = width)) + px / 2 else null
+
+            var pendingRect: CGRect? = null
+            val hatch = ArrayList<Pair<CGPoint, CGPoint>>()
+            chart.pending?.let { pend ->
+                val x0 = ox + snap(chart.grid.x(atMs = chart.grid.startMs(pend.first), width = width))
+                val x1 = ox + snap(chart.grid.x(atMs = chart.grid.endMs(pend.last), width = width))
+                val rect = CGRect(x0, baseline - STUB, max(0.0, x1 - x0), STUB)
+                pendingRect = rect
+                var x = x0 - STUB
+                while (x < x1) {
+                    hatch.add(CGPoint(x, rect.maxY) to CGPoint(x + STUB, rect.minY))
+                    x += 3
+                }
+            }
+
+            var bracket = emptyList<CGPoint>()
+            var bracketSpan: ClosedFloatingPointRange<Double>? = null
+            chart.cheapest?.let { c ->
+                val x0 = ox + snap(chart.grid.x(atMs = chart.grid.startMs(c.first), width = width)) + px / 2
+                val x1 = max(x0, ox + snap(chart.grid.x(atMs = chart.grid.endMs(c.last), width = width)) - px * 1.5)
+                val y = oy + plot.height + 6
+                bracket = listOf(CGPoint(x0, y - 3), CGPoint(x0, y), CGPoint(x1, y), CGPoint(x1, y - 3))
+                bracketSpan = x0..x1
+            }
+
+            return PriceShapes(
+                cheap = bars { plain(it) && chart.thirds[it] == PriceChart.Third.CHEAP },
+                middle = bars { plain(it) && chart.thirds[it] == PriceChart.Third.MIDDLE },
+                dear = bars { plain(it) && chart.thirds[it] == PriceChart.Third.DEAR },
+                now = bars { it == nowIndex },
+                planned = planned,
+                baseline = baseline,
+                left = ox,
+                right = ox + width,
+                top = oy,
+                bottom = oy + plot.height,
+                averageY = averageY,
+                nowX = nowX,
+                pendingRect = pendingRect,
+                pendingHatch = hatch,
+                bracket = bracket,
+                bracketSpan = bracketSpan,
+            )
+        }
+    }
+}
+
+/**
+ * The price chart's [PriceShapes] as Compose paths in pixels at
+ * [density]. Positions named here ([averageY], [nowX], [bracketSpan],
+ * [pendingRect], [baseline]) are in points.
  */
 public class PricePaths(chart: PriceChart, plot: CGRect, density: Float) {
-    /** The bars by third of the window's range, the now slot apart. */
-    public val cheap: Path = Path()
-    public val middle: Path = Path()
-    public val dear: Path = Path()
-    public val now: Path = Path()
-
-    /**
-     * The bars where the plan acts, by what it does and by third, in a
-     * fixed order (storing, giving, selling, the car) so a redraw never
-     * shuffles them. Empty for a chart built without a plan.
-     */
-    public val planned: List<Pair<Planned, Path>>
+    /** The shapes these paths draw. */
+    public val shapes: PriceShapes = PriceShapes.of(chart, plot, density.toDouble())
 
     public data class Planned(val kind: PriceChart.Planned, val third: PriceChart.Third)
 
-    /** Zero, one device pixel. */
-    public val zero: Path = Path()
+    private val d = density
 
-    /** The window's average, across the plot. */
-    public val average: Path = Path()
-    public val averageY: Double?
+    private fun p(v: Double): Float = (v * d).toFloat()
 
-    /** The now rule, full height. */
-    public val nowRule: Path = Path()
-    public val nowX: Double?
-
-    /** Stubs where tomorrow's prices are still to come, and their hatch. */
-    public val pending: Path = Path()
-    public val pendingHatch: Path = Path()
-    public val pendingRect: CGRect?
-
-    /** `└──┘` under the cheapest two hours. */
-    public val bracket: Path = Path()
-    public val bracketSpan: ClosedFloatingPointRange<Double>?
-    public val baseline: Double
-
-    init {
-        val scale = max(density.toDouble(), 1.0)
-        fun snap(v: Double): Double = (v * scale).roundedHalfUp() / scale
-        fun p(v: Double): Float = (v * density).toFloat()
-        val ox = snap(plot.minX)
-        val oy = snap(plot.minY)
-        val map = YMap(chart.domain, plot.height)
-        val width = plot.width
-        baseline = oy + snap(map.baseline)
-        val px = 1 / scale
-
-        fun bars(into: Path, keep: (Int) -> Boolean) {
-            val values = chart.shown.indices.map { if (keep(it)) chart.shown[it] else null }
-            for (run in ChartPaths.runs(values, chart.grid, width, map, scale = scale, maxRadius = 1.25)) {
-                val r = run.rect
-                val c = CornerRadius(p(run.radius))
-                val up = run.value > 0
-                into.addRoundRect(
-                    RoundRect(
-                        left = p(ox + r.minX), top = p(oy + r.minY), right = p(ox + r.maxX), bottom = p(oy + r.maxY),
-                        topLeftCornerRadius = if (up) c else CornerRadius.Zero, topRightCornerRadius = if (up) c else CornerRadius.Zero,
-                        bottomRightCornerRadius = if (up) CornerRadius.Zero else c, bottomLeftCornerRadius = if (up) CornerRadius.Zero else c,
-                    ),
-                )
-            }
-        }
-        val nowIndex = chart.nowIndex
-        fun plain(i: Int): Boolean = i != nowIndex && chart.planned[i] == null
-        bars(cheap) { plain(it) && chart.thirds[it] == PriceChart.Third.CHEAP }
-        bars(middle) { plain(it) && chart.thirds[it] == PriceChart.Third.MIDDLE }
-        bars(dear) { plain(it) && chart.thirds[it] == PriceChart.Third.DEAR }
-        bars(now) { it == nowIndex }
-        val keys = HashSet<Planned>()
-        for (i in chart.planned.indices) {
-            if (i == nowIndex) continue
-            val kind = chart.planned[i] ?: continue
-            val third = chart.thirds[i] ?: continue
-            keys.add(Planned(kind, third))
-        }
-        planned = keys.sortedWith(compareBy({ it.kind.ordinal }, { it.third.ordinal })).map { key ->
-            key to Path().also { path -> bars(path) { it != nowIndex && chart.planned[it] == key.kind && chart.thirds[it] == key.third } }
-        }
-
-        zero.moveTo(p(ox), p(baseline + px / 2))
-        zero.lineTo(p(ox + width), p(baseline + px / 2))
-
-        val mean = chart.meanShown
-        averageY = if (mean != null) {
-            val y = oy + snap(map.y(mean)) + px / 2
-            average.moveTo(p(ox), p(y))
-            average.lineTo(p(ox + width), p(y))
-            y
-        } else {
-            null
-        }
-
-        nowX = if (nowIndex != null) {
-            val x = ox + snap(chart.grid.x(atMs = chart.nowMs, width = width)) + px / 2
-            nowRule.moveTo(p(x), p(oy))
-            nowRule.lineTo(p(x), p(oy + plot.height))
-            x
-        } else {
-            null
-        }
-
-        val pend = chart.pending
-        pendingRect = if (pend != null) {
-            val x0 = ox + snap(chart.grid.x(atMs = chart.grid.startMs(pend.first), width = width))
-            val x1 = ox + snap(chart.grid.x(atMs = chart.grid.endMs(pend.last), width = width))
-            val rect = CGRect(x0, baseline - STUB, max(0.0, x1 - x0), STUB)
-            pending.addRect(androidx.compose.ui.geometry.Rect(p(rect.minX), p(rect.minY), p(rect.maxX), p(rect.maxY)))
-            var x = x0 - STUB
-            while (x < x1) {
-                pendingHatch.moveTo(p(x), p(rect.maxY))
-                pendingHatch.lineTo(p(x + STUB), p(rect.minY))
-                x += 3
-            }
-            rect
-        } else {
-            null
-        }
-
-        val c = chart.cheapest
-        bracketSpan = if (c != null) {
-            val x0 = ox + snap(chart.grid.x(atMs = chart.grid.startMs(c.first), width = width)) + px / 2
-            val x1 = max(x0, ox + snap(chart.grid.x(atMs = chart.grid.endMs(c.last), width = width)) - px * 1.5)
-            val y = oy + plot.height + 6
-            bracket.moveTo(p(x0), p(y - 3))
-            bracket.lineTo(p(x0), p(y))
-            bracket.lineTo(p(x1), p(y))
-            bracket.lineTo(p(x1), p(y - 3))
-            x0..x1
-        } else {
-            null
+    private fun bars(runs: List<BarRun>): Path = Path().apply {
+        for (run in runs) {
+            val r = run.rect
+            val c = CornerRadius(p(run.radius))
+            val up = run.value > 0
+            addRoundRect(
+                RoundRect(
+                    left = p(r.minX), top = p(r.minY), right = p(r.maxX), bottom = p(r.maxY),
+                    topLeftCornerRadius = if (up) c else CornerRadius.Zero, topRightCornerRadius = if (up) c else CornerRadius.Zero,
+                    bottomRightCornerRadius = if (up) CornerRadius.Zero else c, bottomLeftCornerRadius = if (up) CornerRadius.Zero else c,
+                ),
+            )
         }
     }
 
+    /** The bars by third of the window's range, the now slot apart. */
+    public val cheap: Path = bars(shapes.cheap)
+    public val middle: Path = bars(shapes.middle)
+    public val dear: Path = bars(shapes.dear)
+    public val now: Path = bars(shapes.now)
+
+    /** The bars where the plan acts, by what it does and by third, in a fixed order. */
+    public val planned: List<Pair<Planned, Path>> = shapes.planned.map { (key, runs) -> key to bars(runs) }
+
+    /** Zero, one device pixel. */
+    public val zero: Path = Path().apply {
+        val y = shapes.baseline + 0.5 / max(d.toDouble(), 1.0)
+        moveTo(p(shapes.left), p(y))
+        lineTo(p(shapes.right), p(y))
+    }
+
+    /** The window's average, across the plot. */
+    public val averageY: Double? = shapes.averageY
+    public val average: Path = Path().apply {
+        averageY?.let {
+            moveTo(p(shapes.left), p(it))
+            lineTo(p(shapes.right), p(it))
+        }
+    }
+
+    /** The now rule, full height. */
+    public val nowX: Double? = shapes.nowX
+    public val nowRule: Path = Path().apply {
+        nowX?.let {
+            moveTo(p(it), p(shapes.top))
+            lineTo(p(it), p(shapes.bottom))
+        }
+    }
+
+    /** Stubs where tomorrow's prices are still to come, and their hatch. */
+    public val pendingRect: CGRect? = shapes.pendingRect
+    public val pending: Path = Path().apply { pendingRect?.let { addRect(Rect(p(it.minX), p(it.minY), p(it.maxX), p(it.maxY))) } }
+    public val pendingHatch: Path = Path().apply {
+        for ((a, b) in shapes.pendingHatch) {
+            moveTo(p(a.x), p(a.y))
+            lineTo(p(b.x), p(b.y))
+        }
+    }
+
+    /** `└──┘` under the cheapest two hours. */
+    public val bracketSpan: ClosedFloatingPointRange<Double>? = shapes.bracketSpan
+    public val bracket: Path = Path().apply {
+        shapes.bracket.forEachIndexed { i, pt -> if (i == 0) moveTo(p(pt.x), p(pt.y)) else lineTo(p(pt.x), p(pt.y)) }
+    }
+    public val baseline: Double = shapes.baseline
+
     public companion object {
-        public const val STUB: Double = 6.0
+        public const val STUB: Double = PriceShapes.STUB
     }
 }
 
@@ -190,7 +249,7 @@ public data class PriceBarsDrawing(
         val scale = max(chart.density.toDouble(), 1.0)
         val px = 1 / scale
         val ink = chart.palette
-        val p = PricePaths(c, plot, chart.density)
+        val p = paths(c, plot, chart.density)
         val map = YMap(c.domain, plot.height)
 
         // The y axis: a dashed line at each round price, its figure in the
@@ -222,38 +281,15 @@ public data class PriceBarsDrawing(
             drawPath(path, hue.copy(alpha = hue.alpha * strength(key.third).toFloat()))
         }
         drawPath(p.now, ink.ink)
-        // The window's dearest and cheapest price, each by its bar, clear
-        // of the bars beside it: over the tallest bar under the figure, with
-        // a tick down to its own bar where they part (a bar below zero has
-        // its figure under it). Inside the plot's width.
+        // The window's dearest and cheapest price, each by its bar.
         val ticks = chart.scratch(2)
-        for (i in listOfNotNull(c.high, c.low)) {
-            val value = c.shown.getOrNull(i) ?: continue
-            val text = chart.label(c.figure[i], axis, color = ink.ink2)
-            val w = chart.width(text)
-            fun x(ms: Double) = plot.minX + c.grid.x(atMs = ms, width = plot.width)
-            val mid = (x(c.grid.startMs(i)) + x(c.grid.endMs(i))) / 2
-            val cx = min(max(mid, plot.minX + w / 2), plot.maxX - w / 2)
-            val top = plot.minY + map.y(value)
-            if (value < 0) {
-                chart.draw(this, text, cx, top + 3, LabelAnchor.TOP)
-                continue
+        for (f in figures(c, plot, scale) { chart.width(chart.label(it, axis)) }) {
+            val text = chart.label(f.text, axis, color = ink.ink2)
+            chart.draw(this, text, f.x, f.y, if (f.below) LabelAnchor.TOP else LabelAnchor.BOTTOM)
+            f.tick?.let { (x, y0, y1) ->
+                ticks.moveTo(chart.f(x), chart.f(y0))
+                ticks.lineTo(chart.f(x), chart.f(y1))
             }
-            // The tallest bar the figure would sit over.
-            var clear = top
-            for (j in c.shown.indices) {
-                if (x(c.grid.endMs(j)) > cx - w / 2 - 2 && x(c.grid.startMs(j)) < cx + w / 2 + 2) {
-                    val v = c.shown[j]
-                    if (v != null && v > 0) clear = min(clear, plot.minY + map.y(v))
-                }
-            }
-            val y = clear - 4
-            if (top - y > 7) {
-                val tx = (mid * scale).roundedHalfUp() / scale + px / 2
-                ticks.moveTo(chart.f(tx), chart.f(y + 2))
-                ticks.lineTo(chart.f(tx), chart.f(top - 2))
-            }
-            chart.draw(this, text, cx, y, LabelAnchor.BOTTOM)
         }
         drawPath(ticks, ink.ink3, style = chart.hair)
         drawPath(p.zero, ink.ink.copy(alpha = 0.35f), style = chart.hair)
@@ -293,7 +329,66 @@ public data class PriceBarsDrawing(
         }
     }
 
+    // The paths, made once per data and size: the surface draws again only
+    // when one of them changes, and an equal drawing keeps its own.
+    private var made: PricePaths? = null
+    private var madePlot: CGRect? = null
+    private var madeDensity = 0f
+
+    private fun paths(chart: PriceChart, plot: CGRect, density: Float): PricePaths {
+        val kept = made
+        if (kept != null && madePlot == plot && madeDensity == density) return kept
+        return PricePaths(chart, plot, density).also {
+            made = it
+            madePlot = plot
+            madeDensity = density
+        }
+    }
+
+    /** A price figure by its bar: where it stands, and the tick down to the bar where they part. */
+    public data class Figure(val index: Int, val text: String, val x: Double, val y: Double, val below: Boolean, val tick: Triple<Double, Double, Double>?)
+
     public companion object {
+        /**
+         * The window's dearest and cheapest price, each by its bar, clear of
+         * the bars beside it: over the tallest bar under the figure, with a
+         * tick down to its own bar where they part (a bar below zero has its
+         * figure under it). Inside the plot's width. One figure when the two
+         * are the same slot; none for a price that is not a number.
+         * [width] measures a figure in points.
+         */
+        public fun figures(chart: PriceChart, plot: CGRect, scale: Double, width: (String) -> Double): List<Figure> {
+            val sc = max(scale, 1.0)
+            val px = 1 / sc
+            val map = YMap(chart.domain, plot.height)
+            val out = ArrayList<Figure>()
+            for (i in listOfNotNull(chart.high, chart.low).distinct()) {
+                val value = chart.shown.getOrNull(i)?.takeIf { it.isFinite() } ?: continue
+                val text = chart.figure.getOrNull(i) ?: continue
+                val w = width(text)
+                fun x(ms: Double) = plot.minX + chart.grid.x(atMs = ms, width = plot.width)
+                val mid = (x(chart.grid.startMs(i)) + x(chart.grid.endMs(i))) / 2
+                val cx = max(min(mid, plot.maxX - w / 2), plot.minX + w / 2).takeIf { plot.width >= w } ?: mid
+                val top = plot.minY + map.y(value)
+                if (value < 0) {
+                    out.add(Figure(i, text, cx, top + 3, below = true, tick = null))
+                    continue
+                }
+                // The tallest bar the figure would sit over.
+                var clear = top
+                for (j in chart.shown.indices) {
+                    if (x(chart.grid.endMs(j)) > cx - w / 2 - 2 && x(chart.grid.startMs(j)) < cx + w / 2 + 2) {
+                        val v = chart.shown[j]
+                        if (v != null && v.isFinite() && v > 0) clear = min(clear, plot.minY + map.y(v))
+                    }
+                }
+                val y = clear - 4
+                val tick = if (top - y > 7) Triple((mid * sc).roundedHalfUp() / sc + px / 2, y + 2, top - 2) else null
+                out.add(Figure(i, text, cx, y, below = false, tick = tick))
+            }
+            return out
+        }
+
         /**
          * The frame this chart draws in, for axis and kicker sizes; the
          * right gutter holds the widest of [labels] (the average's word and

@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import energy.ftw.charts.TraceInk.band
 import energy.ftw.charts.TraceInk.body
 import energy.ftw.charts.TraceInk.line
+import energy.ftw.shared.charts.CGPoint
 import energy.ftw.shared.charts.HistoryPicture
 import energy.ftw.shared.charts.LiveSeries
 import energy.ftw.shared.charts.ScaleSpring
@@ -34,9 +35,15 @@ public data class TimelineDrawing(
     val axis: Double = 10.0,
     val words: ChartLabels = ChartLabels(),
 ) : ChartDrawing {
+    // The observed runs and the history under the traces, made once per
+    // value rather than in every draw.
+    private val runs: Map<String, List<ClosedFloatingPointRange<Double>>> by lazy { traces.mapValues { it.value.observedRanges } }
+    private val under: HistoryDrawing by lazy {
+        HistoryDrawing(history, looks, frame, words, axis, live = false, shownDomain = shown, observationRuns = runs, showsFetchingEstimate = false)
+    }
+
     override fun DrawScope.draw(chart: ChartContext) {
-        val runs = traces.mapValues { it.value.observedRanges }
-        with(HistoryDrawing(history, looks, frame, words, axis, live = false, shownDomain = shown, observationRuns = runs, showsFetchingEstimate = false)) { draw(chart) }
+        with(under) { draw(chart) }
         val plot = frame.plot(chart.size(this))
         val domain = shown ?: history.domain
         val map = YMap(domain, plot.height)
@@ -63,18 +70,49 @@ public data class TimelineDrawing(
                     // every reading in it was seen live.
                     val bandLook = if (trace.runs.all { run -> run.all { it.seen } }) look else ink
                     band(chart, transform.apply(chart.path(trace.band), d, chart.scratch(0), chart.matrix), bandLook, y0)
-                    line(chart, transform.apply(chart.path(trace.line), d, chart.scratch(0), chart.matrix), TraceInk.strokes(look, isLive = false, dark = chart.dark, ink = ink.up, width = width, keepsColour = true), y0)
-                    line(chart, transform.apply(chart.path(trace.lineUnseen), d, chart.scratch(0), chart.matrix), TraceInk.strokes(ink, isLive = false, dark = chart.dark, ink = ink.up, width = width, keepsColour = true), y0)
-                    val last = trace.last
-                    val now = nowMs ?: history.nowMs
-                    if (own && live && last != null && last.seen && now != null && now - last.t <= trace.gapMs) {
-                        val at = chart.at(trace.x(last.t), map.y(last.v))
-                        val color = if (last.v >= 0) look.up else look.down
+                    val (seen, unseen) = strokes(layer.key, look, live, width, chart)
+                    line(chart, transform.apply(chart.path(trace.line), d, chart.scratch(0), chart.matrix), seen, y0)
+                    line(chart, transform.apply(chart.path(trace.lineUnseen), d, chart.scratch(0), chart.matrix), unseen, y0)
+                    val head = if (own && live) Companion.head(trace, nowMs ?: history.nowMs, map) else null
+                    if (head != null) {
+                        val at = chart.at(head.x, head.y)
+                        val color = if ((trace.last?.v ?: 0.0) >= 0) look.up else look.down
                         if (TraceInk.glows(live = true, dark = chart.dark)) drawCircle(color.copy(alpha = color.alpha * 0.25f), radius = chart.f(5.0), center = at)
                         drawCircle(color, radius = chart.f(2.5), center = at)
                     }
                 }
             }
+        }
+    }
+
+    // Each trace's two strokes (what this phone saw, in its look; the rest
+    // in ink), made once per trace and darkness, not in every draw.
+    private var strokesDark: Boolean? = null
+    private val strokesMade = HashMap<String, Pair<TraceStrokes, TraceStrokes>>()
+
+    private fun strokes(key: String, look: TraceLook, live: Boolean, width: Double, chart: ChartContext): Pair<TraceStrokes, TraceStrokes> {
+        if (strokesDark != chart.dark) {
+            strokesMade.clear()
+            strokesDark = chart.dark
+        }
+        return strokesMade.getOrPut(if (live) "$key+live" else key) {
+            val ink = TraceLook(chart.palette.ink2, chart.palette.ink2)
+            TraceInk.strokes(look, isLive = false, dark = chart.dark, ink = ink.up, width = width, keepsColour = true) to
+                TraceInk.strokes(ink, isLive = false, dark = chart.dark, ink = ink.up, width = width, keepsColour = true)
+        }
+    }
+
+    public companion object {
+        /**
+         * Where a live trace's head sits on the timeline: on its last reading,
+         * when this phone saw it and it is fresh by the source's own gap. Null
+         * otherwise, and for a point that is not a number (a plot with no width).
+         */
+        public fun head(trace: LiveSeries, nowMs: Double?, map: YMap): CGPoint? {
+            val last = trace.last ?: return null
+            if (!last.seen || nowMs == null || nowMs - last.t > trace.gapMs) return null
+            val point = CGPoint(trace.x(last.t), map.y(last.v))
+            return point.takeIf { it.x.isFinite() && it.y.isFinite() }
         }
     }
 }
