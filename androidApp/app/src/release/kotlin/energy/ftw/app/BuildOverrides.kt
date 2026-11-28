@@ -1,5 +1,6 @@
 package energy.ftw.app
 
+import androidx.compose.runtime.Composable
 import energy.ftw.app.platform.OkHttpWebSocket
 import energy.ftw.kit.identity.PasskeyAuthenticator
 import energy.ftw.wire.identity.CloudEndpoint
@@ -16,4 +17,7 @@ internal object BuildOverrides {
     val cloudEndpoint: CloudEndpoint? get() = CloudEndpoint.current
 
     fun cloudClient(): OkHttpClient = OkHttpWebSocket.client()
+
+    /** No chart gallery in a release. */
+    val chartGallery: (@Composable (String) -> Unit)? = null
 }

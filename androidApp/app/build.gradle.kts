@@ -57,6 +57,14 @@ android {
             buildConfigField("String", "CLOUD_URL", quoted(providers.gradleProperty("ftw.cloudUrl").orNull))
             buildConfigField("String", "CLOUD_KEY", quoted(providers.gradleProperty("ftw.cloudKey").orNull))
             buildConfigField("boolean", "FAKE_PASSKEY", (providers.gradleProperty("ftw.fakePasskey").orNull == "true").toString())
+            // A debug build as a release runs it, for frame times in the chart
+            // gallery: no debugger hooks and R8 over the code.
+            //   ./gradlew :app:installDebug -Pftw.releaseLike=true
+            if (providers.gradleProperty("ftw.releaseLike").orNull == "true") {
+                isDebuggable = false
+                isMinifyEnabled = true
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            }
         }
         release {
             isMinifyEnabled = true
