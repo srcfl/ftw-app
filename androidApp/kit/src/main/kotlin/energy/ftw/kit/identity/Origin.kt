@@ -42,5 +42,5 @@ public object Origin {
     public const val START_URL: String = "https://ftw.energy/start"
 
     private fun site(language: Words.Language, page: String): String =
-        "https://ftw.sourceful.energy/${if (language == Words.Language.SV) "sv/" else ""}$page"
+        "https://ftw.energy/${if (language == Words.Language.SV) "sv/" else ""}$page"
 }

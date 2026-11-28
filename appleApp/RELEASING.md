@@ -215,17 +215,12 @@ A build expires after 90 days.
   answer before review: passkeys and pairing links need it
   ([srcfl/ftw-webapp#77](https://github.com/srcfl/ftw-webapp/pull/77)).
   On 12 October 2026 it answered 404.
-- `ftw.energy` must serve the website. On 12 October 2026 it had no
-  address record, and the Cloudflare Pages project `ftw` served only
-  `ftw.sourceful.energy`. In Cloudflare: **Workers & Pages → ftw → Custom
-  domains → Set up a custom domain → `ftw.energy`**. Then check:
+- `ftw.energy` serves the website, and `ftw.sourceful.energy` answers 301 to
+  it (308 for `/api/`). Check:
 
   ```bash
-  curl -sI https://ftw.sourceful.energy/privacy
+  curl -sI https://ftw.energy/privacy
   ```
-
-  If `ftw.energy` stays off, replace it with `ftw.sourceful.energy` in
-  `store/*/privacy-url.txt`, `support-url.txt` and `marketing-url.txt`.
 
 ### 2. App Information
 
