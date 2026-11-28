@@ -266,7 +266,8 @@ struct BlockStrip: View {
 /// The next twelve hours as the app draws them (`PricePaths`, shared with
 /// the app): a bar per slot in ink by thirds, or in the colour of what the
 /// plan does then, the now slot in full ink, the average as a dotted rule
-/// and the cheapest two hours bracketed.
+/// with its figure, a price axis in the right gutter and the cheapest two
+/// hours bracketed.
 ///
 /// Tinted and clear home screens and StandBy at night draw in one colour;
 /// the bars keep their three strengths.
@@ -277,7 +278,8 @@ struct Curve: View {
     var body: some View {
         PriceBarsStill(
             chart: PriceChart.build(bars: moment.curve, currency: moment.currency, nowMs: moment.atMs, spanMs: PriceGlance.curveMs, everyHours: 3, plan: moment.plan, clock: ZoneClock.of(moment.timeZone)),
-            monochrome: renderingMode != .fullColor
+            monochrome: renderingMode != .fullColor,
+            axis: true
         )
         .accessibilityHidden(true)
     }
