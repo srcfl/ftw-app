@@ -54,6 +54,7 @@ import energy.ftw.kit.identity.AboutWords
 import energy.ftw.kit.identity.CloudWords
 import energy.ftw.kit.identity.LicenseText
 import energy.ftw.kit.state.AppModel
+import energy.ftw.kit.state.EnergyNode
 import energy.ftw.kit.state.HomeModels
 import energy.ftw.kit.state.HomeTab
 import energy.ftw.kit.state.NodeWords
@@ -139,6 +140,18 @@ internal sealed interface HomeRoute {
     /** One car's page under Settings › Cars. */
     data class CarSettings(val id: String) : HomeRoute
 
+    /** Live, history and the plan for one node of the flow, from the ring. */
+    data class Node(val node: EnergyNode) : HomeRoute
+
+    /** One node's view from History's row. */
+    data class Day(val node: EnergyNode) : HomeRoute
+
+    /** The price, from Now's price or History's row: the day it opens on, midnight to midnight, or null to open where now is. */
+    data class Price(val dayMs: Double?) : HomeRoute
+
+    /** What the home saved, from History and the home's node. */
+    data object Savings : HomeRoute
+
     /** The name in the bar, the same as the screen's own title. */
     val title: String
         get() = when (this) {
@@ -152,13 +165,17 @@ internal sealed interface HomeRoute {
             Cars -> C("Cars")
             // The car's own name, which its page reads from the model.
             is CarSettings -> C("Car")
+            is Node -> node.title
+            is Day -> node.title
+            is Price -> L("Electricity price")
+            Savings -> L("Savings")
         }
 
     /**
      * Whether the bar carries the status line. The iPhone shows About and
      * what it opens in a sheet of their own, with a plain title.
      */
-    val statusLine: Boolean get() = this == Version || this is Car
+    val statusLine: Boolean get() = this == Version || this is Car || this is Node || this is Day || this is Price || this == Savings
 
     /** A name to keep the stack by across a rotation. */
     val raw: String
@@ -173,6 +190,10 @@ internal sealed interface HomeRoute {
             is Car -> "car:${id ?: ""}"
             Cars -> "cars"
             is CarSettings -> "car-settings:$id"
+            is Node -> "node:${node.raw}"
+            is Day -> "day:${node.raw}"
+            is Price -> "price:${dayMs?.toLong() ?: ""}"
+            Savings -> "savings"
         }
 
     companion object {
@@ -187,6 +208,10 @@ internal sealed interface HomeRoute {
             raw.startsWith("car:") -> Car(raw.removePrefix("car:").ifEmpty { null })
             raw == "cars" -> Cars
             raw.startsWith("car-settings:") -> CarSettings(raw.removePrefix("car-settings:"))
+            raw.startsWith("node:") -> EnergyNode.entries.firstOrNull { it.raw == raw.removePrefix("node:") }?.let(::Node)
+            raw.startsWith("day:") -> EnergyNode.entries.firstOrNull { it.raw == raw.removePrefix("day:") }?.let(::Day)
+            raw.startsWith("price:") -> Price(raw.removePrefix("price:").toLongOrNull()?.toDouble())
+            raw == "savings" -> Savings
             else -> null
         }
 
@@ -206,7 +231,13 @@ internal sealed interface HomeRoute {
                 }
             }
             if (about != null) return HomeStart(HomeTab.HOME, about)
+            // A node over Now, as `-FTWNode`: the car is the car's day, as History opens it.
+            EnergyNode.entries.firstOrNull { it.raw == options.node }?.let { node ->
+                return HomeStart(HomeTab.NOW, listOf(if (node == EnergyNode.CAR) Day(node) else Node(node)))
+            }
             return when (options.tab) {
+                "price" -> HomeStart(HomeTab.PLAN, listOf(Price(null)))
+                "savings" -> HomeStart(HomeTab.HISTORY, listOf(Savings))
                 "plan" -> HomeStart(HomeTab.PLAN, emptyList())
                 "history" -> HomeStart(HomeTab.HISTORY, emptyList())
                 "home", "settings" -> HomeStart(HomeTab.HOME, emptyList())
@@ -326,7 +357,7 @@ private fun TabStack(app: AppModel, home: HomeModels, tab: HomeTab, stack: Snaps
                     HomeRoute.Root -> when (tab) {
                         HomeTab.NOW -> NowScreen(app, home, open)
                         HomeTab.PLAN -> PlanView(app, home)
-                        HomeTab.HISTORY -> HistoryTabView(app, home)
+                        HomeTab.HISTORY -> HistoryTabView(app, home, open)
                         HomeTab.HOME -> HomeTabView(app, home, open)
                     }
                     HomeRoute.Version -> Page(app, home, r, back) { BoxVersionView(home.version) }
@@ -337,6 +368,15 @@ private fun TabStack(app: AppModel, home: HomeModels, tab: HomeTab, stack: Snaps
                     HomeRoute.CloudSettings -> Page(app, home, r, back) { CloudSettingsView(app) }
                     HomeRoute.CloudTerms -> Page(app, home, r, back) { CloudConsentView(app, rememberConsent()) }
                     is HomeRoute.Car -> Page(app, home, r, back) { CarView(app, home, r.id) }
+                    // The car on the ring opens the car itself; History's row opens its day.
+                    is HomeRoute.Node -> if (r.node == EnergyNode.CAR) {
+                        Page(app, home, r, back) { CarView(app, home, home.loadpoints.points.firstOrNull { it.pluggedIn }?.id) }
+                    } else {
+                        Page(app, home, r, back) { NodeView(app, home, r.node, open) }
+                    }
+                    is HomeRoute.Day -> Page(app, home, r, back) { NodeView(app, home, r.node, open) }
+                    is HomeRoute.Price -> PriceView(app, home, r, back)
+                    HomeRoute.Savings -> Page(app, home, r, back) { SavingsView(home) }
                     HomeRoute.Cars -> Page(app, home, r, back) { CarsSettingsView(home.cars) { id -> open(HomeRoute.CarSettings(id)) } }
                     is HomeRoute.CarSettings -> Column(Modifier.fillMaxSize().background(Theme.ground)) {
                         HomeBar(app, home, home.cars.car(r.id)?.shownName ?: C("Car"), back = back, line = false)

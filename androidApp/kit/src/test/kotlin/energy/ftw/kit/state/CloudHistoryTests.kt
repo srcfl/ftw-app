@@ -104,6 +104,9 @@ class CloudHistoryTests {
         assertTrue(history.fromCloud)
         w.site.persistNow(wait = true)
         w.site.destroy()
+        // A file already queued off this thread is skipped by the waited
+        // write as unchanged: let it land before the next launch reads it.
+        w.files.writeLater("drain", ByteArray(0))?.get()
 
         w.open()
         val again = HistoryModel(w.site, backgroundScope)
@@ -158,6 +161,9 @@ class CloudHistoryTests {
         assertFalse(history.fromCloud)
         w.site.persistNow(wait = true)
         w.site.destroy()
+        // A file already queued off this thread is skipped by the waited
+        // write as unchanged: let it land before the next launch reads it.
+        w.files.writeLater("drain", ByteArray(0))?.get()
 
         w.open()
         val again = HistoryModel(w.site, backgroundScope)

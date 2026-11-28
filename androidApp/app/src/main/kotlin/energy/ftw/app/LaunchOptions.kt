@@ -3,7 +3,10 @@ package energy.ftw.app
 import energy.ftw.demo.DemoOptions
 import energy.ftw.kit.state.HomeTab
 import energy.ftw.kit.store.Defaults
+import energy.ftw.kit.format.HistorySpan
+import energy.ftw.kit.format.Savings
 import energy.ftw.shared.Words
+import energy.ftw.shared.charts.TimelineWindow
 
 /**
  * What a launch asks for, from the intent's extras: the twin of the
@@ -69,12 +72,28 @@ data class LaunchOptions(
      * A release build has no gallery and opens as usual.
      */
     val chartGallery: String? = null,
+    /** As `-FTWNode`: a node's view opens over Now ("battery", "solar" and the rest); "car" is the car's day, as History opens it. */
+    val node: String? = null,
+    /** As `-FTWTimelineHours` and `-FTWTimelineBackHours`: a node's timeline opens this many hours wide, ending this many hours back from now's place. */
+    val timelineHours: Double? = null,
+    val timelineBackHours: Double? = null,
+    /** As `-FTWEnlarge YES`: a node's chart opens on the whole screen. */
+    val enlarge: Boolean = false,
+    /** As `-FTWHistorySpan` and `-FTWHistoryMonthsBack`: History opens on "today", "week" or "month", that many months back. */
+    val historySpan: String? = null,
+    val monthsBack: Int = 0,
+    /** As `-FTWSavingsPeriod`: the savings view opens on "day", "week" or "month". */
+    val savingsPeriod: String? = null,
+    /** As `-FTWDemoGap YES`: the simulated box holds a history tile back for 2 s. */
+    val demoGap: Boolean = false,
+    /** As `-FTWDemoHistory`: "empty" (the box has only what is missing), "unavailable" or "waiting". */
+    val demoHistory: String? = null,
 ) {
     /** Whether to draw dark, given whether the phone is dark now and the look kept on it. */
     fun dark(systemDark: Boolean, kept: Appearance = Appearance.STANDARD): Boolean = (appearance ?: kept).dark(systemDark)
 
     /** The simulated home's options: [demoQuiet], [demoUpdate], [demoCar] and [demoCars] map into them so far. */
-    val demo: DemoOptions get() = DemoOptions(quiet = demoQuiet, update = demoUpdate, car = demoCar, cars = demoCars)
+    val demo: DemoOptions get() = DemoOptions(quiet = demoQuiet, update = demoUpdate, car = demoCar, cars = demoCars, gap = demoGap, history = demoHistory)
 
     companion object {
         const val APPEARANCE: String = "appearance"
@@ -89,6 +108,15 @@ data class LaunchOptions(
         const val DEMO_CAR: String = "demoCar"
         const val DEMO_CARS: String = "demoCars"
         const val CHART_GALLERY: String = "chartGallery"
+        const val NODE: String = "node"
+        const val TIMELINE_HOURS: String = "timelineHours"
+        const val TIMELINE_BACK_HOURS: String = "timelineBackHours"
+        const val ENLARGE: String = "enlarge"
+        const val HISTORY_SPAN: String = "historySpan"
+        const val MONTHS_BACK: String = "monthsBack"
+        const val SAVINGS_PERIOD: String = "savingsPeriod"
+        const val DEMO_GAP: String = "demoGap"
+        const val DEMO_HISTORY: String = "demoHistory"
 
         /**
          * The options from a launch's extras, each read through [extra] as
@@ -112,6 +140,15 @@ data class LaunchOptions(
             demoCar = (extra(DEMO_CAR) as? String)?.trim(),
             demoCars = (extra(DEMO_CARS) as? String)?.trim(),
             chartGallery = text(extra(CHART_GALLERY)),
+            node = text(extra(NODE)),
+            timelineHours = number(extra(TIMELINE_HOURS))?.takeIf { it > 0 && it.isFinite() },
+            timelineBackHours = number(extra(TIMELINE_BACK_HOURS))?.takeIf { it > 0 && it.isFinite() },
+            enlarge = yes(extra(ENLARGE)),
+            historySpan = text(extra(HISTORY_SPAN)),
+            monthsBack = number(extra(MONTHS_BACK))?.takeIf { it > 0 && it.isFinite() }?.toInt() ?: 0,
+            savingsPeriod = text(extra(SAVINGS_PERIOD)),
+            demoGap = yes(extra(DEMO_GAP)),
+            demoHistory = text(extra(DEMO_HISTORY)),
         )
 
         private fun text(v: Any?): String? = (v as? String)?.trim()?.lowercase()
@@ -152,8 +189,33 @@ internal class Launch(options: LaunchOptions, defaults: Defaults) {
     /** Whether to open the version page, true once at most. */
     fun takeOpenVersion(): Boolean = openVersion.also { openVersion = false }
 
+    private val timelineHours = options.timelineHours
+    private val timelineBackHours = options.timelineBackHours
+
+    /** A node's chart opens on the whole screen. */
+    val enlarge: Boolean = options.enlarge
+
+    /** History's span and how many months back, for pictures. */
+    val historySpan: HistorySpan? = HistorySpan.of(options.historySpan)
+    val monthsBack: Int = options.monthsBack
+
+    /** The savings view's period, for pictures. */
+    val savingsPeriod: Savings.Period? = Savings.Period.entries.firstOrNull { it.raw == options.savingsPeriod }
+
+    /** The window a node's timeline opens on, when the launch names one; null opens on today. */
+    fun timeline(nowMs: Double): TimelineWindow? {
+        val hours = timelineHours ?: return null
+        var w = TimelineWindow.around(nowMs, spanMs = hours * 3_600_000)
+        val back = (timelineBackHours ?: 0.0) * 3_600_000
+        if (back > 0) w = w.transformed(anchor = 0.0, destination = back / w.spanMs, magnification = 1.0, nowMs = nowMs)
+        return w
+    }
+
     companion object {
         private var made: Launch? = null
+
+        /** The process's one, once the first activity has made it. */
+        val current: Launch? get() = made
 
         /** The process's one, made by the first activity from its launch. */
         fun once(options: LaunchOptions, defaults: Defaults): Launch = made ?: Launch(options, defaults).also { made = it }

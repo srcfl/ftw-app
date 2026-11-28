@@ -162,7 +162,8 @@ class SavingsGlanceTests {
     /** Every word the screen hands to AppWords has Swedish. Read from the source, so a new sentence without Swedish fails here. */
     @Test
     fun everyWordHasSwedish() {
-        val source = RepoFiles.read("androidApp/kit/src/main/kotlin/energy/ftw/kit/format/Savings.kt")
+        val source = RepoFiles.read("androidApp/kit/src/main/kotlin/energy/ftw/kit/format/Savings.kt") +
+            RepoFiles.read("androidApp/app/src/main/kotlin/energy/ftw/app/SavingsView.kt")
         val call = Regex("""(?:AppWords\.(?:text|format)|\bL)\("((?:[^"\\]|\\.)*)"""")
         val english = call.findAll(source).map { it.groupValues[1] }.toMutableSet()
         // Picked by a ternary inside a call: the call sees only the first.

@@ -145,7 +145,7 @@ internal fun NowScreen(app: AppModel, home: HomeModels, open: (HomeRoute) -> Uni
                 TextCap(FLOW_MOST) {
                     FlowDiagram(
                         readings, site.lastFrameAtMs, Modifier.widthIn(max = READABLE).fillMaxWidth().height(layout.flow.dp),
-                        onCar = openCar, car = carActions(site, loadpoints),
+                        onCar = openCar, car = carActions(site, loadpoints), onNode = { open(HomeRoute.Node(it)) },
                     )
                 }
             }

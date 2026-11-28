@@ -13,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,8 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
@@ -63,13 +65,17 @@ import energy.ftw.app.Kicker
 import energy.ftw.app.L
 import energy.ftw.app.LaunchClock
 import energy.ftw.app.LevelRing
+import energy.ftw.app.NodeHero
 import energy.ftw.app.OutcomeHaptic
+import energy.ftw.app.PeriodText
 import energy.ftw.app.SelectionHaptic
 import energy.ftw.app.Symbol
+import energy.ftw.app.TimelineChartArea
 import energy.ftw.app.Type
 import energy.ftw.app.now.TextCap
 import energy.ftw.app.toneColor
 import energy.ftw.charts.ReceiptRow
+import energy.ftw.charts.ScrubModel
 import energy.ftw.charts.Theme
 import energy.ftw.demo.SimulatedBox
 import energy.ftw.kit.format.AppWords
@@ -78,6 +84,7 @@ import energy.ftw.kit.format.CarWords
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Flow
 import energy.ftw.kit.format.Loadpoint
+import energy.ftw.kit.format.TimelineLabel
 import energy.ftw.kit.state.AppModel
 import energy.ftw.kit.state.CarsModel
 import energy.ftw.kit.state.EnergyNode
@@ -87,10 +94,13 @@ import energy.ftw.kit.state.NowFlow
 import energy.ftw.kit.state.SiteModel
 import energy.ftw.shared.PowerFormat
 import energy.ftw.shared.ReceiptLog
+import energy.ftw.shared.charts.TimelineWindow
+import energy.ftw.shared.charts.ZoneClock
 import energy.ftw.wire.protocol.Car
-import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.floor
+import kotlinx.coroutines.launch
 
 /**
  * The car, in the node view's material: the twin of
@@ -107,11 +117,8 @@ import kotlin.math.floor
  * spare solar" stands with the goal, and the page ends, just over the bar,
  * with Charge now's speed and the home battery's help ([ChargeControls]).
  *
- * Left out until its step: the car on its timeline and the plan's
- * sentence under it (`CarPlan`), which go between the goal and the level
- * with A5's `TimelineChartArea` and A6's `PlanText.car`; the node view's
- * hero beside the charger is a stand-in ([NodeHero]) until A5 ports
- * NodeView.swift.
+ * The car's day sits between the goal and the level ([CarPlan]). Left out
+ * until its step: the plan's sentence under it (A6's `PlanText.car`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -221,6 +228,8 @@ private fun ColumnScope.Page(
     val cars = home.cars
     val site = home.site
     val side = Modifier.padding(horizontal = 20.dp)
+    val scrub = remember { ScrubModel() }
+    val text = remember { PeriodText() }
     if (lp != null && cars.keepsCars && lp.chargerCar?.asking == true) {
         WhichCar(lp, cars, canChoose = cars.canControl, modifier = side.padding(bottom = 28.dp))
     }
@@ -229,6 +238,7 @@ private fun ColumnScope.Page(
         // What the car does now, and when it is ready or why not.
         ChargerLine(car, lp, model, cars, site, side.padding(top = 20.dp))
         CarGoalBlock(car, cars, site, editGoal, editing, side.padding(top = 28.dp))
+        if (lp != null) CarPlan(home, scrub, text, Modifier.padding(top = 28.dp))
         CarLevelBlock(car, cars, cars.canControl, side.padding(top = 28.dp))
         if (lp != null && lp.pluggedIn && site.canConfigure) {
             ChargeControls(lp, model, cars.surplusOnly(car), site.socPercent != null, site.minuteMs, site.heardFromBox, side.padding(top = 28.dp))
@@ -237,13 +247,15 @@ private fun ColumnScope.Page(
         if (app.isDemo && demo != null) DemoBlock(demo, model, side.padding(top = 28.dp))
     } else if (lp != null) {
         if (cars.keepsCars && cars.unnamed(lp) && lp.chargerCar?.asking != true) VisitorLine(side.padding(bottom = 20.dp))
-        // The hours ahead are a plan, not a reading: the hero is now.
-        NodeHero(home, side)
+        // The hours ahead are a plan, not a reading: a finger on the plan
+        // leaves the hero on now.
+        TextCap(2f) { NodeHero(home, EnergyNode.CAR, scrub, text, side, followsChart = false) }
         // The status line under the title is the only one.
         StatusLines(lp, model, site, side.padding(top = 16.dp))
         // The goal and the level are drawn from what the last launch kept;
         // inert until the box has spoken in this session.
         GoalBlock(lp, model, site, site.canConfigure, editGoal, editing, site.heardFromBox, side.padding(top = 28.dp))
+        CarPlan(home, scrub, text, Modifier.padding(top = 28.dp))
         LevelBlock(lp, model, site.canConfigure, site.heardFromBox, side.padding(top = 28.dp))
         if (lp.pluggedIn && site.canConfigure) {
             ChargeControls(lp, model, model.surplusOnly(lp), site.socPercent != null, site.minuteMs, site.heardFromBox, side.padding(top = 28.dp))
@@ -279,90 +291,39 @@ internal fun StatusLines(lp: Loadpoint, model: LoadpointsModel, site: SiteModel,
 }
 
 /**
- * The car's power now, large, with the level beside it as a small ring:
- * a stand-in for NodeView.swift's `NodeHero` and `SecondFact` for the car,
- * which A5 ports with the node views. It reads what Now's car node reads.
+ * The car on the same timeline as its node: what it charged, from the
+ * box's hourly ledger, the live charge at now, and the plan's charging
+ * after it as ghost bars. It opens on the six hours behind and the
+ * eighteen ahead, following now, since the night's charge is what the car
+ * view is for; drag, pinch and hold read across all three.
  */
 @Composable
-private fun NodeHero(home: HomeModels, modifier: Modifier = Modifier) {
-    val site = home.site
-    val loadpoints = home.loadpoints
-    val reading = NowFlow.readings(site, loadpoints).firstOrNull { it.node == EnergyNode.CAR }
-    val live = reading?.freshness?.live ?: false
-    val watts = reading?.watts?.let { Flow.quantised(it) }
-    val parts = watts?.let { PowerFormat.parts(it) }
-    TextCap(1.5f) {
-        Row(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        parts?.let { AppWords.decimal(it.text) } ?: "—",
-                        style = Theme.figure(60.sp).copy(letterSpacing = (-1).sp),
-                        color = if (live) Theme.ink else Theme.ink3,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(parts?.unit ?: "", style = Type.title3.copy(fontSize = 22.sp, fontWeight = FontWeight.Medium), color = Theme.ink2, modifier = Modifier.padding(bottom = 10.dp))
-                }
+private fun CarPlan(home: HomeModels, scrub: ScrubModel, text: PeriodText, modifier: Modifier = Modifier) {
+    var window by remember { mutableStateOf(carOpening(home.site.nowMs)) }
+    // The window as the view opened, following now.
+    val atOpening = window.nowFraction == 0.25 && window.spanMs == 24 * 3_600_000.0
+    val clock = ZoneClock.of(ZoneId.systemDefault())
+    DisposableEffect(home) {
+        home.nodes.carEnergy.activate()
+        onDispose { home.nodes.carEnergy.deactivate() }
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Kicker(TimelineLabel.window(window.following(home.site.nowMs, clock), home.site.minuteMs, clock), Modifier.weight(1f))
+            if (!atOpening) {
                 Text(
-                    reading?.word ?: L("Your box sends no reading for this."),
-                    style = Type.headline,
-                    color = if (live) Theme.car else Theme.ink3,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    L("Now"),
+                    style = Type.footnote.copy(fontWeight = FontWeight.SemiBold),
+                    color = Theme.ink,
+                    modifier = Modifier.clickable { window = carOpening(home.site.nowMs) }.padding(vertical = 4.dp).testTag("car.timeline.today"),
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            CarFact(home)
         }
+        TimelineChartArea(home, EnergyNode.CAR, scrub, window, { window = it }, listOf(EnergyNode.CAR), text, Modifier.fillMaxWidth().height(190.dp).padding(horizontal = 4.dp))
     }
 }
 
-/** The car's level as a ring with its goal and where the level comes from: `SecondFact` for the car. */
-@Composable
-private fun CarFact(home: HomeModels) {
-    val site = home.site
-    val zone = home.loadpoints.zone
-    val cars = home.cars
-    val car = cars.shownCar
-    val carLevel = car?.let { cars.level(it) }
-    val ringSize = 84.dp * LocalDensity.current.fontScale.coerceAtMost(1.5f)
-    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val text: String
-        val pct: Double
-        val lit: Boolean
-        val goal: Double?
-        val line: String
-        if (cars.keepsCars && car != null && carLevel != null) {
-            goal = car.goal?.let { CarsModel.schedule(it, site.minuteMs, zone) }?.let(CarText::goalPct)
-            pct = carLevel.pct
-            text = CarText.percent(carLevel)
-            lit = !carLevel.guessed
-            line = CarText.originAndGoal(CarText.origin(carLevel, site.minuteMs, zone), goal)
-        } else {
-            val level = home.loadpoints.carLevel
-            val lp = home.loadpoints.points.firstOrNull { it.pluggedIn } ?: home.loadpoints.points.firstOrNull()
-            if (level != null) {
-                val guessed = level.origin == EVText.Level.Origin.ASSUMED || level.origin == EVText.Level.Origin.UNCONFIRMED
-                goal = lp?.schedule?.let(CarText::goalPct)
-                pct = level.pct
-                text = (if (guessed) "≈ " else "") + AppWords.percent(level.pct)
-                lit = !guessed
-                line = CarText.originAndGoal(EVText.originAged(level, site.minuteMs, zone), goal)
-            } else {
-                goal = null
-                pct = 0.0
-                text = "—"
-                lit = false
-                line = CarWords.text("Level unknown")
-            }
-        }
-        LevelRing(pct, Theme.car, lit = lit, thickness = 7.dp, goalPct = goal, glows = false, modifier = Modifier.size(ringSize)) {
-            Text(text, style = Theme.figure(17.sp), color = if (lit) Theme.ink else Theme.ink3, maxLines = 1)
-        }
-        Text(line, style = Type.caption, color = Theme.ink2, maxLines = 2, modifier = Modifier.widthIn(max = 150.dp))
-    }
-}
+private fun carOpening(nowMs: Double): TimelineWindow = TimelineWindow.around(nowMs, spanMs = 24 * 3_600_000.0, nowAt = 0.25)
 
 // How full is it?
 

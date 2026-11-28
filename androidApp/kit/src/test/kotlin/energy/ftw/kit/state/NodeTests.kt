@@ -400,6 +400,12 @@ class NodeWordsTests {
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/format/TimelineLabel.kt",
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/format/HistoryPeriod.kt",
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/format/Savings.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/NodeView.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/NodeTimeline.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/NodeHistory.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/HistoryTab.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/SavingsView.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/PriceView.kt",
         )
         val pattern = Regex("""(?:\bL|NodeWords\.(?:text|format)|AppWords\.(?:text|format))\("((?:[^"\\]|\\.)*)"""")
         val english = mutableSetOf<String>()
