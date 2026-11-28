@@ -20,6 +20,28 @@ import energy.ftw.shared.PriceShown
 import energy.ftw.shared.PriceStrip
 import energy.ftw.shared.PriceUnits
 import energy.ftw.shared.charts.PlanStrip
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import energy.ftw.app.OutcomeHaptic
+import energy.ftw.app.Symbol
+import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.format.CarText
+import energy.ftw.kit.format.CarWords
+import energy.ftw.kit.format.EVText
+import energy.ftw.kit.format.shownName
+import energy.ftw.kit.state.CarsModel
+import energy.ftw.kit.state.NodeWords
+import kotlinx.coroutines.launch
+import java.time.Instant
+import kotlin.math.floor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -124,8 +146,16 @@ internal fun NowScreen(app: AppModel, home: HomeModels, open: (HomeRoute) -> Uni
             onDispose { drawn.removeListener() }
         }
     }
+    // The car row's place follows the ring's: the car's corner and its row
+    // come and go together, from the same nodes.
+    val hasCar = readings.any { it.node == EnergyNode.CAR }
+    val loadpoints = home.loadpoints
+    // The car on the ring opens the car itself, on the charger with a car on
+    // it, so Charge now is one tap from Now (xorath, 6 Nov 2026).
+    val openCar = { open(HomeRoute.Car(loadpoints.points.firstOrNull { it.pluggedIn }?.id)) }
     Column(Modifier.fillMaxSize().background(Theme.ground)) {
         HomeBar(app, home, app.homeName)
+        val actions = carActions(site, loadpoints)
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
@@ -135,8 +165,123 @@ internal fun NowScreen(app: AppModel, home: HomeModels, open: (HomeRoute) -> Uni
         ) {
             val w = maxWidth.value.toDouble()
             val h = maxHeight.value.toDouble()
-            WithStripShape(Modifier.fillMaxSize()) { strip -> NowColumn(w, h, strip, readings, home, open) }
+            WithStripShape(Modifier.fillMaxSize(), hasCar) { strip, car ->
+                NowColumn(w, h, strip, car, readings, home, open, NowCar(openCar, actions))
+            }
         }
+    }
+    // The ring's car plays the outcome of a command from its menu, once.
+    OutcomeHaptic((loadpoints.points.firstOrNull { it.pluggedIn } ?: loadpoints.points.firstOrNull())?.let { loadpoints.holdOutcome(it)?.tone })
+}
+
+/** The charger with a car in it, else the first, and what a long press on the car may do with it. */
+@Composable
+private fun carActions(site: SiteModel, loadpoints: LoadpointsModel): CarActions? {
+    val scope = rememberCoroutineScope()
+    val lp = loadpoints.points.firstOrNull { it.pluggedIn } ?: loadpoints.points.firstOrNull() ?: return null
+    if (!site.canConfigure || !site.heardFromBox || !lp.pluggedIn || loadpoints.holdSending(lp)) return null
+    val paused = EVText.isPaused(lp)
+    val holding = EVText.isHolding(lp)
+    return CarActions(
+        chargeNow = if (holding) null else ({ scope.launch { loadpoints.chargeNow(lp) } }),
+        pause = if (paused) null else ({ scope.launch { loadpoints.pause(lp) } }),
+        backToPlan = if (holding || paused || lp.manualRestoreUnconfirmed) ({ scope.launch { loadpoints.backToPlan(lp) } }) else null,
+    )
+}
+
+/** What the car row under the ring says, and where it goes. */
+internal data class CarLine(
+    val title: String,
+    val detail: String,
+    /** The level is FTW's assumption or estimate, not the car's. */
+    val guessed: Boolean,
+    val plugged: Boolean,
+    val route: HomeRoute,
+)
+
+/**
+ * The car under the ring: on a box that keeps cars, the car by name with
+ * its goal and level; on one that does not, the charger's car. Null before
+ * there is a charger or a car.
+ */
+internal fun carLine(home: HomeModels): CarLine? {
+    val cars = home.cars
+    val chargers = home.loadpoints
+    val now = home.site.minuteMs
+    val zone = chargers.zone
+    val at = Instant.ofEpochMilli(floor(now).toLong())
+    val car = if (cars.keepsCars) cars.ordered.firstOrNull() else null
+    if (car != null) {
+        val level = cars.level(car)
+        val goal = car.goal?.let { CarsModel.schedule(it, now, zone) }
+        return CarLine(
+            title = goal?.let { "${car.shownName} · ${EVText.goal(it, at, zone)}" } ?: car.shownName,
+            detail = level?.let { "${CarText.percent(it)} · ${CarText.origin(it, now, zone)}" } ?: CarWords.text("Level unknown"),
+            guessed = level?.guessed == true,
+            plugged = cars.charger(of = car)?.pluggedIn == true,
+            route = HomeRoute.Car(car.id),
+        )
+    }
+    val lp = chargers.points.firstOrNull { it.pluggedIn } ?: chargers.points.firstOrNull() ?: return null
+    val level = chargers.carLevel
+    val guessed = level?.origin in setOf(EVText.Level.Origin.ASSUMED, EVText.Level.Origin.ESTIMATED, EVText.Level.Origin.UNCONFIRMED)
+    val goal = lp.schedule?.let { EVText.goal(it, at, zone) } ?: NodeWords.text("No goal")
+    return CarLine(
+        title = "${NodeWords.text("Car")} · $goal",
+        detail = level?.let { "${if (guessed) "≈\u00A0" else ""}${AppWords.percent(it.pct)} · ${EVText.originShort(it, zone)}" }
+            ?: if (lp.pluggedIn) CarWords.text("Level unknown") else NodeWords.text("Not plugged in"),
+        guessed = guessed,
+        plugged = lp.pluggedIn,
+        route = HomeRoute.Car(lp.id),
+    )
+}
+
+/**
+ * The car under the ring: its goal and its level, and a door into the
+ * car's view. The row is there whenever the ring has a car, from the cache
+ * on frame one, and holds the shape of its two lines until the box has
+ * said, so the page never moves when the cars arrive.
+ */
+@Composable
+private fun NowCarRow(home: HomeModels, open: (HomeRoute) -> Unit, modifier: Modifier = Modifier) {
+    val line = carLine(home)
+    val shown = line ?: CarLine(NodeWords.text("Car"), CarWords.text("Level unknown"), guessed = false, plugged = false, route = HomeRoute.Car(null))
+    val live = home.site.isLive
+    val tint by animateColorAsState(if (live) Theme.car else Theme.ink3, Theme.spring(), label = "car")
+    Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .clickable(enabled = line != null, role = Role.Button) { open(shown.route) }
+            .semantics(mergeDescendants = true) {}
+            .testTag("now.car"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            NodeSymbols.of(if (shown.plugged) NodeLook.Symbol.CAR_CHARGING else NodeLook.Symbol.CAR),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.width(32.dp).height(22.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f).alpha(if (line == null) 0.35f else 1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // One line each; at the largest sizes the words wrap rather than end in "…".
+            val wrap = LocalDensity.current.fontScale >= 1.8f
+            Text(
+                shown.title,
+                style = TextStyle(fontFamily = FtwFonts.figure, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                color = Theme.ink,
+                maxLines = if (wrap) Int.MAX_VALUE else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                shown.detail,
+                style = TextStyle(fontFamily = FtwFonts.figure, fontSize = 13.sp, fontFeatureSettings = "tnum"),
+                color = if (shown.guessed) Theme.ink3 else Theme.ink2,
+                maxLines = if (wrap) Int.MAX_VALUE else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(Symbol.CHEVRON.vector, contentDescription = null, tint = Theme.ink3, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -150,26 +295,21 @@ internal fun NowScreen(app: AppModel, home: HomeModels, open: (HomeRoute) -> Uni
  * Each column, and the single one, is at most [READABLE] wide.
  */
 @Composable
-private fun NowColumn(width: Double, height: Double, strip: Double, readings: List<NodeReading>, home: HomeModels, open: (HomeRoute) -> Unit) {
+private fun NowColumn(width: Double, height: Double, strip: Double, car: Double?, readings: List<NodeReading>, home: HomeModels, open: (HomeRoute) -> Unit, ring: NowCar) {
     val flowLeast = FlowPlan.least(readings.map { it.node })
-    val hasCar = readings.any { it.node == EnergyNode.CAR }
-    // The car's row under the ring comes with the car view's port; until
-    // then its slot is empty and the strip stands where the iPhone's would
-    // with no car. Both Now and the plan read the same height from here.
-    val car = nowCarRowHeight(hasCar)
     if (StripPlace.sideBySide(width, height)) {
         val column = min(READABLE.value.toDouble(), (width - SIDE_GAP) / 2)
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(SIDE_GAP.dp, Alignment.CenterHorizontally)) {
             Box(Modifier.width(column.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 val layout = NowLayout.of(height, flowLeast)
-                TextCap(FLOW_MOST) { FlowDiagram(readings, home.site.lastFrameAtMs, Modifier.fillMaxWidth().height(layout.flow.dp)) }
+                TextCap(FLOW_MOST) { FlowDiagram(readings, home.site.lastFrameAtMs, Modifier.fillMaxWidth().height(layout.flow.dp), onCar = ring.open, car = ring.actions) }
             }
             Box(Modifier.width(column.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 // The plan's own column: its price row takes the height
                 // the column leaves it, up to the most it grows to.
                 val over = car?.let { it + StripPlace.CAR_GAP } ?: 0.0
                 val price = (PlanStripLayout.LEAST_PRICE + height - strip - over).coerceIn(PlanStripLayout.LEAST_PRICE, PlanStripLayout.MOST_PRICE)
-                PlanSlot(home, price, open)
+                PlanSlot(home, car != null, price, open)
             }
         }
         return
@@ -179,33 +319,44 @@ private fun NowColumn(width: Double, height: Double, strip: Double, readings: Li
         Box(Modifier.widthIn(max = READABLE).fillMaxWidth().offset(y = place.now.above.dp).height(place.now.flow.dp)) {
             // A drawing with fixed places: its figures grow with the text to
             // the iPhone's largest standard size, then hold.
-            TextCap(FLOW_MOST) { FlowDiagram(readings, home.site.lastFrameAtMs, Modifier.fillMaxSize()) }
+            TextCap(FLOW_MOST) { FlowDiagram(readings, home.site.lastFrameAtMs, Modifier.fillMaxSize(), onCar = ring.open, car = ring.actions) }
         }
         Box(Modifier.widthIn(max = READABLE).fillMaxWidth().offset(y = place.planTop.dp).height(place.planHeight.dp)) {
-            PlanSlot(home, place.price, open)
+            PlanSlot(home, car != null, place.price, open)
         }
     }
 }
 
-/**
- * The height of Now's car row under the ring, where the home has a car,
- * or null where it has none. Null until the car view's port brings the row
- * (`CarRowFace` on iPhone); Plan reads the same height from here.
- */
-internal fun nowCarRowHeight(hasCar: Boolean): Double? = if (hasCar) CAR_ROW_HEIGHT else null
-
-/** No car row on Android's Now yet: it comes with the car view's port, which sets its height. */
-private val CAR_ROW_HEIGHT: Double? = null
+/** The ring's car: what a tap opens, and what a long press may do. */
+private class NowCar(val open: () -> Unit, val actions: CarActions?)
 
 /**
- * The foot of Now: the car's row where the home has a car (its slot, for
- * the car view's port), then the plan with its price row at [price].
+ * The car row's shape and no words, for Now and the plan to measure where
+ * the strip stands under it ([StripPlace]), as the iPhone's
+ * `CarRowFace.shape`.
  */
 @Composable
-private fun PlanSlot(home: HomeModels, price: Double, open: (HomeRoute) -> Unit) {
-    // The car's row goes first in this column: its goal and its level, a
-    // door into the car's view, [StripPlace.CAR_GAP] over the strip.
+internal fun NowCarRowShape() {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).alpha(0f), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(32.dp).height(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(" ", style = TextStyle(fontFamily = FtwFonts.figure, fontSize = 15.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+            Text(" ", style = TextStyle(fontFamily = FtwFonts.figure, fontSize = 13.sp), maxLines = 1)
+        }
+        Spacer(Modifier.size(14.dp))
+    }
+}
+
+/**
+ * The foot of Now: the car's row where the home has a car, then the plan
+ * with its price row at [price]. The car row's place follows the ring's:
+ * the car's corner and its row come and go together, from the same nodes.
+ */
+@Composable
+private fun PlanSlot(home: HomeModels, hasCar: Boolean, price: Double, open: (HomeRoute) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(StripPlace.CAR_GAP.dp)) {
+        if (hasCar) NowCarRow(home, open, Modifier.fillMaxWidth())
         PlanSection(home, price, open)
     }
 }

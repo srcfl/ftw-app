@@ -263,7 +263,7 @@ private fun StepRow(step: ControlFeedback.Step) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
         val (symbol, color) = when (step.state) {
             ControlFeedback.StepState.DONE -> Symbol.CHECK to Theme.live
-            ControlFeedback.StepState.WAIT -> Symbol.WAITING to Theme.ink3
+            ControlFeedback.StepState.WAIT -> Symbol.DOTTED to Theme.ink3
             ControlFeedback.StepState.FAIL -> Symbol.XMARK to Theme.alarm
             ControlFeedback.StepState.NONE -> Symbol.MINUS to Theme.ink3
         }
@@ -348,9 +348,9 @@ private fun HappenedRow(entry: JournalEntry, placeholder: Boolean = false) {
 @Composable
 private fun ToneMark(tone: ControlFeedback.Tone, past: Boolean = false) {
     val symbol = when (tone) {
-        ControlFeedback.Tone.OK -> Symbol.CHECK_CIRCLE
+        ControlFeedback.Tone.OK -> Symbol.CHECK_CIRCLE_FILL
         ControlFeedback.Tone.NEUTRAL -> Symbol.CIRCLE_FILL
-        ControlFeedback.Tone.WARNING -> Symbol.WARNING
+        ControlFeedback.Tone.WARNING -> Symbol.WARNING_FILL
         ControlFeedback.Tone.ALARM -> Symbol.ALARM
         ControlFeedback.Tone.STALE -> Symbol.ELLIPSIS
     }

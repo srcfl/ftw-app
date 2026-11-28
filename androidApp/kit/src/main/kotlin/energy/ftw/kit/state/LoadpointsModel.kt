@@ -4,8 +4,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.format.CarText
+import energy.ftw.kit.format.ChargeText
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Loadpoint
+import energy.ftw.kit.format.shownName
 import energy.ftw.kit.protocol.Plan
 import energy.ftw.kit.protocol.PlanCharger
 import energy.ftw.kit.protocol.ReadOrder
@@ -82,9 +85,7 @@ import kotlin.math.min
  * chargers in `takeCloud`, `cloudTaken` and `loadpoint(_:readAtMs:)`, and
  * `shareOutside`: A9); commands from outside the app (`perform`,
  * `target`, `remoteOutcome`, which take `RemoteCommand` and give
- * `RemoteOutcome`: A9); and the owner's cars (`cars`, and what reads it:
- * `planTaken` and `chargersRead` on `CarsModel`, a kept car's level in
- * [carLevel], [level] and [answer]: A4).
+ * `RemoteOutcome`: A9).
  */
 public class LoadpointsModel(
     private val site: SiteModel,
@@ -139,6 +140,27 @@ public class LoadpointsModel(
     public var levelStep: Map<String, EVText.Step> by mutableStateOf(emptyMap())
         private set
     public var holdStep: Map<String, EVText.Step> by mutableStateOf(emptyMap())
+        private set
+
+    /**
+     * The last start or stop of the home battery's help, and the last
+     * "Only spare solar" per charger, from the tap to the box's answer.
+     */
+    public var boostStep: Map<String, EVText.Step> by mutableStateOf(emptyMap())
+        private set
+    public var surplusStep: Map<String, EVText.Step> by mutableStateOf(emptyMap())
+        private set
+
+    /**
+     * The speed Charge now runs at, chosen on this phone, per charger, in
+     * amps: the next Charge now from here starts at it. Kept while the app
+     * runs; the box's own hold says the speed while Charge now runs.
+     */
+    public var speedChosen: Map<String, Int> by mutableStateOf(emptyMap())
+        private set
+
+    /** A speed sent to a running Charge now and not yet answered. */
+    public var speedWanted: Map<String, Int> by mutableStateOf(emptyMap())
         private set
     public var goalSave: Map<String, GoalSave> by mutableStateOf(emptyMap())
         private set
@@ -197,6 +219,16 @@ public class LoadpointsModel(
     private var reading: CompletableDeferred<Unit>? = null
     private val levelSending = mutableSetOf<String>()
     private val clearing = mutableMapOf<String, Cancellable>()
+
+    /** One read just after the earliest boost's time is up. */
+    private var boostEnd: Cancellable? = null
+
+    /**
+     * The owner's cars, from a box that keeps them. Set by [CarsModel];
+     * Swift holds it weakly, and the home's models live and go together.
+     */
+    public var cars: CarsModel? = null
+        internal set
 
     /** Bumped by [reread]: a person asked to look again. */
     private var rereads = 0L
@@ -290,6 +322,7 @@ public class LoadpointsModel(
         shortfallReadAtMs = site.scheduler.nowMs
         val stamp = stamp
         if (stamp != null && lps != stamp.value) this.stamp = Stamped(lps, stamp.asOfMs, stamp.origin)
+        cars?.planTaken(chargers)
         ask?.evaluate()
     }
 
@@ -489,7 +522,9 @@ public class LoadpointsModel(
             }
             if (!loaded) loaded = true
             readAtMs = now
+            watchBoostEnd()
             if (error != null) error = null
+            cars?.chargersRead(points)
             planAsk?.evaluate()
         } finally {
             if (mine == token) loading = false
@@ -582,26 +617,34 @@ public class LoadpointsModel(
     /**
      * The level beside the car's power on Now and in the car's node: the
      * car on the charger with a car plugged in, else the first charger's.
-     * A plugged-in car the box cannot name has none, and never borrows
-     * another car's. (On a box that keeps cars, a car with every cable out
-     * still has its last level: A4.)
+     * On a box that keeps cars, a car with every cable out still has its
+     * last level; a plugged-in car the box cannot name has none, and never
+     * borrows another car's.
      */
     public val carLevel: EVText.Level?
         get() {
             val plugged = points.firstOrNull { it.pluggedIn }
             val lp = plugged ?: points.firstOrNull()
             if (lp != null) level(lp)?.let { return it }
-            return null
+            val cars = cars
+            if (plugged != null || cars == null || !cars.keepsCars) return null
+            val car = cars.ordered.firstOrNull() ?: return null
+            return cars.level(car)?.asLevel(site.nowMs)
         }
 
     /**
      * The level to show: the box's account. A tap on its way shows as the
      * chosen chip and the receipt, never as the level: only the box's
      * answer moves the number. Between its answer and the next read, the
-     * level it confirmed is the newest fact. (On a box that keeps cars, a
-     * charger whose car it knows shows that car's own level: A4.)
+     * level it confirmed is the newest fact. On a box that keeps cars, a
+     * charger whose car it knows shows that car's own level.
      */
     public fun level(lp: Loadpoint): EVText.Level? {
+        val cars = cars
+        if (cars != null && cars.keepsCars) {
+            val car = cars.car(on = lp)
+            if (car != null) return cars.level(car)?.asLevel(site.nowMs)
+        }
         val set = levelSet[lp.id]
         var level = EVText.level(lp, answeredAtMs = readAtMs ?: site.nowMs, nowMs = site.nowMs, set = set) ?: return null
         if (set != null && (readAtMs ?: 0.0) < set.atMs) {
@@ -616,23 +659,58 @@ public class LoadpointsModel(
     // Charge now, Pause, Back to the plan
 
     /**
-     * Charge now: the charger's full current, held until Back to the plan
-     * or an unplug. No time limit and no level gate: the level is often a
-     * guess, and a guess must not lock the owner out (Fredrik, 4 Sep 2026).
+     * Charge now, held until Back to the plan or an unplug, at its speed
+     * ([speed]): the charger's full current unless the owner chose less.
+     * No time limit and no level gate: the level is often a guess, and a
+     * guess must not lock the owner out (Fredrik, 4 Sep 2026).
      */
     public suspend fun chargeNow(lp: Loadpoint, cmdId: String? = null) {
+        chargeNowAt(lp, speed(lp), cmdId)
+    }
+
+    /** Swift's private `chargeNow(_:amps:cmdId:)`. */
+    private suspend fun chargeNowAt(lp: Loadpoint, amps: Int, cmdId: String? = null) {
         val range = EVText.current(lp)
         hold(
             lp,
             EVText.Step.Ask.ChargeNow,
             listOf(
                 "id" to Cbor.Text(lp.id),
-                "power_w" to Cbor.number(EVText.watts(lp, amps = range.maxA)),
+                "power_w" to Cbor.number(EVText.watts(lp, amps = amps)),
                 "hold_s" to Cbor.int(0),
                 "phase_mode" to Cbor.Text(if (range.phases == 1) "1p" else "3p"),
             ),
             cmdId,
         )
+    }
+
+    /**
+     * The speed Charge now runs at, in amps, within the charger's range: one
+     * on its way to a running Charge now, else the box's own while it
+     * holds, else the one chosen on this phone, else the full current.
+     */
+    public fun speed(lp: Loadpoint): Int {
+        val range = EVText.current(lp)
+        fun fit(a: Int): Int = min(range.maxA, max(range.minA, a))
+        speedWanted[lp.id]?.let { return fit(it) }
+        val w = lp.manualChargeW
+        if (EVText.isHolding(lp) && w != null && w > 0) return fit(EVText.amps(lp, watts = w))
+        return fit(speedChosen[lp.id] ?: range.maxA)
+    }
+
+    /**
+     * A speed let go on the slider. While Charge now runs it goes to the box
+     * at once, as the same hold at the new power, with the bar's receipt;
+     * otherwise the next Charge now from this phone starts at it.
+     */
+    public suspend fun setSpeed(lp: Loadpoint, amps: Int): Unit = scope.runToEnd speed@{
+        val range = EVText.current(lp)
+        val a = min(range.maxA, max(range.minA, amps))
+        speedChosen = speedChosen + (lp.id to a)
+        if (!EVText.isHolding(lp) || holdSending(lp) || a == speed(lp)) return@speed
+        speedWanted = speedWanted + (lp.id to a)
+        chargeNowAt(lp, a)
+        speedWanted = speedWanted - lp.id
     }
 
     /** A zero hold: the charger stays off until the owner chooses. */
@@ -656,6 +734,110 @@ public class LoadpointsModel(
         if (step != null && !step.settled) return@hold
         follow(lp.id, ask, Contract.OP_LOADPOINT_HOLD, args, Steps.HOLD, cmdId)
         tryLoadChargers()
+    }
+
+    // The home battery
+
+    /**
+     * Let the home battery charge the car for a while (`loadpoint.boost`),
+     * keeping at least [reservePct] in it. Core ends it on its own: at that
+     * level, when the time is up, on unplug, and under Only spare solar.
+     */
+    public suspend fun startBoost(lp: Loadpoint, reservePct: Int, durationS: Int): Unit = scope.runToEnd start@{
+        if (boostSending(lp)) return@start
+        follow(
+            lp.id, EVText.Step.Ask.Boost(true), Contract.OP_LOADPOINT_BOOST,
+            listOf("id" to Cbor.Text(lp.id), "duration_s" to Cbor.int(durationS), "min_battery_soc_pct" to Cbor.int(reservePct)),
+            Steps.BOOST, refusal = ChargeText::boostRefusal,
+        )
+        // The box confirmed it running: the block says so before the read.
+        if (boostStep[lp.id]?.result is EVText.Step.Result.Applied) {
+            patch(lp.id) {
+                it.copy(boostActive = true, boostExpiresAtMs = site.nowMs + durationS * 1000.0, boostReservePct = reservePct.toDouble(), boostStopReason = null)
+            }
+        }
+        tryLoadChargers()
+    }
+
+    /** Withdraw the battery's help. */
+    public suspend fun stopBoost(lp: Loadpoint): Unit = scope.runToEnd stop@{
+        if (boostSending(lp)) return@stop
+        follow(
+            lp.id, EVText.Step.Ask.Boost(false), Contract.OP_LOADPOINT_BOOST,
+            listOf("id" to Cbor.Text(lp.id), "cancel" to Cbor.Bool(true)),
+            Steps.BOOST, refusal = ChargeText::boostRefusal,
+        )
+        if (boostStep[lp.id]?.result is EVText.Step.Result.Applied) {
+            patch(lp.id) { it.copy(boostActive = false, boostExpiresAtMs = null, boostStopReason = "cancelled") }
+        }
+        tryLoadChargers()
+    }
+
+    /**
+     * Core ends a boost when its time is up and says so on no stream, and
+     * a car that charges on by the plan draws as before. So read the
+     * chargers once, just after the earliest boost's time, and the block
+     * goes back to Start with the box's reason. A boost the box still
+     * calls running after its time waits for the next read.
+     */
+    private fun watchBoostEnd() {
+        boostEnd?.cancel()
+        boostEnd = null
+        val wait = boostEndsInMs(points, site.scheduler.nowMs) ?: return
+        boostEnd = site.scheduler.after(wait) { reread() }
+    }
+
+    public fun boostSending(lp: Loadpoint): Boolean = boostStep[lp.id]?.let { !it.settled } ?: false
+
+    /** Swift's `receipt(boost:)`. */
+    public fun boostReceipt(lp: Loadpoint): ReceiptLog? = boostStep[lp.id]?.let { EVText.receipt(it, lp) }
+
+    /** Swift's `outcome(boost:)`. */
+    public fun boostOutcome(lp: Loadpoint): EVText.Outcome? = boostStep[lp.id]?.let { EVText.outcome(it, lp) }
+
+    // Only spare solar
+
+    /**
+     * "Only spare solar" for the car on this charger, where the car view
+     * shows the charger: the session's own choice on a box that keeps cars
+     * (`car.goal.set` with `charger_id`), the charger's on one without.
+     */
+    public suspend fun setSurplusOnly(lp: Loadpoint, on: Boolean): Unit = scope.runToEnd set@{
+        if (surplusSending(lp)) return@set
+        val keeps = cars?.keepsCars == true
+        val op = if (keeps) Contract.OP_CAR_GOAL_SET else Contract.OP_LOADPOINT_SURPLUS_ONLY_SET
+        val args = listOf((if (keeps) "charger_id" else "id") to Cbor.Text(lp.id), "surplus_only" to Cbor.Bool(on))
+        follow(lp.id, EVText.Step.Ask.SurplusOnly(on), op, args, Steps.SURPLUS, refusal = ChargeText::surplusRefusal)
+        val result = surplusStep[lp.id]?.result
+        if (result is EVText.Step.Result.Applied) patch(lp.id) { it.copy(surplusOnly = result.observed?.let { seen -> seen > 0.5 } ?: on) }
+        tryLoadChargers()
+    }
+
+    /** The switch as shown: the choice on its way, else the box's. */
+    public fun surplusOnly(lp: Loadpoint): Boolean {
+        val step = surplusStep[lp.id]
+        val ask = step?.ask
+        if (step != null && !step.settled && ask is EVText.Step.Ask.SurplusOnly) return ask.on
+        return lp.surplusOnly
+    }
+
+    public fun surplusSending(lp: Loadpoint): Boolean = surplusStep[lp.id]?.let { !it.settled } ?: false
+
+    /** Swift's `receipt(surplus:)`. */
+    public fun surplusReceipt(lp: Loadpoint): ReceiptLog? = surplusStep[lp.id]?.let { EVText.receipt(it, lp) }
+
+    /** Swift's `outcome(surplus:)`. */
+    public fun surplusOutcome(lp: Loadpoint): EVText.Outcome? = surplusStep[lp.id]?.let { EVText.outcome(it, lp) }
+
+    /**
+     * One charger as the box confirmed it in a `cmd.result`, until the
+     * next read says the rest.
+     */
+    private fun patch(id: String, change: (Loadpoint) -> Loadpoint) {
+        val s = stamp ?: return
+        val i = s.value.indexOfFirst { it.id == id }
+        if (i < 0) return
+        stamp = s.copy(value = s.value.toMutableList().also { it[i] = change(it[i]) })
     }
 
     /**
@@ -686,25 +868,49 @@ public class LoadpointsModel(
     /** The home a Live Activity and an answer belong to: the site, or the demo's own. */
     public val activityHome: String get() = site.siteId ?: "demo"
 
-    /** Where a command's steps are written: the level's or the charge command's. Swift passes the key path. */
+    /**
+     * Where a command's steps are written: the level's, the charge
+     * command's, the battery's or the solar switch's. Swift passes the key
+     * path.
+     */
     private enum class Steps(val tag: String) {
         LEVEL("level"),
         HOLD("hold"),
+        BOOST("boost"),
+        SURPLUS("surplus"),
     }
 
-    private fun steps(into: Steps): Map<String, EVText.Step> = if (into == Steps.LEVEL) levelStep else holdStep
+    private fun steps(into: Steps): Map<String, EVText.Step> = when (into) {
+        Steps.LEVEL -> levelStep
+        Steps.HOLD -> holdStep
+        Steps.BOOST -> boostStep
+        Steps.SURPLUS -> surplusStep
+    }
 
     private fun setStep(into: Steps, id: String, step: EVText.Step?) {
         val now = steps(into)
         val next = if (step == null) now - id else now + (id to step)
-        if (into == Steps.LEVEL) levelStep = next else holdStep = next
+        when (into) {
+            Steps.LEVEL -> levelStep = next
+            Steps.HOLD -> holdStep = next
+            Steps.BOOST -> boostStep = next
+            Steps.SURPLUS -> surplusStep = next
+        }
     }
 
     /**
      * One command, written into [into] at every stage: sent, received, and
      * what the box did or why not.
      */
-    private suspend fun follow(id: String, ask: EVText.Step.Ask, op: String, args: List<Pair<String, Cbor>>, into: Steps, cmdId: String? = null) {
+    private suspend fun follow(
+        id: String,
+        ask: EVText.Step.Ask,
+        op: String,
+        args: List<Pair<String, Cbor>>,
+        into: Steps,
+        cmdId: String? = null,
+        refusal: (CmdResult) -> String = EVText::refusal,
+    ) {
         val key = "${into.tag} $id"
         clearing[key]?.cancel()
         setStep(into, id, EVText.Step(ask))
@@ -716,8 +922,8 @@ public class LoadpointsModel(
             val outcome = when (r.state) {
                 CmdResult.State.APPLIED -> EVText.Step.Result.Applied(r.observedValue)
                 CmdResult.State.SUPERSEDED -> EVText.Step.Result.Superseded(r.observedValue)
-                CmdResult.State.UNCONFIRMED -> EVText.Step.Result.Unconfirmed(if (r.errorCode == null) null else EVText.refusal(r))
-                CmdResult.State.REJECTED, CmdResult.State.EXPIRED -> EVText.Step.Result.Refused(EVText.refusal(r))
+                CmdResult.State.UNCONFIRMED -> EVText.Step.Result.Unconfirmed(if (r.errorCode == null) null else refusal(r))
+                CmdResult.State.REJECTED, CmdResult.State.EXPIRED -> EVText.Step.Result.Refused(refusal(r))
             }
             steps(into)[id]?.let { setStep(into, id, it.copy(acked = true)) }
             outcome
@@ -921,6 +1127,14 @@ public class LoadpointsModel(
         }
         val details = mutableListOf<String>()
         if (level != null) details += "${AppWords.percent(level.pct)} · ${EVText.originShort(level, zone)}"
+        // A car with the cable out still has its last level, on a box that
+        // keeps cars.
+        val cars = cars
+        if (level == null && cars != null && cars.keepsCars) {
+            val car = cars.ordered.firstOrNull()
+            val l = car?.let { cars.level(it) }
+            if (car != null && l != null) details += "${car.shownName}: ${CarText.percent(l)} · ${CarText.origin(l, site.nowMs, zone)}"
+        }
         val plan = if (!holds) EVText.plan(lp, windows[lp.id] ?: lp.planWindows, site.nowMs, zone) else null
         if (plan != null) {
             details += plan
@@ -1030,9 +1244,22 @@ public class LoadpointsModel(
                 EVText.Step.Ask.ChargeNow -> drawing
                 EVText.Step.Ask.Pause -> !drawing
                 EVText.Step.Ask.Resume -> drawing == planCharges
-                is EVText.Step.Ask.Level -> false
+                is EVText.Step.Ask.Level, is EVText.Step.Ask.SurplusOnly, is EVText.Step.Ask.Boost -> false
             }
         }
+
+        /**
+         * How long until the read after the earliest running boost's time,
+         * or null when no boost runs or its time and slack have passed.
+         */
+        internal fun boostEndsInMs(points: List<Loadpoint>, nowMs: Double): Double? {
+            val end = points.mapNotNull { if (it.boostActive) it.boostExpiresAtMs else null }.minOrNull() ?: return null
+            val wait = end + BOOST_END_SLACK_MS - nowMs
+            return if (wait > 0) wait else null
+        }
+
+        /** Core checks a lease each control tick, so give it a few seconds. */
+        internal const val BOOST_END_SLACK_MS: Double = 3_000.0
 
         public fun goalText(save: GoalSave): String = when (save) {
             GoalSave.Saving -> AppWords.text("Saving the goal…")

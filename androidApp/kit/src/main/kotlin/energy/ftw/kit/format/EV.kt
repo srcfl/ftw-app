@@ -1013,6 +1013,19 @@ public object EVText {
             public data object Pause : Ask
 
             public data object Resume : Ask
+
+            /** The car's "Only spare solar", on or off. */
+            public data class SurplusOnly(val on: Boolean) : Ask
+
+            /** The home battery's help for the car, started or stopped. */
+            public data class Boost(val on: Boolean) : Ask
+
+            /** Whether lane 0 can show it done: the car drawing or still. */
+            public val measurable: Boolean
+                get() = when (this) {
+                    ChargeNow, Pause, Resume -> true
+                    is Level, is SurplusOnly, is Boost -> false
+                }
         }
 
         public sealed interface Result {
@@ -1086,11 +1099,12 @@ public object EVText {
      * The receipt log for one command: SENT at once, ACCEPTED on the box's
      * `cmd.ack`, MEASURED once lane 0 shows the car doing what was asked,
      * CONFIRMED on `cmd.result`. A refusal, or a change that came first,
-     * takes the last slot with the reason. A level has no MEASURED.
+     * takes the last slot with the reason. A level, the solar switch and
+     * the battery have no MEASURED.
      */
     public fun receipt(step: Step, lp: Loadpoint?): ReceiptLog {
         var r = ReceiptLog(accepted = step.acked, measured = step.measured)
-        if (step.ask is Step.Ask.Level) r = r.copy(slots = listOf(ReceiptLog.Slot.SENT, ReceiptLog.Slot.ACCEPTED, ReceiptLog.Slot.CONFIRMED))
+        if (!step.ask.measurable) r = r.copy(slots = listOf(ReceiptLog.Slot.SENT, ReceiptLog.Slot.ACCEPTED, ReceiptLog.Slot.CONFIRMED))
         when (val result = step.result) {
             is Step.Result.Applied -> r = r.copy(confirmed = true)
             is Step.Result.Refused -> r = r.copy(refused = result.reason)
@@ -1104,6 +1118,7 @@ public object EVText {
         val result = step.result
         if (result is Step.Result.Refused) return result.reason
         return when (val ask = step.ask) {
+            is Step.Ask.SurplusOnly, is Step.Ask.Boost -> ChargeText.outcomeText(step, lp)
             is Step.Ask.Level -> {
                 val pct = AppWords.percent(ask.pct)
                 when (result) {

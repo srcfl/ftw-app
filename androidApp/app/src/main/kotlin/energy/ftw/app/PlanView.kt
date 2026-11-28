@@ -67,6 +67,8 @@ import energy.ftw.kit.format.ControlWords
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Loadpoint
 import energy.ftw.kit.state.AppModel
+import energy.ftw.app.now.NowCarRowShape
+import energy.ftw.kit.state.EnergyNode
 import energy.ftw.kit.state.FlowPlan
 import energy.ftw.kit.state.HomeModels
 import energy.ftw.kit.state.ModeModel
@@ -115,7 +117,6 @@ internal fun PlanView(
     var style by remember { mutableStateOf(PlanStyle.stored(context)) }
     var choosingMode by rememberSaveable { mutableStateOf(false) }
     var holds by remember { mutableStateOf(false) }
-    val view = LocalView.current
     DisposableEffect(home) {
         // The forecast gives the dial its sky: the same read the sun's and
         // the home's views make.
@@ -131,13 +132,7 @@ internal fun PlanView(
     }
     // A command answers once, when the box says what it did: here, so it
     // plays with the mode sheet open or closed, and only here.
-    val tone = models.mode.outcome?.tone
-    val heard = remember { HeardTone() }
-    LaunchedEffect(tone) {
-        if (heard.started && tone != heard.last) ModeFeedback.play(view, tone)
-        heard.started = true
-        heard.last = tone
-    }
+    OutcomeHaptic(models.mode.outcome?.tone)
     Column(Modifier.fillMaxSize().background(Theme.ground)) {
         HomeBar(app, home, PlanGlance.title, back = back, actions = {
             StylePicker(style) { next ->
@@ -161,12 +156,6 @@ internal fun PlanView(
         }
     }
     if (choosingMode) ModeSheet(models.mode, models.planShare) { choosingMode = false }
-}
-
-/** The last outcome a haptic answered, so a screen that opens on one plays nothing. */
-private class HeardTone {
-    var started = false
-    var last: EVText.Outcome.Tone? = null
 }
 
 /** How far under the bar the page's content starts, in dp. */
@@ -295,7 +284,7 @@ private fun PlanBody(
         PlanTop(
             column = page.second - StripPlace.FOOT,
             least = FlowPlan.least(nodes),
-            car = null,
+            hasCar = nodes.contains(EnergyNode.CAR),
             dial = { side -> PlanDialCard(dial, grey = moment.isGrey, fade = DialFade.make(models.planShare.before, dial, minute), lit = lit, side = side.dp, holds = holds) },
             strip = stripView,
         )
@@ -332,15 +321,14 @@ private const val ACCESSIBILITY = 1.6f
  * place, and the dial centred in the room over it ([StripPlace]). It ends
  * where Now's strip ends, so what follows starts under the fold. Where the
  * room over the strip holds no dial worth the name, the dial stands at its
- * own size over the strip and the page scrolls. [car] is the height of
- * Now's car row where the home has one: the car's row comes to Now with
- * the car view's port, and both screens read it from there.
+ * own size over the strip and the page scrolls. Where the home has a car,
+ * Now's car row stands over the strip, and the plan measures it as Now's.
  */
 @Composable
-private fun PlanTop(column: Double, least: Double, car: Double?, dial: @Composable (Double) -> Unit, strip: @Composable (Double) -> Unit) {
+private fun PlanTop(column: Double, least: Double, hasCar: Boolean, dial: @Composable (Double) -> Unit, strip: @Composable (Double) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = maxWidth.value.toDouble()
-        WithStripShape { shape -> PlanTopParts(width, column, least, car, shape, dial, strip) }
+        WithStripShape(hasCar = hasCar) { shape, car -> PlanTopParts(width, column, least, car, shape, dial, strip) }
     }
 }
 
@@ -365,15 +353,19 @@ private fun PlanTopParts(width: Double, column: Double, least: Double, car: Doub
 
 /**
  * Lays out [content] with the strip's least height at this width, in dp,
- * measured in the same pass ([PlanStripShape]), so the first frame already
- * has the strip's place and nothing moves after it.
+ * and Now's car row's where [hasCar], measured in the same pass
+ * ([PlanStripShape], [NowCarRowShape]), so the first frame already has the
+ * strip's place and nothing moves after it.
  */
 @Composable
-internal fun WithStripShape(modifier: Modifier = Modifier, content: @Composable (Double) -> Unit) {
+internal fun WithStripShape(modifier: Modifier = Modifier, hasCar: Boolean, content: @Composable (strip: Double, car: Double?) -> Unit) {
     SubcomposeLayout(modifier) { constraints ->
-        val shape = subcompose("shape") { PlanStripShape() }.maxOfOrNull { it.measure(Constraints(maxWidth = constraints.maxWidth)).height } ?: 0
+        val loose = Constraints(maxWidth = constraints.maxWidth)
+        val shape = subcompose("shape") { PlanStripShape() }.maxOfOrNull { it.measure(loose).height } ?: 0
         val strip = shape / density.toDouble()
-        val placeables = subcompose("content") { content(strip) }.map { it.measure(constraints) }
+        // Now's car row, where the home has a car: Plan measures it as Now's.
+        val car = if (hasCar) (subcompose("car") { NowCarRowShape() }.maxOfOrNull { it.measure(loose).height } ?: 0) / density.toDouble() else null
+        val placeables = subcompose("content") { content(strip, car) }.map { it.measure(constraints) }
         val w = if (constraints.hasBoundedWidth) constraints.maxWidth else placeables.maxOfOrNull { it.width } ?: 0
         val h = placeables.maxOfOrNull { it.height } ?: 0
         layout(w, h) { placeables.forEach { it.place(0, 0) } }

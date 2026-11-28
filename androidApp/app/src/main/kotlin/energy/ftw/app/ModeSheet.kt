@@ -1,7 +1,5 @@
 package energy.ftw.app
 
-import android.view.HapticFeedbackConstants
-import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,7 +43,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import energy.ftw.charts.Theme
-import energy.ftw.kit.format.EVText
 import energy.ftw.kit.state.ModeModel
 import energy.ftw.kit.state.ModeWords
 import energy.ftw.kit.state.NodeWords
@@ -204,8 +201,8 @@ private fun Choice(mode: ModeModel, title: String, help: String, selected: Boole
             if (help.isNotEmpty()) Text(help, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = Theme.ink2)
         }
         val symbol = when {
-            waiting -> Symbol.WAITING
-            selected -> Symbol.CHECK_CIRCLE
+            waiting -> Symbol.DOTTED
+            selected -> Symbol.CHECK_CIRCLE_FILL
             else -> Symbol.CIRCLE
         }
         AnimatedContent(symbol, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "mark") { s ->
@@ -237,17 +234,5 @@ private fun ReceiptBar(mode: ModeModel) {
                 )
             }
         }
-    }
-}
-
-/** The haptic for the box's answer, once, as iPhone's `.success`, `.warning` and `.error`. */
-internal object ModeFeedback {
-    fun play(view: View, tone: EVText.Outcome.Tone?) {
-        val constant = when (tone) {
-            EVText.Outcome.Tone.DONE -> HapticFeedbackConstants.CONFIRM
-            EVText.Outcome.Tone.WARNING, EVText.Outcome.Tone.FAILED -> HapticFeedbackConstants.REJECT
-            else -> return
-        }
-        view.performHapticFeedback(constant)
     }
 }

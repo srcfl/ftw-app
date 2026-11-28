@@ -36,8 +36,7 @@ import kotlinx.coroutines.launch
 
 // AppModel.swift. Left out, each with the step that brings it:
 // - HomeModels: `access` (AccessModel, A7), `savings` (SavingsModel, A5),
-//   `cars` (CarsModel, A4), `gridToday` (GridTodayShare, A9) and `notify`
-//   (NotifyRules, A8). Swift's
+//   `gridToday` (GridTodayShare, A9) and `notify` (NotifyRules, A8). Swift's
 //   `cache: CacheReader?`, the widgets' records the models open on: A9.
 // - AppModel: the watch (`watch`, `WatchAccess`, `watchLink`, Swift's
 //   `watchDefaults`); the support desk (`supportDesk`, `desk`), the demo's
@@ -61,6 +60,9 @@ public class HomeModels internal constructor(public val site: SiteModel, scope: 
     public val status: StatusWatch = StatusWatch(site, scope)
     public val charging: ChargingWatch = ChargingWatch(site, scope)
     public val loadpoints: LoadpointsModel = LoadpointsModel(site, scope, charging)
+
+    /** The owner's cars, from a box that keeps them apart from chargers. */
+    public val cars: CarsModel = CarsModel(site, loadpoints, scope)
 
     /** The plan, the mode and the sources, for Now, the plan and the nodes. */
     public val nodes: NodeModels = NodeModels(site, loadpoints, prices, scope)

@@ -12,7 +12,8 @@ import energy.ftw.shared.Words
  * ```
  * adb shell am start -n energy.ftw.app/.MainActivity \
  *   --es appearance light --es language sv --ez demo true --ez demoCache true --ei demoQuiet 8 \
- *   --es tab home --es about LICENSE --ez openVersion true --es demoUpdate fails
+ *   --es tab home --es about LICENSE --ez openVersion true --es demoUpdate fails \
+ *   --es demoCar charging --es demoCars two
  * ```
  *
  * Every extra is optional; without them the app opens in the look kept on
@@ -20,7 +21,7 @@ import energy.ftw.shared.Words
  * home paired on this phone, or on pairing when there is none.
  *
  * None of them points the app at a server or a key: two change the look,
- * three open a screen, one opens the simulated home and three change only
+ * three open a screen, one opens the simulated home and five change only
  * it. So unlike
  * the iPhone, which reads its `-FTWDemo…`, `-FTWTab` and `-FTWAbout`
  * arguments in a debug build alone, a release build reads them too, and
@@ -46,7 +47,7 @@ data class LaunchOptions(
     val demoQuiet: Double? = null,
     /**
      * As `-FTWTab`: the tab and screen a home opens on, by the iPhone's
-     * names ("plan", "history", "home", "version").
+     * names ("plan", "history", "home", "version", "car", "cars").
      */
     val tab: String? = null,
     /**
@@ -58,6 +59,10 @@ data class LaunchOptions(
     val openVersion: Boolean = false,
     /** As `-FTWDemoUpdate`: what the simulated box's updater knows ("fails", "docker" and the rest). */
     val demoUpdate: String? = null,
+    /** As `-FTWDemoCar`: the car situation the simulated home opens in ("charging", "unplugged" and the rest). */
+    val demoCar: String? = null,
+    /** As `-FTWDemoCars`: the simulated box's cars ("two", "away", "asking", "old"); one car when not set. */
+    val demoCars: String? = null,
     /**
      * A debug build only: the chart gallery instead of the app, with the
      * finger held still ("slot", "span"), driven ("auto") or off ("on").
@@ -72,8 +77,8 @@ data class LaunchOptions(
     /** Whether to draw dark, given whether the phone is dark now and the look kept on it. */
     fun dark(systemDark: Boolean, kept: Appearance = Appearance.STANDARD): Boolean = (appearance ?: kept).dark(systemDark)
 
-    /** The simulated home's options: [demoQuiet] and [demoUpdate] map into them so far. */
-    val demo: DemoOptions get() = DemoOptions(quiet = demoQuiet, update = demoUpdate)
+    /** The simulated home's options: [demoQuiet], [demoUpdate], [demoCar] and [demoCars] map into them so far. */
+    val demo: DemoOptions get() = DemoOptions(quiet = demoQuiet, update = demoUpdate, car = demoCar, cars = demoCars)
 
     companion object {
         const val APPEARANCE: String = "appearance"
@@ -85,6 +90,8 @@ data class LaunchOptions(
         const val ABOUT: String = "about"
         const val OPEN_VERSION: String = "openVersion"
         const val DEMO_UPDATE: String = "demoUpdate"
+        const val DEMO_CAR: String = "demoCar"
+        const val DEMO_CARS: String = "demoCars"
         const val CHART_GALLERY: String = "chartGallery"
         const val SHEET: String = "sheet"
         const val PLAN_STYLE: String = "planStyle"
@@ -108,6 +115,8 @@ data class LaunchOptions(
             about = (extra(ABOUT) as? String)?.trim(),
             openVersion = yes(extra(OPEN_VERSION)),
             demoUpdate = (extra(DEMO_UPDATE) as? String)?.trim(),
+            demoCar = (extra(DEMO_CAR) as? String)?.trim(),
+            demoCars = (extra(DEMO_CARS) as? String)?.trim(),
             chartGallery = text(extra(CHART_GALLERY)),
             sheet = text(extra(SHEET)),
             planStyle = text(extra(PLAN_STYLE)),
