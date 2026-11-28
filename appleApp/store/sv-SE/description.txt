@@ -36,7 +36,7 @@ NOTISER
 
 INTEGRITET
 • Inget konto och inget lösenord. Skanna parkopplingskoden som boxen visar och bekräfta med en lösenordsnyckel.
-• Boxen behåller historiken och bestämmer. FTW Cloud bär appens anslutning till boxen, krypterad hela vägen. En läsbar kopia, för snabbare vyer och notiser, är av tills du slår på den.
+• Boxen behåller historiken och bestämmer. FTW Cloud bär appens anslutning till boxen, krypterad hela vägen. Medan FTW Cloud är på skickar boxen också en läsbar kopia av hemmet dit, för snabbare vyer, widgetar och notiser. Vill du stoppa kopian stänger du av FTW Cloud i appen eller på boxen.
 • FTW Clouds villkor omfattar projektstatistik. Integritetspolicyn säger vad som sparas och hur länge.
 • Ingen reklam och ingen spårning mellan appar.
 

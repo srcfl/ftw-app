@@ -268,7 +268,9 @@ ftw-web and FTW's SUPPORT.md link to. No phone number is published.
 ### 4. App Privacy
 
 The old M1 answer, “Data Not Collected”, does not cover FTW Cloud.
-Cloud holds a readable home copy, home and phone identifiers and push tokens.
+While FTW Cloud is on, it holds a readable home copy, home and phone identifiers
+and push tokens. Pairing turns Cloud on, and the copy has no switch of its own:
+turning Cloud off is the only way to stop it.
 The versioned statistics scope adds rounded energy and configured capacities.
 Collection of those hourly reports still waits for the signed privacy review.
 
