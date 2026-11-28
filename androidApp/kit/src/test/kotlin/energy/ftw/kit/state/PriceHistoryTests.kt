@@ -10,6 +10,7 @@ import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.support.ManualScheduler
 import energy.ftw.shared.Words.Language
+import energy.ftw.shared.charts.ZoneClock
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -19,6 +20,7 @@ import kotlin.io.path.createTempDirectory
 import kotlin.math.min
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -28,9 +30,8 @@ import kotlin.test.assertTrue
  * record: a day it has nothing for stays a hole. The twin of
  * PriceHistoryTests.swift.
  *
- * Three tests leave out lines, each marked where it stood: how History's
- * price row reads a day (`PriceModel.day`, which takes `PriceDay` and
- * `ZoneClock`: A5) and the widgets' record (`CacheReader`, A9).
+ * Two tests leave out lines, each marked where it stood: the widgets'
+ * record (`CacheReader`, A9).
  */
 class PriceHistoryTests {
     private val scheduler = ManualScheduler(nowMs = CarTextTests.t)
@@ -74,8 +75,9 @@ class PriceHistoryTests {
         assertEquals(midnight, window.value.fromMs)
         assertNull(prices.past)
         assertTrue(prices.slots(fromMs = midnight - 86_400_000, toMs = midnight).isEmpty())
-        // Left out (A5): the day behind is not `known` to History's row,
-        // and today, in the window ahead, is.
+        val clock = ZoneClock.of(zone)
+        assertFalse(prices.day(fromMs = midnight - 86_400_000, toMs = midnight, clock = clock).known)
+        assertTrue(prices.day(fromMs = midnight, toMs = midnight + 86_400_000, clock = clock).known)
         // Left out (A9): the widgets' record starts at today's midnight.
     }
 
@@ -106,8 +108,15 @@ class PriceHistoryTests {
         for (i in 1 until slots.size) {
             assertEquals(slots[i].startMs, slots[i - 1].startMs + slots[i - 1].durationMs)
         }
-        // Left out (A5): History's row reads each day behind on its own,
-        // known, covered whole, 96 bars and no note.
+
+        // The row reads each day behind on its own.
+        for (back in 1..2) {
+            val day = prices.day(fromMs = midnight - back * 86_400_000.0, toMs = midnight - (back - 1) * 86_400_000.0, clock = ZoneClock.of(zone))
+            assertTrue(day.known, "day $back back")
+            assertEquals(1.0, day.covered)
+            assertEquals(96, day.bars.size)
+            assertNull(day.note)
+        }
     }
 
     /**
@@ -184,7 +193,8 @@ class PriceHistoryTests {
     @Test
     fun theDaysBehindArePaintedFromThePhoneOnTheNextLaunch() = runTest {
         val directory: File = createTempDirectory("ftw-price-past-").toFile()
-        val first = site(SealedFiles(directory, store))
+        val sealed = SealedFiles(directory, store)
+        val first = site(sealed)
         val prices = PriceModel(first, backgroundScope, zone)
         first.connect(LoopbackCarrier(box(), scheduler))
         prices.activate()
@@ -192,6 +202,10 @@ class PriceHistoryTests {
         run(3_000.0)
         assertNotNull(prices.past)
         first.persistNow(wait = true)
+        // A file already queued off this thread is skipped by the waited
+        // write as unchanged and may not have landed (the fault HANDOVER.md
+        // names in `SealedFiles.write`): let it land, as `KeptHome.drain`.
+        sealed.writeLater("drain", ByteArray(0))?.get()
 
         // A second launch, nothing on the wire.
         val next = site(SealedFiles(directory, store))
@@ -199,6 +213,6 @@ class PriceHistoryTests {
         val kept = assertNotNull(opened.past)
         assertEquals(StampOrigin.CACHE, kept.origin)
         assertEquals(midnight - PriceModel.PAST_MS, kept.value.fromMs)
-        // Left out (A5): History's row reads yesterday as known.
+        assertTrue(opened.day(fromMs = midnight - 86_400_000, toMs = midnight, clock = ZoneClock.of(zone)).known)
     }
 }

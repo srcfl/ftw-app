@@ -16,8 +16,8 @@ import kotlin.test.assertTrue
  * The twin of CloudTilesTests.swift. The store's own tests
  * (`theStoreKeepsTheBoxsOrder`, the store half of
  * `aLaterClosedTileReplacesTheFirst`) are `:kit`'s CloudTileStoreTests;
- * `theHistoryAsksForTheTilesSeries` reads `:kit`'s HistoryModel and comes
- * with that port.
+ * `theHistoryAsksForTheTilesSeries` reads `:kit`'s HistoryModel and is
+ * `CloudTilesHistoryTests` in :kit.
  */
 class CloudTilesTests {
     @Test

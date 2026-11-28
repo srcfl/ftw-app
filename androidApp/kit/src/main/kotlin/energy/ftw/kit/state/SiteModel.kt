@@ -143,7 +143,7 @@ public class SiteModel(
      * misses a beat now and then; FTW Cloud's copy sends on change and a
      * heartbeat at least every H.
      */
-    public var readingGapMs: Double = LIVE_TRACE_GAP_MS
+    public var readingGapMs: Double = LiveTrace.GAP_MS
         private set
 
     public var documentVisible: Boolean by mutableStateOf(true)
@@ -722,8 +722,8 @@ public class SiteModel(
      * and a margin.
      */
     private fun readingGap(from: ReadingSource): Double = when (from) {
-        ReadingSource.RELAY -> LIVE_TRACE_GAP_MS * (if (documentVisible) 1 else 5)
-        ReadingSource.CLOUD -> max(LIVE_TRACE_GAP_MS, 2 * (cloudView?.heartbeatMs ?: 15_000L).toDouble() + 500)
+        ReadingSource.RELAY -> LiveTrace.GAP_MS * (if (documentVisible) 1 else 5)
+        ReadingSource.CLOUD -> max(LiveTrace.GAP_MS, 2 * (cloudView?.heartbeatMs ?: 15_000L).toDouble() + 500)
     }
 
     // The clock
@@ -1503,11 +1503,6 @@ public class SiteModel(
         /** One display frame: what arrives within it is drawn together. */
         internal const val COALESCE_MS: Double = 16.0
 
-        /**
-         * `LiveTrace.gapMs`: a silence the live trace joins. The live trace
-         * comes with history (A5) and takes this with it.
-         */
-        internal const val LIVE_TRACE_GAP_MS: Double = 3_500.0
 
         /** The box session's own carriers, over Noise: where rule U is learned. */
         private val NOISE_CARRIERS = setOf(CarrierKind.RELAY, CarrierKind.TUNNEL, CarrierKind.WEBRTC)
