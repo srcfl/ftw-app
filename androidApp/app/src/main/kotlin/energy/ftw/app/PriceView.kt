@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -242,11 +243,12 @@ private fun PricePage(
         // The chart stays whether the window is priced or not: it is what
         // the finger moves through time, so a window with no prices can
         // still be dragged out of.
-        Box(
+        // What the rest leaves, up to 0.55 of the screen; what is left after
+        // that sits between the chart and the lines under it.
+        Box(Modifier.fillMaxWidth().padding(top = 16.dp).then(if (chartMax != null) Modifier.weight(1f) else Modifier)) { Box(
             Modifier
                 .fillMaxWidth()
-                .padding(top = 16.dp)
-                .then(if (chartMax != null) Modifier.heightIn(min = 240.dp, max = chartMax.dp).weight(1f, fill = false) else Modifier.height(240.dp))
+                .then(if (chartMax != null) Modifier.heightIn(min = 240.dp, max = chartMax.dp).fillMaxHeight() else Modifier.height(240.dp))
                 .semantics {
                     contentDescription = L("Electricity price")
                     stateDescription = chart.cheapestText
@@ -265,8 +267,7 @@ private fun PricePage(
                     modifier = Modifier.align(Alignment.Center).padding(horizontal = 28.dp),
                 )
             }
-        }
-        if (chartMax != null) Spacer(Modifier.weight(0.0001f))
+        } }
         if (!chart.isEmpty) PlanAtThesePrices(chart, " " + PriceUnits.unit(currency).label.uppercase(), Modifier.padding(top = 16.dp))
     }
 }

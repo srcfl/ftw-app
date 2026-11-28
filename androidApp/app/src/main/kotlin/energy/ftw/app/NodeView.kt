@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import energy.ftw.app.now.NodeLook
 import energy.ftw.app.now.RollingText
 import energy.ftw.app.now.TextCap
 import energy.ftw.charts.ScrubModel
@@ -136,17 +137,21 @@ internal fun NodeView(app: AppModel, home: HomeModels, node: EnergyNode, open: (
             TextCap(2f) { NodeHero(home, node, scrub, text, modifier = Modifier.padding(horizontal = 20.dp)) }
             // Series choices keep their room while time moves.
             SeriesChips(node, NodeViewRules.chartable(node), series, { series = it }, Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .then(if (chartMax != null) Modifier.weight(1f, fill = false).heightIn(min = 200.dp, max = chartMax) else Modifier.height(200.dp))
-                    .padding(horizontal = 4.dp),
-            ) {
-                // A tap opens it on the whole screen; the chart's own layer tells a tap from a scrub.
-                TimelineChartArea(home, node, scrub, window, { window = it }, series, text, Modifier.fillMaxSize(), onTap = { enlarged = true })
-                EnlargeButton(scrub, Modifier.align(Alignment.TopEnd)) { enlarged = true }
+            // On the fixed page the chart takes the height the rest leaves,
+            // from 200 dp up to half the screen; what is left after that
+            // sits between the chart and the lines under it, never at the foot.
+            Box(Modifier.fillMaxWidth().then(if (chartMax != null) Modifier.weight(1f) else Modifier)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .then(if (chartMax != null) Modifier.heightIn(min = 200.dp, max = chartMax).fillMaxHeight() else Modifier.height(200.dp))
+                        .padding(horizontal = 4.dp),
+                ) {
+                    // A tap opens it on the whole screen; the chart's own layer tells a tap from a scrub.
+                    TimelineChartArea(home, node, scrub, window, { window = it }, series, text, Modifier.fillMaxSize(), onTap = { enlarged = true })
+                    EnlargeButton(scrub, Modifier.align(Alignment.TopEnd)) { enlarged = true }
+                }
             }
-            if (chartMax != null) Spacer(Modifier.weight(0.0001f))
             Column {
                 TimelineControls(home, node, window, { window = it }, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp))
                 when (node) {
@@ -216,7 +221,7 @@ private fun SecondFact(home: HomeModels, node: EnergyNode, reading: NodeReading?
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         when (node) {
             EnergyNode.BATTERY -> reading?.levelPct?.let { pct ->
-                LevelRing(pct, Theme.stores, lit = live, thickness = 6.dp, glows = true, modifier = Modifier.size(ringSize)) {
+                LevelRing(pct, NodeLook.hue(reading, Theme.palette), lit = live, thickness = 6.dp, glows = true, modifier = Modifier.size(ringSize)) {
                     Text(AppWords.percent(pct), style = Theme.figure(22.sp), color = if (live) Theme.ink else Theme.ink3, maxLines = 1)
                 }
             }
@@ -297,7 +302,7 @@ private fun CarFact(home: HomeModels, ringSize: androidx.compose.ui.unit.Dp) {
     LevelRing(pct, Theme.car, lit = lit, thickness = 6.dp, goalPct = goal, glows = false, modifier = Modifier.size(ringSize)) {
         Text(text, style = Theme.figure(22.sp), color = if (lit) Theme.ink else Theme.ink3, maxLines = 1)
     }
-    Text(line, style = Type.footnote, color = Theme.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 170.dp))
+    Text(line, style = Type.footnote, color = Theme.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
 }
 
 /** The home's power by source, as one 4 pt bar: sun, battery, grid. */

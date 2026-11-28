@@ -75,6 +75,7 @@ import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.TimelineLabel
 import energy.ftw.kit.state.DayWords
 import energy.ftw.kit.state.EnergyNode
+import energy.ftw.kit.state.HistoryModel
 import energy.ftw.kit.state.HomeModels
 import energy.ftw.kit.state.LiveTrace
 import energy.ftw.kit.state.NodeWords
@@ -157,9 +158,13 @@ internal fun TimelineChartArea(
     val clock = clockHere
     val nowMs = site.nowMs
     val shownWindow = if (interacting) window else window.following(nowMs, clock)
-    // Each reading moves the trace's revision: the inputs are made again.
+    // Each reading moves the trace's revision: the inputs are made again,
+    // once per reading and never per frame of a drag, since they hold the
+    // whole stored past and the picture cuts the window from it. Only the
+    // stand-in for history not here yet follows the window.
     val revision = home.nodes.live.revision
-    val inputs = remember(revision, nowMs, shownWindow, series, home.nodes.history.frame, home.nodes.carEnergy.hours, home.nodes.history.loaded) {
+    val waiting = !home.nodes.history.loaded && home.nodes.history.problem == null
+    val inputs = remember(revision, nowMs, series, home.nodes.history.frame, home.nodes.carEnergy.hours, home.nodes.history.loaded, if (waiting) shownWindow else null) {
         timelineInputs(home, series, shownWindow, nowMs)
     }
     val looks = series.associate { it.raw to NodeChartLook.look(it) }
@@ -248,7 +253,7 @@ private fun timelineInputs(home: HomeModels, series: List<EnergyNode>, shownWind
         val points = home.nodes.live.samples(n, sinceMs = nowMs - LiveTrace.WINDOW_MS)
         val period = LiveSeries.period(points) ?: 1_000.0
         val step = if (n == EnergyNode.CAR) 3_600_000.0 else (history.frame?.stepMs ?: 300_000.0)
-        var samples = NodeHistory.samples(n, home, fromMs = shownWindow.fromMs - 3_600_000)
+        var samples = NodeHistory.samples(n, home, fromMs = min(shownWindow.fromMs, nowMs - HistoryModel.SPAN_MS) - 3_600_000)
         if (samples.isEmpty() && n != EnergyNode.CAR && !history.loaded && history.problem == null) {
             val first = floor(shownWindow.fromMs / 300_000) * 300_000
             val until = min(shownWindow.toMs, nowMs)

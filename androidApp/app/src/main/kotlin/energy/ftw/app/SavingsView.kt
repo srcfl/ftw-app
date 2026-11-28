@@ -104,7 +104,7 @@ internal fun SavingsView(home: HomeModels) {
             SavingsReadout(glance, scrub, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).redacted(hidden))
             Box(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)
-                    .then(if (large) Modifier.height(220.dp) else Modifier.weight(1f, fill = false).heightIn(min = 170.dp, max = 340.dp)),
+                    .then(if (large) Modifier.height(220.dp) else Modifier.weight(1f).heightIn(min = 170.dp, max = 340.dp)),
             ) {
                 SavingsBarsChart(glance.chart, scrub, Modifier.fillMaxSize().redacted(hidden))
             }
@@ -127,15 +127,12 @@ internal fun SavingsView(home: HomeModels) {
                     )
                 }
             }
-            if (!large) Spacer(Modifier.weight(0.0001f))
-            Text(
-                glance.footer,
-                style = Theme.mono(10.sp).copy(letterSpacing = 0.5.sp),
-                color = Theme.ink3,
-                maxLines = 2,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp).testTag("savings.footer"),
-            )
+            // The foot's room, held so the picker stays over it.
+            if (!large) Spacer(Modifier.height(48.dp))
+            if (large) SavingsFoot(glance.footer, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp))
         }
+        // At the foot of the fixed page; what is left sits between it and the picker.
+        if (!large) SavingsFoot(glance.footer, Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 8.dp))
     }
 }
 
@@ -286,4 +283,10 @@ internal data class SavingsBarsDrawing(val chart: SavingsChart, val frame: Chart
 
         fun frame(axis: Double, tag: Double): ChartFrame = ChartFrame(top = tag * 1.35 + 8, bottom = 8 + axis * 1.35, trailing = axis * 4.4)
     }
+}
+
+/** `AS OF 14:32`, or `SAVED ON THIS PHONE · AS OF TUE 23:10`. */
+@Composable
+private fun SavingsFoot(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = Theme.mono(10.sp).copy(letterSpacing = 0.5.sp), color = Theme.ink3, maxLines = 2, modifier = modifier.testTag("savings.footer"))
 }
