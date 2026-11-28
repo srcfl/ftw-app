@@ -151,7 +151,7 @@ public object NodeWords {
         "This box needs a newer version of the app. Update the app, then scan again." to
             "Boxen behöver en nyare version av appen. Uppdatera appen och skanna sedan igen.",
         "This box needs a software update before it can pair. On the box's page open More → Version and choose Update FTW, or in Home Assistant open Settings → Updates. Then scan again." to
-            "Boxen behöver en programuppdatering innan den kan parkopplas. Öppna More → Version på boxens sida och välj ”Update FTW”, eller öppna Settings → Updates i Home Assistant. Skanna sedan igen.",
+            "Boxen behöver en programuppdatering innan den kan parkopplas. Öppna More → Version på boxens sida och välj ”Update FTW”, eller öppna Inställningar → Uppdateringar i Home Assistant. Skanna sedan igen.",
         // The camera, as the iPhone asks for it (NSCameraUsageDescription)
         // and as its scanner words a refusal. The iPhone has no Swedish for
         // either yet; these are Android's.

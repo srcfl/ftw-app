@@ -142,6 +142,10 @@ struct IdentityVectors: Decodable {
             #expect(throws: EnrollmentError(code: "E_QR_VERSION", message: "payload version v1", help: EnrollmentError.boxTooOld)) {
                 _ = try Enrollment.parse(scanned: url.replacingOccurrences(of: "#v2.", with: "#v1."))
             }
+            // Home Assistant speaks Swedish too; the box's page does not.
+            let old = EnrollmentError(code: "E", message: "", help: EnrollmentError.boxTooOld).help
+            #expect(old.contains("Öppna More → Version på boxens sida och välj \u{201D}Update FTW\u{201D}"))
+            #expect(old.contains("öppna Inställningar → Uppdateringar i Home Assistant"))
             for english in [EnrollmentError.boxTooOld, EnrollmentError.appTooOld, EnrollmentError.wrongCode, EnrollmentError.scanAgain] {
                 let e = EnrollmentError(code: "E", message: "", help: english)
                 #expect(e.help != english, "no Swedish for \"\(english)\"")

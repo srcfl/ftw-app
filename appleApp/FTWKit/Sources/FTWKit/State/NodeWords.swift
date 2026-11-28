@@ -423,7 +423,7 @@ public enum NodeWords {
         "That code did not read cleanly. Hold the phone steady and scan it again.": "Koden lästes inte in ordentligt. Håll telefonen stilla och skanna igen.",
         "That is not an FTW pairing code. On the box's page, open Settings → FTW app, choose Show pairing code and scan the QR shown there.": "Det är ingen FTW-kod för parkoppling. Öppna Settings → FTW app på boxens sida, välj ”Show pairing code” och skanna QR-koden som visas där.",
         "This box needs a newer version of the app. Update the app, then scan again.": "Boxen behöver en nyare version av appen. Uppdatera appen och skanna sedan igen.",
-        "This box needs a software update before it can pair. On the box's page open More → Version and choose Update FTW, or in Home Assistant open Settings → Updates. Then scan again.": "Boxen behöver en programuppdatering innan den kan parkopplas. Öppna More → Version på boxens sida och välj ”Update FTW”, eller öppna Settings → Updates i Home Assistant. Skanna sedan igen.",
+        "This box needs a software update before it can pair. On the box's page open More → Version and choose Update FTW, or in Home Assistant open Settings → Updates. Then scan again.": "Boxen behöver en programuppdatering innan den kan parkopplas. Öppna More → Version på boxens sida och välj ”Update FTW”, eller öppna Inställningar → Uppdateringar i Home Assistant. Skanna sedan igen.",
         "Update in the App Store": "Uppdatera i App Store",
         "That didn't work. Try scanning again.": "Det gick inte. Försök skanna igen.",
         "There is no FTW pairing code in that picture. Try a closer screenshot of the QR.": "Bilden har ingen FTW-kod för parkoppling. Prova en närmare skärmbild av QR-koden.",

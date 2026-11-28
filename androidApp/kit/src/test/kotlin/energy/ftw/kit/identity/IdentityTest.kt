@@ -170,6 +170,10 @@ class EnrollmentTest {
         // The sentences in the app's language.
         AppWords.withLanguage(Language.SV) {
             assertEquals(EnrollmentError("E_QR_VERSION", "payload version v1", EnrollmentError.BOX_TOO_OLD), error(url.replace("#v2.", "#v1.")))
+            // Home Assistant speaks Swedish too; the box's page does not.
+            val old = EnrollmentError("E", "", EnrollmentError.BOX_TOO_OLD).help
+            assertTrue("Öppna More → Version på boxens sida och välj \u201DUpdate FTW\u201D" in old, old)
+            assertTrue("öppna Inställningar → Uppdateringar i Home Assistant" in old, old)
             for (english in listOf(EnrollmentError.BOX_TOO_OLD, EnrollmentError.APP_TOO_OLD, EnrollmentError.WRONG_CODE, EnrollmentError.SCAN_AGAIN)) {
                 assertTrue(EnrollmentError("E", "", english).help != english, "no Swedish for \"$english\"")
             }
