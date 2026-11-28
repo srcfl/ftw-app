@@ -56,8 +56,12 @@ class FakePasskeys(
         private set
     val assertions = mutableListOf<List<String>>()
 
+    /** When set, a registration waits here, as a passkey sheet waits on a person. */
+    var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     override suspend fun register(label: String, userHandle: ByteArray, excludeCredentialIDs: List<String>): PasskeyOutcome {
         registrations += 1
+        gate?.await()
         if (cancel) throw PasskeyCancelled()
         if (fail) throw Primitives.CryptoException("platform failed")
         if (prfOnlyOnAssert) return PasskeyOutcome(credentialID, null, prfEnabled = prf != null)

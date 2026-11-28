@@ -16,8 +16,11 @@ import energy.ftw.kit.store.Defaults
 import energy.ftw.kit.store.SiteList
 import energy.ftw.kit.store.StoredSite
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * Pairing, the first thing anyone sees. Two taps: scan, the fingerprint
@@ -59,6 +62,9 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
         private set
 
     private var codeAttempt = 0L
+
+    /** The one pairing, code or offer at work, which [cancel] stops. */
+    private var work: Job? = null
 
     init {
         // A store that cannot answer, or a record that does not decode,
@@ -224,7 +230,40 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
         app.startDemo()
     }
 
+    /**
+     * Android's own: runs [step] ([pair], [acceptOffer] or [connectCode])
+     * in [scope] as the one piece of work [cancel] stops, so Cancel ends a
+     * passkey sheet and the home does not open behind it. A new step ends
+     * the one before, so a pairing never runs twice. The iPhone starts the
+     * same calls in a `Task` its Cancel does not reach.
+     */
+    public fun start(scope: CoroutineScope, step: suspend PairModel.() -> Unit): Job {
+        work?.cancel()
+        return scope.launch { step() }.also { work = it }
+    }
+
+    /**
+     * Android's own: what a rotation keeps, the step and what was typed.
+     * Never the house password.
+     */
+    public fun saved(): List<String> = listOf(stage.name, boxAddress, code)
+
+    /**
+     * Back after a rotation. A pairing or a demo that was under way ended
+     * with the screen, so the screen starts over from the intro rather than
+     * wait on work that no longer runs.
+     */
+    public fun restore(saved: List<String>) {
+        if (saved.size != 3) return
+        val was = Stage.entries.firstOrNull { it.name == saved[0] } ?: return
+        stage = if (was == Stage.PAIRING || was == Stage.DEMOING) Stage.INTRO else was
+        boxAddress = saved[1]
+        code = saved[2]
+    }
+
     public fun cancel() {
+        work?.cancel()
+        work = null
         codeAttempt += 1
         codeBusy = false
         password = ""

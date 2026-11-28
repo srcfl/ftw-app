@@ -37,6 +37,7 @@ import energy.ftw.wire.crypto.Primitives
 import energy.ftw.wire.protocol.ApiMethod
 import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.support.randomBytes
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -257,6 +258,83 @@ class ShellTests {
         val site = assertNotNull(app.site)
         assertFalse(consent.shouldAsk(site))
         assertFalse(CloudConsent(world.defaults).shouldAsk(site))
+    }
+
+    /**
+     * Cancel while the passkey sheet is up ends the pairing: nothing is
+     * kept and no home opens when the sheet would have answered. The
+     * iPhone's Cancel does not reach its pairing `Task`.
+     */
+    @Test
+    fun cancelStopsAPairingInFlight() = runTest {
+        val world = World(this)
+        val gate = CompletableDeferred<Unit>()
+        world.passkeys.gate = gate
+        val app = world.app()
+        app.launch()
+        val pair = PairModel(app, MemoryDefaults())
+        val url = world.pairingURL
+        pair.start(backgroundScope) { pair(url) }
+        world.run(100.0)
+        assertEquals(PairModel.Stage.PAIRING, pair.stage)
+        assertEquals(1, world.passkeys.registrations)
+        pair.cancel()
+        gate.complete(Unit)
+        world.run(1_000.0)
+        assertEquals(PairModel.Stage.INTRO, pair.stage)
+        assertNull(app.home)
+        assertTrue(app.sites.all().isEmpty())
+    }
+
+    /**
+     * A second start ends the first, so a pairing never runs twice: the
+     * one passkey sheet that answers pairs once.
+     */
+    @Test
+    fun aPairingStartedAgainRunsOnce() = runTest {
+        val world = World(this)
+        val gate = CompletableDeferred<Unit>()
+        world.passkeys.gate = gate
+        val app = world.app()
+        app.launch()
+        val pair = PairModel(app, MemoryDefaults())
+        val url = world.pairingURL
+        val first = pair.start(backgroundScope) { pair(url) }
+        world.run(100.0)
+        pair.start(backgroundScope) { pair(url) }
+        world.run(100.0)
+        assertTrue(first.isCancelled)
+        gate.complete(Unit)
+        world.run(1_000.0)
+        assertEquals(2, world.passkeys.registrations)
+        assertEquals(1, app.sites.all().size)
+        assertNotNull(app.home)
+    }
+
+    /**
+     * Android's own: a rotation keeps the step, the address and the code,
+     * never the house password; a pairing under way starts over from the
+     * intro, since its work ended with the screen.
+     */
+    @Test
+    fun aRotationKeepsWhatWasTyped() = runTest {
+        val app = World(this).app()
+        val before = PairModel(app, MemoryDefaults())
+        before.enterCode()
+        before.boxAddress = "10.0.2.2:8080"
+        before.code = "S2YE-9JGQ"
+        before.password = "secret"
+        val saved = before.saved()
+        assertFalse(saved.any { it.contains("secret") })
+        val after = PairModel(app, MemoryDefaults()).apply { restore(saved) }
+        assertEquals(PairModel.Stage.ENTERING_CODE, after.stage)
+        assertEquals("10.0.2.2:8080", after.boxAddress)
+        assertEquals("S2YE-9JGQ", after.code)
+        assertEquals("", after.password)
+        before.stage = PairModel.Stage.PAIRING
+        assertEquals(PairModel.Stage.INTRO, PairModel(app, MemoryDefaults()).apply { restore(before.saved()) }.stage)
+        // Something that is not a saved screen changes nothing.
+        assertEquals(PairModel.Stage.INTRO, PairModel(app, MemoryDefaults()).apply { restore(listOf("nonsense")) }.stage)
     }
 
     /**

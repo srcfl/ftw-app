@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -108,14 +109,19 @@ import kotlin.math.roundToInt
 internal fun PairView(app: AppModel) {
     val context = LocalContext.current
     val activity = LocalActivity.current
-    val model = remember { PairModel(app, PreferencesDefaults.of(context)) }
+    // A rotation keeps the step and what was typed, never the house
+    // password; work under way ends with the old screen (PairModel.restore).
+    val model = rememberSaveable(
+        saver = Saver(save = { it.saved() }, restore = { saved -> PairModel(app, PreferencesDefaults.of(context)).apply { restore(saved) } }),
+    ) { PairModel(app, PreferencesDefaults.of(context)) }
     val scope = rememberCoroutineScope()
-    val pair: (String) -> Unit = { raw -> scope.launch { model.pair(raw) } }
+    // Each pairing runs as the model's one piece of work, which Cancel stops.
+    val pair: (String) -> Unit = { raw -> model.start(scope) { pair(raw) } }
     val picture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
+        model.start(scope) {
             val link = withContext(Dispatchers.Default) { readPicture(context, uri) }
-            if (link != null) model.pair(link) else model.noCodeFound()
+            if (link != null) this.pair(link) else noCodeFound()
         }
     }
     val choosePicture = { picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
@@ -159,7 +165,7 @@ internal fun PairView(app: AppModel) {
                 .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = PAGE),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-        ) { Actions(app, model) { scope.launch { it() } } }
+        ) { Actions(app, model) { step -> model.start(scope, step) } }
     }
 }
 
@@ -354,13 +360,13 @@ private fun Setup(choosePicture: () -> Unit) {
 
 /**
  * The pinned foot: the one prominent action for this step, and its quiet
- * way out. [run] runs a model's suspending action in the screen's scope.
+ * way out. [run] runs a model's suspending step as its one piece of work.
  */
 @Composable
-private fun Actions(app: AppModel, model: PairModel, run: (suspend () -> Unit) -> Unit) {
+private fun Actions(app: AppModel, model: PairModel, run: (suspend PairModel.() -> Unit) -> Unit) {
     when (model.stage) {
         Stage.ENTERING_CODE -> {
-            Prominent(NodeWords.text("Connect"), enabled = !model.codeBusy && model.code.isNotBlank()) { run { model.connectCode() } }
+            Prominent(NodeWords.text("Connect"), enabled = !model.codeBusy && model.code.isNotBlank()) { run { connectCode() } }
             Quiet(NodeWords.text("Cancel"), "pair.cancel", model::cancel)
             TermsNote()
         }
@@ -371,7 +377,7 @@ private fun Actions(app: AppModel, model: PairModel, run: (suspend () -> Unit) -
             val known = model.known
             when {
                 fingerprint != null -> {
-                    Prominent(if (known != null) NodeWords.format("Connect %@", fingerprint) else NodeWords.text("Connect this box")) { run { model.acceptOffer() } }
+                    Prominent(if (known != null) NodeWords.format("Connect %@", fingerprint) else NodeWords.text("Connect this box")) { run { acceptOffer() } }
                     Quiet(NodeWords.text("Not now"), "pair.notNow", model::declineOffer)
                     TermsNote()
                 }
@@ -483,7 +489,7 @@ private fun cameraGranted(context: Context): Boolean =
  * at most [MAX_SIDE] on its long side, then read by [PairingImage]. Off
  * the main thread; a picture that does not decode holds no link.
  */
-private fun readPicture(context: Context, uri: Uri): String? = try {
+internal fun readPicture(context: Context, uri: Uri): String? = try {
     val source = ImageDecoder.createSource(context.contentResolver, uri)
     val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
