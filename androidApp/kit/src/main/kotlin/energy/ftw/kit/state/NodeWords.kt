@@ -26,6 +26,36 @@ public object NodeWords {
     public fun format(en: String, vararg args: String): String = AppWords.fill(text(en), args)
 
     internal val sv: Map<String, String> = mapOf(
+        // The plan's reasons (PlanText.reasons)
+        "power costs less" to "elen kostar mindre",
+        "power costs more" to "elen kostar mer",
+        "spare solar" to "solen ger överskott",
+        "holding the grid limit" to "håller effekttaket",
+        "keeping a reserve" to "behåller en reserv",
+        "selling pays" to "det lönar sig att sälja",
+        "nothing to gain" to "inget att vinna",
+        // The plan (PlanModel, PlanText, GridPhases)
+        "Couldn't get the plan from your box. Still trying." to "Fick ingen plan från boxen. Försöker igen.",
+        "Your box couldn't plan ahead just now, so it runs on safe defaults." to "Boxen kunde inte planera framåt just nu, så den kör på säkra standardval.",
+        "No plan for the hours ahead yet." to "Ingen plan för de kommande timmarna än.",
+        "Charges at up to %@ until %@, %@." to "Laddar med upp till %@ till %@, %@.",
+        "Gives the home up to %@ until %@, %@." to "Ger hemmet upp till %@ till %@, %@.",
+        "Rests until %@, %@." to "Vilar till %@, %@.",
+        "Then charges, %@." to "Sedan laddar batteriet, %@.",
+        "Then discharges, %@." to "Sedan laddar batteriet ur, %@.",
+        "Then rests." to "Sedan vilar batteriet.",
+        "Expects to buy %@ and sell %@ over the next 12 hours." to "Räknar med att köpa %@ och sälja %@ de närmaste 12 timmarna.",
+        "Expects to buy %@ over the next 12 hours." to "Räknar med att köpa %@ de närmaste 12 timmarna.",
+        "No charging planned in the next 12 hours." to "Ingen laddning planerad de närmaste 12 timmarna.",
+        "Charges %@–%@, %@ in all." to "Laddar %@–%@, %@ totalt.",
+        "No forecast for the hours ahead yet." to "Ingen prognos för de kommande timmarna än.",
+        "No sun expected in the next 12 hours." to "Ingen sol väntas de närmaste 12 timmarna.",
+        "Expects the sun to make %@ in the next 12 hours." to "Räknar med att solen ger %@ de närmaste 12 timmarna.",
+        "Expects the home to use %@ in the next 12 hours." to "Räknar med att hemmet använder %@ de närmaste 12 timmarna.",
+        "PHASES" to "FASER",
+        "PHASES · FUSE %@" to "FASER · SÄKRING %@",
+        "The phases are not live." to "Faserna är inte live.",
+        "nearest the fuse" to "närmast säkringen",
         // Settings, the fourth tab
         "Homes" to "Hem",
         "Settings" to "Inställningar",

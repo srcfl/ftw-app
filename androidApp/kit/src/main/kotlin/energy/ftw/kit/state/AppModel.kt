@@ -36,9 +36,8 @@ import kotlinx.coroutines.launch
 
 // AppModel.swift. Left out, each with the step that brings it:
 // - HomeModels: `access` (AccessModel, A7), `savings` (SavingsModel, A5),
-//   `cars` (CarsModel, A4), `gridToday` (GridTodayShare, A9), `journal`
-//   (ControlJournal, which takes FTWKit/Format/ControlJournal.swift, not
-//   ported: the control sheet) and `notify` (NotifyRules, A8). Swift's
+//   `cars` (CarsModel, A4), `gridToday` (GridTodayShare, A9) and `notify`
+//   (NotifyRules, A8). Swift's
 //   `cache: CacheReader?`, the widgets' records the models open on: A9.
 // - AppModel: the watch (`watch`, `WatchAccess`, `watchLink`, Swift's
 //   `watchDefaults`); the support desk (`supportDesk`, `desk`), the demo's
@@ -63,14 +62,17 @@ public class HomeModels internal constructor(public val site: SiteModel, scope: 
     public val charging: ChargingWatch = ChargingWatch(site, scope)
     public val loadpoints: LoadpointsModel = LoadpointsModel(site, scope, charging)
 
-    /** Mode and sources for Now's nodes. */
-    public val nodes: NodeModels = NodeModels(site, scope)
+    /** The plan, the mode and the sources, for Now, the plan and the nodes. */
+    public val nodes: NodeModels = NodeModels(site, loadpoints, prices, scope)
 
     /**
      * The box's answer to "Are we in control?", for the status line and
      * the control sheet.
      */
     public val control: ControlCheck = ControlCheck(site, scope)
+
+    /** What happened, from the box's control journal, for the control sheet. */
+    public val journal: ControlJournal = ControlJournal(site)
 
     /** The box's version, and the update an owner can start from Settings. */
     public val version: BoxVersion = BoxVersion(site, scope)
