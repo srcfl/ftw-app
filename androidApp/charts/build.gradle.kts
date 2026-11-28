@@ -52,6 +52,9 @@ kotlin {
     explicitApi()
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
+        // :shared's steppers (ScrubStep, TouchIntent, ScaleSpring) give their
+        // next value; a dropped one is a build error here too.
+        freeCompilerArgs.addAll("-Xreturn-value-checker=check", "-Xwarning-level=RETURN_VALUE_NOT_USED:error")
     }
 }
 
