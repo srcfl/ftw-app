@@ -63,27 +63,30 @@ class MainActivity : ComponentActivity() {
         OneShotPreDrawListener.add(window.decorView) { LaunchClock.mark(LaunchClock.FIRST_FRAME) }
         // A link that opened the app, once: not again after a rotation, and
         // not when the app is reopened from the recent screens.
-        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) offer(app, intent)
+        if (savedInstanceState == null) {
+            offerLink(app, intent.action, intent.dataString, fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0)
+        }
     }
 
     /** A link that arrives while the app runs. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        offer(app, intent)
+        offerLink(app, intent.action, intent.dataString)
     }
+}
 
-    /**
-     * A pairing link (https://app.ftw.energy/p#…) or an assistant's consent
-     * link (…/a#…), from the camera, a browser or a message, as the
-     * iPhone's universal links arrive. It is an offer, never an
-     * instruction: the pairing screen shows the box it names first.
-     */
-    private fun offer(app: AppModel, intent: Intent) {
-        if (intent.action != Intent.ACTION_VIEW) return
-        val link = intent.dataString ?: return
-        app.offer(link)
-    }
+/**
+ * A pairing link (https://app.ftw.energy/p#…) or an assistant's consent
+ * link (…/a#…), from the camera, a browser or a message, as the iPhone's
+ * universal links arrive (`onOpenURL` in FTWApp.swift). It is an offer,
+ * never an instruction: the pairing screen shows the box it names first.
+ * Only a link someone opened counts: not a launch from the app's icon, and
+ * not the same link again when the app is reopened from the recent screens.
+ */
+internal fun offerLink(app: AppModel, action: String?, link: String?, fromHistory: Boolean = false) {
+    if (action != Intent.ACTION_VIEW || fromHistory) return
+    app.offer(link ?: return)
 }
 
 /**
