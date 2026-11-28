@@ -93,7 +93,7 @@ from A2 on. README Status lists what was proven and what is still open.
 
 The wire protocol is in Core's public
 [docs/protocol.md](https://github.com/srcfl/ftw/blob/master/docs/protocol.md);
-the QR, the relay and the identity model are in
+the QR and the identity model are in
 [ftw-webapp](https://github.com/srcfl/ftw-webapp) `docs/architecture.md`.
 Read those before changing anything structural.
 

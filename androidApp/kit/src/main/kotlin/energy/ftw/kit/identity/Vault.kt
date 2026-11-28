@@ -140,45 +140,6 @@ public class Vault(private val store: SecureStore) {
     }
 
     /**
-     * The raw scalar, for the one caller allowed to copy it off this device:
-     * the sealed recovery copy. The caller wipes what it gets.
-     */
-    public fun exportDeviceSecret(wrapping: WrappingKey): ByteArray {
-        val record = record ?: throw emptyVault()
-        val copy = record.copies.firstOrNull { it.credentialId == wrapping.credentialID } ?: throw noCopy(wrapping.credentialID)
-        val pkcs8 = unseal(wrapping.key, copy)
-        try {
-            return pkcs8.copyOfRange(maxOf(0, pkcs8.size - 32), pkcs8.size)
-        } finally {
-            wipe(pkcs8)
-        }
-    }
-
-    /**
-     * Put back a device key from a sealed copy: the Noise static the box
-     * already trusts, which is why no pairing code is needed. Refuses to sit
-     * on top of a different identity.
-     */
-    public fun restoreDeviceKey(wrapping: WrappingKey, scalar: ByteArray): Primitives.KeyPair {
-        val pair = Primitives.keyPairFromSecret(scalar)
-        val existing = record
-        if (existing != null && !existing.publicKey.contentEquals(pair.publicKey)) {
-            throw VaultError(
-                "E_VAULT_OTHER_KEY", "a different device key is already stored",
-                AppWords.text("This phone is already set up for a home. Sign out of it first."),
-            )
-        }
-        val pkcs8 = concat(PKCS8_PREFIX, scalar)
-        try {
-            val copies = (existing?.copies ?: emptyList()).filter { it.credentialId != wrapping.credentialID } + seal(wrapping, pkcs8)
-            write(Record(pair.publicKey, copies))
-        } finally {
-            wipe(pkcs8)
-        }
-        return pair
-    }
-
-    /**
      * Wrap the device key under another credential. [current] must already
      * open it: prove you can unlock before you widen access.
      */

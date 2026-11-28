@@ -71,7 +71,6 @@ final class FlakyStore: SecureStore {
         store.put(Vault.vaultKey, broken)
         #expect(Self.code { try vault.deviceKey(local) } == "E_VAULT_UNREADABLE")
         #expect(Self.code { try vault.isEnrolled } == "E_VAULT_UNREADABLE")
-        #expect(Self.code { try vault.restoreDeviceKey(local, scalar: randomBytes(32)) } == "E_VAULT_UNREADABLE")
         let passkeys = FakePasskeys()
         await #expect(throws: Vault.VaultError.self) {
             try await Pairing(vault: vault, sites: SiteList(store: store), passkeys: passkeys).pair(scanned: EnrollmentTests.v3)
@@ -129,7 +128,6 @@ final class FlakyStore: SecureStore {
             try kept.addCredential(current: local, next: WrappingKey(credentialID: "Y3JlZC0y", source: .prf, key: randomBytes(32)))
         }
         #expect(throws: SecureStoreUnavailable.self) { try kept.removeCredential("Y3JlZC0x") }
-        #expect(throws: SecureStoreUnavailable.self) { try kept.restoreDeviceKey(local, scalar: kept.exportDeviceSecret(local)) }
         #expect(later.get(Vault.vaultKey) == held)
     }
 

@@ -4,12 +4,9 @@ import Testing
 @testable import FTWKit
 
 /// Vectors produced by running the web app's own identity code
-/// (src/lib/identity and src/lib/carrier/rendezvous in srcfl/ftw-webapp).
+/// (src/lib/identity in srcfl/ftw-webapp). The file also holds the retired
+/// relay's handles and escrow's vectors; this app reads only what it uses.
 struct IdentityVectors: Decodable {
-    struct Handle: Decodable { let epoch: Int64; let handle: String }
-    struct Rendezvous: Decodable { let secret: String; let handles: [Handle] }
-    /// The file also holds the escrow's vectors; this app has no escrow
-    /// yet and reads only what it uses.
     struct PRFVector: Decodable {
         let output: String
         let credentialId: String
@@ -26,7 +23,6 @@ struct IdentityVectors: Decodable {
         let deviceIdOnBox: String
     }
 
-    let rendezvous: Rendezvous
     let prf: PRFVector
     let vaultCopy: VaultCopy
     let enrollment: EnrollmentVector
@@ -40,16 +36,6 @@ struct IdentityVectors: Decodable {
 }
 
 @Suite struct CrossImplementationTests {
-    @Test func rendezvousHandlesMatchTheWebApp() throws {
-        let v = try IdentityVectors.load()
-        for h in v.rendezvous.handles {
-            #expect(try Rendezvous.handle(secret: Bytes(hex: v.rendezvous.secret), epoch: h.epoch) == h.handle)
-        }
-        #expect(Rendezvous.epoch(nowMs: 0) == 0)
-        #expect(Rendezvous.epoch(nowMs: Rendezvous.epochMs - 1) == 0)
-        #expect(Rendezvous.epoch(nowMs: Rendezvous.epochMs) == 1)
-    }
-
     @Test func aVaultCopyTheWebAppSealedOpensUnderTheSamePasskey() throws {
         let v = try IdentityVectors.load()
         let wrapping = PRF.wrappingKey(credentialID: v.prf.credentialId, prfOutput: Bytes(hex: v.prf.output))
@@ -234,13 +220,6 @@ struct IdentityVectors: Decodable {
         let wrapping = try await vault.enrollWrappingKey(passkeys)
         #expect(wrapping.source == .prf)
         #expect(passkeys.assertions == [["Y3JlZC0x"]])
-    }
-
-    @Test func restoreRefusesToOverwriteAnotherIdentity() async throws {
-        let vault = Vault(store: MemoryStore())
-        let local = try vault.localWrappingKey()
-        _ = try vault.deviceKey(local)
-        #expect(throws: Vault.VaultError.self) { try vault.restoreDeviceKey(local, scalar: randomBytes(32)) }
     }
 
     @Test func theLastCopyCannotBeRemoved() throws {

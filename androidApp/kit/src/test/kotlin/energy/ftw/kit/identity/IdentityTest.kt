@@ -2,7 +2,6 @@ package energy.ftw.kit.identity
 
 import energy.ftw.kit.FakePasskeys
 import energy.ftw.kit.VectorFiles
-import energy.ftw.kit.carrier.Rendezvous
 import energy.ftw.kit.checks.IdentityChecks
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.runNow
@@ -28,16 +27,6 @@ import kotlin.test.fail
 /** Vectors produced by running the web app's own identity code. */
 class CrossImplementationTest {
     private val v = VectorFiles.identity
-
-    @Test
-    fun rendezvousHandlesMatchTheWebApp() {
-        for (h in v.rendezvous.handles) {
-            assertEquals(h.handle, Rendezvous.handle(bytesFromHex(v.rendezvous.secret), h.epoch))
-        }
-        assertEquals(0, Rendezvous.epoch(0))
-        assertEquals(0, Rendezvous.epoch(Rendezvous.EPOCH_MS - 1))
-        assertEquals(1, Rendezvous.epoch(Rendezvous.EPOCH_MS))
-    }
 
     @Test
     fun aVaultCopyTheWebAppSealedOpensUnderTheSamePasskey() = IdentityChecks.vaultCopyOpens(v)
@@ -255,14 +244,6 @@ class VaultTest {
         val wrapping = runNow { vault.enrollWrappingKey(passkeys) }
         assertEquals(WrappingSource.PRF, wrapping.source)
         assertEquals(listOf(listOf("Y3JlZC0x")), passkeys.assertions)
-    }
-
-    @Test
-    fun restoreRefusesToOverwriteAnotherIdentity() {
-        val vault = Vault(MemoryStore())
-        val local = vault.localWrappingKey()
-        vault.deviceKey(local)
-        assertFailsWith<Vault.VaultError> { vault.restoreDeviceKey(local, randomBytes(32)) }
     }
 
     @Test

@@ -4,6 +4,7 @@ import energy.ftw.kit.support.Cancellable
 import energy.ftw.kit.support.Scheduler
 import energy.ftw.shared.CarrierKind
 import energy.ftw.wire.crypto.Primitives
+import energy.ftw.wire.support.hex
 import java.net.URI
 import kotlin.math.abs
 import kotlin.math.min
@@ -242,5 +243,27 @@ class RelayCarrier(
             CLOSE_BAD_JOIN -> "relay rejected the join"
             else -> "connection lost"
         }
+    }
+}
+
+/**
+ * The retired relay's handles, which the box and the app used to find each
+ * other there. Only this test carrier still joins a room, so they live
+ * beside it and not in the app.
+ *
+ *     handle = HKDF-SHA256(secret, info = "ftw/rendezvous/v1/<epoch>")[0..16]
+ */
+object Rendezvous {
+    /** An hour. */
+    const val EPOCH_MS: Long = 3_600_000
+    const val HANDLE_BYTES: Int = 16
+
+    /** The epoch this device's clock guesses. The relay corrects a wrong one. */
+    fun epoch(nowMs: Long): Long = Math.floorDiv(nowMs, EPOCH_MS)
+
+    /** Throws [Primitives.CryptoException] for a secret under 16 bytes. */
+    fun handle(secret: ByteArray, epoch: Long): String {
+        if (secret.size < 16) throw Primitives.CryptoException("rendezvous secret is too short to be a secret")
+        return Primitives.hkdf(secret, ByteArray(0), "ftw/rendezvous/v1/$epoch".encodeToByteArray(), HANDLE_BYTES).hex
     }
 }

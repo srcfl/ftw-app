@@ -58,8 +58,8 @@ Two taps: scan the QR on the box, Face ID / biometrics, the house.
 The iPhone requires the Cloud home id from a v3 pairing QR or an earlier
 box session. A saved home without it needs a new QR from an updated box.
 Cloud loss leaves dated cached readings and retries the same Cloud route.
-The relay carrier remains only in test fixtures; it is absent from FTWKit's
-shipped sources.
+The relay carrier and its rendezvous handles remain only in test fixtures;
+neither app ships them.
 
 ## Status: iPhone (2026-10-12)
 

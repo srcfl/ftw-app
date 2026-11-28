@@ -37,6 +37,11 @@ in M1. FTW Cloud (a state cache, push and statistics that run while Cloud is
 on, readable by Sourceful rather than end-to-end encrypted) is designed
 separately; nothing in M1 may depend on it.
 
+A phone that lost its keys pairs again with a new QR from the box's
+Settings → FTW app. There is no escrow: the device key stays in this
+phone's Keychain (`ThisDeviceOnly`) and nothing exports it. The web app
+copies this flow.
+
 **Apple Watch (`appleApp/FTWWatch*`).** W1, asked for by Fredrik on
 2026-10-14: Now, the plan dial (the Crown steps it by quarter hour), the car
 and the price, Charge now, Pause and Back to the plan, and complications.
@@ -94,9 +99,9 @@ are about Swift and iOS as such.
 
 On iPhone, one Swift package in `appleApp/FTWKit` holds four modules:
 
-- `FTWKit` owns everything that is not a pixel: enrollment parse,
-  rendezvous handles, the tunnel, relay and Noise carriers, the session,
-  vault wrap/unwrap and the state each screen reads. The app alone links
+- `FTWKit` owns everything that is not a pixel: enrollment parse, the
+  tunnel and Noise carriers, the session, vault wrap/unwrap and the state
+  each screen reads. The app alone links
   it. It writes the App Group cache, and re-exports `FTWWire`.
 - `FTWWire` is the wire the phone and the watch both speak: Noise IK,
   frames, CBOR, the app protocol's messages and history chunks, FTW
