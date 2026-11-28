@@ -265,6 +265,24 @@ class ShellTests {
      * kept and no home opens when the sheet would have answered. The
      * iPhone's Cancel does not reach its pairing `Task`.
      */
+    /** A phone with no box says what FTW runs on; one with a box does not. */
+    @Test
+    fun aPhoneWithNoBoxIsToldWhereToStart() = runTest {
+        val world = World(this)
+        val app = world.app()
+        app.launch()
+        val pair = PairModel(app, MemoryDefaults())
+        assertTrue(pair.noBoxYet)
+        app.recovering = true
+        assertFalse(pair.noBoxYet)
+        app.recovering = false
+        val url = world.pairingURL
+        pair.start(backgroundScope) { pair(url) }
+        world.run(1_000.0)
+        assertNotNull(app.home)
+        assertFalse(PairModel(app, MemoryDefaults()).noBoxYet)
+    }
+
     @Test
     fun cancelStopsAPairingInFlight() = runTest {
         val world = World(this)

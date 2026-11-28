@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import energy.ftw.app.platform.NetworkState
 import energy.ftw.charts.Theme
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.ControlFeedback
@@ -51,6 +52,7 @@ import energy.ftw.kit.state.ControlJournal
 import energy.ftw.kit.state.HomeModels
 import energy.ftw.kit.state.InControl
 import energy.ftw.kit.state.NodeWords
+import energy.ftw.kit.state.StatusLine
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
@@ -122,6 +124,19 @@ internal fun ControlSheet(app: AppModel, home: HomeModels, dismiss: () -> Unit) 
                         ListRow(NodeWords.text("Get this phone back in")) {
                             dismiss()
                             app.recovering = true
+                        }
+                    }
+                }
+            }
+            // Out of reach with no sentence of help: the three things to check.
+            val reach = StatusLine.facts(site, home.nodes.mode, demo = app.isDemo, online = NetworkState.online, noCarrier = app.connectHelp != null, receipt = null).reach
+            val steps = StatusLine.whatToTry(reach, app.connectHelp)
+            if (steps.isNotEmpty()) {
+                item("whatToTry") {
+                    SheetGroup {
+                        steps.forEachIndexed { i, step ->
+                            if (i > 0) Divider()
+                            TextRow(step)
                         }
                     }
                 }

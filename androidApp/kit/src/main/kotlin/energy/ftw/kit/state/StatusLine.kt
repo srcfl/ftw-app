@@ -254,6 +254,21 @@ public data class StatusLine(
         private fun alarm(s: String): Part = Part(s, Tone.ALARM)
 
         /**
+         * What the control sheet says to try while the line says it cannot
+         * reach the box and the app has no sentence of its own for why.
+         */
+        public fun whatToTry(reach: Reach, help: String?): List<String> =
+            if (reach != Reach.CantReach || help != null) {
+                emptyList()
+            } else {
+                listOf(
+                    NodeWords.text("Check that the box has power."),
+                    NodeWords.text("Check the home's internet."),
+                    NodeWords.text("The box may be updating. Try again in a few minutes."),
+                )
+            }
+
+        /**
          * The facts for a home as the app has it now.
          *
          * [online]: the phone has a network at all. [noCarrier]: the app gave

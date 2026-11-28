@@ -90,6 +90,12 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
     public val canOpen: Boolean get() = known != null && app.connectHelp == null
 
     /**
+     * No box on this phone yet, and none being recovered: the screen says
+     * what FTW runs on and where to start.
+     */
+    public val noBoxYet: Boolean get() = known == null && !app.recovering
+
+    /**
      * Scanned with the camera or pasted: a deliberate act, so it pairs.
      * An assistant's consent page goes where its link goes.
      */

@@ -48,12 +48,25 @@ public struct Enrollment: Equatable, Sendable {
 public struct EnrollmentError: Error, Equatable, HelpfulError {
     public let code: String
     public let message: String
-    public let help: String
+    /// The sentence in English, as thrown; `help` says it in the app's
+    /// language.
+    let english: String
+
+    init(code: String, message: String, help: String) {
+        self.code = code
+        self.message = message
+        english = help
+    }
+
+    public var help: String { NodeWords.text(english) }
+
+    /// The box is newer than this app, so the way on is the app's store.
+    public var updatesApp: Bool { english == Self.appTooOld }
 
     static let scanAgain = "That code did not read cleanly. Hold the phone steady and scan it again."
     static let wrongCode = "That is not an FTW pairing code. Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan the QR shown there."
     static let appTooOld = "This box needs a newer version of the app. Update the app, then scan again."
-    static let boxTooOld = "This box needs a software update before it can pair. Update the box, then scan again."
+    static let boxTooOld = "This box needs a software update before it can pair. On the box's page open Settings and update, or update the FTW app in Home Assistant. Then scan again."
 }
 
 /// An error that carries a sentence the person holding the phone can act on.

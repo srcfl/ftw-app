@@ -203,7 +203,7 @@ private fun ColumnScope.Content(
             }
             // While the system asks, the iPhone's reason for the camera.
             if (!cameraAllowed) Hint(NodeWords.text("FTW uses the camera to read the pairing code from your box."))
-            Hint(NodeWords.text("In your box's local dashboard, open Settings → FTW app. Hold the pairing QR inside the frame."))
+            Hint(NodeWords.text("On the box's page in your browser (where you set FTW up), open Settings → FTW app. Hold the pairing QR inside the frame."))
         }
         Stage.ENTERING_CODE -> Code(model, paste)
         Stage.PAIRING -> CircularProgressIndicator(color = Theme.ink)
@@ -263,6 +263,7 @@ private fun Code(model: PairModel, paste: (String) -> Unit) {
             color = Theme.ink,
         )
         Hint(NodeWords.text("Copying the code in the browser includes the box address. You can also paste a full pairing link here."))
+        Hint(NodeWords.text("Can't see Use a pairing code? Choose Show pairing code, then open the pairing link on this phone."))
     }
 }
 
@@ -309,12 +310,33 @@ private fun Intro(app: AppModel, model: PairModel, choosePicture: () -> Unit) {
         model.canOpen -> Text(NodeWords.text("Your key is still on this phone. Nothing to set up again."), style = MaterialTheme.typography.bodyLarge, color = Theme.ink)
     }
     model.message?.let { Problem(it) }
+    if (model.noBoxYet) NoBoxYet()
     if (model.canOpen) {
         Hint(NodeWords.text("Use a new QR from Settings → FTW app if this key no longer works."))
     } else {
         Setup(choosePicture)
     }
     if (problem == null && !app.recovering && !model.canOpen && app.canDemo) DemoOffer(model)
+}
+
+/** For someone who has the app and no FTW: what it runs on, and the one page that says how to start. */
+@Composable
+private fun NoBoxYet() {
+    val uri = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(NodeWords.text("No FTW yet?"), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
+        Text(
+            NodeWords.text("FTW runs on a computer at home: Home Assistant, a Raspberry Pi or another Linux computer."),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Theme.ink2,
+        )
+        Button(
+            onClick = { open(uri, Origin.START_URL) },
+            shape = MaterialTheme.shapes.small,
+            colors = ButtonDefaults.buttonColors(containerColor = Theme.raised, contentColor = Theme.ink),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("pair.start"),
+        ) { Text(NodeWords.text("See how to start"), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) }
+    }
 }
 
 @Composable
@@ -338,15 +360,14 @@ private fun Setup(choosePicture: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(NodeWords.text("Connect your own box"), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
         Text(
-            NodeWords.text("Only this phone? Open your box in the browser, then Settings → FTW app, and use a pairing code."),
+            NodeWords.text("Only this phone? On the box's page in the browser (where you set FTW up), open Settings → FTW app. Open the pairing link, or choose Use a pairing code if you see it."),
             style = MaterialTheme.typography.bodyMedium,
             color = Theme.ink,
         )
         How {
             for (step in listOf(
-                NodeWords.text("1. Open your box's local FTW dashboard while on your home network."),
-                NodeWords.text("2. Go to Settings → FTW app."),
-                NodeWords.text("3. Choose Show pairing code, then scan the QR here."),
+                NodeWords.text("1. On the box's page in your browser (where you set FTW up), open Settings → FTW app."),
+                NodeWords.text("2. Choose Show pairing code, then scan the QR here."),
             )) {
                 Text(step, style = MaterialTheme.typography.bodyMedium, color = Theme.ink)
             }

@@ -68,7 +68,7 @@ struct PairView: View {
                 .frame(height: 360)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
                 .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Theme.accentFill, lineWidth: 3).padding(60))
-            Hint(L("In your box's local dashboard, open Settings → FTW app. Hold the pairing QR inside the frame."))
+            Hint(L("On the box's page in your browser (where you set FTW up), open Settings → FTW app. Hold the pairing QR inside the frame."))
 
         case .enteringCode:
             Text(L("Stay on your home Wi-Fi.")).font(.callout)
@@ -100,6 +100,7 @@ struct PairView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L("On this iPhone, open your box in Safari. In Settings → FTW app, choose Use a pairing code. Return here and enter it while on your home Wi-Fi."))
                     Hint(L("Copying the code in Safari includes the box address. You can also paste a full pairing link here."))
+                    Hint(L("Can't see Use a pairing code? Choose Show pairing code, then open the pairing link on this iPhone."))
                 }
                 .font(.callout)
                 .padding(.top, 6)
@@ -207,6 +208,13 @@ struct PairView: View {
             Text(L("Your key is still on this phone. Nothing to set up again."))
         }
         if let message = model.message { Problem(message) }
+        if model.appBehind {
+            Link(L("Update in the App Store"), destination: Origin.appStoreURL)
+                .buttonStyle(.glass)
+                .accessibilityIdentifier("pair.appStore")
+        }
+
+        if model.noBoxYet { noBoxYet }
 
         if model.canOpen {
             Hint(L("Use a new QR from Settings → FTW app if this key no longer works."))
@@ -216,6 +224,21 @@ struct PairView: View {
 
         if problem == nil, !canDismiss, !model.canOpen, app.canDemo {
             demoOffer
+        }
+    }
+
+    /// For someone who has the app and no FTW: what it runs on, and the
+    /// one page that says how to start.
+    private var noBoxYet: some View {
+        Card {
+            Text(L("No FTW yet?")).font(.title3.weight(.semibold))
+            Text(L("FTW runs on a computer at home: Home Assistant, a Raspberry Pi or another Linux computer."))
+                .font(.callout)
+                .foregroundStyle(Theme.fgDim)
+            Link(L("See how to start"), destination: Origin.startURL)
+                .buttonStyle(.glass)
+                .controlSize(.large)
+                .accessibilityIdentifier("pair.start")
         }
     }
 
@@ -236,13 +259,12 @@ struct PairView: View {
     private var setup: some View {
         Card {
             Text(L("Connect your own box")).font(.title3.weight(.semibold))
-            Text(L("Only this iPhone? Open your box in Safari, then Settings → FTW app, and use a pairing code."))
+            Text(L("Only this iPhone? On the box's page in Safari (where you set FTW up), open Settings → FTW app. Open the pairing link, or choose Use a pairing code if you see it."))
                 .font(.callout)
             DisclosureGroup(L("How?")) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L("1. Open your box's local FTW dashboard while on your home network."))
-                    Text(L("2. Go to Settings → FTW app."))
-                    Text(L("3. Choose Show pairing code, then scan the QR here."))
+                    Text(L("1. On the box's page in your browser (where you set FTW up), open Settings → FTW app."))
+                    Text(L("2. Choose Show pairing code, then scan the QR here."))
                     Hint(L("The QR code is inside FTW Settings. It is not printed on the Raspberry Pi or its case."))
                     Hint(L("Next, your phone asks for Face ID or Touch ID to protect your FTW key. There is no FTW account or password. If this phone loses its key, a new Settings QR is the way back."))
                     Hint(L("Can't see Show pairing code? Turn on Let the FTW app connect to this box, then choose Save and restart FTW in the dashboard."))

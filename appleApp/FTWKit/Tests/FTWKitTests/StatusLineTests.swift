@@ -64,6 +64,26 @@ import FTWShared
         }
     }
 
+    /// Out of reach with nothing more known, the sheet names three plain
+    /// checks. A sentence of help from the app, or any other state, takes
+    /// their place.
+    @Test func outOfReachWithNoHelpSaysWhatToTry() {
+        AppWords.$language.withValue(.en) {
+            #expect(StatusLine.whatToTry(.cantReach, help: nil) == [
+                "Check that the box has power.",
+                "Check the home's internet.",
+                "The box may be updating. Try again in a few minutes.",
+            ])
+            #expect(StatusLine.whatToTry(.cantReach, help: "Unlocking was cancelled. Try again to open your home.").isEmpty)
+            for reach: StatusLine.Reach in [.live, .settled, .connecting, .offline, .busy, .starting(nil), .ended, .demo, .demoQuiet] {
+                #expect(StatusLine.whatToTry(reach, help: nil).isEmpty)
+            }
+        }
+        AppWords.$language.withValue(.sv) {
+            #expect(StatusLine.whatToTry(.cantReach, help: nil).first == "Kontrollera att boxen har ström.")
+        }
+    }
+
     /// Dispatch blocked and devices gone quiet are said in alarm red; the
     /// rest of the line stays ink.
     @Test func aBlockOrAQuietDeviceIsAnAlarm() {

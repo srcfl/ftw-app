@@ -182,6 +182,11 @@ private fun AboutGroup(app: AppModel, open: (HomeRoute) -> Unit) {
             { ListRow(NodeWords.text("About FTW"), symbol = Symbol.INFO, chevron = true, modifier = Modifier.testTag("menu.about")) { open(HomeRoute.About) } },
             { LinkRow(AboutWords.text("Privacy"), Origin.privacyURL(), symbol = Symbol.PRIVACY) },
             if (app.isDemo) {
+                { LinkRow(NodeWords.text("See how to start"), Origin.START_URL, symbol = Symbol.BOX) }
+            } else {
+                null
+            },
+            if (app.isDemo) {
                 { ListRow(AppWords.text("Exit demo"), symbol = Symbol.EXIT, modifier = Modifier.testTag("demo.exit")) { app.exitDemo() } }
             } else {
                 null

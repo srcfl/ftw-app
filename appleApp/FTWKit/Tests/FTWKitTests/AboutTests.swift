@@ -52,6 +52,13 @@ import Testing
         }
     }
 
+    /// Someone with the app and no FTW gets the one page on how to start;
+    /// a box newer than the app sends its owner to the App Store.
+    @Test func noFTWYetAndAnOldAppHaveTheirPages() {
+        #expect(Origin.startURL.absoluteString == "https://ftw.energy/start")
+        #expect(Origin.appStoreURL.absoluteString == "https://apps.apple.com/app/ftw-energy/id6822024949")
+    }
+
     // MARK: The license files
 
     /// Joining lines must never change the text: every word of every file,

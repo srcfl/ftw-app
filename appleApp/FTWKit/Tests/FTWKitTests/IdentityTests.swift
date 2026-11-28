@@ -118,19 +118,35 @@ struct IdentityVectors: Decodable {
 
     @Test func versionErrorsNameTheSideThatIsBehind() {
         let url = good.url()
-        do {
-            _ = try Enrollment.parse(scanned: url.replacingOccurrences(of: "#v2.", with: "#v1."))
-            Issue.record("v1 parsed")
-        } catch let e as EnrollmentError {
-            #expect(e.code == "E_QR_VERSION")
-            #expect(e.help.contains("box needs a software update"))
-        } catch { Issue.record("\(error)") }
-        do {
-            _ = try Enrollment.parse(scanned: url.replacingOccurrences(of: "#v2.", with: "#v4."))
-            Issue.record("v4 parsed")
-        } catch let e as EnrollmentError {
-            #expect(e.help.contains("newer version of the app"))
-        } catch { Issue.record("\(error)") }
+        AppWords.$language.withValue(.en) {
+            do {
+                _ = try Enrollment.parse(scanned: url.replacingOccurrences(of: "#v2.", with: "#v1."))
+                Issue.record("v1 parsed")
+            } catch let e as EnrollmentError {
+                #expect(e.code == "E_QR_VERSION")
+                #expect(e.help.contains("box needs a software update"))
+                // How, on a box of its own and inside Home Assistant.
+                #expect(e.help.contains("On the box's page open Settings and update, or update the FTW app in Home Assistant."))
+                #expect(!e.updatesApp)
+            } catch { Issue.record("\(error)") }
+            do {
+                _ = try Enrollment.parse(scanned: url.replacingOccurrences(of: "#v2.", with: "#v4."))
+                Issue.record("v4 parsed")
+            } catch let e as EnrollmentError {
+                #expect(e.help.contains("newer version of the app"))
+                #expect(e.updatesApp)
+            } catch { Issue.record("\(error)") }
+        }
+        // The sentences in the app's language.
+        AppWords.$language.withValue(.sv) {
+            #expect(throws: EnrollmentError(code: "E_QR_VERSION", message: "payload version v1", help: EnrollmentError.boxTooOld)) {
+                _ = try Enrollment.parse(scanned: url.replacingOccurrences(of: "#v2.", with: "#v1."))
+            }
+            for english in [EnrollmentError.boxTooOld, EnrollmentError.appTooOld, EnrollmentError.wrongCode, EnrollmentError.scanAgain] {
+                let e = EnrollmentError(code: "E", message: "", help: english)
+                #expect(e.help != english, "no Swedish for \"\(english)\"")
+            }
+        }
     }
 
     /// v3 is v2 and the home id at FTW Cloud: the same code the box's

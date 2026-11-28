@@ -163,6 +163,10 @@ struct HomeTabView: View {
                 Label(AboutWords.text("Privacy"), systemImage: "hand.raised").foregroundStyle(Theme.ink)
             }
             if app.isDemo {
+                Link(destination: Origin.startURL) {
+                    Label(L("See how to start"), systemImage: "shippingbox").foregroundStyle(Theme.ink)
+                }
+                .accessibilityIdentifier("demo.start")
                 Button { app.exitDemo() } label: {
                     Label(L("Exit demo"), systemImage: "xmark.circle").foregroundStyle(Theme.ink)
                 }

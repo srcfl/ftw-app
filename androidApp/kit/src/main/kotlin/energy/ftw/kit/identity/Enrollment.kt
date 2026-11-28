@@ -1,5 +1,6 @@
 package energy.ftw.kit.identity
 
+import energy.ftw.kit.state.NodeWords
 import energy.ftw.kit.support.UrlParts
 import energy.ftw.shared.CloudKeys
 import energy.ftw.wire.support.Base64url
@@ -196,23 +197,29 @@ public interface HelpfulError {
     public val help: String
 }
 
-/** What the user does next. Never which check failed. */
+/**
+ * What the user does next. Never which check failed. [english] is the
+ * sentence as thrown; [help] says it in the app's language.
+ */
 public class EnrollmentError(
     public val code: String,
     message: String,
-    override val help: String,
+    private val english: String,
 ) : Exception(message), HelpfulError {
     override val message: String get() = super.message ?: ""
 
-    override fun equals(other: Any?): Boolean = other is EnrollmentError && code == other.code && message == other.message && help == other.help
+    override val help: String get() = NodeWords.text(english)
 
-    override fun hashCode(): Int = listOf(code, message, help).hashCode()
+    override fun equals(other: Any?): Boolean = other is EnrollmentError && code == other.code && message == other.message && english == other.english
+
+    override fun hashCode(): Int = listOf(code, message, english).hashCode()
 
     public companion object {
         internal const val SCAN_AGAIN = "That code did not read cleanly. Hold the phone steady and scan it again."
         internal const val WRONG_CODE =
             "That is not an FTW pairing code. Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan the QR shown there."
         internal const val APP_TOO_OLD = "This box needs a newer version of the app. Update the app, then scan again."
-        internal const val BOX_TOO_OLD = "This box needs a software update before it can pair. Update the box, then scan again."
+        internal const val BOX_TOO_OLD =
+            "This box needs a software update before it can pair. On the box's page open Settings and update, or update the FTW app in Home Assistant. Then scan again."
     }
 }

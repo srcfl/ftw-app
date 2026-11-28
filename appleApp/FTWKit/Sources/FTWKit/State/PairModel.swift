@@ -44,6 +44,14 @@ public final class PairModel {
     /// says one of them is broken.
     public var canOpen: Bool { known != nil && app.connectHelp == nil }
 
+    /// No box on this phone yet, and none being recovered: the screen says
+    /// what FTW runs on and where to start.
+    public var noBoxYet: Bool { known == nil && !app.recovering }
+
+    /// The scanned box is newer than this app: the screen offers the
+    /// app's store beside the sentence.
+    public var appBehind: Bool { message == NodeWords.text(EnrollmentError.appTooOld) }
+
     /// Scanned with the camera or pasted: a deliberate act, so it pairs.
     /// An assistant's consent page goes where its link goes.
     public func pair(_ raw: String) async {
