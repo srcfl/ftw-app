@@ -106,7 +106,6 @@ struct PairView: View {
             }
 
         case .pairing:
-            Text(L("Confirm with Face ID or Touch ID if your phone asks."))
             ProgressView()
 
         case .demoing:
@@ -130,6 +129,7 @@ struct PairView: View {
             prominent(L("Connect")) { Task { await model.connectCode() } }
                 .disabled(model.codeBusy || model.code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button(L("Cancel")) { model.cancel() }.buttonStyle(.quiet)
+            termsNote
         case .scanning, .pairing:
             Button(L("Cancel")) { model.cancel() }
                 .buttonStyle(.glass)
@@ -142,6 +142,7 @@ struct PairView: View {
                     Task { await model.acceptOffer() }
                 }
                 Button(L("Not now")) { model.declineOffer() }.buttonStyle(.quiet)
+                termsNote
             } else if model.canOpen, let known = model.known {
                 prominent(NodeWords.format("Open %@", known.label)) { model.openKnown() }
                 Button(L("Scan a new pairing QR")) { model.stage = .scanning }.buttonStyle(.quiet)
@@ -154,8 +155,17 @@ struct PairView: View {
                 if canDismiss {
                     Button(L("Not now")) { model.dismiss() }.buttonStyle(.quiet)
                 }
+                termsNote
             }
         }
+    }
+
+    /// Pairing accepts the FTW Cloud terms; a tap opens them.
+    private var termsNote: some View {
+        Link(CloudWords.text(CloudConsent.pairingNote), destination: Origin.privacyURL())
+            .font(.footnote)
+            .foregroundStyle(Theme.fgDim)
+            .multilineTextAlignment(.center)
     }
 
     private func prominent(_ label: String, _ action: @escaping () -> Void) -> some View {
@@ -195,8 +205,6 @@ struct PairView: View {
             Text(problem)
         } else if model.canOpen {
             Text(L("Your key is still on this phone. Nothing to set up again."))
-        } else {
-            Text(app.canDemo ? L("Connect your own box, or try a live simulated home first.") : L("Connect your own box."))
         }
         if let message = model.message { Problem(message) }
 
@@ -215,7 +223,7 @@ struct PairView: View {
         Card {
             Kicker(L("Interactive demo"))
             Text(L("See a home running")).font(.title3.weight(.semibold))
-            Text(L("Explore live solar, battery, grid, prices and EV charging. The data is simulated and nothing is saved."))
+            Text(L("Simulated data. Nothing is saved."))
                 .foregroundStyle(Theme.fgDim)
             Button(L("Try the live demo")) { model.tryDemo() }
                 .buttonStyle(.glass)
@@ -228,7 +236,7 @@ struct PairView: View {
     private var setup: some View {
         Card {
             Text(L("Connect your own box")).font(.title3.weight(.semibold))
-            Text(L("Have only this iPhone? Open the box in Safari, then Settings → FTW app. Open the pairing link in FTW or use a pairing code."))
+            Text(L("Only this iPhone? Open your box in Safari, then Settings → FTW app, and use a pairing code."))
                 .font(.callout)
             DisclosureGroup(L("How?")) {
                 VStack(alignment: .leading, spacing: 6) {

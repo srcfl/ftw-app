@@ -39,7 +39,7 @@ struct AccessView: View {
             } header: {
                 Text(AccessWords.text("Assistants"))
             } footer: {
-                Text(AccessWords.text("Assistants such as Claude or ChatGPT reach your home through FTW Cloud, with what you let them. Your box checks every call."))
+                Text(AccessWords.text("Assistants such as Claude or ChatGPT reach your home through FTW Cloud, with what you let them."))
             }
 
             if access.invitationsAvailable {
@@ -143,16 +143,14 @@ struct RequestLine: View {
     }
 }
 
-/// How this phone approves: Face ID, a key yet to be made, or a key Face ID
-/// voided.
+/// How this phone approves, and a key Face ID voided.
 struct KeyFooter: View {
     let access: AccessModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // Only the box's own list says whether it holds this phone's key.
             if access.keysKnown {
-                Text(AccessWords.format(access.boxHasKey ? "Approvals on this phone use %@." : "This phone makes its approval key the first time you approve, under the same %@.", AccessWords.biometry))
+                Text(AccessWords.format("Approvals on this phone use %@.", AccessWords.biometry))
             }
             if let help = access.help {
                 Text(help).foregroundStyle(Theme.alarm)

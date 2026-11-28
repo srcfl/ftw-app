@@ -13,8 +13,12 @@ import kotlin.math.max
  * holds dispatch for 3 s until its meter reads again; from 06:14 to 06:29
  * FTW asks the battery for 4.2 kW of charge and it takes 1.2 kW, so the
  * quarter from 06:15 falls behind the plan and the box sends a notice;
- * at 08:02 the charger goes quiet for seven minutes. The morning is today's
- * once it has passed, else yesterday's.
+ * at 08:02 the charger goes quiet for seven minutes. The night before,
+ * FTW charges the battery at 5 kW from the grid; the inverter holds grid
+ * import at 4.3 kW, so the battery takes 3.6 kW, which Core knows as its
+ * usual limit (srcfl/ftw#2068), and at 03:12 the inverter sits on standby
+ * for six minutes. The morning is today's once it has passed, else
+ * yesterday's.
  */
 internal fun SimulatedBox.journalJSON(nowMs: Double, query: Map<String, String>): JsonElement {
     val zone = house.timeZone
@@ -64,6 +68,14 @@ internal fun SimulatedBox.journalJSON(nowMs: Double, query: Map<String, String>)
         return j
     }
 
+    // The night's grid charge, held at the inverter's import limit.
+    fun night(limit: DemoBatteryLimit, atMs: Double): JsonElement =
+        limit.row(battery(0.0, atMs = atMs), nowMs = atMs, sinceMs = atMs - 14 * 86_400_000.0)
+
+    val charge = at(1, 0)
+    val standby = at(3, 12, 20.0)
+    val woke = at(3, 18, 5.0)
+    val charged = at(4, 40)
     val restart = at(5, 52, 10.0)
     val lowStart = at(6, 14, 5.0)
     val lowEnd = at(6, 29, 40.0)
@@ -108,6 +120,21 @@ internal fun SimulatedBox.journalJSON(nowMs: Double, query: Map<String, String>)
             from = restart, to = restart + 3_000,
         ),
         span(1, "site:dispatch", kind = "dispatch", status = "blocked", reason = "site_meter_stale", severity = "warning", from = restart, to = restart + 3_000),
+        span(
+            13, "battery:sungrow", driver = "sungrow", kind = "battery", status = "limited", reason = "learned_limit", severity = "info",
+            from = woke, to = charged, requested = power(5000.0, 5000.0, 5000.0, 1003.0), actual = power(3380.0, 3790.0, 3610.0, 1003.0),
+            first = night(DemoBatteryLimit.LEARNED, atMs = woke), last = night(DemoBatteryLimit.LEARNED, atMs = charged),
+        ),
+        span(
+            12, "battery:sungrow", driver = "sungrow", kind = "battery", status = "not_following", reason = "device_standby", severity = "warning",
+            from = standby, to = woke, requested = power(5000.0, 5000.0, 5000.0, 70.0), actual = power(0.0, 0.0, 0.0, 70.0),
+            first = night(DemoBatteryLimit.STANDBY, atMs = standby), last = night(DemoBatteryLimit.STANDBY, atMs = woke),
+        ),
+        span(
+            11, "battery:sungrow", driver = "sungrow", kind = "battery", status = "limited", reason = "learned_limit", severity = "info",
+            from = charge, to = standby, requested = power(5000.0, 5000.0, 5000.0, 1336.0), actual = power(3350.0, 3800.0, 3600.0, 1336.0),
+            first = night(DemoBatteryLimit.LEARNED, atMs = charge), last = night(DemoBatteryLimit.LEARNED, atMs = standby),
+        ),
     )
     val since = query["since"]?.toDoubleOrNull() ?: (nowMs - 86_400_000)
     val until = query["until"]?.toDoubleOrNull() ?: nowMs
@@ -128,4 +155,44 @@ internal fun SimulatedBox.journalJSON(nowMs: Double, query: Map<String, String>)
         "since_ms" to num(since), "until_ms" to num(until), "spans" to arr(spans), "more" to flag(false),
         "notifications" to arr(notices), "notifications_more" to flag(false),
     )
+}
+
+/**
+ * Core's verdicts for a battery that gives less than ordered
+ * (srcfl/ftw#2068), as the owner's box met them: the inverter holds grid
+ * import at 4.3 kW while FTW charges at 5 kW, which Core learned as the
+ * battery's usual limit; the battery reports it can discharge only 3.2 kW;
+ * the inverter sits on standby. [SimulatedBox.batteryLimit], or
+ * [DemoOptions.batteryLimit] (`-FTWDemoBatteryLimit` on iPhone), puts one
+ * on the demo's battery.
+ */
+public enum class DemoBatteryLimit(public val raw: String) {
+    LEARNED("learned"),
+    REPORTED("reported"),
+    STANDBY("standby"),
+    ;
+
+    /**
+     * A battery's control feedback row with this verdict, Core's fields
+     * and numbers. [sinceMs] is when Core first saw a learned limit.
+     */
+    internal fun row(sungrow: JsonElement, nowMs: Double, sinceMs: Double): JsonElement {
+        val base = sungrow.setting("evidence", str("measured")).setting("readings_fresh", flag(true)).setting("site_confirmation", str("no_clear_change"))
+            .setting("command_at_ms", num(nowMs - 4_000)).setting("observed_at_ms", num(nowMs - 1_000))
+        fun asked(w: Double, got: Double): JsonElement =
+            base.setting("requested_w", num(w)).setting("sent_w", num(w)).setting("readback_w", num(w)).setting("actual_w", num(got))
+        return when (this) {
+            LEARNED -> asked(5000.0, 3600.0).setting("status", str("limited")).setting("reason", str("learned_limit")).setting("severity", str("info"))
+                .setting("limit_source", str("learned")).setting("limit_kind", str("grid_import")).setting("limit_w", num(4316)).setting("limit_room_w", num(3610))
+                .setting("limit_seen", num(14)).setting("limit_since_ms", num(sinceMs))
+            REPORTED -> asked(-5000.0, -3150.0).setting("status", str("limited")).setting("reason", str("battery_limit")).setting("severity", str("info"))
+                .setting("limit_source", str("device")).setting("limit_kind", str("battery_reported")).setting("limit_w", num(3200))
+            STANDBY -> asked(5000.0, 0.0).setting("status", str("not_following")).setting("reason", str("device_standby")).setting("severity", str("warning"))
+        }
+    }
+
+    public companion object {
+        /** The verdict by its raw value, as the launch extra names it. */
+        public fun of(raw: String): DemoBatteryLimit? = entries.firstOrNull { it.raw == raw }
+    }
 }

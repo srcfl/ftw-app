@@ -2,7 +2,8 @@ import FTWKit
 import SwiftUI
 
 /// The price: what power costs now as the hero, the next 24 hours as a bar
-/// per slot, and what the plan does in each. A finger on the bars gives
+/// per slot in the colour of what the plan does then, the day's dearest
+/// and cheapest price marked, and what the plan does in each. A finger on the bars gives
 /// the hero the slot's price and time, and the lines under the chart what
 /// the plan does then. Under them one mono line says what the plan does at
 /// these prices. One screen, no cards. The chart takes a little over half
@@ -218,7 +219,7 @@ private struct PricePage: View, Equatable {
             .accessibilityIdentifier("price.chart")
             if chartMax != nil { Spacer(minLength: 0) }
             if !chart.isEmpty {
-                PlanAtThesePrices(line: chart.planLine, short: chart.planLineShort)
+                PlanAtThesePrices(line: chart.planLine, parts: chart.planParts, unit: " " + PriceUnits.unit(currency).label.uppercased())
                     .padding(.top, 16)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -309,30 +310,30 @@ private struct PriceBarsChart: View {
     }
 }
 
-/// `STORES 09:15–15:30 AT 58–90 · GIVES 17–20 AT 150–176 ÖRE`: what the
-/// plan already read does at these prices, in the kickers' mono. Where the
-/// line has no room it drops its second part, never ends in "…". Nothing
-/// when there is no plan.
+/// What the plan already read does at these prices, a line per run in
+/// the kickers' mono and in the colour of the bars it names, so it is the
+/// chart's legend too: `CHARGES 10:30–15:15 AT 38–55 ÖRE`, then
+/// `DISCHARGES 16–21 AT 59–133 ÖRE` (Erik, 21 Nov 2026: the plan's
+/// details went missing here, and the line used to drop its second part
+/// where one line had no room). Nothing when there is no plan.
 private struct PlanAtThesePrices: View {
     let line: String
-    let short: String
+    let parts: [PriceChart.PlanPart]
+    let unit: String
     @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 10.5
 
     var body: some View {
-        if !line.isEmpty {
-            // By place, never by the words: the short form is the whole
-            // line when the plan has one part, and two candidates with one
-            // id is a precondition failure inside `ViewThatFits`.
-            ViewThatFits(in: .horizontal) {
-                ForEach(Array([line, short].enumerated()), id: \.offset) { _, form in
-                    Text(form)
+        if !parts.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                    Text(verbatim: part.text + unit)
+                        .foregroundStyle(PriceBarsDrawing.hue(part.kind))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
             }
             .font(.system(size: min(size, 15), weight: .medium, design: .monospaced))
             .tracking(0.5)
-            .foregroundStyle(Theme.ink2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(line)

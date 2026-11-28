@@ -338,7 +338,7 @@ struct CarLevelBlock: View {
             VStack(alignment: .leading, spacing: 10) {
                 Kicker(L("How full is the car?"))
                 if level == nil || level?.source == .assumed {
-                    Text(canControl ? L("Nobody has told FTW the car's level yet. Choose it below.") : C("Level unknown"))
+                    Text(canControl ? L("Level unknown. Choose it below.") : C("Level unknown"))
                         .font(.subheadline)
                         .foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)

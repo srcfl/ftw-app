@@ -10,9 +10,11 @@ import energy.ftw.wire.support.number
 import energy.ftw.wire.support.obj
 import energy.ftw.wire.support.string
 import kotlinx.serialization.json.JsonElement
+import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.max
 
 /**
@@ -44,11 +46,28 @@ public data class ControlRow(
     /**
      * The current the charger lets the car take now, when its driver
      * reports it below the order; [limitedBy] names the cause when the
-     * driver shows it, and [make] the charger.
+     * driver shows it, and [make] the charger. On a battery at a learned
+     * current limit, that limit.
      */
     val limitA: Double? = null,
     val limitedBy: String? = null,
     val make: String? = null,
+    /**
+     * A battery at a limit (`battery_limit`, `learned_limit`, srcfl/ftw#2068),
+     * in watts the order's way. [limitKind] says what holds it
+     * (`battery_reported`, `grid_import`, `grid_export`, `battery_current`,
+     * `battery_power`) and [limitSource] who knows it (`device`, `learned`).
+     * A learned limit also carries what a grid limit leaves for the
+     * battery ([limitRoomW]), how often Core saw it since when, and the
+     * limit it replaced.
+     */
+    val limitW: Double? = null,
+    val limitRoomW: Double? = null,
+    val limitKind: String? = null,
+    val limitSource: String? = null,
+    val limitSeen: Int? = null,
+    val limitSinceMs: Double? = null,
+    val limitEarlierW: Double? = null,
     /**
      * The one phase a one-phase car charges on under a three-phase order,
      * and the most it takes there.
@@ -116,6 +135,13 @@ public data class ControlRow(
                 dynamicLimitA = j["dynamic_limit_a"]?.number,
                 limitA = j["limit_a"]?.number,
                 limitedBy = j["limited_by"]?.string?.takeIf { it.isNotEmpty() },
+                limitW = j["limit_w"]?.number,
+                limitRoomW = j["limit_room_w"]?.number,
+                limitKind = j["limit_kind"]?.string?.takeIf { it.isNotEmpty() },
+                limitSource = j["limit_source"]?.string?.takeIf { it.isNotEmpty() },
+                limitSeen = j["limit_seen"]?.number?.takeIf { it >= 1 }?.let { Math.round(it).toInt() },
+                limitSinceMs = j["limit_since_ms"]?.number?.takeIf { it > 0 },
+                limitEarlierW = j["limit_earlier_w"]?.number,
                 make = j["make"]?.string?.takeIf { it.isNotEmpty() },
                 chargingPhase = j["charging_phase"]?.string?.takeIf { it.isNotEmpty() },
                 chargingPhaseMaxW = j["charging_phase_max_w"]?.number,
@@ -276,6 +302,7 @@ public object ControlFeedback {
         "vehicle_complete" to "Car is full", "vehicle_limit_completion" to "Car reached its limit", "vehicle_not_requesting" to "Car not taking power",
         "vehicle_declined" to "Car stopped charging",
         "battery_full" to "Battery full", "battery_nearly_full" to "Battery nearly full", "battery_nearly_empty" to "Battery nearly empty",
+        "battery_limit" to "Limited by the battery", "learned_limit" to "At its usual limit", "device_standby" to "On standby",
         "core_limit" to "Limited by FTW", "fuse_limit" to "Limited by the main fuse", "fuse_cooldown" to "Waiting after a site power limit",
         "import_limit" to "Limited by the hourly import limit",
         "charger_limit" to "Limited by FTW’s charger setting", "device_limit" to "Charger limit", "offered_current_lower" to "Charger offers less current",
@@ -318,6 +345,9 @@ public object ControlFeedback {
                 w.format("Taking %@ of %@ at %@. A battery charges slower when it is nearly full.", power(actual), power(row.sentW), percent(row.batterySoc))
             "battery_nearly_empty" ->
                 w.format("Giving %@ of %@ at %@. A battery limits discharge when it is nearly empty.", power(actual), power(row.sentW), percent(row.batterySoc))
+            "battery_limit" -> batteryLimit(row)
+            "learned_limit" -> learnedLimit(row, zone)
+            "device_standby" -> w.format("Asked for %@, but %@ reports that it is on standby or starting up.", target(row), name)
             "core_limit" -> w.format("FTW’s safety limits set the target to %@.", target(row))
             "fuse_limit" -> w.format("FTW lowered the rate to %@ to protect the main fuse.", target(row))
             "import_limit" -> w.format("FTW lowered the rate to %@ to keep this hour’s grid import within its limit.", target(row))
@@ -398,6 +428,7 @@ public object ControlFeedback {
                 w.format("%@ has not said why. Check its app or display.", capital(name))
             "setpoint_changed" -> w.text("Another app or controller may be changing it.")
             "device_fault" -> w.format("Check %@.", name)
+            "device_standby" -> w.format("%@ usually starts again by itself. If it stays on standby, check its app or display.", capital(name))
             "telemetry_stale", "readings_lost", "command_failed", "default_failed" -> w.format("Check the connection to %@.", name)
             "site_meter_stale", "site_phase_currents_stale" -> w.text("Check the grid meter’s connection.")
             "device_limit" -> w.text("Raise the limit in the charger’s app if you want faster charging.")
@@ -408,6 +439,106 @@ public object ControlFeedback {
             "observe_only" -> w.text("Turn on control in the device settings if you want FTW to steer it.")
             else -> ""
         }
+    }
+
+    /** Whether FTW asked the battery to discharge: the way its limit holds. */
+    internal fun discharges(row: ControlRow): Boolean = row.sentW?.let { it.isFinite() && it < 0 } == true
+
+    /**
+     * A limit the inverter reports now: its grid headroom in the order's
+     * direction, with `limit_w` the headroom it has left (srcfl/ftw#2070).
+     */
+    internal fun inverterLimit(row: ControlRow): Boolean =
+        row.reason == "battery_limit" && (row.limitKind == "inverter_import" || row.limitKind == "inverter_export")
+
+    /** A limit the battery or its inverter reports now, which it delivers. */
+    internal fun batteryLimit(row: ControlRow): String {
+        val w = ControlWords
+        val limit = row.limitW?.takeIf { it.isFinite() }
+        if (inverterLimit(row)) {
+            val room = limit?.takeIf { it >= 1 }
+            val import = row.limitKind == "inverter_import"
+            return when {
+                import && room != null ->
+                    w.format("The inverter reports that it can take only %@ more from the grid now. FTW asked for %@.", power(room), target(row))
+                import -> w.format("The inverter reports that it can take no more from the grid now. FTW asked for %@.", target(row))
+                room != null -> w.format("The inverter reports that it can send only %@ more to the grid now. FTW asked for %@.", power(room), target(row))
+                else -> w.format("The inverter reports that it can send no more to the grid now. FTW asked for %@.", target(row))
+            }
+        }
+        if (limit == null) {
+            // Without a target, "the the new target" (srcfl/ftw-webapp#144).
+            if (row.sentW?.isFinite() != true) return w.text("The battery reports a limit below what FTW asked for.")
+            return w.format("The battery reports a limit below the %@ FTW asked for.", target(row))
+        }
+        val out = discharges(row)
+        // 0 W: the battery allows nothing now, as when charging below 0 °C.
+        if (abs(limit) < 1) {
+            return if (out) {
+                w.format("The battery reports that it cannot discharge now. FTW asked for %@.", target(row))
+            } else {
+                w.format("The battery reports that it cannot charge now. FTW asked for %@.", target(row))
+            }
+        }
+        return if (out) {
+            w.format("The battery reports that it can discharge at most %@ now. FTW asked for %@.", power(limit), target(row))
+        } else {
+            w.format("The battery reports that it can charge at most %@ now. FTW asked for %@.", power(limit), target(row))
+        }
+    }
+
+    /** "8 Nov", "8 nov": the day in [zone]; null without a time. */
+    internal fun date(ms: Double?, zone: ZoneId): String? {
+        if (ms == null || !ms.isFinite() || ms <= 0) return null
+        val at = Instant.ofEpochMilli(floor(ms).toLong()).atZone(zone)
+        return "${at.dayOfMonth} ${AppWords.text(AppWords.monthLabels[at.monthValue - 1])}"
+    }
+
+    /**
+     * A limit the battery has shown on more than one day, so its shortfall
+     * is what it does, not a fault. Core says what holds it; a number it
+     * did not send is left out, never guessed.
+     */
+    internal fun learnedLimit(row: ControlRow, zone: ZoneId): String {
+        val w = ControlWords
+        val out = discharges(row)
+        val limit = row.limitW?.takeIf { it.isFinite() }
+        val current = row.limitA?.takeIf { it.isFinite() }
+        val room = row.limitRoomW?.takeIf { it.isFinite() }
+        val seen = row.limitSeen
+        val since = date(row.limitSinceMs, zone)
+        val seenLine = when {
+            seen == null || since == null -> null
+            seen == 1 -> w.format("FTW has seen this %@ time since %@.", seen.toString(), since)
+            else -> w.format("FTW has seen this %@ times since %@.", seen.toString(), since)
+        }
+        val earlier = row.limitEarlierW?.takeIf { it.isFinite() }?.let { w.format("Earlier it was %@.", power(it)) }
+        val first = when (row.limitKind) {
+            "battery_current" -> when {
+                current == null -> null
+                limit != null && out -> w.format("The battery discharges at most %@ (%@ now).", amps(current), power(limit))
+                limit != null -> w.format("The battery charges at most %@ (%@ now).", amps(current), power(limit))
+                out -> w.format("The battery discharges at most %@.", amps(current))
+                else -> w.format("The battery charges at most %@.", amps(current))
+            }
+            "grid_import" -> when {
+                limit == null -> null
+                room != null -> w.format("The inverter takes at most %@ from the grid, which leaves %@ for the battery.", power(limit), power(room))
+                else -> w.format("The inverter takes at most %@ from the grid.", power(limit))
+            }
+            "grid_export" -> when {
+                limit == null -> null
+                room != null -> w.format("The inverter sends at most %@ to the grid, which leaves %@ for the battery.", power(limit), power(room))
+                else -> w.format("The inverter sends at most %@ to the grid.", power(limit))
+            }
+            else -> when {
+                limit == null -> null
+                out -> w.format("The battery discharges at most %@.", power(limit))
+                else -> w.format("The battery charges at most %@.", power(limit))
+            }
+        }
+        if (first == null) return listOfNotNull(w.text("The battery is at a limit it has shown before."), seenLine).joinToString(" ")
+        return listOfNotNull(first, seenLine, earlier).joinToString(" ")
     }
 
     /** The charger offers less than FTW ordered, by more than rounding. */
@@ -439,7 +570,11 @@ public object ControlFeedback {
                 tone = Tone.STALE,
             )
         }
-        val title = ControlWords.text(reasonTitles[row.reason] ?: statusTitles[row.status] ?: "Checking")
+        val title = if (inverterLimit(row)) {
+            ControlWords.text("Limited by the inverter")
+        } else {
+            ControlWords.text(reasonTitles[row.reason] ?: statusTitles[row.status] ?: "Checking")
+        }
         val tone = when {
             row.severity == "alarm" -> Tone.ALARM
             row.severity == "warning" -> Tone.WARNING
@@ -539,8 +674,13 @@ public object ControlFeedback {
             out += w.text("Reported current setting") to amps(row.offeredA)
         }
         if (row.deviceLimitA?.isFinite() == true) out += w.text("Charger limit") to amps(row.deviceLimitA)
+        // A charger's limit, or a battery's learned current limit.
         if (row.limitA?.isFinite() == true) {
-            out += w.text(if (row.limitedBy == "load_balancer") "Load balancing allows" else "Charger lets the car take") to amps(row.limitA)
+            out += when {
+                row.kind == "battery" -> w.text("Battery current limit")
+                row.limitedBy == "load_balancer" -> w.text("Load balancing allows")
+                else -> w.text("Charger lets the car take")
+            } to amps(row.limitA)
         }
         val e = row.siteEvidence ?: return out
         for ((label, v) in listOf("Grid before" to e.gridBeforeW, "Grid after" to e.gridAfterW)) {
@@ -702,6 +842,8 @@ public object ControlWords {
         "Car is full" to "Bilen är full", "Car reached its limit" to "Bilen nådde sin gräns", "Car not taking power" to "Bilen tar inte emot ström",
         "Car stopped charging" to "Bilen slutade ladda",
         "Battery full" to "Batteriet är fullt", "Battery nearly full" to "Batteriet nästan fullt", "Battery nearly empty" to "Batteriet nästan tomt",
+        "Limited by the battery" to "Begränsad av batteriet", "At its usual limit" to "Vid sin vanliga gräns", "On standby" to "I viloläge",
+        "Limited by the inverter" to "Begränsad av växelriktaren",
         "Limited by FTW" to "Begränsad av FTW", "Limited by the main fuse" to "Begränsad av huvudsäkringen", "Waiting after a site power limit" to "Väntar efter en effektgräns",
         "Limited by the hourly import limit" to "Begränsad av timgränsen för import",
         "Limited by FTW’s charger setting" to "Begränsad av FTW:s laddarinställning", "Charger limit" to "Laddarens gräns", "Charger offers less current" to "Laddaren erbjuder mindre ström",
@@ -731,6 +873,29 @@ public object ControlWords {
         "FTW paused charging at %@. Charging resumes at %@ or lower; discharging works as normal." to "FTW pausade laddningen vid %@. Laddningen fortsätter vid %@ eller lägre; urladdning fungerar som vanligt.",
         "Taking %@ of %@ at %@. A battery charges slower when it is nearly full." to "Tar %@ av %@ vid %@. Ett batteri laddar långsammare när det är nästan fullt.",
         "Giving %@ of %@ at %@. A battery limits discharge when it is nearly empty." to "Ger %@ av %@ vid %@. Ett batteri begränsar urladdningen när det är nästan tomt.",
+        "The battery reports a limit below the %@ FTW asked for." to "Batteriet rapporterar en gräns under det FTW bad om: %@.",
+        "The battery reports a limit below what FTW asked for." to "Batteriet rapporterar en gräns under det FTW bad om.",
+        "The inverter reports that it can take only %@ more from the grid now. FTW asked for %@." to "Växelriktaren rapporterar att den bara kan ta %@ mer från nätet nu. FTW bad om %@.",
+        "The inverter reports that it can take no more from the grid now. FTW asked for %@." to "Växelriktaren rapporterar att den inte kan ta mer från nätet nu. FTW bad om %@.",
+        "The inverter reports that it can send only %@ more to the grid now. FTW asked for %@." to "Växelriktaren rapporterar att den bara kan skicka %@ mer till nätet nu. FTW bad om %@.",
+        "The inverter reports that it can send no more to the grid now. FTW asked for %@." to "Växelriktaren rapporterar att den inte kan skicka mer till nätet nu. FTW bad om %@.",
+        "The battery reports that it cannot charge now. FTW asked for %@." to "Batteriet rapporterar att det inte kan ladda nu. FTW bad om %@.",
+        "The battery reports that it cannot discharge now. FTW asked for %@." to "Batteriet rapporterar att det inte kan ladda ur nu. FTW bad om %@.",
+        "The battery reports that it can charge at most %@ now. FTW asked for %@." to "Batteriet rapporterar att det kan ladda högst %@ nu. FTW bad om %@.",
+        "The battery reports that it can discharge at most %@ now. FTW asked for %@." to "Batteriet rapporterar att det kan ladda ur högst %@ nu. FTW bad om %@.",
+        "The battery is at a limit it has shown before." to "Batteriet är vid en gräns det har visat förut.",
+        "The inverter takes at most %@ from the grid, which leaves %@ for the battery." to "Växelriktaren tar högst %@ från nätet, vilket lämnar %@ åt batteriet.",
+        "The inverter takes at most %@ from the grid." to "Växelriktaren tar högst %@ från nätet.",
+        "The inverter sends at most %@ to the grid, which leaves %@ for the battery." to "Växelriktaren skickar högst %@ till nätet, vilket lämnar %@ åt batteriet.",
+        "The inverter sends at most %@ to the grid." to "Växelriktaren skickar högst %@ till nätet.",
+        "The battery charges at most %@ (%@ now)." to "Batteriet laddar högst %@ (%@ nu).",
+        "The battery discharges at most %@ (%@ now)." to "Batteriet laddar ur högst %@ (%@ nu).",
+        "The battery charges at most %@." to "Batteriet laddar högst %@.",
+        "The battery discharges at most %@." to "Batteriet laddar ur högst %@.",
+        "FTW has seen this %@ time since %@." to "FTW har sett det här %@ gång sedan %@.",
+        "FTW has seen this %@ times since %@." to "FTW har sett det här %@ gånger sedan %@.",
+        "Earlier it was %@." to "Tidigare låg gränsen på %@.",
+        "Asked for %@, but %@ reports that it is on standby or starting up." to "Bad om %@, men %@ rapporterar viloläge eller uppstart.",
         "FTW’s safety limits set the target to %@." to "FTW:s säkerhetsgränser satte målet till %@.",
         "FTW lowered the rate to %@ to protect the main fuse." to "FTW sänkte till %@ för att skydda huvudsäkringen.",
         "FTW lowered the rate to %@ to keep this hour’s grid import within its limit." to "FTW sänkte till %@ för att hålla timmens import från nätet inom gränsen.",
@@ -774,6 +939,7 @@ public object ControlWords {
         "%@ has not said why. Check its app or display." to "%@ har inte sagt varför. Titta i dess app eller display.",
         "Another app or controller may be changing it." to "En annan app eller styrning kan ändra den.",
         "Check %@." to "Kontrollera %@.",
+        "%@ usually starts again by itself. If it stays on standby, check its app or display." to "%@ brukar starta igen på egen hand. Om viloläget håller i sig, titta i dess app eller display.",
         "Check the connection to %@." to "Kontrollera anslutningen till %@.",
         "Check the grid meter’s connection." to "Kontrollera elmätarens anslutning.",
         "Raise the limit in the charger’s app if you want faster charging." to "Höj gränsen i laddarens app om du vill ladda snabbare.",
@@ -816,6 +982,7 @@ public object ControlWords {
         "Reported current setting" to "Rapporterad ströminställning",
         "Load balancing allows" to "Lastbalanseringen tillåter",
         "Charger lets the car take" to "Laddaren låter bilen ta",
+        "Battery current limit" to "Batteriets strömgräns",
         "Grid before" to "Nätet före",
         "Grid after" to "Nätet efter",
         "%@ export" to "%@ export",
@@ -842,9 +1009,9 @@ public object ControlWords {
 
         // What happened: the box's journal
         "What happened" to "Det här hände",
-        "From your box’s record of the last 24 hours." to "Ur boxens logg för det senaste dygnet.",
+        "The last 24 hours." to "Det senaste dygnet.",
+        "The last 24 hours, newest only." to "Det senaste dygnet, bara de nyaste.",
         "Nothing needed a look in the last 24 hours." to "Inget behövde ses över det senaste dygnet.",
-        "Only the newest are shown." to "Bara de senaste visas.",
         "Show %@ more" to "Visa %@ till",
         "Your box didn’t answer. Open this again to ask." to "Boxen svarade inte. Öppna igen för att fråga.",
         "since %@" to "sedan %@",

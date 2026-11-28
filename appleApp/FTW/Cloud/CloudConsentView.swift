@@ -42,10 +42,6 @@ struct CloudConsentView: View {
                 Section {
                     Label(CloudWords.text("Ask the owner of this home to turn on FTW Cloud."), systemImage: "person.crop.circle.badge.questionmark")
                 }
-            } else if audience == .ownerLater {
-                Section {
-                    Label(CloudWords.text("Update your box before accepting the new Cloud terms."), systemImage: "arrow.down.circle")
-                }
             }
 
             Section {
@@ -65,7 +61,8 @@ struct CloudConsentView: View {
             }
         }
         .task(id: audience) {
-            if !app.cloudPaused, let site = app.site, audience == .owner { await consent.refreshStatisticsPolicy(site) }
+            // An owner who accepted on the box's own page is not asked again.
+            if !app.cloudPaused, let site = app.site, audience == .owner { await consent.adoptBoxAcceptance(site) }
         }
         .animation(Theme.spring, value: audience)
         .sensoryFeedback(.success, trigger: consent.answered)
@@ -82,7 +79,9 @@ struct CloudConsentView: View {
                 } else { Task { await consent.accept(app.site) } }
             }
             .buttonStyle(FTWButtonStyle(kind: .primary))
-            .disabled(consent.working || (!app.cloudPaused && (audience == .unknown || audience == .ownerLater || (audience == .owner && !consent.policyAvailable))))
+            // Never grey: accepting lets the person in, and the box gets its
+            // grant when it can take it.
+            .disabled(consent.working)
             Button(CloudWords.text("Use the box locally")) {
                 if let id=app.site?.siteId { consent.cancelReconnect(id) }
                 app.pauseCloud()

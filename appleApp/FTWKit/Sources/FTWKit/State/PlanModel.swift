@@ -165,6 +165,14 @@ public final class PlanModel {
         }
     }
 
+    /// One read of the plan, for the widgets while the app is in the
+    /// background: the plan share leaves it in the App Group. False when the
+    /// box did not answer.
+    @discardableResult
+    public func loadOnce() async -> Bool {
+        do { try await load(); return true } catch { return false }
+    }
+
     func loadForecast() async throws {
         let wire = try await site.callBox(.get, "/api/mpc/plan")
         let next = Stamped(Self.forecast(wire?["plan"]?["actions"]?.array ?? []), asOfMs: site.nowMs, origin: .relay)

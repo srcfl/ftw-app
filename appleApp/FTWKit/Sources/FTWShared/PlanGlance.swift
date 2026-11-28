@@ -337,10 +337,37 @@ public enum PlanGlance {
         /// The battery's planned level at the end of each slot ahead, for a
         /// ghost line over the lanes. Empty when the box did not say.
         public let levels: [LevelPoint]
+        /// Where most of what the battery gives leaves the home, up to
+        /// `toMs`: the lanes draw it in the grid's colour, as Now's strip.
+        public var sold: [Range<Double>] = []
         /// The zone the clock in this moment is read in.
         public let timeZone: TimeZone
 
         public var isGrey: Bool { state != .plan }
+        /// The widgets and the watch keep a kept plan's colours, dated, for
+        /// as long as it covers now; only a box that could not plan, or no
+        /// plan at all, is drawn in ink (Fredrik, 23 Nov 2026: Hannes's
+        /// widgets lost their colour an hour after he closed the app).
+        public var drawsInk: Bool { state != .plan && state != .old }
+
+        /// A run cut where the home starts and stops selling most of what
+        /// the battery gives (`sold`), each part with whether it sells, so
+        /// a lane draws gold and magenta as Now's strip.
+        public func parts(_ e: Event) -> [(span: Range<Double>, sells: Bool)] {
+            let run = e.startMs..<max(e.startMs, e.endMs)
+            guard e.kind == .discharge else { return [(run, false)] }
+            var out: [(span: Range<Double>, sells: Bool)] = []
+            var at = run.lowerBound
+            for s in sold where s.upperBound > run.lowerBound && s.lowerBound < run.upperBound {
+                let lo = max(s.lowerBound, at), hi = min(s.upperBound, run.upperBound)
+                guard hi > lo else { continue }
+                if lo > at { out.append((at..<lo, false)) }
+                out.append((lo..<hi, true))
+                at = hi
+            }
+            if at < run.upperBound { out.append((at..<run.upperBound, false)) }
+            return out
+        }
         /// Waiting with nothing to say yet: the line is drawn as its shape.
         public var placeholder: Bool { state == .waiting && summary == PlanWord.reading.text }
 
@@ -377,9 +404,24 @@ public enum PlanGlance {
             return Moment(atMs: t, state: .nothing, readAtMs: nil, toMs: t + horizonMs, events: [], backdrop: [], currency: "", summary: PlanWord.openToSee.text,
                           next: nil, nextWhen: nil, nextWhat: nil, nextUntil: nil, cheapText: nil, laterText: nil, ageText: nil, nextText: PlanWord.openToSee.text, nextShorter: [], story: [], levels: [], timeZone: calendar.timeZone)
         }
+        return moment(read.value, state: state(read, atMs: t), readAtMs: read.record.readAtMs, atMs: t, calendar: calendar)
+    }
+
+    /// What a kept plan is at `t`: old an hour after it was read, and
+    /// nothing to go by when the box could not plan.
+    static func state(_ read: CacheRead<PlanEntry>, atMs t: Double) -> State {
         let old = t - read.record.readAtMs >= staleAfterMs
-        let state: State = read.value.boxStale || read.srcState == .stale ? .boxStale : (old ? .old : .plan)
-        return moment(read.value, state: state, readAtMs: read.record.readAtMs, atMs: t, calendar: calendar)
+        return read.value.boxStale || read.srcState == .stale ? .boxStale : (old ? .old : .plan)
+    }
+
+    /// The kept plan for colouring at `t`, as the plan widget draws it:
+    /// a recent plan and an old one alike, since the widgets date it; nil
+    /// when the box could not plan. The price widget and the watch colour
+    /// their bars by it.
+    public static func inColour(_ read: CacheRead<PlanEntry>?, atMs t: Double) -> PlanEntry? {
+        guard let read else { return nil }
+        let s = state(read, atMs: t)
+        return s == .plan || s == .old ? read.value : nil
     }
 
     /// Now's own reading, straight from the session: never old. `whole`
@@ -403,7 +445,7 @@ public enum PlanGlance {
         let m = moment(entry, state: .waiting, readAtMs: nil, atMs: nowMs, calendar: calendar ?? .household(entry.timeZone), whole: whole)
         guard let note else { return m }
         return Moment(atMs: m.atMs, state: m.state, readAtMs: nil, toMs: m.toMs, events: m.events, backdrop: m.backdrop, currency: m.currency, summary: note,
-                      next: nil, nextWhen: nil, nextWhat: nil, nextUntil: nil, cheapText: nil, laterText: nil, ageText: nil, nextText: note, nextShorter: [], story: [], levels: m.levels, timeZone: m.timeZone)
+                      next: nil, nextWhen: nil, nextWhat: nil, nextUntil: nil, cheapText: nil, laterText: nil, ageText: nil, nextText: note, nextShorter: [], story: [], levels: m.levels, sold: m.sold, timeZone: m.timeZone)
     }
 
     private static func moment(_ entry: PlanEntry, state: State, readAtMs: Double?, atMs t: Double, calendar: Calendar, inApp: Bool = false, whole: Bool = false) -> Moment {
@@ -470,8 +512,25 @@ public enum PlanGlance {
             story: state == .plan || state == .old ? story(list, entry: entry, from: t, clock: clock, ongoingIsNow: state == .plan) : [],
             levels: (entry.battery ?? []).filter { $0.startMs + $0.durationMs > t && $0.startMs < end }
                 .compactMap { s in s.levelPct.map { LevelPoint(ms: s.startMs + s.durationMs, pct: $0) } },
+            sold: sold(entry, fromMs: t, toMs: end),
             timeZone: calendar.timeZone
         )
+    }
+
+    /// The stretches from `a` to `b` in which most of what the battery
+    /// gives leaves the home (`Slot.sells`), touching slots joined.
+    static func sold(_ entry: PlanEntry, fromMs a: Double, toMs b: Double) -> [Range<Double>] {
+        var out: [Range<Double>] = []
+        for s in (entry.battery ?? []).sorted(by: { $0.startMs < $1.startMs }) where s.sells {
+            let lo = max(a, s.startMs), hi = min(b, s.startMs + s.durationMs)
+            guard hi > lo else { continue }
+            if let last = out.last, last.upperBound >= lo {
+                out[out.count - 1] = last.lowerBound..<max(last.upperBound, hi)
+            } else {
+                out.append(lo..<hi)
+            }
+        }
+        return out
     }
 
     /// "02–05 car charges to 80 % · 06–09 battery gives power · cheapest

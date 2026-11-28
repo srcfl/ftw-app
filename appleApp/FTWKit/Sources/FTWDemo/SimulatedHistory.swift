@@ -73,7 +73,8 @@ extension SimulatedHouse {
             if b > 0, soc >= 0.98 { b = 0 }
             if b < 0, soc <= Self.minSoc { b = 0 }
             soc = max(0, min(1, soc + b * Self.bucketMs / 3_600_000 * (b > 0 ? 0.95 : 1 / 0.95) / batteryCapacityWh))
-            pastBuckets[t] = Bucket(grid: (base + ev + b + pv).rounded(), pv: pv, battery: b.rounded(), load: base + ev, ev: ev)
+            // Load is the house without the car, as Core's consumer use is.
+            pastBuckets[t] = Bucket(grid: (base + ev + b + pv).rounded(), pv: pv, battery: b.rounded(), load: base, ev: ev)
             t += Self.bucketMs
         }
     }
@@ -262,24 +263,32 @@ extension SimulatedBox {
     }
 
     /// The ledger's rows for the car, an hour at a time.
-    func carEnergyRows(sinceMs: Double, untilMs: Double) -> [JSON] {
-        var rows = [JSON]()
+    func carEnergyRows(sinceMs: Double, untilMs: Double, bucketMs: Double = 3_600_000) -> [JSON] {
+        var byStart = [Double: Double]()
         var t = (sinceMs / 3_600_000).rounded(.down) * 3_600_000
         let now = scheduler.nowMs
         while t < untilMs {
             var wh = 0.0
-            for m in 0..<12 {
-                if let b = house.bucket(t + Double(m) * SimulatedHouse.bucketMs, nowMs: now) { wh += b.ev * SimulatedHouse.bucketMs / 3_600_000 }
+            if house.bucket(t, nowMs: now) == nil, t <= now {
+                // Before the made-up past: the nights the car charged, as
+                // far back as the box has kept.
+                if now - t <= Double(SimulatedBox.recordedDays) * 86_400_000 { wh = house.pastCarW(t + 1_800_000) }
+            } else {
+                for m in 0..<12 {
+                    if let b = house.bucket(t + Double(m) * SimulatedHouse.bucketMs, nowMs: now) { wh += b.ev * SimulatedHouse.bucketMs / 3_600_000 }
+                }
             }
-            if wh > 0 {
-                rows.append([
-                    "schema_version": 1, "asset_id": "system", "flow": "vehicle_charge",
-                    "bucket_start_ms": .number(t), "bucket_len_ms": 3_600_000, "energy_wh": .number(wh.rounded()),
-                    "source": "meter", "quality": "measured", "provenance": "driver", "sample_count": 12,
-                ])
-            }
+            // Core's grid: buckets of the asked length from `since`.
+            let start = bucketMs <= 3_600_000 ? t : sinceMs + ((t - sinceMs) / bucketMs).rounded(.down) * bucketMs
+            if wh > 0 { byStart[start, default: 0] += wh }
             t += 3_600_000
         }
-        return rows
+        return byStart.keys.sorted().map { start in
+            [
+                "schema_version": 1, "asset_id": "system", "flow": "vehicle_charge",
+                "bucket_start_ms": .number(start), "bucket_len_ms": .number(max(bucketMs, 3_600_000)), "energy_wh": .number(byStart[start, default: 0].rounded()),
+                "source": "meter", "quality": "measured", "provenance": "driver", "sample_count": 12,
+            ]
+        }
     }
 }

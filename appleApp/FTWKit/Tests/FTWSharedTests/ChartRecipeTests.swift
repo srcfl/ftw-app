@@ -442,6 +442,56 @@ enum Calm {
         #expect(chart.doing[3].isEmpty && chart.doing[5].isEmpty)
     }
 
+    /// Erik and xorath, 21 Nov 2026: the chart Now's price opens was grey
+    /// where Now's strip showed the plan. Each slot carries what the plan
+    /// does then: the battery's run first, then the car; nothing for a
+    /// slot gone by.
+    @Test func thePlanColoursTheBarsItActsIn() {
+        let from = ChartGeometryTests.at(14, 0)
+        let hour = 3_600_000.0
+        let slots = Self.quarters(from: from - hour, count: 100) { _ in 40 }
+        let plan = PlanEntry(battery: [
+            PlanEntry.Slot(startMs: from - hour, durationMs: hour, batteryW: 3_000, reason: ""),
+            PlanEntry.Slot(startMs: from + hour, durationMs: 900_000, batteryW: 3_000, reason: ""),
+            PlanEntry.Slot(startMs: from + 2 * hour, durationMs: 900_000, batteryW: -3_000, reason: ""),
+            PlanEntry.Slot(startMs: from + 3 * hour, durationMs: 900_000, batteryW: -3_000, reason: "", gridW: -2_500),
+            PlanEntry.Slot(startMs: from + 4 * hour, durationMs: 900_000, batteryW: 0, reason: ""),
+            PlanEntry.Slot(startMs: from + 5 * hour, durationMs: 900_000, batteryW: 3_000, reason: ""),
+        ], charges: [
+            PlanEntry.Charge(loadpointID: "lp", fromMs: from + 4 * hour, toMs: from + 4 * hour + 900_000, energyWh: nil, targetPct: nil),
+            PlanEntry.Charge(loadpointID: "lp", fromMs: from + 5 * hour, toMs: from + 5 * hour + 900_000, energyWh: nil, targetPct: nil),
+        ], prices: [], currency: "SEK", boxStale: false)
+        let chart = PriceChart.build(slots, currency: "SEK", nowMs: from, fromMs: from - hour, spanMs: 8 * hour, plan: plan, clock: Self.clock)
+        // The hour before now stored, but it has gone by.
+        #expect(chart.planned[0...3].allSatisfy { $0 == nil })
+        #expect(chart.planned[4] == nil)
+        #expect(chart.planned[8] == .stores)
+        #expect(chart.planned[12] == .gives)
+        #expect(chart.planned[16] == .sells)
+        // An idle battery leaves the slot to the car; a running one keeps it.
+        #expect(chart.planned[20] == .car)
+        #expect(chart.planned[24] == .stores)
+        #expect(chart.planned[9] == nil && chart.planned[21] == nil)
+        // Without a plan, as the widgets build it, nothing is coloured.
+        #expect(PriceChart.build(slots, currency: "SEK", nowMs: from, clock: Self.clock).planned.allSatisfy { $0 == nil })
+        // The line names each run with its kind, so its words take the bars' colours.
+        #expect(chart.planParts.map(\.kind) == [.stores, .gives])
+        #expect(chart.planLine.hasPrefix(chart.planParts[0].text + " · " + chart.planParts[1].text))
+    }
+
+    /// xorath, 21 Nov 2026, from elklocka: the day's high and low, each
+    /// marked by its bar and bumped under a finger. A flat day has neither.
+    @Test func theDearestAndTheCheapestSlotAreMarked() {
+        let from = ChartGeometryTests.at(14, 0)
+        let chart = PriceChart.build(Self.quarters(from: from, count: 96) { $0 == 30 ? 290 : $0 == 70 ? 150 : $0 == 80 ? 290 : 200 },
+                                     currency: "SEK", nowMs: from, clock: Self.clock)
+        #expect(chart.high == 30)
+        #expect(chart.low == 70)
+        #expect(chart.landmarks.contains(30) && chart.landmarks.contains(70))
+        let flat = PriceChart.build(Self.quarters(from: from, count: 96) { _ in 90 }, currency: "SEK", nowMs: from, clock: Self.clock)
+        #expect(flat.high == nil && flat.low == nil)
+    }
+
     /// The audit found the price marker vanished at the right edge and in
     /// a hole. Past either edge the finger keeps the edge's slot; a hole
     /// keeps its own slot and says it has no price.

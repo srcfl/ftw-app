@@ -20,6 +20,11 @@ kotlin {
     explicitApi()
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
+        // The values that give their next value where Swift mutates in place
+        // (ScrubStep, ScaleSpring, TouchIntent, TimelineWindow) are marked
+        // @MustUseReturnValues, and a call that drops the next value fails
+        // the build. A module that calls them passes the same two flags.
+        freeCompilerArgs.addAll("-Xreturn-value-checker=check", "-Xwarning-level=RETURN_VALUE_NOT_USED:error")
     }
 }
 
@@ -54,4 +59,8 @@ tasks.test {
     val root = rootDir.parentFile
     jvmArgumentProviders += RepoRoot(root, root.resolve("appleApp/FTWKit/Tests/FTWSharedTests/Resources"))
     inputs.file(root.resolve("protocol/registry.yaml")).withPathSensitivity(PathSensitivity.NONE).withPropertyName("registry")
+    // PushKindTest holds PushKind.all to the push catalogue, read in place.
+    inputs.file(root.resolve("protocol/push-catalogue.yaml")).withPathSensitivity(PathSensitivity.NONE).withPropertyName("pushCatalogue")
+    // WordTablesTest holds the Swedish word tables to the iPhone's .strings.
+    inputs.dir(root.resolve("appleApp/FTWKit/Sources/FTWShared/Resources")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("wordTables")
 }

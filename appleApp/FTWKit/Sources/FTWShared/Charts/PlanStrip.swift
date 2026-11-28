@@ -12,7 +12,7 @@ public struct PlanStrip: Equatable, Sendable {
     /// The price row's height at its least, and the most it grows to when
     /// Now has room. Now's layout and the strip's drawing read the same two.
     public static let leastPrice: CGFloat = 20
-    public static let mostPrice: CGFloat = 72
+    public static let mostPrice: CGFloat = 140
 
     public enum Battery: Equatable, Sendable {
         /// `sells`: it discharges, and most of what it gives leaves the

@@ -153,6 +153,16 @@ public class SimulatedBox(
     /** Every API request, as "METHOD /path", so a test can count reads. */
     public val receivedRequests: List<String> get() = requestList.toList()
 
+    /** The same with its query, sorted: "GET /api/energy/daily days=7". */
+    public val receivedQueries: List<String> get() = queryList.toList()
+    private val queryList = mutableListOf<String>()
+
+    /**
+     * A box from before Core 0.164, which reads no `?month=` and answers
+     * its last seven days.
+     */
+    public var readsMonths: Boolean = true
+
     /**
      * Every request frame in the order it came: `hist.query`, `plan.get`,
      * `price.get`, and each API request as "METHOD /path".
@@ -187,6 +197,12 @@ public class SimulatedBox(
      * reports it: asked for 812 W one way while it runs the other.
      */
     public var batteryNotFollowing: Boolean = false
+
+    /**
+     * A battery held by a limit or on standby, as Core reports it since
+     * srcfl/ftw#2068.
+     */
+    public var batteryLimit: DemoBatteryLimit? = null
 
     /** The battery covers the home while the plan means to charge it. */
     public var offPlan: Boolean = false
@@ -614,14 +630,23 @@ public class SimulatedBox(
                 result(cmdId, "applied", observed = house.manualHoldW ?: 0.0)
             }
             Contract.OP_LOADPOINT_BOOST -> {
+                // Core's own check, in its order, with its reasons: Charge now
+                // and a boost run together.
+                val reserve = (args["min_battery_soc_pct"]?.double ?: 30.0) / 100
+                val refusal = when {
+                    !house.carPluggedIn -> "vehicle_unplugged"
+                    house.surplusOnly -> "surplus_only"
+                    house.socFraction <= reserve -> "battery_reserve_reached"
+                    else -> null
+                }
                 if (args["cancel"]?.bool == true) {
                     house.boostUntilMs = null
                     house.lastBoostStop = "cancelled"
-                } else if (house.manualHoldW != null || house.surplusOnly) {
-                    result(cmdId, "rejected", error = "E_UNAVAILABLE" to listOf("op" to Cbor.Text(op)))
+                } else if (refusal != null) {
+                    result(cmdId, "rejected", error = "E_UNAVAILABLE" to listOf("op" to Cbor.Text(op), "reason" to Cbor.Text(refusal)))
                     return
                 } else {
-                    house.boostReserve = (args["min_battery_soc_pct"]?.double ?: 30.0) / 100
+                    house.boostReserve = reserve
                     house.boostUntilMs = scheduler.nowMs + (args["duration_s"]?.double ?: 3_600.0) * 1000
                 }
                 result(cmdId, "applied")
@@ -684,6 +709,7 @@ public class SimulatedBox(
         }
         val requestBody = body["body"]?.byteString?.let { parseJson(it) }
         requestList += "$method $path"
+        queryList += (listOf("$method $path") + query.entries.sortedBy { it.key }.map { "${it.key}=${it.value}" }).joinToString(" ")
         askList += "$method $path"
 
         val route = if (path.startsWith("/api/")) match(method, path) else null
@@ -724,7 +750,10 @@ public class SimulatedBox(
             "site_confirmation" to str(if (moved) "confirmed" else "no_clear_change"),
             "on_plan" to flag(!offPlan),
         )
-        if (batteryNotFollowing) {
+        val limit = batteryLimit
+        if (limit != null) {
+            battery = limit.row(battery, nowMs = now, sinceMs = now - 14 * 86_400_000.0)
+        } else if (batteryNotFollowing) {
             val asked = if (bat >= 0) -812.0 else 812.0
             battery = battery.setting("status", str("not_following")).setting("severity", str("warning"))
                 .setting("reason", str(if (moved) "power_wrong_direction" else "no_power_response")).setting("evidence", str("measured"))
@@ -879,18 +908,7 @@ public class SimulatedBox(
                 )
             }
             "GET" to "/api/control/journal" -> if (keepsJournal) 200 to journalJSON(nowMs = now, query = query) else 404 to obj()
-            "GET" to "/api/energy/daily" -> {
-                val days = max(1, min(90, query["days"].orDefault("7").toIntOrNull() ?: 7))
-                val rows = (days - 1 downTo 0).map { offset ->
-                    val l = house.ledger(dayOffset = offset, nowMs = now)
-                    obj(
-                        "day" to str(house.localDay(now - offset.toDouble() * 86_400_000)),
-                        "load_wh" to num(l.load), "pv_wh" to num(l.pv), "import_wh" to num(l.imp),
-                        "export_wh" to num(l.exp), "bat_charged_wh" to num(l.charged), "bat_discharged_wh" to num(l.discharged),
-                    )
-                }
-                200 to obj("days" to arr(rows))
-            }
+            "GET" to "/api/energy/daily" -> dailyEnergy(query, now)
             "GET" to "/api/savings/daily" -> {
                 val days = max(1, min(90, query["days"].orDefault("7").toIntOrNull() ?: 7))
                 200 to savingsAnswer(days = days, nowMs = now)
@@ -913,7 +931,7 @@ public class SimulatedBox(
                 val since = query["since"].orDefault("").toDoubleOrNull() ?: (until - 86_400_000)
                 200 to obj(
                     "scope" to str("system"), "since_ms" to num(since), "until_ms" to num(until), "truncated" to flag(false),
-                    "points" to arr(carEnergyRows(sinceMs = since, untilMs = until)),
+                    "points" to arr(carEnergyRows(sinceMs = since, untilMs = until, bucketMs = bucketMs(query["bucket"]))),
                 )
             }
             "GET" to "/api/mpc/plan" -> {
@@ -1292,6 +1310,7 @@ public class SimulatedBox(
             // did on 5 Nov 2026.
             if (options.notFollowing) box.batteryNotFollowing = true
             if (options.offPlan) box.offPlan = true
+            options.batteryLimit?.let { DemoBatteryLimit.of(it) }?.let { box.batteryLimit = it }
             // The box lost sight of the charger during Charge now and waits
             // for a choice.
             if (options.chargerUnconfirmed) {
@@ -1375,6 +1394,8 @@ public data class DemoOptions(
     val notFollowing: Boolean = false,
     /** `-FTWDemoOffPlan`: the battery covers the home while the plan means to charge it. */
     val offPlan: Boolean = false,
+    /** A [DemoBatteryLimit] by its raw value, as `-FTWDemoBatteryLimit` on iPhone. No launch extra sets it on Android yet. */
+    val batteryLimit: String? = null,
     /** `-FTWDemoChargerUnconfirmed`: the box lost sight of the charger during Charge now. */
     val chargerUnconfirmed: Boolean = false,
     /** `-FTWDemoCars`: a [DemoCars] by its raw value; [DemoCars.ONE] when not set. */

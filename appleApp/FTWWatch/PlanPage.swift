@@ -33,7 +33,7 @@ struct PlanPage: View {
                     ZStack {
                         // Across the seam the one face melts into the next.
                         ZStack {
-                            PlanDialFace(dial: dial, grey: moment.isGrey)
+                            PlanDialFace(dial: dial, grey: moment.drawsInk)
                                 .equatable()
                                 .id(dial.offset)
                                 .transition(reduceMotion ? AnyTransition.opacity : AnyTransition(.blurReplace))

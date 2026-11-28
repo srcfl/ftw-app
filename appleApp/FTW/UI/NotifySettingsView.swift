@@ -94,7 +94,7 @@ struct NotifySettingsView: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if rules.phase == .ready {
-                    Text(L("Your box decides when to send them, and every owner of this home gets the same. Notices about access come even with this off."))
+                    Text(L("Notices about access come even with this off."))
                 }
                 if let problem = rules.problem {
                     Text(problem).foregroundStyle(Theme.alarm)

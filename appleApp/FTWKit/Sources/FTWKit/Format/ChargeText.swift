@@ -23,6 +23,13 @@ public enum ChargeText {
     /// the floor Core takes.
     public static let reserves = Array(stride(from: 5, through: 95, by: 5))
     public static let reserveStart = 30
+
+    /// One step of five up or down from what the battery keeps, within
+    /// `reserves`.
+    public static func reserve(_ pct: Int, up: Bool) -> Int {
+        let lo = reserves.first ?? 5, hi = reserves.last ?? 95
+        return min(hi, max(lo, pct + (up ? 5 : -5)))
+    }
     /// How long, in seconds: Core takes a minute to four hours.
     public static let durations = [1_800, 3_600, 7_200, 14_400]
     public static let durationStart = 3_600
@@ -65,6 +72,26 @@ public enum ChargeText {
         return ChargeWords.text(en)
     }
 
+    /// Why Core will not start a boost now, from the reasons its check
+    /// gives (xorath, 21 Nov 2026: the battery was too low, and the app
+    /// said only that it could not help). Nil for a reason this app does
+    /// not know.
+    public static func refused(_ reason: String) -> String? {
+        let en: String
+        switch reason {
+        case "battery_reserve_reached": en = "The home battery is too low: it is at or under what it keeps."
+        case "vehicle_unplugged": en = "The car is not plugged in."
+        case "surplus_only": en = "Only spare solar is on, so the home battery waits."
+        case "core_mode": en = "The home's mode does not let the battery charge the car."
+        case "battery_hold": en = "The home battery is held at a fixed power."
+        case "site_safety_block": en = "The electricity meter is not reporting."
+        case "loadpoint_driver_unavailable": en = "The charger is not reporting."
+        case "battery_unavailable": en = "The home battery is not reporting."
+        default: return nil
+        }
+        return ChargeWords.text(en)
+    }
+
     /// The line under the battery's controls while no receipt stands: why
     /// Start rests, else why it stopped last time, else when FTW stops it.
     public static func batteryHint(_ lp: Loadpoint, surplusOnly: Bool) -> (text: String, blocks: Bool) {
@@ -73,14 +100,16 @@ public enum ChargeText {
             if let why = stopped(reason) { return (ChargeWords.format("Last time it stopped because %@.", why), false) }
             return (ChargeWords.text("Last time it stopped."), false)
         }
-        return (ChargeWords.text("FTW stops it at what the battery keeps, when the time is up or when the car is unplugged."), false)
+        return (ChargeWords.text("Stops at the reserve, at the end of the time or when unplugged."), false)
     }
 
     /// A boost's own refusals before the door's: Core refuses a lease it
-    /// cannot honour now with `E_UNAVAILABLE` and the op, and the shape of
-    /// one as the argument `lease`.
+    /// cannot honour now with `E_UNAVAILABLE` and the op, and since srcfl/ftw
+    /// 21 Nov 2026 the reason, in the words of `stopped`; the shape of one
+    /// as the argument `lease`.
     public static func boostRefusal(_ r: CmdResult) -> String {
         if r.state != .expired, r.errorCode == "E_UNAVAILABLE", r.errorArgs["op"]?.string == Contract.opLoadpointBoost {
+            if let reason = r.errorArgs["reason"]?.string, let why = refused(reason) { return why }
             return ChargeWords.text("The home battery cannot charge the car right now.")
         }
         if r.errorCode == "E_UNKNOWN_OP", r.errorArgs["arg"]?.string == "lease" {
@@ -142,7 +171,7 @@ public enum ChargeWords {
     static let sv: [String: String] = [
         // Only spare solar
         "Only spare solar": "Bara solöverskott",
-        "The car charges only from solar the home does not use, and may miss its goal.": "Bilen laddar bara med sol som hemmet inte använder och kan missa målet.",
+        "It may miss its goal.": "Bilen kan missa målet.",
         "Saved. The car charges only from spare solar.": "Sparat. Bilen laddar bara med solöverskott.",
         "Saved. FTW may buy power to reach the goal.": "Sparat. FTW får köpa el för att nå målet.",
         "Not saved. Your earlier choice stands. Try again.": "Inte sparat. Ditt tidigare val gäller. Försök igen.",
@@ -151,7 +180,6 @@ public enum ChargeWords {
 
         // Speed
         "Charging speed": "Laddfart",
-        "Charge now starts at this speed. While it runs, a new speed goes to FTW when you let go.": "Ladda nu startar i den här farten. Medan den pågår går en ny fart till FTW när du släpper.",
 
         // The home battery
         "Home battery": "Husets batteri",
@@ -166,13 +194,21 @@ public enum ChargeWords {
         "Turn off Only spare solar to use the home battery.": "Stäng av Bara solöverskott för att använda husets batteri.",
         "Last time it stopped because %@.": "Förra gången stoppade det eftersom %@.",
         "Last time it stopped.": "Förra gången stoppade det.",
-        "FTW stops it at what the battery keeps, when the time is up or when the car is unplugged.": "FTW stoppar när batteriet når det som sparas, när tiden är slut eller när bilen kopplas ur.",
+        "Stops at the reserve, at the end of the time or when unplugged.": "Stoppar vid reserven, när tiden är slut eller när bilen kopplas ur.",
         "The home battery may now charge the car.": "Husets batteri får nu ladda bilen.",
         "Stopped. The home battery keeps its power.": "Stoppat. Husets batteri behåller sin energi.",
         "It stopped at once because %@.": "Det stoppade direkt eftersom %@.",
         "It stopped at once. Try again.": "Det stoppade direkt. Försök igen.",
         "The home battery cannot charge the car right now.": "Husets batteri kan inte ladda bilen just nu.",
         "FTW refused that time and level. Try others.": "FTW nekade den tiden och nivån. Prova andra.",
+        "The home battery is too low: it is at or under what it keeps.": "Husets batteri är för lågt: det är nere på eller under det som sparas.",
+        "The car is not plugged in.": "Bilen är inte inkopplad.",
+        "Only spare solar is on, so the home battery waits.": "Bara solöverskott är på, så husets batteri väntar.",
+        "The home's mode does not let the battery charge the car.": "Hemmets läge låter inte batteriet ladda bilen.",
+        "The home battery is held at a fixed power.": "Husets batteri hålls på en fast effekt.",
+        "The electricity meter is not reporting.": "Elmätaren rapporterar inte.",
+        "The charger is not reporting.": "Laddaren rapporterar inte.",
+        "The home battery is not reporting.": "Husets batteri rapporterar inte.",
         "you stopped it": "du stoppade det",
         "its time was up": "tiden var slut",
         "the car was unplugged": "bilen kopplades ur",

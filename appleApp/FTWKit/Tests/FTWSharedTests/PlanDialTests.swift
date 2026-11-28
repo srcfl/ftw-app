@@ -289,7 +289,7 @@ import Testing
 
     @Test func thePlannedLine() {
         let zone = TimeZone(identifier: WatchTests.zone)!
-        #expect(PlanDial.planned(atMs: at(14, 16, 51), old: false, zone: zone) == "PLANNED 16:51 · REPLANS EVERY 15 MIN")
+        #expect(PlanDial.planned(atMs: at(14, 16, 51), old: false, zone: zone) == "PLANNED 16:51")
         #expect(PlanDial.planned(atMs: at(14, 14, 5), old: true, zone: zone) == "PLAN FROM 14:05 · OLD")
     }
 

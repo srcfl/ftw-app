@@ -202,9 +202,10 @@ struct Empty: View {
 }
 
 /// The next twelve hours as the block-glyph scale in still bars: one per
-/// hour, its height one of eight levels, in ink by thirds, the hour that
-/// holds now in full ink. Tinted and clear home screens draw them in one
-/// colour; the now bar takes the accent.
+/// hour, its height one of eight levels, in ink by thirds, or in the
+/// colour of what the plan does then, stronger the dearer, as the price
+/// view; the hour that holds now in full ink. Tinted and clear home
+/// screens draw them in one colour, by level; the now bar takes the accent.
 struct BlockStrip: View {
     let hours: [PriceBlocks.Hour]
     @Environment(\.widgetRenderingMode) private var renderingMode
@@ -214,23 +215,32 @@ struct BlockStrip: View {
         GeometryReader { geo in
             let full = renderingMode == .fullColor
             let ink: Color = full ? Theme.ink : .primary
-            let paths = Self.paths(hours, size: geo.size, scale: displayScale)
+            let paths = Self.paths(hours, size: geo.size, scale: displayScale, planned: full)
             ZStack(alignment: .topLeading) {
                 paths.cheap.fill(ink.opacity(0.32))
                 paths.middle.fill(ink.opacity(0.5))
                 paths.dear.fill(ink.opacity(0.8))
+                ForEach(paths.planned.keys.sorted(by: PriceBarsStill.order), id: \.self) { key in
+                    paths.planned[key]?.fill(PriceBarsDrawing.hue(key.kind).opacity(PriceBarsDrawing.strength(key.third)))
+                }
                 paths.now.fill(ink).widgetAccentable()
             }
         }
         .accessibilityHidden(true)
     }
 
+    struct Paths {
+        var cheap = Path(), middle = Path(), dear = Path(), now = Path()
+        var planned: [PricePaths.Planned: Path] = [:]
+    }
+
     /// Twelve slots across the width with a 2 pt gap, each bar's height a
-    /// level of eight steps, pixel-snapped.
-    static func paths(_ hours: [PriceBlocks.Hour], size: CGSize, scale: CGFloat) -> (cheap: Path, middle: Path, dear: Path, now: Path) {
+    /// level of eight steps, pixel-snapped. With `planned`, an hour the
+    /// plan acts in goes with its kind; without, with its third.
+    static func paths(_ hours: [PriceBlocks.Hour], size: CGSize, scale: CGFloat, planned: Bool = true) -> Paths {
         let scale = max(scale, 1)
         func snap(_ v: CGFloat) -> CGFloat { (v * scale).rounded() / scale }
-        var cheap = Path(), middle = Path(), dear = Path(), now = Path()
+        var out = Paths()
         let slots = CGFloat(PriceGlance.stripHours), gap: CGFloat = 2
         let w = (size.width - gap * (slots - 1)) / slots
         for (i, h) in hours.enumerated() {
@@ -238,22 +248,26 @@ struct BlockStrip: View {
             let rect = CGRect(x: snap(CGFloat(i) * (w + gap)), y: size.height - height, width: snap(w), height: height)
             let bar = Path(roundedRect: rect, cornerRadii: RectangleCornerRadii(topLeading: 1.25, bottomLeading: 0, bottomTrailing: 0, topTrailing: 1.25))
             if h.current {
-                now.addPath(bar)
+                out.now.addPath(bar)
+            } else if planned, let kind = h.planned {
+                out.planned[PricePaths.Planned(kind: kind, third: h.third), default: Path()].addPath(bar)
             } else {
                 switch h.third {
-                case .cheap: cheap.addPath(bar)
-                case .middle: middle.addPath(bar)
-                case .dear: dear.addPath(bar)
+                case .cheap: out.cheap.addPath(bar)
+                case .middle: out.middle.addPath(bar)
+                case .dear: out.dear.addPath(bar)
                 }
             }
         }
-        return (cheap, middle, dear, now)
+        return out
     }
 }
 
 /// The next twelve hours as the app draws them (`PricePaths`, shared with
-/// the app): a bar per slot in ink by thirds, the now slot in full ink,
-/// the average as a dotted rule and the cheapest two hours bracketed.
+/// the app): a bar per slot in ink by thirds, or in the colour of what the
+/// plan does then, the now slot in full ink, the average as a dotted rule
+/// with its figure, a price axis in the right gutter and the cheapest two
+/// hours bracketed.
 ///
 /// Tinted and clear home screens and StandBy at night draw in one colour;
 /// the bars keep their three strengths.
@@ -263,8 +277,9 @@ struct Curve: View {
 
     var body: some View {
         PriceBarsStill(
-            chart: PriceChart.build(bars: moment.curve, currency: moment.currency, nowMs: moment.atMs, spanMs: PriceGlance.curveMs, everyHours: 3, clock: ZoneClock.of(moment.timeZone)),
-            monochrome: renderingMode != .fullColor
+            chart: PriceChart.build(bars: moment.curve, currency: moment.currency, nowMs: moment.atMs, spanMs: PriceGlance.curveMs, everyHours: 3, plan: moment.plan, clock: ZoneClock.of(moment.timeZone)),
+            monochrome: renderingMode != .fullColor,
+            axis: true
         )
         .accessibilityHidden(true)
     }

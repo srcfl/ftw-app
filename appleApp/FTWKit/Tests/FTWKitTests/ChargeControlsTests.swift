@@ -119,9 +119,17 @@ import FTWShared
             #expect(ChargeText.batteryHint(off, surplusOnly: true) == ("Turn off Only spare solar to use the home battery.", true))
             box.house.surplusOnly = true
             await rig.settle { await model.startBoost(off, reservePct: 30, durationS: 3_600) }
-            #expect(model.boostStep[off.id]?.result == .refused("The home battery cannot charge the car right now."))
-            #expect(model.receipt(boost: off)?.refused == "The home battery cannot charge the car right now.")
+            #expect(model.boostStep[off.id]?.result == .refused("Only spare solar is on, so the home battery waits."))
+            #expect(model.receipt(boost: off)?.refused == "Only spare solar is on, so the home battery waits.")
             box.house.surplusOnly = false
+
+            // A battery at or under what it is to keep says so (xorath,
+            // 21 Nov 2026), and nothing starts.
+            let low = Int((box.house.socFraction * 100).rounded(.up)) + 5
+            await rig.settle { await model.startBoost(off, reservePct: low, durationS: 3_600) }
+            #expect(box.lastCommandArgs?["min_battery_soc_pct"]?.int == low)
+            #expect(model.receipt(boost: off)?.refused == "The home battery is too low: it is at or under what it keeps.")
+            #expect(box.house.boostUntilMs == nil)
 
             // An unplug ends it, and the view says why.
             await rig.settle { await model.startBoost(off, reservePct: 30, durationS: 3_600) }
@@ -131,6 +139,36 @@ import FTWShared
             let gone = try #require(model.points.first)
             #expect(!gone.boostActive)
             #expect(ChargeText.batteryHint(gone, surplusOnly: false).text == "Last time it stopped because the car was unplugged.")
+        }
+    }
+
+    /// Core names why it refuses a boost; a reason this app does not know,
+    /// or none from an older box, keeps the plain sentence. The keep level
+    /// steps by five and stops at its ends.
+    @Test func aRefusedBoostSaysWhyAndTheLevelStepsByFive() {
+        AppWords.$language.withValue(.en) {
+            func refusal(_ reason: String?) -> String {
+                var args: [String: CBOR] = ["op": .text(Contract.opLoadpointBoost)]
+                if let reason { args["reason"] = .text(reason) }
+                return ChargeText.boostRefusal(CmdResult(cmdId: "c", state: .rejected, errorCode: "E_UNAVAILABLE", errorArgs: args))
+            }
+            #expect(refusal("battery_reserve_reached") == "The home battery is too low: it is at or under what it keeps.")
+            #expect(refusal("core_mode") == "The home's mode does not let the battery charge the car.")
+            #expect(refusal("vehicle_unplugged") == "The car is not plugged in.")
+            #expect(refusal("something_new") == "The home battery cannot charge the car right now.")
+            #expect(refusal(nil) == "The home battery cannot charge the car right now.")
+            for reason in ["battery_reserve_reached", "vehicle_unplugged", "surplus_only", "core_mode", "battery_hold",
+                           "site_safety_block", "loadpoint_driver_unavailable", "battery_unavailable"] {
+                #expect(ChargeText.refused(reason) != nil, "\(reason)")
+            }
+
+            #expect(ChargeText.reserve(30, up: true) == 35)
+            #expect(ChargeText.reserve(30, up: false) == 25)
+            #expect(ChargeText.reserve(95, up: true) == 95)
+            #expect(ChargeText.reserve(5, up: false) == 5)
+        }
+        AppWords.$language.withValue(.sv) {
+            #expect(ChargeText.refused("battery_reserve_reached") == "Husets batteri är för lågt: det är nere på eller under det som sparas.")
         }
     }
 

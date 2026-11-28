@@ -32,6 +32,63 @@ import Testing
         return CacheRead(record: record, origin: .app)
     }
 
+    // MARK: The plan's colours
+
+    /// A plan read at `readAtMs`: the battery charges 14–16, discharges
+    /// 17–19 and the home sells most of it 18–19; the car charges 22–23.
+    func plan(readAtMs: Double, srcState: SourceState = .live) -> CacheRead<PlanEntry> {
+        let quarter = Self.hourMs / 4
+        let battery = (0..<48).map { i -> PlanEntry.Slot in
+            let t = at(12, 13) + Double(i) * quarter
+            let h = calendar.component(.hour, from: Date(timeIntervalSince1970: t / 1000))
+            let w: Double = h == 14 || h == 15 ? 3_000 : (h == 17 || h == 18 ? -2_000 : 0)
+            return PlanEntry.Slot(startMs: t, durationMs: quarter, batteryW: w, reason: "idle", gridW: h == 18 ? -1_800 : 0)
+        }
+        let charge = PlanEntry.Charge(loadpointID: "garage", fromMs: at(12, 22), toMs: at(12, 23), energyWh: 10_000, targetPct: 80)
+        let entry = PlanEntry(battery: battery, charges: [charge], prices: [], currency: "SEK", boxStale: false)
+        return CacheRead(record: CacheRecord(siteId: "home", carrier: .relay, srcState: srcState, readAtMs: readAtMs, value: entry), origin: .app)
+    }
+
+    /// The widget's bars take the colour of what the plan does then, by
+    /// the price view's rule (Fredrik, 21 Nov 2026: the widgets and the
+    /// watch had missed it): each bar from now, and each hour of the
+    /// block strip. The slot now is in keeps its ink.
+    @Test func theBarsTakeThePlansColours() {
+        let m = PriceGlance.moment(read(slots(from: at(12, 0), count: 48), readAtMs: at(12, 13, 5)), plan: plan(readAtMs: at(12, 13)), atMs: at(12, 13, 30), calendar: calendar)
+        func kind(_ ms: Double) -> PriceChart.Planned? { m.curve.firstIndex { $0.startMs == ms }.flatMap { m.curvePlanned[$0] } }
+        #expect(m.plan != nil)
+        #expect(m.curvePlanned.count == m.curve.count)
+        #expect(m.curve.first?.startMs == at(12, 13))
+        #expect(kind(at(12, 13)) == nil)
+        #expect(kind(at(12, 14)) == .stores)
+        #expect(kind(at(12, 15)) == .stores)
+        #expect(kind(at(12, 16)) == nil)
+        #expect(kind(at(12, 17)) == .gives)
+        #expect(kind(at(12, 18)) == .sells)
+        #expect(kind(at(12, 22)) == .car)
+        #expect(m.hours.map(\.planned) == [nil, .stores, .stores, nil, .gives, .sells, nil, nil, nil, .car, nil, nil])
+    }
+
+    /// A plan an hour old keeps the bars in its colours, as the plan
+    /// widget keeps its own (Fredrik, 23 Nov 2026), so the timeline needs
+    /// no moment where it turns old. A plan the box could not make colours
+    /// nothing.
+    @Test func anOldPlanKeepsTheBarsInItsColours() {
+        let made = at(12, 13, 10)
+        let prices = read(slots(from: at(12, 0), count: 48), readAtMs: at(12, 13, 5))
+        let moments = PriceGlance.moments(prices, plan: plan(readAtMs: made), nowMs: at(12, 13, 30), calendar: calendar)
+        #expect(moments.first?.curvePlanned.contains(.stores) == true)
+        #expect(!moments.contains { $0.atMs == made + PlanGlance.staleAfterMs })
+        let later = PriceGlance.moment(prices, plan: plan(readAtMs: made), atMs: at(12, 15, 30), calendar: calendar)
+        #expect(later.plan != nil)
+        #expect(later.hours.contains { $0.planned == .gives })
+        let stale = PriceGlance.moment(prices, plan: plan(readAtMs: made, srcState: .stale), atMs: at(12, 13, 30), calendar: calendar)
+        #expect(stale.plan == nil)
+        #expect(stale.curvePlanned.isEmpty)
+        // Without a plan the widget draws as before.
+        #expect(PriceGlance.moment(prices, atMs: at(12, 13, 30), calendar: calendar).hours.allSatisfy { $0.planned == nil })
+    }
+
     // MARK: The timeline
 
     @Test func oneMomentNowAndOneAtEveryHourTheBoxPriced() {

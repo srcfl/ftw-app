@@ -32,4 +32,14 @@ public enum PriceRefresh {
         let retry = nowMs + retryMs
         return retry <= at(0, lastRetryHour, 0) ? retry : at(1, hour, minute)
     }
+
+    /// How often the widgets would like a fresh plan. iOS decides when it
+    /// actually wakes the app, if at all; this is only the earliest.
+    public static let planEveryMs: Double = 30 * 60_000
+
+    /// The earliest the app should be woken for the widgets: for tomorrow's
+    /// prices, or for the box's newest plan, whichever comes first.
+    public static func nextWake(afterMs nowMs: Double, pricesEndMs: Double?, calendar: Calendar = .current) -> Double {
+        min(next(afterMs: nowMs, pricesEndMs: pricesEndMs, calendar: calendar), nowMs + planEveryMs)
+    }
 }

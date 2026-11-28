@@ -133,7 +133,7 @@ struct PlanDialWidgetView: View {
             VStack(spacing: 3) {
                 if let dial = entry.dial {
                     ZStack {
-                        PlanDialView(dial: dial, grey: entry.moment.isGrey, size: .small)
+                        PlanDialView(dial: dial, grey: entry.moment.drawsInk, size: .small)
                         VStack(spacing: 0) {
                             Text(dial.figure(0))
                                 .font(Theme.figure(side * 0.17))
@@ -168,7 +168,7 @@ struct PlanDialWidgetView: View {
     private var circle: some View {
         ZStack {
             if let dial = entry.dial {
-                PlanDialView(dial: dial, grey: entry.moment.isGrey, size: .small)
+                PlanDialView(dial: dial, grey: entry.moment.drawsInk, size: .small)
                 Text(figure(dial))
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())
                     .minimumScaleFactor(0.7)
