@@ -49,6 +49,7 @@ import energy.ftw.app.cloud.rememberConsent
 import energy.ftw.app.now.HomeBar
 import energy.ftw.app.now.NowScreen
 import energy.ftw.charts.Theme
+import energy.ftw.shared.PlanGlance
 import energy.ftw.kit.format.shownName
 import energy.ftw.kit.identity.AboutWords
 import energy.ftw.kit.identity.CloudWords
@@ -131,6 +132,10 @@ internal sealed interface HomeRoute {
     /** FTW Cloud's terms, to read again from About. */
     data object CloudTerms : HomeRoute
 
+    /** The plan ahead, from Now's strip. */
+    data object Plan : HomeRoute
+
+
     /** The car view: the car or the charger named by [id], or the first. */
     data class Car(val id: String?) : HomeRoute
 
@@ -146,7 +151,7 @@ internal sealed interface HomeRoute {
     /** One node's view from History's row. */
     data class Day(val node: EnergyNode) : HomeRoute
 
-    /** The price, from Now's price or History's row: the day it opens on, midnight to midnight, or null to open where now is. */
+    /** The price, from the price over Now's strip, the plan or History's row: the day it opens on, midnight to midnight, or null to open where now is. */
     data class Price(val dayMs: Double?) : HomeRoute
 
     /** What the home saved, from History and the home's node. */
@@ -161,6 +166,7 @@ internal sealed interface HomeRoute {
             is Document -> document.title
             RemovePhone -> AboutWords.text("Remove this phone")
             CloudSettings, CloudTerms -> CloudWords.text("FTW Cloud")
+            Plan -> PlanGlance.title
             is Car -> L("Car")
             Cars -> C("Cars")
             // The car's own name, which its page reads from the model.
@@ -175,7 +181,7 @@ internal sealed interface HomeRoute {
      * Whether the bar carries the status line. The iPhone shows About and
      * what it opens in a sheet of their own, with a plain title.
      */
-    val statusLine: Boolean get() = this == Version || this is Car || this is Node || this is Day || this is Price || this == Savings
+    val statusLine: Boolean get() = this == Version || this == Plan || this is Price || this is Car || this is Node || this is Day || this == Savings
 
     /** A name to keep the stack by across a rotation. */
     val raw: String
@@ -187,6 +193,7 @@ internal sealed interface HomeRoute {
             RemovePhone -> "remove"
             CloudSettings -> "statistics"
             CloudTerms -> "cloud-terms"
+            Plan -> "plan"
             is Car -> "car:${id ?: ""}"
             Cars -> "cars"
             is CarSettings -> "car-settings:$id"
@@ -205,6 +212,7 @@ internal sealed interface HomeRoute {
             raw == "remove" -> RemovePhone
             raw == "statistics" -> CloudSettings
             raw == "cloud-terms" -> CloudTerms
+            raw == "plan" -> Plan
             raw.startsWith("car:") -> Car(raw.removePrefix("car:").ifEmpty { null })
             raw == "cars" -> Cars
             raw.startsWith("car-settings:") -> CarSettings(raw.removePrefix("car-settings:"))
@@ -356,7 +364,7 @@ private fun TabStack(app: AppModel, home: HomeModels, tab: HomeTab, stack: Snaps
                 when (r) {
                     HomeRoute.Root -> when (tab) {
                         HomeTab.NOW -> NowScreen(app, home, open)
-                        HomeTab.PLAN -> PlanView(app, home)
+                        HomeTab.PLAN -> PlanView(app, home, openPrice = { open(HomeRoute.Price(null)) }, openCar = { open(HomeRoute.Car(it)) })
                         HomeTab.HISTORY -> HistoryTabView(app, home, open)
                         HomeTab.HOME -> HomeTabView(app, home, open)
                     }
@@ -367,6 +375,7 @@ private fun TabStack(app: AppModel, home: HomeModels, tab: HomeTab, stack: Snaps
                     HomeRoute.RemovePhone -> Page(app, home, r, back) { RemovePhoneView(app) { stack.toTop() } }
                     HomeRoute.CloudSettings -> Page(app, home, r, back) { CloudSettingsView(app) }
                     HomeRoute.CloudTerms -> Page(app, home, r, back) { CloudConsentView(app, rememberConsent()) }
+                    HomeRoute.Plan -> PlanView(app, home, back = back, openPrice = { open(HomeRoute.Price(null)) }, openCar = { open(HomeRoute.Car(it)) })
                     is HomeRoute.Car -> Page(app, home, r, back) { CarView(app, home, r.id) }
                     // The car on the ring opens the car itself; History's row opens its day.
                     is HomeRoute.Node -> if (r.node == EnergyNode.CAR) {

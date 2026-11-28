@@ -15,6 +15,7 @@ import energy.ftw.shared.CloudHome
 import energy.ftw.shared.PriceEntry
 import energy.ftw.shared.PriceSlot
 import energy.ftw.shared.Prices
+import energy.ftw.shared.PlanGlance
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
 import energy.ftw.shared.parseJson
@@ -55,12 +56,9 @@ import kotlin.test.assertTrue
 // the car's watts before the box has said hello; nothing kept unlocks a
 // control; and the box saying the same again changes nothing on screen.
 //
-// Left out, each with what it needs: the plan in every test (`PlanModel`,
-// A6), with the lines that read it marked where they stood;
+// Left out, each with what it needs:
 // `theWidgetsRecordsAreReadBackWhenNothingIsSealed` (the widgets' records,
-// `AppGroupFiles` and `CacheReader`, A9);
-// `withNothingKeptThePlanWaitsForAnAnswerBeforeSayingNone` (`PlanShare`,
-// A6); the chargers' half of `CloudStampTests` (FTW Cloud's chargers on
+// `AppGroupFiles` and `CacheReader`, A9); the chargers' half of `CloudStampTests` (FTW Cloud's chargers on
 // `LoadpointsModel`, which take `CarEntry`, A9).
 
 // The stamp
@@ -117,10 +115,11 @@ class KeptHome(private val test: TestScope) {
         return home
     }
 
-    /** What Now shows: the prices, the mode and the chargers. The iPhone's also looks at the plan (A6). */
+    /** What Now shows: the prices, the mode, the plan and the chargers. */
     fun look(home: HomeModels) {
         home.prices.activate()
         home.nodes.mode.activate()
+        home.nodes.plan.activate(forecast = true)
         home.loadpoints.activate()
     }
 
@@ -157,7 +156,7 @@ class KeptHome(private val test: TestScope) {
         look(home)
         run(3_000.0)
         assertTrue(home.site.heardFromBox)
-        // Left out (A6): the plan on screen is the box's (relay).
+        assertEquals(StampOrigin.RELAY, home.nodes.plan.stamped?.origin)
         val readings = NowFlow.readings(home.site, home.loadpoints)
         val car = assertNotNull(readings.firstOrNull { it.node == EnergyNode.CAR })
         drain()
@@ -174,7 +173,7 @@ class HomeCacheTests {
         val killed = w.liveThenKilled()
         val live = killed.home
         val label = assertNotNull(live.nodes.mode.label)
-        // Left out (A6): the plan on screen.
+        val plan = assertNotNull(live.nodes.plan.plan)
         val prices = assertNotNull(live.prices.prices)
 
         // Ten minutes later the app opens again, and nothing has connected.
@@ -183,15 +182,20 @@ class HomeCacheTests {
         assertFalse(cold.site.heardFromBox)
         assertEquals(SessionPhase.IDLE, cold.site.session.phase)
 
-        // Left out (A6, A9): the plan, dated, and never "no plan": the
-        // plan model's plan equals the one before, from the cache, and
-        // PlanShare's moment is a plan with its age, its events and its
-        // summary, not a placeholder.
+        // The plan, dated, and never "no plan".
+        assertEquals(plan, cold.nodes.plan.plan)
+        assertEquals(StampOrigin.CACHE, cold.nodes.plan.stamped?.origin)
+        val moment = cold.nodes.planShare.moment(nowMs = w.scheduler.nowMs)
+        assertEquals(PlanGlance.State.PLAN, moment.state)
+        assertNotNull(moment.ageText)
+        assertTrue(moment.events.isNotEmpty())
+        assertTrue(moment.summary != NO_PLAN_YET)
+        assertFalse(moment.placeholder)
 
-        // The prices and the planner's style behind the label. Left out
-        // (A6): the forecast.
+        // The prices, the forecast and the planner's style behind the label.
         assertEquals(prices, cold.prices.prices)
         assertEquals(StampOrigin.CACHE, cold.prices.window?.origin)
+        assertTrue(cold.nodes.plan.forecast.isNotEmpty())
         assertEquals(label, cold.nodes.mode.label)
 
         // Now's nodes, in their places, and the car at its last watts with
@@ -299,14 +303,15 @@ class HomeCacheTests {
         home.site.connect(SimulatedBox.loopback(w.scheduler))
         w.look(home)
         w.run(3_000.0)
-        // Left out (A6): the plan on screen is the box's (relay).
+        assertEquals(StampOrigin.RELAY, home.nodes.plan.stamped?.origin)
         assertEquals(StampOrigin.RELAY, home.prices.window?.origin)
         assertEquals(StampOrigin.RELAY, home.nodes.mode.prefsStamp?.origin)
 
-        // What a screen reading these would be redrawn by. Left out (A6):
-        // the plan's stamp, and its time of the box's last word on it.
+        val confirmed = home.nodes.plan.receivedAtMs
+        // What a screen reading these would be redrawn by.
         val read = mutableSetOf<Any>()
         Snapshot.observe(readObserver = { read += it }) {
+            home.nodes.plan.stamped
             home.prices.window
             home.nodes.mode.prefsStamp
         }
@@ -316,6 +321,7 @@ class HomeCacheTests {
         try {
             // The box says it all again, the same.
             val asks = task {
+                home.nodes.plan.load()
                 home.prices.load()
                 home.nodes.mode.loadPrefs()
             }
@@ -326,8 +332,24 @@ class HomeCacheTests {
         } finally {
             handle.dispose()
         }
-        // Left out (A6): it still counts as the box confirming its plan,
-        // for the widget.
+        // It still counts as the box confirming its plan, for the widget.
+        assertTrue((home.nodes.plan.receivedAtMs ?: 0.0) > (confirmed ?: Double.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun withNothingKeptThePlanWaitsForAnAnswerBeforeSayingNone() = runTest {
+        val w = KeptHome(this)
+        val home = w.launch()
+        val waiting = home.nodes.planShare.moment(nowMs = w.scheduler.nowMs)
+        assertEquals(PlanGlance.State.WAITING, waiting.state)
+        assertTrue(waiting.placeholder)
+        assertTrue(waiting.summary != NO_PLAN_YET)
+        home.site.connect(SimulatedBox.loopback(w.scheduler))
+        w.look(home)
+        w.run(3_000.0)
+        val answered = home.nodes.planShare.moment(nowMs = w.scheduler.nowMs)
+        assertEquals(PlanGlance.State.PLAN, answered.state)
+        assertNull(answered.ageText)
     }
 
     @Test
@@ -599,3 +621,6 @@ class StoredFormTests {
         assertEquals(first, CloudCache.decode(checkNotNull(parseJson(bare))))
     }
 }
+
+/** `PlanWord.noPlanYet` in English: the word is internal to :shared. */
+private const val NO_PLAN_YET = "No plan from your box yet"

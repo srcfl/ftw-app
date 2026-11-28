@@ -18,9 +18,6 @@ import kotlin.math.roundToLong
  * the reading reaches the phone, from which device and how often it reads,
  * the line under the chart, and the hero's words and second fact. Plain
  * values, so each can be tested. The twin of NodeLive.swift.
- *
- * Left out until A6 brings `PlanModel.Forecast`: `solarOutlook`, the sun's
- * outlook from the planner's forecast.
  */
 public object NodeLive {
     /** Energy one way and the other, in Wh: Swift's `(inWh:, outWh:)`. */
@@ -146,6 +143,33 @@ public object NodeLive {
     public fun solarShare(madeW: Double, forecastW: Double?): String? {
         if (forecastW == null || forecastW <= 100 || madeW < 0) return null
         return NodeWords.format("%@ of forecast", AppWords.percent(swiftRounded(madeW / forecastW * 100).toDouble()))
+    }
+
+    /**
+     * The sun's outlook from the forecast the box already sent: "11 kWh
+     * expected" for the rest of today while it shines, and "sun from about
+     * 07:45" while it is down or nearly gone. Null with no forecast, so the
+     * view invents nothing.
+     */
+    public fun solarOutlook(forecast: List<PlanModel.Forecast>, nowMs: Double, zone: ZoneId): String? {
+        val ahead = forecast.filter { it.startMs + it.durationMs > nowMs }.sortedBy { it.startMs }
+        // A plan made this minute may start a few seconds from now; one
+        // that starts more than a slot away says nothing of the sun now.
+        val current = ahead.firstOrNull() ?: return null
+        if (current.startMs - nowMs >= max(current.durationMs, 60_000.0)) return null
+        val midnightMs = java.time.Instant.ofEpochMilli(kotlin.math.floor(nowMs).toLong()).atZone(zone).toLocalDate().plusDays(1)
+            .atStartOfDay(zone).toInstant().toEpochMilli().toDouble()
+        val restWh = ahead.fold(0.0) { sum, slot ->
+            val from = max(slot.startMs, nowMs)
+            val to = min(slot.startMs + slot.durationMs, midnightMs)
+            if (to > from) sum + slot.pvW * (to - from) / 3_600_000 else sum
+        }
+        if (current.pvW > Flow.IDLE_W && restWh >= 100) return NodeWords.format("%@ expected", AppWords.energy(restWh))
+        // The next rise: the first slot with sun after the dark one now or
+        // the next one to come.
+        val dark = if (current.pvW > Flow.IDLE_W) ahead.indexOfFirst { it.pvW <= Flow.IDLE_W }.takeIf { it >= 0 } ?: return null else 0
+        val rise = ahead.drop(dark).firstOrNull { it.pvW > Flow.IDLE_W } ?: return null
+        return NodeWords.format("sun from about %@", AppWords.clock(rise.startMs, zone))
     }
 
     /**

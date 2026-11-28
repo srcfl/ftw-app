@@ -17,8 +17,7 @@ import kotlin.test.assertTrue
 /**
  * The words around a node's live trace: the status line, the footer, the
  * line under the chart and the hero's second fact. The twin of
- * NodeLiveTests.swift. Left out until A6 brings `PlanModel.Forecast`:
- * `theSunSaysWhatTheRestOfTodayBringsOrWhenItRises`.
+ * NodeLiveTests.swift.
  */
 class NodeLiveTests {
     private val utc = ZoneId.of("UTC")
@@ -114,6 +113,42 @@ class NodeLiveTests {
         // Charging the battery and selling take nothing from the home's share.
         val sunOnly = NodeLive.homeShares(pvW = -4_000.0, batteryW = 1_000.0, gridW = -2_000.0)
         assertEquals(1.0, sunOnly?.sun)
+    }
+
+    /**
+     * The sun's second fact is never empty while the box has a forecast:
+     * what the rest of today should bring while it shines, and when it
+     * comes back while it is down.
+     */
+    @Test
+    fun theSunSaysWhatTheRestOfTodayBringsOrWhenItRises() {
+        // Quarters from 00:00 UTC on 2 January 2026: dark until 07:45, then
+        // 2 kW until 15:00, dark again, and up at 07:45 the next day.
+        val day0 = 1_767_312_000_000.0
+        val q = 900_000.0
+        val slots = (0 until 4 * 36).map { i ->
+            val hour = (i % 96) / 4.0
+            PlanModel.Forecast(startMs = day0 + i * q, durationMs = q, pvW = if (hour >= 7.75 && hour < 15) 2_000.0 else 0.0, loadW = 500.0, priceMinor = null)
+        }
+        AppWords.withLanguage(Language.EN) {
+            assertEquals("sun from about 07:45", NodeLive.solarOutlook(slots, nowMs = day0 + 5 * 3_600_000, zone = utc))
+            // At noon, 2 kW for three more hours.
+            assertEquals("6.0\u00A0kWh expected", NodeLive.solarOutlook(slots, nowMs = day0 + 12 * 3_600_000, zone = utc))
+            // In the evening the next rise is tomorrow's.
+            assertEquals("sun from about 07:45", NodeLive.solarOutlook(slots, nowMs = day0 + 20 * 3_600_000, zone = utc))
+            // Nearly gone: the last quarter's 25 Wh is not worth a line.
+            assertEquals("sun from about 07:45", NodeLive.solarOutlook(slots, nowMs = day0 + 14.99 * 3_600_000, zone = utc))
+            assertNull(NodeLive.solarOutlook(emptyList(), nowMs = day0, zone = utc))
+            // A plan made this minute starts a few seconds after the minute.
+            val late = slots.map { PlanModel.Forecast(it.startMs + 20_000, it.durationMs, it.pvW, it.loadW, null) }
+            assertEquals(true, NodeLive.solarOutlook(late, nowMs = day0 + 12 * 3_600_000, zone = utc)?.endsWith("kWh expected"))
+            // One that starts hours from now says nothing of the sun now.
+            assertNull(NodeLive.solarOutlook(slots.drop(60), nowMs = day0 + 5 * 3_600_000, zone = utc))
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals("sol från cirka 07:45", NodeLive.solarOutlook(slots, nowMs = day0 + 5 * 3_600_000, zone = utc))
+            assertEquals("6,0\u00A0kWh väntas", NodeLive.solarOutlook(slots, nowMs = day0 + 12 * 3_600_000, zone = utc))
+        }
     }
 
     /** Two fingers on the live trace: the hero shortens its words, never its type. */

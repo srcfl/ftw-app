@@ -20,7 +20,7 @@ import kotlin.math.max
  * for six minutes. The morning is today's once it has passed, else
  * yesterday's.
  */
-internal fun SimulatedBox.journalJSON(nowMs: Double, query: Map<String, String>): JsonElement {
+public fun SimulatedBox.journalJSON(nowMs: Double, query: Map<String, String>): JsonElement {
     val zone = house.timeZone
     val now = instant(nowMs)
     var day = now.atZone(zone).toLocalDate()

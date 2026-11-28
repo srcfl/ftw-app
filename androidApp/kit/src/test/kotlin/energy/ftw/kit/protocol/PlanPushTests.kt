@@ -21,11 +21,7 @@ import kotlin.test.assertTrue
  * and every 15 s while it says the plan is being made.
  *
  * Left out: `anOldBoxIsReadOnceWhenFTWCloudSaysTheCableWentIn`, whose
- * cable comes as FTW Cloud's car record (`site.cloudCars`, `CarEntry`: A9),
- * and `anOldBoxMakingItsPlanIsAskedEvery15s`, which needs a plan without
- * chargers in the session before the chargers' model reads on its own
- * clock, and only the plan model asks for one (`PlanModel`, A6). Lines
- * left out of a ported test are marked where they stood.
+ * cable comes as FTW Cloud's car record (`site.cloudCars`, `CarEntry`: A9).
  */
 class PlanPushTests {
     private fun reads(box: SimulatedBox): Int = box.receivedRequests.count { it == "GET /api/loadpoints" }
@@ -81,9 +77,9 @@ class PlanPushTests {
         assertEquals(listOf(after), car.planWindows)
         assertFalse(car.planPending)
         assertNotNull(home.loadpoints.shortfallWh["garage"])
-        // Left out (A6, A9): Now's strip, the plan view and the watch draw
-        // from PlanShare, whose first charge ends where this window does,
-        // and the plan model holds the session's plan.
+        // Now's strip, the plan view and the watch draw from PlanShare.
+        assertEquals(after.toMs, home.nodes.planShare.entry.charges.firstOrNull()?.toMs)
+        assertEquals(home.site.session.plan?.rev, home.nodes.plan.plan?.rev)
 
         // Nothing reads the car again while the plan holds.
         rig.run(60_000.0, step = 500.0)
@@ -175,5 +171,43 @@ class PlanPushTests {
         // The answer made before the cable went in lands now.
         rig.run(1_500.0)
         assertEquals(true, home.loadpoints.points.firstOrNull()?.pluggedIn)
+    }
+
+    /**
+     * An older box that says its plan is being made is asked again about
+     * every 15 s, and no longer once the plan is there.
+     */
+    @Test
+    fun anOldBoxMakingItsPlanIsAskedEvery15s() = runTest {
+        val rig = CarFlowTests.Rig(this)
+        rig.app.startDemo()
+        val home = assertNotNull(rig.app.home)
+        val box = assertNotNull(rig.box)
+        box.pushesPlan = false
+        box.replanMs = 40_000.0
+        // Now asks for the plan, which comes without chargers: an older box.
+        home.nodes.plan.activate()
+        home.loadpoints.activate()
+        rig.run(2_000.0)
+        assertNotNull(home.site.session.plan)
+        assertNull(home.site.session.plan?.chargers)
+
+        box.house.schedule = SimulatedHouse.Schedule(0.95, 7 * 60, true, 0b0011111, 0.0)
+        box.replan()
+        home.loadpoints.reread()
+        rig.run(1_000.0)
+        assertEquals(true, home.loadpoints.points.firstOrNull()?.planPending)
+        val pending = reads(box)
+        rig.run(30_000.0, step = 250.0)
+        assertTrue(reads(box) - pending >= 2)
+        assertTrue(reads(box) - pending <= 3)
+
+        // The plan is made at 40 s: the next ask finds it, and that is all.
+        rig.run(16_000.0, step = 250.0)
+        assertEquals(false, home.loadpoints.points.firstOrNull()?.planPending)
+        assertEquals(false, home.loadpoints.windows["garage"]?.isEmpty())
+        val done = reads(box)
+        rig.run(60_000.0, step = 500.0)
+        assertTrue(reads(box) <= done + 1)
     }
 }

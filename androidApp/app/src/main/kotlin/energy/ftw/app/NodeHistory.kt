@@ -178,23 +178,21 @@ internal class PeriodText {
 
 /** Shared inputs for the continuous node timeline. */
 internal object NodeHistory {
-    /**
-     * What comes after now: the battery's and the grid's plan, from the
-     * plan the session holds, and each charger's windows for the car. The
-     * sun's and the home's forecast are the plan model's (`PlanModel`,
-     * A6), so until it lands they show nothing after now.
-     */
+    /** What comes after now: the box's plan for the battery and the grid, its forecast for the sun and the home, each charger's windows for the car. */
     fun ahead(node: EnergyNode, home: HomeModels, nowMs: Double): TimelineReading.Ahead? {
+        val plan = home.nodes.plan
         val marks: List<AheadPicture.Mark>
         var kind = AheadPicture.Kind.PLAN
         when (node) {
             EnergyNode.BATTERY, EnergyNode.GRID ->
-                marks = (home.site.session.plan?.slots ?: emptyList()).filter { it.endMs > nowMs }.map {
+                marks = (plan.plan?.slots ?: emptyList()).filter { it.endMs > nowMs }.map {
                     AheadPicture.Mark(it.startMs, it.endMs, if (node == EnergyNode.BATTERY) it.batteryW else it.gridW)
                 }
             EnergyNode.SOLAR, EnergyNode.HOME -> {
                 kind = AheadPicture.Kind.FORECAST
-                marks = emptyList()
+                marks = plan.forecast.filter { it.startMs + it.durationMs > nowMs }.map {
+                    AheadPicture.Mark(it.startMs, it.startMs + it.durationMs, if (node == EnergyNode.SOLAR) it.pvW else it.loadW)
+                }
             }
             EnergyNode.CAR -> {
                 val lps = home.loadpoints

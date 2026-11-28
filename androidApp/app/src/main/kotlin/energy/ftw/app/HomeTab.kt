@@ -15,25 +15,28 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import energy.ftw.app.about.bundledSource
 import energy.ftw.app.about.canRemove
+import energy.ftw.app.car.C
 import energy.ftw.app.now.HomeBar
 import energy.ftw.charts.Theme
 import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.format.shownName
 import energy.ftw.kit.identity.AboutWords
 import energy.ftw.kit.identity.CloudWords
 import energy.ftw.kit.identity.Origin
 import energy.ftw.kit.state.AppModel
 import energy.ftw.kit.state.HomeModels
-import energy.ftw.app.car.C
-import energy.ftw.kit.format.shownName
 import energy.ftw.kit.state.HomeName
 import energy.ftw.kit.state.HomeTab
 import energy.ftw.kit.state.NodeWords
 import energy.ftw.kit.state.homeName
 import energy.ftw.kit.state.homes
+import energy.ftw.shared.PriceShown
 
 /**
  * Settings, the fourth tab: the home itself, in the system's grouped list.
@@ -42,11 +45,9 @@ import energy.ftw.kit.state.homes
  * `HomeTabView` in appleApp/FTW/UI/HomeTab.swift.
  *
  * Left out until their steps land, with no empty row: assistants and
- * support (A7), notifications (A8), the price shown (A5),
- * and the watch, which is the
+ * support (A7), notifications (A8), and the watch, which is the
  * iPhone's alone. A later step adds its group to the list below, in the
- * iPhone's order: access and notifications between [ThisHome] and [Homes], the price between
- * [ThisPhone] and [Look].
+ * iPhone's order: access and notifications between [ThisHome] and [Homes].
  */
 @Composable
 internal fun HomeTabView(app: AppModel, home: HomeModels, open: (HomeRoute) -> Unit) {
@@ -56,6 +57,7 @@ internal fun HomeTabView(app: AppModel, home: HomeModels, open: (HomeRoute) -> U
             item { ThisHome(app, home, open) }
             item { Homes(app) }
             item { ThisPhone(app, open) }
+            item { PriceGroup(home) }
             item { Look() }
             item { AboutGroup(app, open) }
         }
@@ -138,6 +140,36 @@ private fun ThisPhone(app: AppModel, open: (HomeRoute) -> Unit) {
  * iPhone's footer, "Widgets and the watch follow the iPhone.", waits for
  * Android's widgets (A9); Android has no watch yet.
  */
+/**
+ * Which price the app shows, on this phone: the total the household pays,
+ * or the spot price without the grid fee and tax, each with or without
+ * VAT. The footer names what is shown, so a price is never read under the
+ * wrong name. The strip, the plan and the price view read the same choice
+ * ([PriceChoice]). The iPhone's footer also says the widgets and the watch
+ * show it; Android's widgets come with A9.
+ */
+@Composable
+private fun PriceGroup(home: HomeModels) {
+    val choice = PriceChoice.of(LocalContext.current)
+    val shown = choice.shown
+    // Before the box's prices are read, the label names the choice; once
+    // they are, it names what they allow.
+    val held = home.prices.prices
+    val unsaid = held != null && held.vatPermille == null
+    val kind = shown.kind(if (unsaid) null else held?.vatPermille ?: 0)
+    Group(
+        header = L("Price shown"),
+        footer = {
+            Text(PriceShown.label(kind), style = Theme.mono().copy(letterSpacing = 0.5.sp), color = Theme.ink2)
+            if (unsaid && kind != shown.kind(250)) FooterText(L("Your box does not say its VAT rate yet, so FTW shows the price it has and says which."))
+        },
+        rows = listOf(
+            { Box(Modifier.testTag("settings.price.fees")) { SwitchRow(L("With grid fee and tax"), shown.fees) { choice.choose(shown.copy(fees = it)) } } },
+            { Box(Modifier.testTag("settings.price.vat")) { SwitchRow(L("With VAT"), shown.vat) { choice.choose(shown.copy(vat = it)) } } },
+        ),
+    )
+}
+
 @Composable
 private fun Look() {
     val choice = LocalAppearance.current ?: return

@@ -91,6 +91,7 @@ import energy.ftw.kit.state.EnergyNode
 import energy.ftw.kit.state.HomeModels
 import energy.ftw.kit.state.LoadpointsModel
 import energy.ftw.kit.state.NowFlow
+import energy.ftw.kit.state.PlanText
 import energy.ftw.kit.state.SiteModel
 import energy.ftw.shared.PowerFormat
 import energy.ftw.shared.ReceiptLog
@@ -117,8 +118,8 @@ import kotlinx.coroutines.launch
  * spare solar" stands with the goal, and the page ends, just over the bar,
  * with Charge now's speed and the home battery's help ([ChargeControls]).
  *
- * The car's day sits between the goal and the level ([CarPlan]). Left out
- * until its step: the plan's sentence under it (A6's `PlanText.car`).
+ * The car's day sits between the goal and the level ([CarPlan]), with
+ * the plan in one sentence under it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -238,7 +239,7 @@ private fun ColumnScope.Page(
         // What the car does now, and when it is ready or why not.
         ChargerLine(car, lp, model, cars, site, side.padding(top = 20.dp))
         CarGoalBlock(car, cars, site, editGoal, editing, side.padding(top = 28.dp))
-        if (lp != null) CarPlan(home, scrub, text, Modifier.padding(top = 28.dp))
+        if (lp != null) CarPlan(home, lp, scrub, text, Modifier.padding(top = 28.dp))
         CarLevelBlock(car, cars, cars.canControl, side.padding(top = 28.dp))
         if (lp != null && lp.pluggedIn && site.canConfigure) {
             ChargeControls(lp, model, cars.surplusOnly(car), site.socPercent != null, site.minuteMs, site.heardFromBox, side.padding(top = 28.dp))
@@ -255,7 +256,7 @@ private fun ColumnScope.Page(
         // The goal and the level are drawn from what the last launch kept;
         // inert until the box has spoken in this session.
         GoalBlock(lp, model, site, site.canConfigure, editGoal, editing, site.heardFromBox, side.padding(top = 28.dp))
-        CarPlan(home, scrub, text, Modifier.padding(top = 28.dp))
+        CarPlan(home, lp, scrub, text, Modifier.padding(top = 28.dp))
         LevelBlock(lp, model, site.canConfigure, site.heardFromBox, side.padding(top = 28.dp))
         if (lp.pluggedIn && site.canConfigure) {
             ChargeControls(lp, model, model.surplusOnly(lp), site.socPercent != null, site.minuteMs, site.heardFromBox, side.padding(top = 28.dp))
@@ -295,10 +296,11 @@ internal fun StatusLines(lp: Loadpoint, model: LoadpointsModel, site: SiteModel,
  * box's hourly ledger, the live charge at now, and the plan's charging
  * after it as ghost bars. It opens on the six hours behind and the
  * eighteen ahead, following now, since the night's charge is what the car
- * view is for; drag, pinch and hold read across all three.
+ * view is for; drag, pinch and hold read across all three. Under it, the
+ * plan in one sentence.
  */
 @Composable
-private fun CarPlan(home: HomeModels, scrub: ScrubModel, text: PeriodText, modifier: Modifier = Modifier) {
+private fun CarPlan(home: HomeModels, lp: Loadpoint, scrub: ScrubModel, text: PeriodText, modifier: Modifier = Modifier) {
     var window by remember { mutableStateOf(carOpening(home.site.nowMs)) }
     // The window as the view opened, following now.
     val atOpening = window.nowFraction == 0.25 && window.spanMs == 24 * 3_600_000.0
@@ -320,6 +322,15 @@ private fun CarPlan(home: HomeModels, scrub: ScrubModel, text: PeriodText, modif
             }
         }
         TimelineChartArea(home, EnergyNode.CAR, scrub, window, { window = it }, listOf(EnergyNode.CAR), text, Modifier.fillMaxWidth().height(190.dp).padding(horizontal = 4.dp))
+        val model = home.loadpoints
+        Text(
+            PlanText.car(model.windows[lp.id] ?: lp.planWindows, nowMs = home.site.minuteMs, zone = model.zone),
+            style = Type.subheadline,
+            color = Theme.ink2,
+            minLines = 2,
+            maxLines = if (LocalDensity.current.fontScale > 1.5f) 5 else 2,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("car.plan.line"),
+        )
     }
 }
 

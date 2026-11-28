@@ -1,5 +1,13 @@
 package energy.ftw.app.now
 
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
+import energy.ftw.app.ControlSheet
+import energy.ftw.app.LaunchSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
@@ -183,7 +191,17 @@ private fun HomeStatusLine(app: AppModel, home: HomeModels) {
             )
         }
     }
-    StatusLineView(line)
+    // A tap on the line opens the control sheet, as on iPhone. The launch
+    // extra `sheet` set to `control` opens it, for screenshots.
+    var open by rememberSaveable { mutableStateOf(LaunchSheet.take("control")) }
+    StatusLineView(
+        line,
+        Modifier
+            .clickable(role = Role.Button, onClickLabel = NodeWords.text("Shows whether FTW is in control, and how it knows.")) { open = true }
+            .semantics { contentDescription = NodeWords.text("Status") }
+            .testTag("status.line"),
+    )
+    if (open) ControlSheet(app, home) { open = false }
 }
 
 @Composable
@@ -203,7 +221,7 @@ private class Shown {
  * 0.4 s, as the phosphor does; it never pulses.
  */
 @Composable
-private fun StatusDot(lit: Boolean) {
+internal fun StatusDot(lit: Boolean) {
     val dark = Theme.dark
     val live = Theme.live
     val ink3 = Theme.ink3

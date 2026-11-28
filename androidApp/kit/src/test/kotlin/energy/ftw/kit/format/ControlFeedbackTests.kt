@@ -685,7 +685,12 @@ class ControlFeedbackTests {
     @Test
     fun everyWordHasSwedish() {
         val root = checkNotNull(System.getProperty("ftw.repoRoot")) { "run the tests through Gradle, which sets ftw.repoRoot" }
-        val source = listOf("androidApp/kit/src/main/kotlin/energy/ftw/kit/format/ControlFeedback.kt").joinToString("") { File(root, it).readText() }
+        val source = listOf(
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/format/ControlFeedback.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/format/ControlJournal.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/ControlJournalModel.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/ControlSheet.kt",
+        ).joinToString("") { File(root, it).takeIf(File::exists)?.readText() ?: error("$it is missing") }
         val call = Regex("""(?:ControlWords|\bw)\.(?:text|format)\("((?:[^"\\]|\\.)*)"""")
         val english = call.findAll(source).map { it.groupValues[1] }.toMutableSet()
         english += ControlFeedback.statusTitles.values

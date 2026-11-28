@@ -72,8 +72,7 @@ import java.time.ZoneId
 
 // The twin of appleApp/FTW/UI/PriceView.swift. The plan's colours on the
 // bars and the lines under them read the plan as Now's strip draws it
-// (`home.nodes.planShare.entry`, `PlanShare`), which the plan's step
-// brings (A6); until then the bars are ink by level and no plan line shows.
+// (`home.nodes.planShare.entry`).
 
 /**
  * Which price the phone shows, kept in its preferences as the iPhone keeps
@@ -125,10 +124,12 @@ internal fun PriceView(app: AppModel, home: HomeModels, route: HomeRoute.Price, 
         home.prices.activate()
         // The days behind, for a chart dragged back off today.
         home.prices.activatePast()
+        home.nodes.plan.activate()
         LaunchClock.mark(LaunchClock.FIRST_CONTENT)
         onDispose {
             home.prices.deactivate()
             home.prices.deactivatePast()
+            home.nodes.plan.deactivate()
         }
     }
     Column(Modifier.fillMaxSize().background(Theme.ground)) {
@@ -194,7 +195,7 @@ private fun PriceBody(
         currency = held.currency,
         window = window,
         minuteMs = site.minuteMs,
-        plan = null,
+        plan = home.nodes.planShare.entry,
         problem = prices.pastProblem,
         scrub = scrub,
         chartMax = chartMax,

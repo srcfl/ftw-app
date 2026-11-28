@@ -64,20 +64,18 @@ import energy.ftw.kit.state.NodeReading
 import energy.ftw.kit.state.NowFlow
 import energy.ftw.kit.state.Readouts
 import energy.ftw.kit.state.freshness
+import energy.ftw.kit.state.gridPhases
 import energy.ftw.shared.PowerFormat
 import energy.ftw.shared.charts.LiveSample
 import energy.ftw.shared.charts.LiveSeries
 import energy.ftw.shared.charts.TimelineWindow
 import energy.ftw.shared.charts.ZoneClock
 import energy.ftw.wire.protocol.Contract
-import kotlinx.coroutines.delay
 import java.time.ZoneId
 import kotlin.math.max
+import kotlinx.coroutines.delay
 
-// The twin of appleApp/FTW/UI/NodeView.swift. Left out until their steps:
-// the plan's activation (`plan.activate(forecast:)`, A6), the sun's
-// forecast fact (`NodeLive.solarOutlook`, A6) and the grid's phases
-// (`GridPhasesRow`, A6, which ports GridPhases).
+// The twin of appleApp/FTW/UI/NodeView.swift.
 
 /** Which series a node's history can show: the box's tiles, and the car on its own view, from its hours. */
 internal object NodeViewRules {
@@ -105,6 +103,8 @@ internal fun NodeView(app: AppModel, home: HomeModels, node: EnergyNode, open: (
     val models = home.nodes
     DisposableEffect(node) {
         models.history.activate()
+        // The same window can pan from stored history into the box's plan or forecast.
+        models.plan.activate(forecast = true)
         models.sources.activate(node)
         home.prices.activate()
         if (node == EnergyNode.CAR) models.carEnergy.activate()
@@ -112,6 +112,7 @@ internal fun NodeView(app: AppModel, home: HomeModels, node: EnergyNode, open: (
         LaunchClock.mark(LaunchClock.FIRST_CONTENT)
         onDispose {
             models.history.deactivate()
+            models.plan.deactivate(forecast = true)
             models.sources.deactivate(node)
             home.prices.deactivate()
             if (node == EnergyNode.CAR) models.carEnergy.deactivate()
@@ -151,6 +152,7 @@ internal fun NodeView(app: AppModel, home: HomeModels, node: EnergyNode, open: (
                 when (node) {
                     EnergyNode.CAR -> CarRow(home, open, Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp))
                     EnergyNode.HOME -> SavingsRow(home, open, Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp))
+                    EnergyNode.GRID -> home.site.gridPhases?.let { GridPhasesRow(it, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) }
                     else -> Unit
                 }
                 NodeFooter(home, node, titleSaysAge = !home.site.isLive, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp))
@@ -227,7 +229,18 @@ private fun SecondFact(home: HomeModels, node: EnergyNode, reading: NodeReading?
                     Text(it, style = Type.headline, color = Theme.ink2)
                 }
             }
-            EnergyNode.SOLAR -> Unit
+            EnergyNode.SOLAR -> {
+                // This hour against its forecast while the sun is up, and
+                // what the rest of today should bring under it; while the
+                // sun is down, when it comes back.
+                val plan = home.nodes.plan
+                val now = site.nowMs
+                val forecast = plan.forecastAhead(now).firstOrNull { it.startMs <= now && now < it.startMs + it.durationMs }?.pvW
+                val share = NodeLive.solarShare(madeW = reading?.watts ?: 0.0, forecastW = forecast)
+                val outlook = NodeLive.solarOutlook(plan.forecast, nowMs = site.minuteMs, zone = ZoneId.systemDefault())
+                (share ?: outlook)?.let { Text(it, style = Type.headline, color = Theme.ink2) }
+                if (share != null && outlook != null) Text(outlook, style = Type.footnote, color = Theme.ink2)
+            }
             EnergyNode.HOME -> {
                 Text(L("calculated"), style = Type.headline, color = Theme.ink2)
                 val f = site.session.fields
