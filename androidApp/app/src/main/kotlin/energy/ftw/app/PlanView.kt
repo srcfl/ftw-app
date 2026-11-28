@@ -241,9 +241,7 @@ private fun PlanBody(
     val entry = models.planShare.entry
     val quarters = ceil((moment.toMs - minute) / PlanDial.QUARTER_MS).toInt() + 1
     // The price this phone chose to show, in the strip and its header.
-    // Android has no Settings › Price shown yet, so it is the iPhone's
-    // default: with the grid fee, tax and VAT.
-    val choice = PriceShown()
+    val choice = PriceChoice.of(LocalContext.current).shown
     val window = prices.prices?.let(choice::apply)
     val reach = PlanGlance.reach(entry, fromMs = minute, zone = moment.timeZone)
     val dial = if (style == PlanStyle.DIAL) remember(entry, minute, reach) { PlanDial(plan = entry, prices = null, nowMs = minute, untilMs = reach) } else null

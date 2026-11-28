@@ -66,6 +66,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
@@ -78,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.OneShotPreDrawListener
 import energy.ftw.app.LaunchClock
+import energy.ftw.app.PriceChoice
 import energy.ftw.charts.FtwFonts
 import energy.ftw.charts.PlanStripLayout
 import energy.ftw.charts.Theme
@@ -302,7 +304,7 @@ private fun NowColumn(width: Double, height: Double, strip: Double, car: Double?
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(SIDE_GAP.dp, Alignment.CenterHorizontally)) {
             Box(Modifier.width(column.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 val layout = NowLayout.of(height, flowLeast)
-                TextCap(FLOW_MOST) { FlowDiagram(readings, home.site.lastFrameAtMs, Modifier.fillMaxWidth().height(layout.flow.dp), onCar = ring.open, car = ring.actions) }
+                TextCap(FLOW_MOST) { FlowDiagram(readings, home.site.lastFrameAtMs, Modifier.fillMaxWidth().height(layout.flow.dp), onCar = ring.open, car = ring.actions, onNode = { open(HomeRoute.Node(it)) }) }
             }
             Box(Modifier.width(column.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 // The plan's own column: its price row takes the height
@@ -319,7 +321,7 @@ private fun NowColumn(width: Double, height: Double, strip: Double, car: Double?
         Box(Modifier.widthIn(max = READABLE).fillMaxWidth().offset(y = place.now.above.dp).height(place.now.flow.dp)) {
             // A drawing with fixed places: its figures grow with the text to
             // the iPhone's largest standard size, then hold.
-            TextCap(FLOW_MOST) { FlowDiagram(readings, home.site.lastFrameAtMs, Modifier.fillMaxSize(), onCar = ring.open, car = ring.actions) }
+            TextCap(FLOW_MOST) { FlowDiagram(readings, home.site.lastFrameAtMs, Modifier.fillMaxSize(), onCar = ring.open, car = ring.actions, onNode = { open(HomeRoute.Node(it)) }) }
         }
         Box(Modifier.widthIn(max = READABLE).fillMaxWidth().offset(y = place.planTop.dp).height(place.planHeight.dp)) {
             PlanSlot(home, car != null, place.price, open)
@@ -369,9 +371,8 @@ private fun PlanSection(home: HomeModels, price: Double, open: (HomeRoute) -> Un
     // The plan marks the minute, not the second: it redraws once a minute
     // however often the clock ticks.
     val minute = site.minuteMs
-    // The price this phone shows: the iPhone's default until Android has
-    // Settings › Price shown.
-    val choice = PriceShown()
+    // The price this phone shows (Settings › Price shown).
+    val choice = PriceChoice.of(LocalContext.current).shown
     val window = home.prices.prices?.let(choice::apply)
     val current = window?.slots?.firstOrNull { minute >= it.startMs && minute < it.startMs + it.durationMs }
     val shown = home.nodes.planShare.shown(nowMs = minute)
@@ -391,7 +392,7 @@ private fun PlanSection(home: HomeModels, price: Double, open: (HomeRoute) -> Un
         onChoose = { chosenID = it },
         fade = StripFade.make(home.nodes.planShare.before, strip, minute, hasCar),
         opensPlan = { open(HomeRoute.Plan) },
-        opensPrice = { open(HomeRoute.Price) },
+        opensPrice = { open(HomeRoute.Price(null)) },
         sentenceFirst = offPlan != null,
         priceHeight = price,
         priceLabel = window?.let { PriceShown.label(choice.kind(it.vatPermille)) },

@@ -15,7 +15,9 @@ import energy.ftw.kit.support.long
 import energy.ftw.kit.support.optString
 import energy.ftw.kit.support.present
 import energy.ftw.kit.swiftOrder
+import energy.ftw.shared.PriceDay
 import energy.ftw.shared.PriceEntry
+import energy.ftw.shared.charts.ZoneClock
 import energy.ftw.shared.PriceSlot
 import energy.ftw.shared.Prices
 import energy.ftw.shared.SessionPhase
@@ -236,8 +238,7 @@ public class ChargingWatch(private val site: SiteModel, scope: CoroutineScope) :
  * Left out, each with the step that brings it: the widgets' record a
  * launch opens on when the sealed home file has none (`cache`,
  * `CacheReader`) and handing each read to it (`site.sharePrices`): A9.
- * One day as History's price row tells it (`day`, which takes `PriceDay`
- * and `ZoneClock`): A5. Whether the window misses hours (`hasHole`, which
+ * Whether the window misses hours (`hasHole`, which
  * takes `PriceUnits`, and which nothing on iPhone reads): A6, with the
  * price view.
  */
@@ -318,6 +319,10 @@ public class PriceModel(
         }
         return byStart.values.sortedBy { it.startMs }
     }
+
+    /** One day as History's price row tells it, out of every slot the phone holds. */
+    public fun day(fromMs: Double, toMs: Double, clock: ZoneClock = ZoneClock.of(zone)): PriceDay =
+        PriceDay.make(slots(fromMs, toMs), fromMs = fromMs, toMs = toMs, currency = currency, clock = clock)
 
     private fun take(next: Stamped<PriceEntry>) {
         Stamped.taking(next, over = window)?.let { window = it }

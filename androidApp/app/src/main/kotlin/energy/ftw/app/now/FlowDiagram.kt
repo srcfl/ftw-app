@@ -4,6 +4,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,7 +73,8 @@ import kotlin.math.min
  * The car is a door: a tap opens the car view ([onCar]), with Charge now
  * at its foot (xorath, 6 Nov 2026), and a long press offers each of
  * Charge now, Pause and Back to the plan that is not what the charger
- * does already ([car]). The other nodes open their views with A5.
+ * does already ([car]). Every other node, the home's use in the middle
+ * too, opens its own view ([onNode]).
  */
 @Composable
 internal fun FlowDiagram(
@@ -81,6 +83,7 @@ internal fun FlowDiagram(
     modifier: Modifier = Modifier,
     onCar: (() -> Unit)? = null,
     car: CarActions? = null,
+    onNode: ((EnergyNode) -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
@@ -110,6 +113,8 @@ internal fun FlowDiagram(
                     val place = Modifier.align(spot.alignment()).width(labelWidth.dp)
                     if (r.node == EnergyNode.CAR && onCar != null) {
                         CarDoor(onCar, car, place) { NodeLabel(r, spot, ring.labelScale.toFloat(), Modifier.fillMaxWidth()) }
+                    } else if (onNode != null) {
+                        NodeDoor(r.node, onNode, place) { NodeLabel(r, spot, ring.labelScale.toFloat(), Modifier.fillMaxWidth()) }
                     } else {
                         NodeLabel(r, spot, ring.labelScale.toFloat(), place)
                     }
@@ -117,7 +122,11 @@ internal fun FlowDiagram(
             }
         }
         readings.firstOrNull { it.node == EnergyNode.HOME }?.let { home ->
-            HubLabel(home, ring.hub.dp, Modifier.align(Alignment.Center))
+            if (onNode != null) {
+                NodeDoor(EnergyNode.HOME, onNode, Modifier.align(Alignment.Center)) { HubLabel(home, ring.hub.dp, Modifier) }
+            } else {
+                HubLabel(home, ring.hub.dp, Modifier.align(Alignment.Center))
+            }
         }
     }
 }
@@ -132,6 +141,12 @@ internal class CarActions(
     val pause: (() -> Unit)?,
     val backToPlan: (() -> Unit)?,
 )
+
+/** A node's corner, or the home in the middle, as a door into its own view. */
+@Composable
+private fun NodeDoor(node: EnergyNode, open: (EnergyNode) -> Unit, modifier: Modifier, label: @Composable () -> Unit) {
+    Box(modifier.testTag("now.ring.${node.raw}").clickable(role = Role.Button, onClickLabel = node.title) { open(node) }) { label() }
+}
 
 /** The car's corner as a door, with its long-press menu where there is something to offer. */
 @OptIn(ExperimentalFoundationApi::class)

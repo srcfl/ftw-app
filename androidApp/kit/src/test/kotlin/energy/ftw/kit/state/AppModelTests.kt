@@ -109,17 +109,18 @@ class DemoHomeTests {
         assertEquals(CarrierKind.RELAY, d.home.site.carrier)
         assertTrue(d.home.site.isLive)
         assertNotEquals(Explanation.Situation.NO_DATA, d.home.site.explanation.situation)
-        // Left out (A5): the live trace holds two points of the grid.
+        assertTrue(d.home.nodes.live.points(Contract.FID.GRID_W, sinceMs = 0.0).size >= 2)
     }
 
     @Test
     fun pricesSavingsAndStatusFill() = runTest {
         val d = demo()
         d.home.prices.activate()
-        // Left out (A5): the savings model, and its week priced.
+        d.home.savings.activate()
         d.home.status.activate()
         run(d.scheduler, 3_000.0)
         assertEquals("SEK", d.home.prices.prices?.currency)
+        assertEquals(true, d.home.savings.week?.value?.totals?.priced)
         assertTrue(d.home.status.fresh)
         assertNotNull(Flow.fuse(status = checkNotNull(d.home.status.status)))
     }

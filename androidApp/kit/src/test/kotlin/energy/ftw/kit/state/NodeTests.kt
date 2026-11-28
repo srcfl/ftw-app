@@ -4,7 +4,10 @@ import energy.ftw.demo.LoopbackCarrier
 import energy.ftw.demo.SimulatedBox
 import energy.ftw.demo.SimulatedHouse
 import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.format.CarText
 import energy.ftw.kit.format.CarTextTests
+import energy.ftw.kit.format.MonthKey
+import energy.ftw.kit.format.TimelineLabel
 import energy.ftw.kit.format.EVText.Outcome.Mark
 import energy.ftw.kit.format.EVText.Outcome.Tone
 import energy.ftw.kit.carrier.Rig
@@ -19,13 +22,18 @@ import energy.ftw.shared.PlanEntry
 import energy.ftw.shared.PlanSaving
 import energy.ftw.shared.SourceState
 import energy.ftw.shared.Words.Language
+import energy.ftw.shared.charts.TimelineWindow
+import energy.ftw.shared.charts.ZoneClock
 import energy.ftw.shared.parseJson
 import energy.ftw.wire.protocol.Contract
+import energy.ftw.kit.format.Loadpoint
 import energy.ftw.wire.protocol.ModeInfo
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.io.File
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.test.Test
@@ -36,14 +44,12 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 // From FTWKitTests/NodeTests.swift: the mode, the sources, the demo's
-// balance and their words, and the demo rig the other files share. Left
-// out, each with what it needs: `RingBufferTests` (`RingBuffer` and
-// `LiveTrace`, A5), `NodeFreshnessTests` (in NodeFreshnessTests.kt),
-// `HistoryGeometryTests`, `HistoryPlotTests`, `HistoryGapTests`,
-// `OpenStepTests`, `ReadoutTests` and `HistoryWireTests` (history, A5),
-// `PlanShareTests` (the widgets' plan record, A9), all of `HomeTabTests` but `theTabsInBothLanguages`
-// (`TimelineLabel`, `DayWords`, `HistoryModel`: A5; `CarText.goalPct`: A4) and
-// `NodeWordsTests.timelineNamesTheReturnedHistoryResolution` (A5).
+// balance and their words, and the demo rig the other files share. The
+// ring buffer and history are in NodeHistoryTests.kt. Left out, each with
+// what it needs: `NodeFreshnessTests` (in NodeFreshnessTests.kt),
+// `HistoryGeometryTests` (:wire's), `ReadoutTests` (`Readouts.ahead`,
+// which reads `PlanText.reason`) and `PlanShareTests` (the widgets' plan
+// record, A9).
 
 /**
  * The demo home in an [AppModel], on a clock the test moves: noon on a
@@ -414,6 +420,21 @@ class NodeWordsTests {
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/PairModel.kt",
             "androidApp/app/src/main/kotlin/energy/ftw/app/PairView.kt",
             "androidApp/app/src/main/kotlin/energy/ftw/app/RootView.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/HistoryModel.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/NodeLive.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/ChartWords.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/HomeTab.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/PeriodEnergy.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/SavingsModel.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/format/TimelineLabel.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/format/HistoryPeriod.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/format/Savings.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/NodeView.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/NodeTimeline.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/NodeHistory.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/HistoryTab.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/SavingsView.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/PriceView.kt",
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/PlanModel.kt",
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/PlanShare.kt",
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/GridPhases.kt",
@@ -441,6 +462,7 @@ class NodeWordsTests {
         english += ModeWords.names.values
         english += ModeWords.helps.values
         english += ModeModel.styles.flatMap { listOf(it.name, it.help) }
+        english += MonthKey.NAMES
         english += PlanText.reasons.values
         for (word in english.sorted()) {
             assertTrue(NodeWords.sv[word] != null || AppWords.sv[word] != null, "no Swedish for \"$word\"")
@@ -448,6 +470,18 @@ class NodeWordsTests {
         for ((en, sv) in NodeWords.sv) {
             assertTrue(sv.isNotEmpty())
             assertEquals(en.split("%@").size, sv.split("%@").size, en)
+        }
+    }
+
+    @Test
+    fun timelineNamesTheReturnedHistoryResolution() {
+        AppWords.withLanguage(Language.EN) {
+            assertEquals("History: closed 5-minute means · live: source readings · dashed: forecast", NodeWords.timelineMaterial(sampleMs = 300_000.0, planned = false))
+            assertEquals("History: closed 1-hour means · live: source readings · future bars: plan", NodeWords.timelineMaterial(sampleMs = 3_600_000.0, planned = true))
+            assertEquals("History: closed 2-hour means · live: source readings · dashed: forecast", NodeWords.timelineMaterial(sampleMs = 7_200_000.0, planned = false))
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals("Historik: avslutade 30-minutersmedel · live: källvärden · streckat: prognos", NodeWords.timelineMaterial(sampleMs = 1_800_000.0, planned = false))
         }
     }
 
@@ -463,7 +497,7 @@ class NodeWordsTests {
     }
 }
 
-/** Tabs and History's day: the tabs alone so far. */
+/** Tabs and History's day. */
 class HomeTabTests {
     /**
      * The tab bar reads Now, Plan, History, Settings. The last one holds
@@ -480,6 +514,98 @@ class HomeTabTests {
         AppWords.withLanguage(Language.SV) {
             assertEquals(listOf("Nu", "Plan", "Historik", "Inställningar"), HomeTab.entries.map { it.title })
             assertTrue(EnergyNode.HOME.title != HomeTab.HOME.title)
+        }
+    }
+
+    /** The goal the car's ring marks: its level, none when the goal is the car's own limit, and words for the mark beside the origin. */
+    @Test
+    fun theCarsGoalOnItsRing() {
+        var s = Loadpoint.Schedule(socPct = 80.0, timeOfDayMinUTC = 300, clockMin = 420, surplusUnlockPct = 0.0, recurring = true, days = 0, finishAtVehicleLimit = false)
+        assertEquals(80.0, CarText.goalPct(s))
+        s = s.copy(socPct = 140.0)
+        assertEquals(100.0, CarText.goalPct(s))
+        s = s.copy(finishAtVehicleLimit = true)
+        assertNull(CarText.goalPct(s))
+        AppWords.withLanguage(Language.EN) {
+            assertEquals("assumed at plug-in · goal 80\u00A0%", CarText.originAndGoal("assumed at plug-in", goalPct = 80.0))
+            assertEquals("from the car", CarText.originAndGoal("from the car", goalPct = null))
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals("antaget vid inkoppling · mål 80\u00A0%", CarText.originAndGoal("antaget vid inkoppling", goalPct = 80.0))
+        }
+    }
+
+    /** A timeline names what it shows as a person says it. */
+    @Test
+    fun aTimelineNamesItsWindow() {
+        val zone = ZoneId.of("Europe/Stockholm")
+        val clock = ZoneClock.of(zone)
+        fun local(day: Int, hour: Int, minute: Int = 0): Double = ZonedDateTime.of(2026, 10, day, hour, minute, 0, 0, zone).toInstant().toEpochMilli().toDouble()
+        val now = local(24, 15, 13)
+        val today = TimelineWindow.today(now, clock)
+        AppWords.withLanguage(Language.EN) {
+            assertEquals("Today", TimelineLabel.window(today, now, clock))
+            val yesterday = today.transformed(anchor = 0.0, destination = 1.0, magnification = 1.0, nowMs = now)
+            assertEquals("Yesterday", TimelineLabel.window(yesterday, now, clock))
+            val hour = TimelineWindow.around(local(24, 15, 0), spanMs = 3_600_000.0).transformed(anchor = 0.0, destination = 0.0, magnification = 1.0, nowMs = now)
+            assertEquals("Today 14:09–15:09", TimelineLabel.window(hour, now, clock))
+            val evening = today.transformed(anchor = 0.75, destination = 0.0, magnification = 4.0, nowMs = now)
+            assertEquals("Today 18:00–24:00", TimelineLabel.window(evening, now, clock))
+            val across = today.transformed(anchor = 0.0, destination = 0.5, magnification = 2.0, nowMs = now)
+            assertEquals("Yesterday 18:00 – Today 06:00", TimelineLabel.window(across, now, clock))
+            val older = TimelineWindow.around(local(22, 12), spanMs = 3_600_000.0)
+            // Another day in the language's own short form, "Thu, Oct 22".
+            val named = TimelineLabel.window(older, now, clock)
+            assertTrue(named.contains("Thu") && named.contains("Oct") && named.contains("22") && named.contains("11:09–12:09"), named)
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals("I dag", TimelineLabel.window(today, now, clock))
+            assertEquals("I går", TimelineLabel.window(today.transformed(anchor = 0.0, destination = 1.0, magnification = 1.0, nowMs = now), now, clock))
+        }
+        assertTrue(DayWords.line(EnergyNode.BATTERY, inWh = 1_900.0, outWh = 300.0).startsWith("Charged") || AppWords.language == Language.SV)
+    }
+
+    /**
+     * A day the phone has not been told is not zero: nothing since
+     * midnight and the answer on its way, or never asked, gives nothing;
+     * once the box has answered, its holes are what it recorded.
+     */
+    @Test
+    fun aDayNotToldIsNotZero() {
+        val step = 300_000.0
+        fun day(watts: Double?, fetching: Boolean): List<HistorySample> = (0 until 12).map { HistorySample(it * step, step, watts, fetching) }
+        assertNull(HistoryModel.told(day(null, fetching = true), fromMs = 0.0, answered = false))
+        assertNull(HistoryModel.told(day(null, fetching = false), fromMs = 0.0, answered = false))
+        assertNull(HistoryModel.told(day(null, fetching = true), fromMs = 0.0, answered = true))
+        assertNull(HistoryModel.told(emptyList(), fromMs = 0.0, answered = true))
+        val empty = HistoryModel.told(day(null, fetching = false), fromMs = 0.0, answered = true)
+        assertEquals(0.0, empty?.inWh)
+        assertEquals(12 * step, empty?.missingMs)
+        // Something told: its sum, and a tile on its way is not missing.
+        val some = day(null, fetching = true).toMutableList()
+        some[0] = HistorySample(0.0, step, 1_200.0)
+        val partial = HistoryModel.told(some, fromMs = 0.0, answered = false)
+        assertEquals(100.0, partial?.inWh)
+        assertEquals(0.0, partial?.missingMs)
+    }
+
+    /** Each row says what its node did, in both directions where power runs both ways, and a gap only once it is ten minutes. */
+    @Test
+    fun aDayInEachNodesWords() {
+        val e = EnergyToday(inWh = 5_000.0, outWh = 4_200.0, missingMs = 0.0)
+        AppWords.withLanguage(Language.EN) {
+            assertEquals("Made 5.0\u00A0kWh", DayWords.line(EnergyNode.SOLAR, e))
+            assertEquals("Charged 5.0\u00A0kWh · discharged 4.2\u00A0kWh", DayWords.line(EnergyNode.BATTERY, e))
+            assertEquals("Bought 5.0\u00A0kWh · sold 4.2\u00A0kWh", DayWords.line(EnergyNode.GRID, e))
+            assertEquals("Used 5.0\u00A0kWh", DayWords.line(EnergyNode.HOME, e))
+            assertEquals("Charged 33\u00A0kWh", DayWords.car(wh = 33_000.0))
+            assertNull(DayWords.missing(e))
+            assertNull(DayWords.missing(EnergyToday(0.0, 0.0, 540_000.0)))
+            assertEquals("40 min not recorded", DayWords.missing(EnergyToday(0.0, 0.0, 2_400_000.0)))
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals("Laddat 5,0\u00A0kWh · laddat ur 4,2\u00A0kWh", DayWords.line(EnergyNode.BATTERY, e))
+            assertEquals("Producerat 0,0\u00A0kWh", DayWords.shape(EnergyNode.SOLAR))
         }
     }
 }

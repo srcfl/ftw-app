@@ -186,13 +186,16 @@ public fun SiteModel.freshness(fid: Int): NodeFreshness {
  * recording since the home opened. Each model's work runs in [scope], the
  * owner's.
  *
- * Left out, each with the step that brings it: the live trace (`live`,
- * `LiveTrace`), history (`history`, `HistoryModel`), History's Week and
- * Month (`periods`, `PeriodEnergyModel`) and the car's energy
- * (`carEnergy`, `CarEnergyModel`): A5. Swift's `cache`, the widgets'
- * records [planShare] opens on: A9.
+ * Left out, each with the step that brings it: Swift's `cache`, the
+ * widgets' records [planShare] opens on: A9.
  */
 public class NodeModels(site: SiteModel, loadpoints: LoadpointsModel, prices: PriceModel, scope: CoroutineScope) {
+    public val live: LiveTrace = LiveTrace(site)
+    public val history: HistoryModel = HistoryModel(site, scope)
+    public val carEnergy: CarEnergyModel = CarEnergyModel(site, scope)
+
+    /** History's Week and Month. */
+    public val periods: PeriodEnergyModel = PeriodEnergyModel(site, scope)
     public val plan: PlanModel = PlanModel(site, scope)
     public val mode: ModeModel = ModeModel(site, scope)
     public val sources: SourcesModel = SourcesModel(site, scope)
