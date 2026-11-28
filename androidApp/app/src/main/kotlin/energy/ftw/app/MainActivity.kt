@@ -32,6 +32,17 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // A debug build's chart gallery, in place of the app (a release has none).
+        val galleryMode = options.chartGallery
+        val gallery = BuildOverrides.chartGallery
+        if (galleryMode != null && gallery != null) {
+            setContent {
+                val dark = options.dark(isSystemInDarkTheme())
+                LaunchedEffect(dark) { bars(dark) }
+                FtwTheme(dark = dark) { gallery(galleryMode) }
+            }
+            return
+        }
         app = AppProcess.model(this, options)
         // The app's life as the iPhone's scene phase, one for the process.
         val phase = AppProcess.phase
@@ -54,10 +65,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val dark = appearance.value.dark(isSystemInDarkTheme())
             // Light bar icons over the dark ground, dark ones over the light.
-            LaunchedEffect(dark) {
-                val bars = if (dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT) else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
-                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-            }
+            LaunchedEffect(dark) { bars(dark) }
             CompositionLocalProvider(LocalAppearance provides appearance) { FtwApp(app, launch, dark) }
         }
         OneShotPreDrawListener.add(window.decorView) { LaunchClock.mark(LaunchClock.FIRST_FRAME) }
@@ -68,10 +76,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Light bar icons over the dark ground, dark ones over the light. */
+    private fun bars(dark: Boolean) {
+        val bars = if (dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT) else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+    }
+
     /** A link that arrives while the app runs. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (!::app.isInitialized) return
         offerLink(app, intent.action, intent.dataString)
     }
 }

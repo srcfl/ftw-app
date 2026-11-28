@@ -58,6 +58,12 @@ data class LaunchOptions(
     val openVersion: Boolean = false,
     /** As `-FTWDemoUpdate`: what the simulated box's updater knows ("fails", "docker" and the rest). */
     val demoUpdate: String? = null,
+    /**
+     * A debug build only: the chart gallery instead of the app, with the
+     * finger held still ("slot", "span"), driven ("auto") or off ("on").
+     * A release build has no gallery and opens as usual.
+     */
+    val chartGallery: String? = null,
 ) {
     /** Whether to draw dark, given whether the phone is dark now and the look kept on it. */
     fun dark(systemDark: Boolean, kept: Appearance = Appearance.STANDARD): Boolean = (appearance ?: kept).dark(systemDark)
@@ -75,6 +81,7 @@ data class LaunchOptions(
         const val ABOUT: String = "about"
         const val OPEN_VERSION: String = "openVersion"
         const val DEMO_UPDATE: String = "demoUpdate"
+        const val CHART_GALLERY: String = "chartGallery"
 
         /**
          * The options from a launch's extras, each read through [extra] as
@@ -95,6 +102,7 @@ data class LaunchOptions(
             about = (extra(ABOUT) as? String)?.trim(),
             openVersion = yes(extra(OPEN_VERSION)),
             demoUpdate = (extra(DEMO_UPDATE) as? String)?.trim(),
+            chartGallery = text(extra(CHART_GALLERY)),
         )
 
         private fun text(v: Any?): String? = (v as? String)?.trim()?.lowercase()

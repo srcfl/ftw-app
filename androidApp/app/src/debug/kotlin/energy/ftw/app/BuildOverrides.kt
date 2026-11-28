@@ -2,6 +2,8 @@
 
 package energy.ftw.app
 
+import androidx.compose.runtime.Composable
+import energy.ftw.app.gallery.ChartGallery
 import energy.ftw.app.platform.OkHttpWebSocket
 import energy.ftw.kit.identity.PasskeyAuthenticator
 import energy.ftw.kit.identity.PasskeyOutcome
@@ -27,6 +29,9 @@ internal object BuildOverrides {
 
     /** Cleartext only toward a local service that asked for `ws://`. */
     fun cloudClient(): OkHttpClient = OkHttpWebSocket.client(cleartext = cloudEndpoint?.url?.scheme == "ws")
+
+    /** The chart gallery, for a launch with `--es chartGallery on|slot|span|auto`. */
+    val chartGallery: (@Composable (String) -> Unit)? = { mode -> ChartGallery(mode) }
 }
 
 /**
