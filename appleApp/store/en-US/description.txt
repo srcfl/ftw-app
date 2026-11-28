@@ -36,7 +36,7 @@ NOTIFICATIONS
 
 PRIVACY
 • No account and no password. Scan the pairing code your box shows and confirm with a passkey.
-• Your box keeps the record and decides. FTW Cloud carries the app's connection to your box, encrypted end to end. A readable copy, for quicker views and notifications, is off unless you turn it on.
+• Your box keeps the record and decides. FTW Cloud carries the app's connection to your box, encrypted end to end. While FTW Cloud is on, your box also sends it a readable copy of your home, for quicker views, widgets and notifications. To stop the copy, turn FTW Cloud off in the app on the owner's phone, or on the box.
 • FTW Cloud's terms include project statistics. The privacy policy says what is kept and for how long.
 • No ads and no tracking across apps.
 

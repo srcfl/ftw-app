@@ -33,9 +33,9 @@ His decisions:
 - Charge now runs with no time limit.
 
 Do not add Plan, History, Box admin, escrow, LAN, push or the store listing
-in M1. FTW Cloud (an opt-in state cache, push and statistics, readable by
-Sourceful rather than end-to-end encrypted) is designed separately; nothing
-in M1 may depend on it.
+in M1. FTW Cloud (a state cache, push and statistics that run while Cloud is
+on, readable by Sourceful rather than end-to-end encrypted) is designed
+separately; nothing in M1 may depend on it.
 
 **Apple Watch (`appleApp/FTWWatch*`).** W1, asked for by Fredrik on
 2026-10-14: Now, the plan dial (the Crown steps it by quarter hour), the car
