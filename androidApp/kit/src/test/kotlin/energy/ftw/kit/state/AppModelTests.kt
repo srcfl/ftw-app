@@ -16,12 +16,16 @@ import energy.ftw.kit.carrier.holdsKey
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.Explanation
 import energy.ftw.kit.format.Flow
+import energy.ftw.kit.identity.CloudConsent
 import energy.ftw.kit.identity.Enrollment
 import energy.ftw.kit.identity.Vault
+import energy.ftw.kit.store.MemoryDefaults
 import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.store.StoredSite
+import energy.ftw.kit.support.Cancellable
 import energy.ftw.kit.support.ManualScheduler
+import energy.ftw.kit.support.Scheduler
 import energy.ftw.kit.task
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.DebugBuildOnly
@@ -33,6 +37,7 @@ import energy.ftw.wire.crypto.Primitives
 import energy.ftw.wire.protocol.ApiMethod
 import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.support.randomBytes
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -157,6 +162,8 @@ class ShellTests {
         val cloud = FakeCloudService(scheduler)
         val code: ByteArray = randomBytes(16)
         val passkeys = FakePasskeys()
+        /** Where pairing records the FTW Cloud terms as accepted. */
+        val defaults = MemoryDefaults()
 
         init {
             box.moreCaps = listOf(Contract.CAP_CLOUD_TUN)
@@ -165,8 +172,8 @@ class ShellTests {
             cloud.pending += CloudWire.pairingHash(HOME, code)
         }
 
-        fun app(): AppModel = AppModel(
-            store, files, passkeys, test.backgroundScope, scheduler, build = "test", ua = "test",
+        fun app(clock: Scheduler = scheduler): AppModel = AppModel(
+            store, files, passkeys, test.backgroundScope, clock, build = "test", ua = "test",
             cloudEndpoint = cloud.endpoint, makeSocket = sockets,
         )
 
@@ -191,7 +198,7 @@ class ShellTests {
 
         /** Pairs [app] with this home's QR, as the pairing screen does. */
         fun pair(app: AppModel, url: String = pairingURL) {
-            val pair = PairModel(app)
+            val pair = PairModel(app, defaults)
             val t = test.task { pair.pair(url) }
             run(500.0)
             t.value
@@ -236,6 +243,209 @@ class ShellTests {
         assertTrue(world.passkeys.assertions.isEmpty())
     }
 
+    /**
+     * Pairing accepts the FTW Cloud terms, as the pairing screen says
+     * under its buttons (iPhone pull request 220): the terms do not ask
+     * again for the home that was just paired. Android's own test of
+     * Swift's `PairModel.pair`.
+     */
+    @Test
+    fun pairingAcceptsTheCloudTerms() = runTest {
+        val world = World(this)
+        val app = world.app()
+        val consent = CloudConsent(world.defaults)
+        world.pair(app)
+        val site = assertNotNull(app.site)
+        assertFalse(consent.shouldAsk(site))
+        assertFalse(CloudConsent(world.defaults).shouldAsk(site))
+    }
+
+    /**
+     * Cancel while the passkey sheet is up ends the pairing: nothing is
+     * kept and no home opens when the sheet would have answered. The
+     * iPhone's Cancel does not reach its pairing `Task`.
+     */
+    @Test
+    fun cancelStopsAPairingInFlight() = runTest {
+        val world = World(this)
+        val gate = CompletableDeferred<Unit>()
+        world.passkeys.gate = gate
+        val app = world.app()
+        app.launch()
+        val pair = PairModel(app, MemoryDefaults())
+        val url = world.pairingURL
+        pair.start(backgroundScope) { pair(url) }
+        world.run(100.0)
+        assertEquals(PairModel.Stage.PAIRING, pair.stage)
+        assertEquals(1, world.passkeys.registrations)
+        pair.cancel()
+        gate.complete(Unit)
+        world.run(1_000.0)
+        assertEquals(PairModel.Stage.INTRO, pair.stage)
+        assertNull(app.home)
+        assertTrue(app.sites.all().isEmpty())
+    }
+
+    /**
+     * A second start ends the first, so a pairing never runs twice: the
+     * one passkey sheet that answers pairs once.
+     */
+    @Test
+    fun aPairingStartedAgainRunsOnce() = runTest {
+        val world = World(this)
+        val gate = CompletableDeferred<Unit>()
+        world.passkeys.gate = gate
+        val app = world.app()
+        app.launch()
+        val pair = PairModel(app, MemoryDefaults())
+        val url = world.pairingURL
+        val first = pair.start(backgroundScope) { pair(url) }
+        world.run(100.0)
+        pair.start(backgroundScope) { pair(url) }
+        world.run(100.0)
+        assertTrue(first.isCancelled)
+        gate.complete(Unit)
+        world.run(1_000.0)
+        assertEquals(2, world.passkeys.registrations)
+        assertEquals(1, app.sites.all().size)
+        assertNotNull(app.home)
+    }
+
+    /**
+     * Android's own: a rotation keeps the step, the address and the code,
+     * never the house password; a pairing under way starts over from the
+     * intro, since its work ended with the screen.
+     */
+    @Test
+    fun aRotationKeepsWhatWasTyped() = runTest {
+        val app = World(this).app()
+        val before = PairModel(app, MemoryDefaults())
+        before.enterCode()
+        before.boxAddress = "10.0.2.2:8080"
+        before.code = "S2YE-9JGQ"
+        before.password = "secret"
+        val saved = before.saved()
+        assertFalse(saved.any { it.contains("secret") })
+        val after = PairModel(app, MemoryDefaults()).apply { restore(saved) }
+        assertEquals(PairModel.Stage.ENTERING_CODE, after.stage)
+        assertEquals("10.0.2.2:8080", after.boxAddress)
+        assertEquals("S2YE-9JGQ", after.code)
+        assertEquals("", after.password)
+        before.stage = PairModel.Stage.PAIRING
+        assertEquals(PairModel.Stage.INTRO, PairModel(app, MemoryDefaults()).apply { restore(before.saved()) }.stage)
+        // Something that is not a saved screen changes nothing.
+        assertEquals(PairModel.Stage.INTRO, PairModel(app, MemoryDefaults()).apply { restore(listOf("nonsense")) }.stage)
+    }
+
+    /**
+     * Android's own: a refused camera goes back to the start and names the
+     * picture, the link and the code; refused for good, it first says
+     * where to allow it, in the iPhone scanner's words.
+     */
+    @Test
+    fun aRefusedCameraNamesTheOtherWays() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val pair = PairModel(World(this).app(), MemoryDefaults())
+            val others = "Without the camera, choose a picture of the QR, paste the link or enter the pairing code."
+            pair.stage = PairModel.Stage.SCANNING
+            pair.cameraRefused(forGood = false)
+            assertEquals(PairModel.Stage.INTRO, pair.stage)
+            assertEquals(others, pair.message)
+            pair.stage = PairModel.Stage.SCANNING
+            pair.cameraRefused(forGood = true)
+            assertEquals(PairModel.Stage.INTRO, pair.stage)
+            assertEquals("FTW needs the camera to read the pairing code. Allow it in Settings, then try again. $others", pair.message)
+        }
+    }
+
+    /** A paired, streaming phone on [world]'s clocks, and its home. */
+    private fun streaming(world: World): SiteModel {
+        val app = world.app()
+        world.pair(app)
+        world.run(5_000.0, step = 250.0)
+        val site = assertNotNull(app.site)
+        assertEquals(SourceState.LIVE, site.srcState)
+        return site
+    }
+
+    /** Asserts the newest reading is dated now, by the wall clock as it reads now. */
+    private fun datedNow(world: World, site: SiteModel, label: String) {
+        val now = world.scheduler.nowMs
+        val at = assertNotNull(site.readingAtMs, label)
+        val stamp = assertNotNull(site.readingStampMs, label)
+        assertTrue(at <= now && now - at < 2_000, "$label: read ${now - at} ms ago")
+        assertTrue(stamp <= now && now - stamp < 2_000, "$label: stamped ${now - stamp} ms ago")
+    }
+
+    /**
+     * Android's own: the phone's wall clock steps while the stream runs,
+     * as the emulator's did when its network came back (11 minutes back,
+     * then forward again); its timers do not. The stream stays live and
+     * each reading is dated now.
+     */
+    @Test
+    fun aClockThatStepsKeepsTheStreamLive() = runTest {
+        val world = World(this)
+        val site = streaming(world)
+        datedNow(world, site, "before")
+        world.scheduler.stepWallClock(-11 * 60_000.0)
+        world.run(10_000.0, step = 250.0)
+        assertEquals(SourceState.LIVE, site.srcState)
+        datedNow(world, site, "after the clock stepped back")
+        world.scheduler.stepWallClock(11 * 60_000.0)
+        world.run(10_000.0, step = 250.0)
+        assertEquals(SourceState.LIVE, site.srcState)
+        datedNow(world, site, "after the clock stepped forward")
+    }
+
+    /**
+     * Never fake live: readings that stop right after the wall clock
+     * stepped back go quiet on time. Measured on the wall clock, the last
+     * one stayed live for as long as the step.
+     */
+    @Test
+    fun aStreamThatStopsAfterAStepBackGoesQuietOnTime() = runTest {
+        val world = World(this)
+        val site = streaming(world)
+        world.scheduler.stepWallClock(-5 * 60_000.0)
+        world.box.send = {}
+        world.run(SiteModel.STREAM_QUIET_AFTER_MS - 500, step = 250.0)
+        assertEquals(SourceState.LIVE, site.srcState)
+        world.run(1_000.0, step = 250.0)
+        assertEquals(SourceState.LAGGING, site.srcState)
+    }
+
+    /** A wall clock set forward by less than a minute dates the next readings now, not by the old clock. */
+    @Test
+    fun aSmallStepForwardDatesReadingsNow() = runTest {
+        val world = World(this)
+        val site = streaming(world)
+        world.scheduler.stepWallClock(30_000.0)
+        world.run(2_000.0, step = 250.0)
+        datedNow(world, site, "after a 30 s step forward")
+    }
+
+    /**
+     * A reading delivered a minute late keeps the box's time, a minute
+     * ago, rather than being read as a clock that was set.
+     */
+    @Test
+    fun aLateReadingKeepsItsTime() = runTest {
+        val world = World(this)
+        val site = streaming(world)
+        val send = assertNotNull(world.box.send)
+        val held = mutableListOf<ByteArray>()
+        world.box.send = { held += it }
+        world.run(65_000.0, step = 1_000.0)
+        world.box.send = {}
+        // The first frame held: the box took it 65 s ago.
+        send(held.first())
+        world.run(100.0)
+        val stamp = assertNotNull(site.readingStampMs)
+        val ago = world.scheduler.nowMs - stamp
+        assertTrue(ago in 63_000.0..67_000.0, "stamped $ago ms ago")
+    }
+
     @Test
     fun aLinkToTheSameBoxIsALeftoverNotAnInvitation() = runTest {
         val world = World(this)
@@ -247,7 +457,7 @@ class ShellTests {
         val other = Enrollment(Primitives.generateKeyPair().publicKey, randomBytes(16), "", randomBytes(32)).url()
         app.offer(other)
         assertEquals(other, app.offeredLink)
-        assertNotNull(PairModel(app).offeredFingerprint)
+        assertNotNull(PairModel(app, MemoryDefaults()).offeredFingerprint)
     }
 
     /**
@@ -262,7 +472,7 @@ class ShellTests {
             val link = "https://app.ftw.energy/a#r1.b2ZmZXI"
             val app = world.app()
             app.launch()
-            val first = PairModel(app)
+            val first = PairModel(app, MemoryDefaults())
             val scanned = task { first.pair(link) }
             world.run(20.0)
             scanned.value
@@ -280,7 +490,7 @@ class ShellTests {
             assertEquals("other", app.sites.all().first().siteId)
             // Back on the scanner from the home, as "Scan a new pairing QR" is.
             app.recovering = true
-            val again = PairModel(app)
+            val again = PairModel(app, MemoryDefaults())
             val offered = task { again.pair(link) }
             world.run(20.0)
             offered.value

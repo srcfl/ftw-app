@@ -24,6 +24,12 @@ kotlinxCoroutines = "1.11.0"
 credentials = "1.6.0"
 okhttp = "5.5.1"
 androidxTestCore = "1.7.0"
+# Pairing's QR (28 November 2026): the app's own camera through CameraX
+# (newest stable, developer.android.com/jetpack/androidx/releases/camera)
+# and ZXing's core, which reads the QR from a camera frame or a picture
+# (newest stable on Maven Central, 3.5.4). Nothing reports to anyone.
+camerax = "1.7.0"
+zxing = "3.5.4"
 
 [libraries]
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -49,6 +55,10 @@ androidx-credentials-play-services = { module = "androidx.credentials:credential
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 # Reads the shared vector files in tests; later ports use its JsonElement.
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 # :kit's models run on one thread the app hands them; tests pass a test dispatcher.

@@ -11,16 +11,17 @@ import energy.ftw.shared.Words
  *
  * ```
  * adb shell am start -n energy.ftw.app/.MainActivity \
- *   --es appearance light --es language sv --ez demoCache true --ei demoQuiet 8 \
+ *   --es appearance light --es language sv --ez demo true --ez demoCache true --ei demoQuiet 8 \
  *   --es tab home --es about LICENSE --ez openVersion true --es demoUpdate fails
  * ```
  *
  * Every extra is optional; without them the app opens in the look kept on
- * this phone (dark until someone picks), in the phone's language, on Now
- * of the simulated home with nothing kept.
+ * this phone (dark until someone picks), in the phone's language, on the
+ * home paired on this phone, or on pairing when there is none.
  *
  * None of them points the app at a server or a key: two change the look,
- * three open a screen, and three change only the simulated home. So unlike
+ * three open a screen, one opens the simulated home and three change only
+ * it. So unlike
  * the iPhone, which reads its `-FTWDemo…`, `-FTWTab` and `-FTWAbout`
  * arguments in a debug build alone, a release build reads them too, and
  * that is where Android measures (Macrobenchmark runs the release build).
@@ -30,6 +31,8 @@ data class LaunchOptions(
     val appearance: Appearance? = null,
     /** Null: the phone's own language. */
     val language: Words.Language? = null,
+    /** As `-FTWDemo YES`: the simulated home opens, whatever is paired. */
+    val openDemo: Boolean = false,
     /**
      * As `-FTWDemoCache YES`: the demo keeps its sealed cache like a paired
      * home, so a cold start paints it and can be timed.
@@ -65,6 +68,7 @@ data class LaunchOptions(
     companion object {
         const val APPEARANCE: String = "appearance"
         const val LANGUAGE: String = "language"
+        const val DEMO: String = "demo"
         const val DEMO_CACHE: String = "demoCache"
         const val DEMO_QUIET: String = "demoQuiet"
         const val TAB: String = "tab"
@@ -84,6 +88,7 @@ data class LaunchOptions(
                 "en" -> Words.Language.EN
                 else -> null
             },
+            openDemo = yes(extra(DEMO)),
             demoCache = yes(extra(DEMO_CACHE)),
             demoQuiet = number(extra(DEMO_QUIET))?.takeIf { it > 0 && it.isFinite() },
             tab = (extra(TAB) as? String)?.trim(),

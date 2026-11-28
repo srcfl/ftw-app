@@ -33,7 +33,7 @@ class NowFrameBenchmark {
         setupBlock = {
             pressHome()
             killProcess()
-            startActivityAndWait()
+            startActivityAndWait { it.putExtra(DEMO, true) }
             Thread.sleep(RING_WAIT_MS)
         },
     ) {

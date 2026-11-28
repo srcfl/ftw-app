@@ -13,9 +13,9 @@ The protocol/ snapshots use Apache-2.0; see protocol/LICENSE.
 Android builds
 --------------
 The Android release build ships these third-party libraries, all under
-Apache-2.0 but the last item (checked in each library's published POM, 12
-and 28 November 2026; list from ./gradlew :app:dependencies --configuration
-releaseRuntimeClasspath):
+Apache-2.0 but the last two items (checked in each library's published POM,
+12 and 28 November 2026; list from ./gradlew :app:dependencies
+--configuration releaseRuntimeClasspath):
 
 - Kotlin standard library
 - kotlinx.coroutines and kotlinx.serialization (pulled in by AndroidX)
@@ -31,11 +31,19 @@ releaseRuntimeClasspath):
 - Square's OkHttp and Okio, the WebSocket to FTW Cloud
 - AndroidX profileinstaller, which installs the app's Baseline Profile
 - JetBrains annotations, JSpecify and Guava's listenablefuture stub
+- ZXing's core, which reads a pairing QR from a camera frame or a picture
+  (added with the pairing screen, 28 November 2026)
+- AndroidX camera (CameraX), the pairing QR through the app's own camera
+  (added the same day), and through it AndroidX exifinterface and media3,
+  Guava, Dagger, AutoValue annotations, JSR-305, Error Prone and J2ObjC
+  annotations, jakarta.inject and javax.inject
 - Not Apache-2.0: Google Play services (auth, auth-api-phone, auth-base,
   auth-blockstore, base, basement, fido, identity-credentials, tasks) and
   Google's googleid, which Credential Manager needs for passkeys, under
   Google's Android Software Development Kit License. Each artifact carries
   its own third_party_licenses.txt.
+- Not Apache-2.0: the Checker Framework's qualifiers (checker-qual), which
+  CameraX's Guava brings, under the MIT License.
 
 :app's checkThirdPartyNotices fails when the release build carries a group
 this list does not name.

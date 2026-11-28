@@ -261,6 +261,43 @@ these yet.
   No review found a blocker; what they found is fixed, each fix with a
   test. Faults found in the Swift are listed in `androidApp/HANDOVER.md`.
 
+**A3, the pairing screen and links (28 November 2026)**
+
+- The pairing screen is the port of `PairView.swift`: scan the box's QR,
+  choose a picture of it, paste a pairing link or enter the short code
+  with the box's address (and the house password when the box asks), the
+  live demo, welcome back for a phone that holds a key, and a link shown
+  with the box it names before anything trusts it. Pairing records the
+  FTW Cloud terms as accepted, as the iPhone does since its pull request
+  220. Removing this phone, and leaving the demo with no home, end here.
+- The camera is the app's own, through CameraX, asked for only when
+  someone chooses to scan, with the iPhone's reason; a refusal, and "don't
+  ask again", name the picture, the pasted link and the short code. Its
+  frames and a picture of the QR go through one reader, `PairingImage` in
+  `:kit` (ZXing). Nothing reports to anyone, and no Play services are
+  needed to pair.
+- App Links for `https://app.ftw.energy/p` and `/a`, verified against
+  `assetlinks.json` in a build signed with the test key. An assistant's
+  link opens the app and says assistants come in a later Android build.
+- A fresh install opens on pairing, not the demo; the launch extra `demo`
+  opens the simulated home, as `-FTWDemo YES` does.
+- Against a local Core with its simulators, through the production FTW
+  Cloud, on the Android 17 emulator (debug build, fixed passkey): paired
+  by a pasted link and by the short code over `10.0.2.2:8080`; Now live;
+  a cold start paints the cache at the first frame (about 550 ms after
+  the process starts) and the first live reading followed at 910 to
+  1,050 ms; it came back live after the background and after Wi-Fi went
+  off and on. The camera asked, showed the emulated back camera's
+  preview and closed on Cancel. Not shown: a phone, a real passkey, and
+  the camera reading a real QR.
+- Ages are measured on a monotonic clock (`Scheduler.monoMs`): a wall
+  clock that steps while the stream runs (a phone setting its time from
+  the network) neither holds the readings, nor keeps a silent stream live,
+  nor dates readings by the old clock; a reading that comes late keeps its
+  time. The iPhone still measures on the wall clock.
+- Cancel stops a pairing under way, passkey sheet included, and a
+  rotation keeps the step and what was typed, never the house password.
+
 | Check | Result |
 |---|---|
 | `./gradlew verify` (JDK 21) | Green: 622 JVM tests (`:wire` 123, `:shared` 51, `:kit` 399, `:demo` 6, `:app` 33, `:charts` 10), lint clean, debug APK built |
@@ -304,6 +341,8 @@ are from the final build.
 | androidx.test runner | 1.7.0 | the same |
 | kotlinx-serialization-json | 1.13.0; `:shared` reads JSON with its JsonElement, without the compiler plugin | github.com/Kotlin/kotlinx.serialization/releases |
 | kotlinx-coroutines | 1.11.0 (core and test) | github.com/Kotlin/kotlinx.coroutines/releases |
+| CameraX | 1.7.0 (camera2, lifecycle, view), the pairing QR through the app's own camera | developer.android.com/jetpack/androidx/releases/camera |
+| ZXing core | 3.5.4, the pairing QR in a camera frame or a picture | repo1.maven.org/maven2/com/google/zxing/core |
 
 `compileSdk` is 37, the highest AGP 9.5 supports; `targetSdk` is 36.
 
@@ -385,11 +424,12 @@ To start a device from the command line, use
 Device Manager was used). With more than one device attached, set
 `ANDROID_SERIAL=<serial>` for Gradle and pass `adb -s <serial>`.
 
-**Launch extras.** The app reads three intent extras, the twins of the
+**Launch extras.** The app reads these intent extras, the twins of the
 iPhone's launch arguments, for screenshots, recordings and benchmarks:
 
 | Extra | Values | Default |
 |---|---|---|
+| `demo` | `true`: the simulated home opens (`-FTWDemo YES`) | off: the home paired on this phone, or pairing |
 | `appearance` | `dark`, `light`, `system` | `dark`, as the app opens |
 | `language` | `en`, `sv` | the phone's language |
 | `demoCache` | `true`: the demo keeps its sealed cache like a paired home, so the next cold start paints it first (`-FTWDemoCache YES`) | off: the demo writes nothing |
@@ -397,7 +437,7 @@ iPhone's launch arguments, for screenshots, recordings and benchmarks:
 
 ```bash
 adb shell am start -S -n energy.ftw.app/.MainActivity \
-  --es appearance light --es language sv --ez demoCache true --ei demoQuiet 8
+  --es appearance light --es language sv --ez demo true --ez demoCache true --ei demoQuiet 8
 ```
 
 The extras are read once per process. None points the app at a server or
@@ -408,22 +448,34 @@ iPhone the same arguments exist in a Debug build alone.
 phone, connect it and accept the key prompt. `adb devices` should list it.
 Then press Run in Android Studio, or run `./gradlew :app:installDebug`.
 The release build is closer to what users get: `./gradlew :app:installRelease`.
-It is signed with the debug key for now.
+Built by hand it is signed with this Mac's debug key, so it cannot make
+passkeys or open the app's links; only a build signed with the test key
+can, the key `https://app.ftw.energy/.well-known/assetlinks.json` names.
+
+**Build a test APK for others** with
+`androidApp/scripts/release.sh <version> <folder> [ref]`, for example
+`androidApp/scripts/release.sh 0.3.0 ~/builds`. It needs a clean checkout
+at the ref (origin/main unless given), the test key in
+`~/.ftw/android/ftw-android-test.p12` and its password in the login
+Keychain (service `ftw-android-test-signing`). It sets `versionCode` from
+the UTC year, day of the year, hour and minute, signs with the test key, refuses an APK whose
+certificate `assetlinks.json` does not name, and prints the APK's size and
+SHA-256.
 
 **Install a test build.** You get a file such as
-`ftw-android-0.2.0-simulated-home.apk`. With the Pixel on USB debugging,
-run:
+`ftw-android-0.3.0-263321415.apk`. With the phone on USB debugging, run:
 
 ```bash
-adb install -r ftw-android-0.2.0-simulated-home.apk
+adb install -r ftw-android-0.3.0-263321415.apk
 ```
 
 Or copy the file to the phone, open it, and let Android install apps from
 the app that opened it.
 
-The build shows Now for the simulated home: the iPhone's demo box, run in
-the app, speaking the real protocol to the app's own session. It needs no
-box, no pairing and no network. Look at:
+The build opens on pairing. Pair it with your box from its dashboard
+(Settings → FTW app), or choose Try the live demo: the iPhone's demo box,
+run in the app, speaking the real protocol to the app's own session, with
+no box and no network. In the demo, look at:
 
 - the ring: does the light run smooth, with no stutter? Start it with
   `--ei demoQuiet 8` to see live end and come back every 8 seconds.

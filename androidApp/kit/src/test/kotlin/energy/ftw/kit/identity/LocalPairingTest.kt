@@ -8,6 +8,7 @@ import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.runNow
 import energy.ftw.kit.state.PairModel
 import energy.ftw.kit.state.ShellTests
+import energy.ftw.kit.store.MemoryDefaults
 import energy.ftw.kit.task
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.Words
@@ -338,7 +339,7 @@ class LocalPairingFlowTests {
     fun aNewPhoneOpensItsHomeFromATypedCode() = runTest {
         val world = ShellTests.World(this)
         val app = world.app()
-        val model = PairModel(app)
+        val model = PairModel(app, MemoryDefaults())
         val link = world.pairingURL
         val client = LocalPairing { HttpReply(200, """{"url":"$link"}""".encodeToByteArray()) }
         model.enterCode()
@@ -355,7 +356,7 @@ class LocalPairingFlowTests {
     fun aFailedCodeKeepsTheFormAndNeverStoresAHome() = runTest {
         val world = ShellTests.World(this)
         val app = world.app()
-        val model = PairModel(app)
+        val model = PairModel(app, MemoryDefaults())
         model.enterCode()
         model.code = "K7M2-9QRT"
         val client = LocalPairing { HttpReply(401, ByteArray(0)) }

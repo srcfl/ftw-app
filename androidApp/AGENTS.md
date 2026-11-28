@@ -49,8 +49,9 @@ the FTW-stack workspace, in Swedish).
 A0 delivered seven modules, an empty app that opens dark on the ground
 `#05080F`, R8 and resource shrinking on the release build, a cold-start
 benchmark, a Baseline Profile and Startup Profile generator, and
-`./gradlew verify` green. The release build is signed with the debug key
-until A10. A0's first cold-start figure and first generated profiles came
+`./gradlew verify` green. The release build is signed with the test key
+when the environment names it (`scripts/release.sh`), else with the debug
+key; Play's key comes with A10. A0's first cold-start figure and first generated profiles came
 from an emulator; A2 made the profiles again from the app with Now in it.
 README Status has the figures; a phone's figure is still open. Do not start a step
 before the one before it has its evidence. Wear OS and QUIC come later, as
@@ -86,6 +87,15 @@ any prompt; absent and unreadable stay apart, as the contract asks.
 app fully drawn at the first content, so Macrobenchmark's time to full
 display is the time to the home.
 
+A3 delivered the pairing screen (`PairView`), the links and the signed
+test build. The QR is read by the app's own camera, as on iPhone
+(coordinator, 28 November 2026: FTW keeps data local, so no scanner that
+reports its use): CameraX's preview and frames in `platform/QRScanner.kt`,
+and the frames' brightness read by `PairingImage` in `:kit` (ZXing), the
+same reader that reads a picture of the QR. The camera is asked for only
+when someone chooses to scan; a refusal names the picture, the pasted link
+and the short code, which need no camera.
+
 A model's work runs to its end whatever happens to its caller
 (`runToEnd` in `state/BoxAPI.kt`): a command, its wait and a shared read
 run in the owner's scope, as Swift's unstructured `Task`s do, so a screen
@@ -106,7 +116,7 @@ in the base. How it runs on Android:
   text grows to 1.35 times and the bar's to 1.25, then holds, as the
   iPhone caps them; Now has no row layout for the largest sizes yet.
 - Launch extras mirror the iPhone's arguments: `appearance`, `language`,
-  `demoCache` and `demoQuiet` (README, Android). They point the app at no
+  `demo`, `demoCache` and `demoQuiet` (README, Android). They point the app at no
   server and no key, so they work in the release build, where Android is
   measured.
 
@@ -175,7 +185,10 @@ one thread, as `@MainActor` has it: `:kit` never names `Dispatchers.Main`.
 Its owner passes the `CoroutineScope` (the app its main scope, a test the
 `runTest` scope); Swift's `async` is `suspend`, and `Task { }` is a launch
 in that scope. Time comes only from the `Scheduler` (`LiveScheduler` in
-the app, `ManualScheduler` in tests). A value one model hands another
+the app, `ManualScheduler` in tests). The wall clock (`nowMs`) dates
+things; how long ago something happened is measured on `monoMs`, which
+never steps (`elapsedRealtime` in the app), since a phone sets its wall
+clock from the network while Now streams. A value one model hands another
 (`SessionState`, `CloudTileStore`) is immutable and replaced whole.
 
 ```kotlin

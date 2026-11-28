@@ -27,15 +27,15 @@ import java.lang.ref.WeakReference
  * through Credential Manager, FTW Cloud's WebSocket over OkHttp with every
  * event on the main thread, the approval keys in the Keystore and the
  * network watch. A paired phone paints its cached home first and connects
- * behind it. A phone with nothing paired opens the simulated home, as
- * `-FTWDemo YES` does, until the pairing screen comes.
+ * behind it. A phone with nothing paired opens on the pairing screen; the
+ * launch extra `demo` opens the simulated home, as `-FTWDemo YES` does.
  *
  * [BuildOverrides] is the one place a build may differ: a debug build may
  * point at a local FTW Cloud and pair with a fixed passkey, from values
  * the build carries (`src/debug`); a release build takes the pinned
  * endpoint and Credential Manager (`src/release`).
  *
- * The launch extras that shape the model (`demoCache`, `demoQuiet`) are
+ * The launch extras that shape the model (`demo`, `demoCache`, `demoQuiet`) are
  * read once per process, from the launch that made it, as the iPhone
  * reads its arguments once per process. A later launch into the same
  * process changes the look and the language, which each activity reads,
@@ -63,7 +63,8 @@ internal object AppProcess {
         activity.application.registerActivityLifecycleCallbacks(screens)
         screens.seen(activity)
         val scope = MainScope()
-        val scheduler = LiveScheduler(scope)
+        // Ages count from elapsedRealtime, which never steps and counts sleep.
+        val scheduler = LiveScheduler(scope, mono = { android.os.SystemClock.elapsedRealtime().toDouble() })
         val store = KeystoreStore(context)
         val app = AppModel(
             store = store,
@@ -88,7 +89,9 @@ internal object AppProcess {
         // `demoCache` lets the demo keep its sealed cache like a paired
         // home, to time a cold start.
         app.demoKeepsCache = options.demoCache
-        if (app.home == null) app.startDemo()
+        // `demo` opens the simulated home, as `-FTWDemo YES` does; else a
+        // phone with nothing paired opens on pairing, which offers it.
+        if (options.openDemo) app.startDemo()
         network = NetworkWatch(context) { app.networkOnline() }
         return app
     }

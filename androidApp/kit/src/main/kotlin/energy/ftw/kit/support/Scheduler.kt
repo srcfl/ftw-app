@@ -18,8 +18,20 @@ import kotlin.time.Duration.Companion.milliseconds
  * every action runs there.
  */
 public interface Scheduler {
-    /** Wall clock, in milliseconds since 1970. */
+    /**
+     * Wall clock, in milliseconds since 1970. It can step either way when
+     * the phone sets its time, so it dates things and never measures how
+     * long something took: [monoMs] does.
+     */
     public val nowMs: Double
+
+    /**
+     * A clock that only moves forward, in milliseconds from an arbitrary
+     * start, for ages and intervals: how long since a reading arrived.
+     * Android's own: Swift's `Scheduler` has the wall clock alone. A
+     * scheduler that never steps its wall clock may answer [nowMs].
+     */
+    public val monoMs: Double get() = nowMs
 
     /** Run [action] once after [ms]. Cancelling is always safe, even after it has run. */
     public fun after(ms: Double, action: () -> Unit): Cancellable
@@ -49,8 +61,12 @@ public class Cancellable(private val onCancel: (() -> Unit)? = null) {
 public class LiveScheduler(
     private val scope: CoroutineScope,
     private val random: Random = Random.Default,
+    /** The app passes `SystemClock.elapsedRealtime`, which counts sleep too. */
+    private val mono: () -> Double = { System.nanoTime() / 1e6 },
 ) : Scheduler {
     override val nowMs: Double get() = System.currentTimeMillis().toDouble()
+
+    override val monoMs: Double get() = mono()
 
     override fun after(ms: Double, action: () -> Unit): Cancellable {
         val job = scope.launch {

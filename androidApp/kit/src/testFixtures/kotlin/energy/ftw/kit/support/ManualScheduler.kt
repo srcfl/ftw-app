@@ -8,8 +8,12 @@ package energy.ftw.kit.support
 public class ManualScheduler(nowMs: Double = 1_750_000_000_000.0) : Scheduler {
     private class Pending(val at: Double, val seq: Int, val token: Cancellable, val action: () -> Unit)
 
-    override var nowMs: Double = nowMs
+    /** Timers run on the monotonic clock; the wall clock is it plus a step. */
+    override var monoMs: Double = 0.0
         private set
+    private var wallOffsetMs: Double = nowMs
+
+    override val nowMs: Double get() = monoMs + wallOffsetMs
     private val pending = mutableListOf<Pending>()
     private var seq = 0
 
@@ -19,7 +23,7 @@ public class ManualScheduler(nowMs: Double = 1_750_000_000_000.0) : Scheduler {
     override fun after(ms: Double, action: () -> Unit): Cancellable {
         val token = Cancellable()
         seq += 1
-        pending += Pending(nowMs + maxOf(0.0, ms), seq, token, action)
+        pending += Pending(monoMs + maxOf(0.0, ms), seq, token, action)
         return token
     }
 
@@ -27,15 +31,23 @@ public class ManualScheduler(nowMs: Double = 1_750_000_000_000.0) : Scheduler {
 
     /** Move time forward, running every timer that falls due, in order. */
     public fun advance(ms: Double) {
-        val target = nowMs + ms
+        val target = monoMs + ms
         while (true) {
             pending.removeAll { it.token.isCancelled }
             val next = pending.filter { it.at <= target }.minWithOrNull(compareBy<Pending>({ it.at }, { it.seq })) ?: break
             pending.remove(next)
-            nowMs = maxOf(nowMs, next.at)
+            monoMs = maxOf(monoMs, next.at)
             next.action()
         }
-        nowMs = target
+        monoMs = target
+    }
+
+    /**
+     * The phone sets its wall clock by [ms], either way, as it does from
+     * the network or by hand: no time passes and no timer runs.
+     */
+    public fun stepWallClock(ms: Double) {
+        wallOffsetMs += ms
     }
 
     /** Timers waiting to run. */

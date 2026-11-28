@@ -56,7 +56,9 @@ public class SimulatedBox(
     private val requireStepUp: Boolean = false,
     uptimeAtStartMs: Double = 3_600_000.0,
 ) {
-    private var bootedAtMs: Double = scheduler.nowMs - uptimeAtStartMs
+    // Uptime counts on the monotonic clock, as a box's does: a phone that
+    // sets its wall clock does not move the box's uptime.
+    private var bootedAtMono: Double = scheduler.monoMs - uptimeAtStartMs
 
     /** Its updater, and how it is installed. */
     public val update: SimulatedUpdate = SimulatedUpdate()
@@ -281,7 +283,7 @@ public class SimulatedBox(
         house.step(nowMs = scheduler.nowMs, dtMs = 1_000.0)
     }
 
-    internal val uptimeMs: Double get() = scheduler.nowMs - bootedAtMs
+    internal val uptimeMs: Double get() = scheduler.monoMs - bootedAtMono
 
     /** Move the house and send what a box would send for that second. */
     public fun tick(dtMs: Double = 1_000.0) {
@@ -1117,7 +1119,7 @@ public class SimulatedBox(
         down = true
         val back = {
             boot()
-            bootedAtMs = scheduler.nowMs
+            bootedAtMono = scheduler.monoMs
             down = false
         }
         val carrier = onRestart

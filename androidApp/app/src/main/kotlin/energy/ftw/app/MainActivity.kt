@@ -1,5 +1,6 @@
 package energy.ftw.app
 
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -20,6 +21,8 @@ import energy.ftw.shared.Words
 
 /** The one activity. Edge to edge, dark by default, and nothing that waits. */
 class MainActivity : ComponentActivity() {
+    private lateinit var app: AppModel
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val options = LaunchOptions.of { key -> intent.extras?.let { @Suppress("DEPRECATION") it.get(key) } }
         options.language?.let { Words.preferred = it }
@@ -29,7 +32,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        val app = AppProcess.model(this, options)
+        app = AppProcess.model(this, options)
         // The app's life as the iPhone's scene phase, one for the process.
         val phase = AppProcess.phase
         lifecycle.addObserver(
@@ -58,7 +61,32 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalAppearance provides appearance) { FtwApp(app, launch, dark) }
         }
         OneShotPreDrawListener.add(window.decorView) { LaunchClock.mark(LaunchClock.FIRST_FRAME) }
+        // A link that opened the app, once: not again after a rotation, and
+        // not when the app is reopened from the recent screens.
+        if (savedInstanceState == null) {
+            offerLink(app, intent.action, intent.dataString, fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0)
+        }
     }
+
+    /** A link that arrives while the app runs. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        offerLink(app, intent.action, intent.dataString)
+    }
+}
+
+/**
+ * A pairing link (https://app.ftw.energy/p#…) or an assistant's consent
+ * link (…/a#…), from the camera, a browser or a message, as the iPhone's
+ * universal links arrive (`onOpenURL` in FTWApp.swift). It is an offer,
+ * never an instruction: the pairing screen shows the box it names first.
+ * Only a link someone opened counts: not a launch from the app's icon, and
+ * not the same link again when the app is reopened from the recent screens.
+ */
+internal fun offerLink(app: AppModel, action: String?, link: String?, fromHistory: Boolean = false) {
+    if (action != Intent.ACTION_VIEW || fromHistory) return
+    app.offer(link ?: return)
 }
 
 /**

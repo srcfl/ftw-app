@@ -12,9 +12,9 @@ import energy.ftw.wire.protocol.ModeInfo
  * rest of the app shares.
  *
  * A slice of the iPhone's `FTWKit/State/NodeWords.swift`: the table holds
- * the words Now's nodes, its status line, pairing with a code, the mode
- * model and the price model use, copied exactly but for the one sentence
- * about the iPhone's settings. The node views, history and the plan bring
+ * the words Now's nodes, its status line, the pairing screen, the mode
+ * model and the price model use, copied exactly but for the sentences
+ * that name the iPhone's settings, Safari or Face ID. The node views, history and the plan bring
  * the rest of it.
  */
 public object NodeWords {
@@ -33,13 +33,78 @@ public object NodeWords {
         "Appearance" to "Utseende",
         "Dark" to "Mörkt",
         "Light" to "Ljust",
-        // The pairing screen's demo offer, which Android shows to a phone
-        // with no home until that screen is ported
+        // The pairing screen (PairView), as the iPhone's words it
         "Interactive demo" to "Interaktiv demo",
         "See a home running" to "Se ett hem i drift",
         "Simulated data. Nothing is saved." to "Simulerad data. Inget sparas.",
         "Try the live demo" to "Prova demon",
         "Connect your own box" to "Anslut din egen box",
+        "Scan the pairing QR" to "Skanna QR-koden",
+        "Enter pairing code" to "Ange parkod",
+        "Securing this phone" to "Skyddar telefonen",
+        "Connect to a different box?" to "Ansluta en annan box?",
+        "Connect this box?" to "Ansluta den här boxen?",
+        "Get this phone back in" to "Få in telefonen igen",
+        "Welcome back" to "Välkommen tillbaka",
+        "Connect FTW" to "Anslut FTW",
+        "In your box's local dashboard, open Settings → FTW app. Hold the pairing QR inside the frame." to
+            "Öppna Settings → FTW app i boxens lokala dashboard. Håll QR-koden inom ramen.",
+        "Stay on your home Wi-Fi." to "Anslut till hemmets wifi.",
+        "Box address" to "Boxens adress",
+        "Pairing code" to "Parkod",
+        "House password" to "Huslösenord",
+        "Connecting to your box" to "Ansluter till boxen",
+        "How?" to "Hur?",
+        "Loading a simulated home." to "Laddar ett simulerat hem.",
+        "Connect" to "Anslut",
+        "Connect %@" to "Anslut %@",
+        "Connect this box" to "Anslut den här boxen",
+        "Not now" to "Inte nu",
+        "Open %@" to "Öppna %@",
+        "Scan a new pairing QR" to "Skanna en ny QR-kod",
+        "This link points at box %@. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone." to
+            "Länken pekar på boxen %@. Ansluter du den ersätter den %@ som hemmet appen visar och styr. Din nyckel för %@ finns kvar på telefonen.",
+        "This link points at box %@. Only continue if you just opened Settings → FTW app and chose Show pairing code in this box's local dashboard." to
+            "Länken pekar på boxen %@. Fortsätt bara om du nyss öppnade Settings → FTW app och valde Show pairing code i boxens lokala dashboard.",
+        "Your key is still on this phone. Nothing to set up again." to "Din nyckel finns kvar på telefonen. Inget behöver ställas in igen.",
+        "Use a new QR from Settings → FTW app if this key no longer works." to
+            "Använd en ny QR-kod från Settings → FTW app om nyckeln inte längre fungerar.",
+        "1. Open your box's local FTW dashboard while on your home network." to
+            "1. Öppna boxens lokala FTW-dashboard när du är på hemnätverket.",
+        "2. Go to Settings → FTW app." to "2. Gå till Settings → FTW app.",
+        "3. Choose Show pairing code, then scan the QR here." to "3. Välj Show pairing code och skanna QR-koden här.",
+        "The QR code is inside FTW Settings. It is not printed on the Raspberry Pi or its case." to
+            "QR-koden finns i FTW:s inställningar. Den står inte på Raspberry Pi:n eller dess låda.",
+        "Can't see Show pairing code? Turn on Let the FTW app connect to this box, then choose Save and restart FTW in the dashboard." to
+            "Ser du inte Show pairing code? Slå på Let the FTW app connect to this box och välj sedan Save and restart FTW i webbgränssnittet.",
+        "Choose a picture of the QR" to "Välj en bild på QR-koden",
+        // The camera, as the iPhone asks for it (NSCameraUsageDescription)
+        // and as its scanner words a refusal. The iPhone has no Swedish for
+        // either yet; these are Android's.
+        "FTW uses the camera to read the pairing code from your box." to "FTW använder kameran för att läsa parkoden från din box.",
+        "FTW needs the camera to read the pairing code. Allow it in Settings, then try again." to
+            "FTW behöver kameran för att läsa parkoden. Tillåt den i Inställningar och försök igen.",
+        // Android's own on the pairing screen. The iPhone's sentences name
+        // Safari, this iPhone and Face ID or Touch ID; these name the
+        // browser, this phone and what a passkey provider asks for.
+        // iOS names its Paste button itself. A refused camera, and a phone
+        // whose camera will not open, name the other three ways in.
+        "On this phone, open your box in the browser. In Settings → FTW app, choose Use a pairing code. Return here and enter it while on your home Wi-Fi." to
+            "Öppna boxen i webbläsaren på den här telefonen. Välj Use a pairing code under Settings → FTW app. Gå tillbaka hit och ange koden medan du är på hemmets wifi.",
+        "Copying the code in the browser includes the box address. You can also paste a full pairing link here." to
+            "När du kopierar koden i webbläsaren följer boxens adress med. Du kan också klistra in en hel parkopplingslänk här.",
+        "Only this phone? Open your box in the browser, then Settings → FTW app, and use a pairing code." to
+            "Bara den här telefonen? Öppna boxen i webbläsaren, välj Settings → FTW app och använd en parkod.",
+        "Next, your phone asks for your fingerprint, face or screen lock to protect your FTW key. There is no FTW account or password. If this phone loses its key, a new Settings QR is the way back." to
+            "Sedan ber telefonen om fingeravtryck, ansikte eller skärmlås för att skydda din FTW-nyckel. Det finns inget FTW-konto och inget lösenord. Tappar telefonen nyckeln tar en ny QR-kod från Settings dig tillbaka.",
+        "Paste" to "Klistra in",
+        "This phone cannot scan a QR code right now. Choose a picture of the QR, paste the link or enter the pairing code." to
+            "Telefonen kan inte skanna en QR-kod just nu. Välj en bild på QR-koden, klistra in länken eller ange parkoden.",
+        "Without the camera, choose a picture of the QR, paste the link or enter the pairing code." to
+            "Utan kameran kan du välja en bild på QR-koden, klistra in länken eller ange parkoden.",
+        // Android's own: an assistant's consent link, before access is ported (A7).
+        "Assistants come in a later build of FTW for Android." to "Assistenter kommer i en senare version av FTW för Android.",
+        "OK" to "OK",
         // Android's own: the iPhone's "Match iPhone" ("Som iPhone"), and
         // the bar's way back and a page's share button, which iOS names itself.
         "Match the phone" to "Som telefonen",

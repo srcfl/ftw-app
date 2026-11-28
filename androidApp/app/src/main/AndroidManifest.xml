@@ -7,6 +7,13 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- The approval key's fingerprint or face sheet. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Reading the pairing QR, asked for only when someone chooses to scan.
+         A phone without a camera installs too: it pairs by picture, link or
+         code. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
 
     <application
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -20,12 +27,38 @@
              Baseline Profile. It exposes nothing else. -->
         <profileable android:shell="true" />
 
+        <!-- One activity: a link that arrives while the app runs goes to
+             onNewIntent, never a second copy of the app. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- A pairing QR read by the phone's camera, or a pairing link,
+                 opens the app on the pairing screen, shown before anything
+                 is trusted. Verified against
+                 https://app.ftw.energy/.well-known/assetlinks.json, which
+                 names the key the test builds are signed with. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="app.ftw.energy" />
+                <data android:path="/p" />
+            </intent-filter>
+            <!-- An assistant's consent page. Access comes with A7; until
+                 then the app opens and says so. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="app.ftw.energy" />
+                <data android:path="/a" />
             </intent-filter>
         </activity>
     </application>

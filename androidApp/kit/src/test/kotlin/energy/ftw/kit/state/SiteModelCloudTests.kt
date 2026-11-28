@@ -453,6 +453,9 @@ class SiteModelCloudTests {
         w.run(60.0)
         assertEquals(1, w.service.dialled.size)
         assertEquals(CarrierKind.CLOUD, w.site.carrier)
+        // The cache is written off this thread; under a busy machine it
+        // landed after the read and the test failed now and then.
+        landed { w.files.readJson("cloud-s1") != null }
         assertEquals(w.identity, w.files.readJson("cloud-s1")?.let(CloudCache::decode)?.identity)
     }
 

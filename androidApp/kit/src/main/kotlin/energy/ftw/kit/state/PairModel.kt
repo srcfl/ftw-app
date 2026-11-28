@@ -5,17 +5,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import energy.ftw.kit.HttpSend
 import energy.ftw.kit.access.OfferLink
+import energy.ftw.kit.identity.CloudConsent
 import energy.ftw.kit.identity.Enrollment
 import energy.ftw.kit.identity.HelpfulError
 import energy.ftw.kit.identity.LocalPairing
 import energy.ftw.kit.identity.LocalPairingError
 import energy.ftw.kit.identity.LocalPairingException
 import energy.ftw.kit.identity.PasskeyCancelled
+import energy.ftw.kit.store.Defaults
 import energy.ftw.kit.store.SiteList
 import energy.ftw.kit.store.StoredSite
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * Pairing, the first thing anyone sees. Two taps: scan, the fingerprint
@@ -23,9 +28,10 @@ import kotlinx.coroutines.isActive
  *
  * Confined to the models' thread, as [AppModel] is. Swift holds the app
  * model `unowned`; here the screen that holds this holds the app model
- * longer anyway.
+ * longer anyway. [defaults] is where pairing records the FTW Cloud terms
+ * as accepted, Swift's `UserDefaults.standard`.
  */
-public class PairModel(private val app: AppModel) {
+public class PairModel(private val app: AppModel, private val defaults: Defaults) {
     public enum class Stage { INTRO, SCANNING, ENTERING_CODE, PAIRING, DEMOING }
 
     public var stage: Stage by mutableStateOf(Stage.INTRO)
@@ -56,6 +62,9 @@ public class PairModel(private val app: AppModel) {
         private set
 
     private var codeAttempt = 0L
+
+    /** The one pairing, code or offer at work, which [cancel] stops. */
+    private var work: Job? = null
 
     init {
         // A store that cannot answer, or a record that does not decode,
@@ -90,6 +99,8 @@ public class PairModel(private val app: AppModel) {
         message = null
         try {
             val site = app.pairing.pair(raw)
+            // The pairing screen says pairing accepts the FTW Cloud terms.
+            CloudConsent.acceptByPairing(site.siteId, defaults)
             app.paired(site.siteId)
         } catch (e: CancellationException) {
             // Swift's cancelled task lands in its last catch; a coroutine
@@ -194,12 +205,65 @@ public class PairModel(private val app: AppModel) {
         message = NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR.")
     }
 
+    /**
+     * Android's own: the camera would not open, or the phone has none. The
+     * picture, a pasted link and the short code need no camera.
+     */
+    public fun cannotScan() {
+        stage = Stage.INTRO
+        message = NodeWords.text("This phone cannot scan a QR code right now. Choose a picture of the QR, paste the link or enter the pairing code.")
+    }
+
+    /**
+     * The camera was refused. Android asks again on the next scan unless
+     * the person chose not to be asked ([forGood]); then only Settings
+     * gives it, as on iPhone. Either way the other three ways are named.
+     */
+    public fun cameraRefused(forGood: Boolean) {
+        stage = Stage.INTRO
+        val others = NodeWords.text("Without the camera, choose a picture of the QR, paste the link or enter the pairing code.")
+        message = if (forGood) NodeWords.text("FTW needs the camera to read the pairing code. Allow it in Settings, then try again.") + " " + others else others
+    }
+
     public fun tryDemo() {
         stage = Stage.DEMOING
         app.startDemo()
     }
 
+    /**
+     * Android's own: runs [step] ([pair], [acceptOffer] or [connectCode])
+     * in [scope] as the one piece of work [cancel] stops, so Cancel ends a
+     * passkey sheet and the home does not open behind it. A new step ends
+     * the one before, so a pairing never runs twice. The iPhone starts the
+     * same calls in a `Task` its Cancel does not reach.
+     */
+    public fun start(scope: CoroutineScope, step: suspend PairModel.() -> Unit): Job {
+        work?.cancel()
+        return scope.launch { step() }.also { work = it }
+    }
+
+    /**
+     * Android's own: what a rotation keeps, the step and what was typed.
+     * Never the house password.
+     */
+    public fun saved(): List<String> = listOf(stage.name, boxAddress, code)
+
+    /**
+     * Back after a rotation. A pairing or a demo that was under way ended
+     * with the screen, so the screen starts over from the intro rather than
+     * wait on work that no longer runs.
+     */
+    public fun restore(saved: List<String>) {
+        if (saved.size != 3) return
+        val was = Stage.entries.firstOrNull { it.name == saved[0] } ?: return
+        stage = if (was == Stage.PAIRING || was == Stage.DEMOING) Stage.INTRO else was
+        boxAddress = saved[1]
+        code = saved[2]
+    }
+
     public fun cancel() {
+        work?.cancel()
+        work = null
         codeAttempt += 1
         codeBusy = false
         password = ""

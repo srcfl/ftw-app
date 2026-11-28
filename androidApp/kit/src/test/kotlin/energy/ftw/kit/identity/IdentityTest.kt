@@ -59,6 +59,73 @@ class CrossImplementationTest {
     }
 }
 
+class PairingImageTest {
+    /**
+     * A QR as a picture's pixels, the way a screenshot of the box's
+     * Settings page holds it: eight pixels a module and a quiet zone, as on
+     * a screen. Swift draws it with Core Image; ZXing draws it here.
+     */
+    private fun picture(text: String): Triple<IntArray, Int, Int> {
+        val modules = com.google.zxing.qrcode.QRCodeWriter().encode(
+            text, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0,
+            mapOf(com.google.zxing.EncodeHintType.ERROR_CORRECTION to "M", com.google.zxing.EncodeHintType.MARGIN to 0),
+        )
+        val scale = 8
+        val quiet = 40
+        val side = modules.width * scale + 2 * quiet
+        val pixels = IntArray(side * side) { WHITE }
+        for (y in 0 until modules.height) for (x in 0 until modules.width) {
+            if (!modules[x, y]) continue
+            for (dy in 0 until scale) for (dx in 0 until scale) pixels[(quiet + y * scale + dy) * side + quiet + x * scale + dx] = BLACK
+        }
+        return Triple(pixels, side, side)
+    }
+
+    @Test
+    fun aPictureOfThePairingQRGivesTheLink() {
+        val url = Enrollment(ByteArray(32) { 7 }, ByteArray(16) { 1 }, "", ByteArray(32) { 9 }).url()
+        val (pixels, width, height) = picture(url)
+        assertEquals(url, PairingImage.link(pixels, width, height))
+    }
+
+    @Test
+    fun anyOtherPictureGivesNothing() {
+        val (pixels, width, height) = picture("https://example.com/p#v2.nope")
+        assertNull(PairingImage.link(pixels, width, height))
+        // Swift's other case is bytes that are no picture; here, pixels that
+        // hold nothing, and fewer pixels than the size claims.
+        assertNull(PairingImage.link(IntArray(64 * 64) { WHITE }, 64, 64))
+        assertNull(PairingImage.link(IntArray(10), 64, 64))
+    }
+
+    /**
+     * Android's own: a camera frame's brightness plane, rows longer than the
+     * picture and the last one cut at its width, as CameraX gives it, goes
+     * through the same reader and gives every code, an assistant's too.
+     */
+    @Test
+    fun aCameraFrameGivesEveryCode() {
+        val url = Enrollment(ByteArray(32) { 7 }, ByteArray(16) { 1 }, "", ByteArray(32) { 9 }).url()
+        for (text in listOf(url, "https://app.ftw.energy/a#r1.b2ZmZXI")) {
+            val (pixels, width, height) = picture(text)
+            val stride = width + 64
+            val plane = ByteArray(stride * (height - 1) + width) { 0xff.toByte() }
+            for (y in 0 until height) for (x in 0 until width) {
+                plane[y * stride + x] = if (pixels[y * width + x] == BLACK) 0 else 0xff.toByte()
+            }
+            assertEquals(listOf(text), PairingImage.codes(plane, width, height, stride))
+        }
+        assertEquals(emptyList(), PairingImage.codes(ByteArray(64 * 64) { 0xff.toByte() }, 64, 64))
+        assertEquals(emptyList(), PairingImage.codes(ByteArray(10), 64, 64))
+        assertEquals(emptyList(), PairingImage.codes(ByteArray(64 * 64), 64, 64, rowStride = 32))
+    }
+
+    private companion object {
+        const val WHITE: Int = -1
+        const val BLACK: Int = 0xFF000000.toInt()
+    }
+}
+
 class EnrollmentTest {
     private val good = Enrollment(ByteArray(32) { 1 }, ByteArray(16) { 2 }, "10.0.0.2:8080", ByteArray(32) { 3 })
 

@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,21 +51,23 @@ import energy.ftw.kit.identity.LicenseText
 import energy.ftw.kit.state.AppModel
 import energy.ftw.kit.state.HomeModels
 import energy.ftw.kit.state.HomeTab
+import energy.ftw.kit.state.NodeWords
 import energy.ftw.kit.state.UpdateWords
 import kotlinx.coroutines.delay
 
 /**
- * The shell: pairing when there is nothing to show, else one home, behind
- * FTW Cloud's terms. Paints from what is on the phone and never waits on
+ * The shell: pairing when there is nothing to show, a link arrived or a
+ * home lost its way in, else one home, behind FTW Cloud's terms. Paints from what is on the phone and never waits on
  * the network. The launch's screen applies to the first home alone.
  */
 @Composable
 internal fun RootView(app: AppModel, launch: Launch) {
     CloudGate(app) {
         val home = app.home
-        if (home == null) {
-            PairView(app)
-        } else {
+        if (app.needsPairing) {
+            // A new link is a new offer, and gets a fresh screen.
+            androidx.compose.runtime.key(app.offeredLink) { PairView(app) }
+        } else if (home != null) {
             // A new home is a new set of tabs: no route, tab or model count
             // carries over from the last one.
             androidx.compose.runtime.key(home) {
@@ -72,6 +76,28 @@ internal fun RootView(app: AppModel, launch: Launch) {
             }
         }
     }
+    AssistantLater(app)
+}
+
+/**
+ * An assistant's consent link, opened or scanned. Access comes to Android
+ * with A7; until then the app says so plainly and grants nothing. The
+ * iPhone opens the offer's own sheet here.
+ */
+@Composable
+private fun AssistantLater(app: AppModel) {
+    if (app.accessLink == null) return
+    AlertDialog(
+        onDismissRequest = { app.accessLink = null },
+        confirmButton = {
+            TextButton(onClick = { app.accessLink = null }, modifier = Modifier.testTag("access.later.ok")) {
+                Text(NodeWords.text("OK"), color = Theme.ink)
+            }
+        },
+        text = { Text(NodeWords.text("Assistants come in a later build of FTW for Android."), color = Theme.ink) },
+        containerColor = Theme.raised,
+        modifier = Modifier.testTag("access.later"),
+    )
 }
 
 /**
