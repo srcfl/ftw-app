@@ -5,7 +5,7 @@ Your home's energy, on the phone.
 Two native apps. The iPhone app is pure Swift in `appleApp/` and carries
 pairing, passkeys, Noise, the relay and the session. The Android app is pure
 Kotlin and Jetpack Compose in `androidApp/`, built from scratch since 12
-November 2026; today it is an empty app on a new base. The box at home is
+November 2026; today it pairs with a box, shows it live and has the iPhone's four tabs, the car, the plan and the node views. Widgets, notifications and Play come later. The box at home is
 the record. This app is a cached projection of it. The cloud is blind.
 
 Not a wrap of the [web app](https://github.com/srcfl/ftw-webapp). Same protocol,
@@ -40,7 +40,7 @@ Core and the Lua drivers take public contributions in their own repos.
    wss://cloud.ftw.energy/v1/app, the box session inside as tun
    The iPhone has no relay fallback.
    The session stays encrypted end to end to the box.
-   Android reaches the box from step A3 on.
+   Android reaches the box through this path, as of step A3.
                            |
                            v
                         FTW box
@@ -50,9 +50,8 @@ The Android modules carry the iPhone's names, so a file finds its twin,
 and depend on each other as the Swift package's do: `:shared` stands
 alone, `:wire` uses `:shared`, `:kit` uses both and passes them on.
 `:demo` (FTWDemo) uses `:kit`, and `:benchmark` measures `:app`. The
-Layout table below lists each module. Today the Android app shows Now on
-the simulated home: the app model starts the simulated box from `:demo`,
-as the iPhone's demo does.
+Layout table below lists each module. The Android app pairs with a box or runs the simulated home: the app
+model starts the simulated box from `:demo`, as the iPhone's demo does.
 
 Two taps: scan the QR on the box, Face ID / biometrics, the house.
 
@@ -126,7 +125,7 @@ Simulator builds sign ad hoc and need no Apple account.
 Plan, History, Box admin, escrow and recovery, spoken box codes, macOS,
 LAN, WebRTC, push and the store listing.
 
-## Status: Android (2026-11-12)
+## Status: Android (2026-11-28)
 
 Fredrik, 11 November 2026: a native Android app with the iPhone's bar, built
 from scratch. The August prototype (Kotlin Multiplatform, Pair + Now) is
@@ -313,11 +312,48 @@ figures are a floor for the code, not a phone's. The benchmarks ran on
 the build before the last fixes to `KeystoreStore`; the logcat figures
 are from the final build.
 
+**A3 to A7's first part, and the chart layer (28 November 2026)**
+
+Pull requests 202, 203, 225, 226, 227, 228 and 230 took the app from Now to
+a paired, live app. `androidApp/AGENTS.md` lists what each step holds.
+
+- **A3** pairing and live: Credential Manager passkeys with PRF, a Keystore
+  approval key with a fingerprint per signature, an OkHttp WebSocket to FTW
+  Cloud, the app's own camera for the QR, App Links for `/p` and `/a`.
+- **A7, first part:** four tabs, Settings, the box update and FTW Cloud's
+  terms.
+- **The chart layer** in `:charts` (`ChartSurface`, `ScrubOverlay`,
+  `TraceInk`, the timeline, price bars and the plan dial), with a debug
+  gallery (`--es chartGallery on`). `:shared` and `:charts` build with the
+  return-value checker as an error; `:app` cannot yet (seven dropped
+  `runCatching` results).
+- **A4** the car view and its commands. **A6** the plan: dial, lanes,
+  strip, mode and control sheets. **A5** node views with one timeline each,
+  History in Today, Week and Month, the savings, the price view and Price
+  shown.
+- Still to come: A7's access and assistants, A8 notifications (needs a
+  Firebase project and an FCM sender in FTW Cloud; Fredrik chose to wait),
+  A9 widgets and system surfaces, A10 Play.
+
+Emulator figures (Android 17), a floor for the code and not a phone's:
+
+| Check | Result |
+|---|---|
+| First live value through FTW Cloud, debug build | 0.9 to 1.05 s after the process starts; the cache paints at the first frame, about 550 ms |
+| Frames, 99th percentile | Node timeline drag 22 ms, pinch 23 ms, plan dial 22 ms, price chart swipe 21 ms (release-like build) |
+| Tap to "Sent" on Charge now | 8.5 ms |
+| `./gradlew verify` | Green: 1,209 JVM tests after #228; #230 adds more |
+
+Nothing has run on a phone: no real passkey with PRF, no camera on a real
+QR, no frame times, no haptics. A known flaky test,
+`PriceHistoryTests.theDaysBehindArePaintedFromThePhoneOnTheNextLaunch`,
+is the `SealedFiles` race in `androidApp/HANDOVER.md`, which also lists the
+faults found in the Swift.
+
 **Not proven yet**
 
 - Anything on a phone: frame times at 120 Hz, the Keystore without user
   authentication, the backup exclusion, cold start on real storage.
-- A real box: pairing, passkeys and the socket are step A3.
 - For about half a second before the simulated stream runs, the status
   line reads as connecting, or as the cache with `NOT LIVE · AS OF`, with
   no `DEMO`. The iPhone does the same (`StatusLine.facts` takes a demo that
@@ -434,6 +470,16 @@ iPhone's launch arguments, for screenshots, recordings and benchmarks:
 | `language` | `en`, `sv` | the phone's language |
 | `demoCache` | `true`: the demo keeps its sealed cache like a paired home, so the next cold start paints it first (`-FTWDemoCache YES`) | off: the demo writes nothing |
 | `demoQuiet` | seconds: the simulated box goes quiet for that long, then streams as long, in turn, so live ends, the ring cools and lights again (`-FTWDemoQuiet 8`) | off |
+| `tab` | the tab or screen a home opens on: `plan`, `history`, `home`, `version`, `car`, `cars`, `price`, `savings` (`-FTWTab`) | Now |
+| `about` | a page under Settings: `about`, `remove`, `statistics`, `cloud-terms` or a license file (`-FTWAbout`) | off |
+| `openVersion` | `true`: the version page opens once the home is up | off |
+| `demoUpdate`, `demoCar`, `demoCars` | the simulated updater (`fails`, `docker`), the car situation (`charging`, `unplugged`), the box's cars (`two`, `away`, `asking`, `old`) | one car, no update |
+| `sheet`, `planStyle` | `control` opens the control sheet; `dial` or `lanes` sets the plan's look | off |
+| `node`, `enlarge` | a node's view over Now (`battery`, `solar`, `car`, ...); `true` opens its chart on the whole screen | off |
+| `timelineHours`, `timelineBackHours` | a node's timeline width in hours, and how many hours back it ends | today |
+| `historySpan`, `monthsBack`, `savingsPeriod` | History's `today`, `week` or `month`, months back, and the savings' `day`, `week` or `month` | today |
+| `demoGap`, `demoHistory` | the box holds a history tile back for 2 s; `empty`, `unavailable` or `waiting` | off |
+| `chartGallery` | debug build only: `on`, `slot`, `span` or `auto` opens the chart gallery | off |
 
 ```bash
 adb shell am start -S -n energy.ftw.app/.MainActivity \
@@ -449,12 +495,16 @@ phone, connect it and accept the key prompt. `adb devices` should list it.
 Then press Run in Android Studio, or run `./gradlew :app:installDebug`.
 The release build is closer to what users get: `./gradlew :app:installRelease`.
 Built by hand it is signed with this Mac's debug key, so it cannot make
-passkeys or open the app's links; only a build signed with the test key
+passkeys or open the app's links (a debug build takes
+`-Pftw.fakePasskey=true` to pair on an emulator; `-Pftw.releaseLike=true`
+makes it non-debuggable and minified to measure frames); only a build signed with the test key
 can, the key `https://app.ftw.energy/.well-known/assetlinks.json` names.
 
 **Build a test APK for others** with
 `androidApp/scripts/release.sh <version> <folder> [ref]`, for example
-`androidApp/scripts/release.sh 0.3.0 ~/builds`. It needs a clean checkout
+`androidApp/scripts/release.sh 0.3.0 ~/builds`. Community builds so far:
+0.3.0 (versionCode 263320619, from `df7c61bc`) and 0.4.0 (263320903, from
+`7fb66af1`), shared by Fredrik in Discord. It needs a clean checkout
 at the ref (origin/main unless given), the test key in
 `~/.ftw/android/ftw-android-test.p12` and its password in the login
 Keychain (service `ftw-android-test-signing`). It sets `versionCode` from
@@ -485,8 +535,8 @@ no box and no network. In the demo, look at:
 - the figures: do they roll from one value to the next, with no jumps?
 - a large font size (Settings › Display › Font size): does the screen
   still hold together?
-- light and dark: the app opens dark and has no switch yet. To see it
-  light, start it from the computer:
+- light and dark: the app opens dark. Settings > Appearance picks Light or
+  Match the phone; from the computer,
   `adb shell am start -S -n energy.ftw.app/.MainActivity --es appearance light`.
 
 Each build is signed with a key. If the FTW app on the phone came from

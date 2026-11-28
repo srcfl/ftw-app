@@ -1,6 +1,6 @@
 # Android handover to h0bb3
 
-12 November 2026. From Fredrik's Claude session, which planned and ran this
+12 November 2026, brought up to date on 28 November 2026. From Fredrik's Claude session, which planned and ran this
 work, to h0bb3, who tests on a Pixel and may take the Android app over.
 
 Fredrik asked on 11 and 12 November for a native Android app with the
@@ -19,16 +19,18 @@ the README, delete it.
   approvals, offers), the carriers and the session, the home's models
   (`SiteModel`, the home's cache, the mode, the control check, the
   chargers, prices, `AppModel`) and the whole simulated box. About 29,700
-  lines of Kotlin and 17,700 lines of tests; 622 tests.
-- **One screen:** Now, with the ring of light, on the simulated home: the
-  iPhone's demo box, run in the app and spoken to through the real
-  session.
-- **Nothing has run on a real phone.** You are the first. Everything
-  below marked "emulator" is a floor for the code, not a phone's figure.
-- **A0 to the first half of A2 are on `main`.** Fredrik had the five
-  stacked pull requests merged as one change, #189, on 12 November 2026.
-  The rest of A2, the models and the simulated box, is a draft pull
-  request on `android-a2-models`.
+  lines of Kotlin and 17,700 lines of tests; 622 tests then.
+- **Steps A0 to A6 and A7's first part are on `main`.** On 28 November 2026
+  pull requests 202, 203, 225, 226, 227, 228 and 230 added pairing and live
+  (A3), four tabs and Settings, the chart layer, the car (A4), the plan (A6)
+  and the node views, History and the price view (A5). The JVM tests grew
+  to 1,209 after #228, and more with #230.
+- **The app pairs with a box and shows it live through FTW Cloud**, on an
+  emulator, with a debug build and a fixed passkey. A release build signed
+  with the test key opens the pairing screen and the passkey sheet, but no
+  passkey has been made yet: the emulator has no Google account.
+- **Nothing has run on a real phone.** Everything marked "emulator" is a
+  floor for the code, not a phone's figure.
 
 ## Run it
 
@@ -47,12 +49,14 @@ cd androidApp
   opens `androidApp/` as it is.
 - **Use the release build to judge speed.** A debug build of a Compose app
   is much slower and says nothing about feel.
-- The release build is signed with the debug key of the machine that built
-  it. A build from another machine will not install over it; uninstall
-  first.
-- A ready build is `ftw-android-0.2.0-simulated-home.apk` (2.27 MB, no
-  permissions, no network), which Fredrik has: Now on the simulated home.
-  The older `ftw-android-0.1.0-ring-demo.apk` ran a scripted loop.
+- A build by hand is signed with the debug key of the machine that built
+  it. It cannot make passkeys or open the app's links, and a build from
+  another key will not install over it; uninstall first.
+- For a build others can use, run `androidApp/scripts/release.sh <version>
+  <folder> [ref]`. It signs with the test key that `assetlinks.json` names.
+  The password is only in the Mac's Keychain. Community builds so far: 0.3.0
+  (263320619, from `df7c61bc`) and 0.4.0 (263320903, from `7fb66af1`), shared
+  by Fredrik in Discord. `README.md` says how to install one.
 
 ## What I would like from the Pixel first
 
@@ -69,7 +73,8 @@ rest on.
    emulator the frame figures were dominated by its GPU, and the first
    content came about 500 ms after the process started without a cache
    and about 100 ms with one (`--ez demoCache true`, second cold start;
-   README Status has the figures). The
+   README Status has the figures). The first live value through FTW Cloud
+   came about 0.9 s after the process started on an emulator's debug build. The
    targets in `androidApp/AGENTS.md` (400 ms cold start on a Pixel, no
    missed frame at the 99th percentile) are proposals until you measure.
 3. **The crypto on real hardware:**
@@ -99,8 +104,8 @@ A10. `README.md` holds the dated status.
 | `:wire` | `FTWWire` | Noise IK, transport, CBOR, frames, messages, `Contract`, FTW Cloud's envelopes, `CloudView`, tiles. Uses `:shared`. |
 | `:kit` | `FTWKit` | Identity, vault, stores, approvals, offers, carriers, session, the home's models and `AppModel`, the format layer, the flow maths, `NowFlow`, the status line. Uses both. |
 | `:demo` | `FTWDemo` | The simulated box: the house, its history, grid day, journal, cars, FTW Cloud's copy and access, and the loopback carrier. |
-| `:charts` | `FTWCharts` | Palette, type, theme. |
-| `:app` | `FTW` | Now (`now/`), the app model's owner and lifecycle (`MainActivity.kt`), the Keystore store (`platform/`), `LaunchClock`, launch extras. |
+| `:charts` | `FTWCharts` | Palette, type, theme, and the chart layer: `ChartSurface`, `ScrubOverlay`, `TraceInk`, `TimelineDrawing`, `PriceBars`, the plan dial and strip. |
+| `:app` | `FTW` | Every screen: Now, Plan, History, Settings, the car, node views, pairing. The app model's owner and lifecycle (`AppProcess.kt`, `MainActivity.kt`), the platform half (`platform/`: Keystore, camera, socket, passkeys), `LaunchClock`, launch extras. |
 | `:benchmark` | – | Cold start and Now's frames; writes the Baseline and Startup Profiles. |
 | `:devicecheck` | – | The known answers and vectors, on a device. |
 
@@ -125,8 +130,8 @@ Keep to this; it is why the code can be trusted without a phone.
   The reviews so far found no blocker. What they found is fixed, and each
   fix in code has a test.
 - **Where a type is not ported yet, a stand-in holds its place,** named
-  after the Swift type and marked. Two are left, in `kit/.../StandIns.kt`:
-  `AboutWords` and `Grant`. Replace a stand-in with the real port; never
+  after the Swift type and marked. One is left, in `kit/.../StandIns.kt`:
+  `Grant`, which waits for A7's access. Replace a stand-in with the real port; never
   grow one.
 - **A member that needs a later step's type is left out, not faked,** and
   the commit that ports its file names it with its step. `git log` on a
@@ -156,7 +161,11 @@ Keep to this; it is why the code can be trusted without a phone.
 | Cold start paints the cache first | Second cold start with `demoCache` on the emulator: first content at the first frame, about 100 ms, before the box answers | A phone's figure |
 | The Keystore store keeps and refuses as the contract says | Tests on real files; the Keystore behind a seam | The Keystore itself, and the backup exclusion, on a device |
 | A frame redraws and does not recompose | A log: 60 ring draws a second against one composition per reading | Frame times on a phone |
-| Pairing, passkeys, the vault | Logic and vectors only | Everything on a device: no passkey has been made on Android |
+| Pairing and live through FTW Cloud | An emulator (debug build, fixed passkey) paired by link and by short code with a local Core through the production FTW Cloud; cold start painted the cache, the first live value came 0.9 to 1.05 s after the process started; back live after the background and after Wi-Fi off and on | A phone, a real box |
+| A passkey | Credential Manager answers on the emulator, and the refusals show; `assetlinks.json` names the test key and a release build signed with it opens the app's links | A passkey made through Google Password Manager, with PRF |
+| The approval key | Keystore tests: a fingerprint-bound key signs the approval vectors and `:shared` verifies them; forgetting a home leaves none of its keys | StrongBox, a real fingerprint |
+| The camera | The reader decodes a picture of a QR on the emulator and in tests; CameraX opens the emulated camera | A real QR through a lens |
+| Charts, the plan and the car | Emulator pictures beside the iPhone's. Frames at the 99th percentile on an emulator: node timeline drag 22 ms, pinch 23 ms, plan dial 22 ms, price chart swipe 21 ms; tap to "Sent" 8.5 ms | A phone's frame times and haptics |
 
 ## The pull requests
 
@@ -180,50 +189,51 @@ the rest as included.
 
 ## What comes next
 
-The steps are in `androidApp/AGENTS.md`. Where they stand:
+The steps are in `androidApp/AGENTS.md`. A0 to A6 are done, and A7's tabs,
+Settings, box update and FTW Cloud terms.
 
-- **A2 is done** on `android-a2-models` (draft pull request; merge on
-  Fredrik's word). Its description lists what each port left for a later
-  step.
-- **A3, pairing and live.** `:kit` already holds the logic behind narrow
-  interfaces that `:app` must fill in: `PasskeyAuthenticator` (Credential
-  Manager with PRF, RP ID `app.ftw.energy`), `HttpSend` (no redirects, a
-  size cap, no proxy), `ApprovalSigner` (a Keystore P-256 key behind
-  BiometricPrompt), the socket (OkHttp WebSocket) and the network watch
-  behind `networkOnline()`. `SecureStore` is filled (`KeystoreStore`).
-  `AppModel.connect()` already builds the real carrier stack. Then the QR
-  scanner and the screens.
-- **A4 to A10:** the car and commands; the timeline and charts; the plan;
-  settings and access; notifications; widgets and the other system
-  surfaces; release through Play.
-
-Three things outside this repo block parts of that:
-
-1. **Passkeys need `assetlinks.json` on `app.ftw.energy`** (repo
-   `ftw-webapp`, which today serves only Apple's file). It must carry the
-   SHA-256 fingerprint of the key that signs the build. No passkey can be
-   made on Android until it is deployed, so A3 cannot be tested before
-   then.
-2. **Notifications need an FCM sender in FTW Cloud.** The registration
-   carries an APNs token today (`go/protocol/cloudwire/push.go` in
-   `srcfl/ftw`, then `srcfl/ftw-cloud`).
-3. **The box's pairing page says "iPhone"** in its texts (`srcfl/ftw`,
-   `web/settings/tabs/app.js`).
+- **A7, access and assistants.** The assistants link opens the app and says
+  assistants come in a later build. `AccessModel` and its screens are not
+  ported.
+- **A8, notifications.** Needs a Firebase project and an FCM sender in FTW
+  Cloud (`go/protocol/cloudwire/push.go` in `srcfl/ftw`, then
+  `srcfl/ftw-cloud`); the registration carries an APNs token today.
+  Fredrik chose to wait.
+- **A9, widgets and system surfaces.** It brings the plan widget's record,
+  the car's widget entry (`CarShare`), `PriceBarsStill`, and the tests that
+  wait for them.
+- **A10, Play.**
+- **On a phone first:** a passkey with PRF, the camera on a real QR, frame
+  times, haptics, `:devicecheck` on real hardware, large text, TalkBack on
+  the dial, the strip and the charts. The release build's first live value.
+- **Smaller:** the About link on the pairing screen; a sentence when a
+  passkey cannot be made (the phone falls back to its local key without
+  saying); the node timeline at rest draws about 20 frames a second, not
+  yet measured; one `PriceHistoryTests` case is flaky (below).
+- **The box's pairing page says "iPhone"** in its texts (`srcfl/ftw`,
+  `web/settings/tabs/app.js`).
 
 ## Waiting on Fredrik
 
-- **A signing key for test builds.** Today's builds use one Mac's debug
-  key. Passkeys need a known fingerprint in `assetlinks.json`, so the
-  team needs one development key that both this Mac and yours sign with,
-  kept out of the repo.
-- **Cleartext to the box on the home network.** The short pairing code is
-  redeemed over plain HTTP on a private address. Android blocks cleartext
-  by default and its network security config cannot name private address
-  ranges, so the app would have to allow cleartext and rely on the guard
-  in `LocalPairing`. That is a decision, not a detail.
-- **The mono typeface.** Apple's fonts may not ship. The mono layer uses
-  the system's monospace for now, named in one place in `:charts`.
-- **Notifications through Google**, and the Play and Firebase accounts.
+- **One prompt per signature.** The approval key asks for a fingerprint on
+  each signature, so a first grant asks twice; the iPhone's one Face ID
+  covers the whole approval. A key valid for a time window would let any
+  strong biometric in that window sign, a keyguard unlock included. His
+  call.
+- **Cleartext for the whole app.** The short code goes over plain HTTP on a
+  private address, and the network security config cannot name address
+  ranges. `LocalPairing` is the guard: it resolves the host and sends only
+  when every address is private, link-local or loopback. Someone on the
+  home network can read the code. Accepted for the test builds.
+- **Google's licence line.** Play services and `googleid` come under
+  Google's Android SDK License, not Apache-2.0. The notices and About say
+  so. He may want to read it before a wider build.
+- **The mono typeface.** Apple's fonts may not ship; the mono layer uses
+  the system's monospace, named in one place in `:charts`.
+- **Notifications through Google**, and the Play and Firebase accounts (A8,
+  A10).
+- **A message over 1 MiB.** OkHttp reads it into memory before the size
+  check closes the socket; the iPhone's `URLSession` stops mid-receive.
 
 ## Found on the way, for the iPhone app
 
@@ -239,12 +249,60 @@ are not changed:
 
 The Kotlin now refuses both, with tests (`b98f1d4`).
 
+The A3 to A5 ports found these in the Swift. Where Android has the fix,
+it says so.
+
+- **Clock faults in `SiteModel.swift`.** It measures ages on the wall
+  clock, so a clock that steps back holds readings and keeps a silent
+  stream live, and a step forward dates readings by the old clock
+  (`relayFrameAtMs`, `publish`, `relayOffsetMs`). Android has the fix:
+  `Scheduler.monoMs`.
+- **Cancel does not stop a pairing.** Its pairing runs in a `Task` Cancel
+  does not reach, so the passkey sheet can show and the home can open.
+  Android has the fix: `PairModel.start` runs one piece of work that
+  `cancel()` ends.
+- **No Swedish for two camera sentences:** `NSCameraUsageDescription` and
+  the scanner's refusal. Android has both in Swedish.
+- **The plan dial's quarter index can go out of range** (`PlanDialCard.swift`):
+  `spoken` is never clamped, so the last hour under VoiceOver, or a finger
+  held across a quarter hour, can index past the new dial. Android has the
+  fix: `DialIndex.shown`.
+- **`CarsModel.patch` marks every car fresh.** After one car's `cmd.result`
+  the whole list's stamp is `.relay`, so other cars' cached data stops
+  reading as cached. Android ports it as it is.
+- **`persistNow(wait:)` returns before a queued write lands.** It skips a
+  file whose same bytes `writeLater` still holds. Android ports it as it is;
+  three relaunch tests drain the writer first.
+- **`TimelineTouchOverlay.read` moves the scrub to slot 0**, so a hold plays
+  one selection tick, not one per slot. Ported as it is.
+- **`StripPlace` measures the strip as drawn:** three figures with a pass,
+  two lines without, so the strip's place moves when the first pass
+  appears. Android has the fix: it reserves the taller of the two.
+- **`RingIntent` needs a sideways move**, so a finger that winds from beside
+  3 or 9 o'clock scrolls the page unless it rests 0.1 s first. Ported as it
+  is.
+- **A bar run on a plot with no width.** `ChartPaths.runs` checks
+  `rect.width > 0` on a rect whose width reads back as a magnitude, so a
+  negative width passes and draws a 1 px sliver. Android has the fix in
+  `:charts`; `:shared` and the Swift owe it.
+- **The figure under a negative cheapest price** (`PriceBarsDrawing`) sits
+  at the bar's foot plus 3 pt and can overlap the cheapest bracket. Ported
+  as it is.
+- **`LocalPairing` checks the host's name, not its address.** A `.local` or
+  `.home.arpa` name that answers with a public address gets the code and
+  the house password over plain HTTP. Android has the fix
+  (`aLocalNameThatAnswersWithAPublicAddressGetsNothing`); the iPhone owes it.
+- **A run whose `started_at` never matches stays open for ever,** and the
+  update button stays hidden. Both apps; neither changed.
+
 The A2 ports found more that holds on both sides, ported as the Swift has
 it unless the line says otherwise:
 
 - `SealedFiles.write` does not wait for writes queued by `writeLater`, so
   an older snapshot or home file can land after the newer one written as
-  the app leaves the screen, and after `leave()` clears the files.
+  the app leaves the screen, and after `leave()` clears the files. It makes
+  `PriceHistoryTests.theDaysBehindArePaintedFromThePhoneOnTheNextLaunch`
+  fail now and then in a full `verify`; it passes on a rerun.
 - `AppModel.open` from the demo calls `exitDemo`, which opens the saved
   home first: two connects, and `cloudPaused` takes the saved home's value.
   `startDemo` and `leave` do not move the connect generation, so a slow
