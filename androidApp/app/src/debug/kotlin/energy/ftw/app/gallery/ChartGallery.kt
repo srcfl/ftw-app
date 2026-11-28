@@ -1,5 +1,6 @@
 package energy.ftw.app.gallery
 
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -19,17 +20,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import energy.ftw.app.chartPinchGuard
 import energy.ftw.charts.ChartAxes
+import energy.ftw.charts.ChartContext
+import energy.ftw.charts.ChartDrawing
 import energy.ftw.charts.ChartFrame
 import energy.ftw.charts.ChartSurface
 import energy.ftw.charts.ChartText
@@ -113,6 +118,7 @@ internal fun ChartGallery(mode: String) {
         Kicker("PRICE · ÖRE/KWH")
         PriceSection(day, clock, axis, tag, mode)
     }
+    DrawLog()
 }
 
 @Composable
@@ -139,7 +145,8 @@ private fun LiveSection(day: GalleryDay, look: TraceLook, live: Boolean, axis: D
                 trace = TraceFrame.after(trace, day.series(plot, trace.series.domain), ScrubStep.monotonicMs())
             }
         }
-        LiveTraceSurface(trace, look, live, frame, Modifier.fillMaxSize(), axisSize = axis, paused = !live)
+        // Not live, it still scrolls with the clock, in ink, and no reading comes.
+        LiveTraceSurface(trace, look, live, frame, Modifier.fillMaxSize(), axisSize = axis)
     }
 }
 
@@ -231,14 +238,14 @@ private fun PinchSection(day: GalleryDay, looks: Map<String, TraceLook>, clock: 
 @Composable
 private fun PriceSection(day: GalleryDay, clock: ZoneClock, axis: Double, tag: Double, mode: String) {
     val model = remember { ScrubModel() }
-    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     val chart = remember { PriceChart.build(day.prices, currency = "SEK", nowMs = day.nowMs, everyHours = 3, clock = clock) }
     val kicker = ChartText.size(10.5, LocalDensity.current.fontScale)
     val frame = PriceBarsDrawing.frame(axis, kicker, tag, listOf(PriceChart.averageWord, chart.meanText) + chart.lines.map { it.label })
     val track = remember(chart) { ScrubTrack(chart.grid, chart.domain, chart.shown, tags = chart.tag, landmarks = chart.landmarks, bars = true) }
     BoxWithConstraints(Modifier.fillMaxWidth().height(230.dp)) {
         val plot = frame.plot(CGSize(maxWidth.value.toDouble(), maxHeight.value.toDouble()))
-        ChartSurface(PriceBarsDrawing(chart, frame, axis, kicker), Modifier.fillMaxSize())
+        ChartSurface(remember(chart, frame, axis, kicker) { Counted(PriceBarsDrawing(chart, frame, axis, kicker), PriceDraws) }, Modifier.fillMaxSize())
         ScrubOverlay(
             track, frame, model, Modifier.fillMaxSize(), tagSize = tag,
             spanTag = { r -> chart.`when`(r) + "  " + (chart.mean(r)?.let { "avg " + chart.figure(it) } ?: "—") },
@@ -249,8 +256,36 @@ private fun PriceSection(day: GalleryDay, clock: ZoneClock, axis: Double, tag: D
             when (mode) {
                 "slot" -> model.move(minOf(chart.grid.count - 1, now + 30), landmark = false)
                 "span" -> model.spread(now + 20, now + 44)
-                "auto" -> autoScrub(model, track, plot) { change -> ScrubHaptics.play(haptics, model, change) }
+                "auto" -> autoScrub(model, track, plot) { change -> ScrubHaptics.play(view, model, change) }
             }
+        }
+    }
+}
+
+/** How often the price surface drew: a live trace beside it must not redraw it. */
+private val PriceDraws = IntArray(1)
+
+/** A drawing that counts its draws and is equal to the drawing it wraps. */
+@Stable
+private class Counted(val drawing: ChartDrawing, val count: IntArray) : ChartDrawing {
+    override fun DrawScope.draw(chart: ChartContext) {
+        count[0] += 1
+        with(drawing) { draw(chart) }
+    }
+
+    override fun equals(other: Any?): Boolean = other is Counted && other.drawing == drawing
+
+    override fun hashCode(): Int = drawing.hashCode()
+}
+
+/** Logs the price surface's draws every two seconds: `adb logcat -s ChartGallery`. */
+@Composable
+private fun DrawLog() {
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2_000)
+            Log.i("ChartGallery", "price surface draws in 2 s: ${PriceDraws[0]}")
+            PriceDraws[0] = 0
         }
     }
 }

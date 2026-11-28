@@ -1,5 +1,9 @@
 package energy.ftw.charts
 
+import android.annotation.SuppressLint
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -20,13 +24,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import energy.ftw.shared.charts.CGPoint
 import energy.ftw.shared.charts.CGRect
@@ -100,8 +103,9 @@ public data class ScrubTrack(
  * 6 pt and before 150 ms calls [onTap] and never moves the scrub, so the
  * marker, the hero and the haptics stay still. A touch that starts within
  * 20 pt of the screen's leading edge is the system's back swipe. Once it
- * scrubs or pans it consumes the touch, so a scrolling page under it
- * holds still.
+ * scrubs or pans along the chart it consumes the touch, so a scrolling
+ * page under it holds still; a touch that goes up or down is left to the
+ * page, and a page that takes it ends the scrub ([FingerGate.keeps]).
  *
  * The marks are the lock-on ([LockOn]): a 1 px rule, a dot in the series
  * colour with a ring of the ground, corner brackets that close on it and
@@ -129,7 +133,7 @@ public fun ScrubOverlay(
     onPanEnded: (() -> Unit)? = null,
 ) {
     val chart = rememberChartContext()
-    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     val current by rememberUpdatedState(track)
     val currentFrame by rememberUpdatedState(frame)
     val tap by rememberUpdatedState(onTap)
@@ -155,10 +159,10 @@ public fun ScrubOverlay(
                     if (down.size >= 2) {
                         val a = t.slot(down.minOf { it.position.x } / chart.density.toDouble(), plot)
                         val b = t.slot(down.maxOf { it.position.x } / chart.density.toDouble(), plot)
-                        if (a != null && b != null) ScrubHaptics.play(haptics, model) { model.spread(a, b) }
+                        if (a != null && b != null) ScrubHaptics.play(view, model) { model.spread(a, b) }
                     } else if (down.size == 1) {
                         val i = t.slot(down[0].position.x / chart.density.toDouble(), plot) ?: return
-                        ScrubHaptics.play(haptics, model) { model.move(i, landmark = i in t.landmarks) }
+                        ScrubHaptics.play(view, model) { model.move(i, landmark = i in t.landmarks) }
                     } else {
                         model.lift()
                     }
@@ -170,6 +174,14 @@ public fun ScrubOverlay(
                     if (first.position.x / d < EdgeRule.inset(place.minX)) return@awaitEachGesture
                     gate.begin(CGPoint(first.position.x / d, first.position.y / d), ScrubStep.monotonicMs(), pans = pan != null)
                     var last: List<PointerInputChange> = listOf(first)
+                    // A parent took the touch (a scrolling page): no tap, no
+                    // scrub, as the iPhone stops when its scroll view takes
+                    // the drag.
+                    fun taken() {
+                        gate.cancelled()
+                        model.lift()
+                        panEnded?.invoke()
+                    }
                     try {
                         while (true) {
                             val wait = gate.waitMs(ScrubStep.monotonicMs())
@@ -178,6 +190,11 @@ public fun ScrubOverlay(
                                 // The finger rested where it came down: it reads.
                                 if (gate.rested(ScrubStep.monotonicMs())) follow(last)
                                 continue
+                            }
+                            // Taken before this layer saw it.
+                            if (event.changes.any { it.isConsumed }) {
+                                taken()
+                                break
                             }
                             val down = event.changes.filter { it.pressed }
                             if (down.isEmpty()) {
@@ -188,25 +205,30 @@ public fun ScrubOverlay(
                             }
                             last = down
                             val lead = down[0]
-                            when (gate.changed(CGPoint(lead.position.x / d, lead.position.y / d), ScrubStep.monotonicMs(), down.size)) {
+                            val at = CGPoint(lead.position.x / d, lead.position.y / d)
+                            when (gate.changed(at, ScrubStep.monotonicMs(), down.size)) {
                                 FingerGate.Act.WAIT -> Unit
                                 FingerGate.Act.PAN -> {
                                     val plot = plot()
-                                    val start = gate.startX ?: lead.position.x / d
-                                    if (plot.width > 0) pan?.invoke((start - plot.minX) / plot.width, (lead.position.x / d - plot.minX) / plot.width, gate.began)
-                                    event.changes.forEach { it.consume() }
+                                    val start = gate.startX ?: at.x
+                                    if (plot.width > 0) pan?.invoke((start - plot.minX) / plot.width, (at.x - plot.minX) / plot.width, gate.began)
                                 }
-                                FingerGate.Act.SCRUB -> {
-                                    follow(down)
-                                    event.changes.forEach { it.consume() }
-                                }
+                                FingerGate.Act.SCRUB -> follow(down)
+                            }
+                            // Along the chart, or with two fingers, the touch is
+                            // the chart's. Up and down it is left to the page: a
+                            // scroll that takes it (its pass comes after this
+                            // one) ends the scrub.
+                            if (gate.keeps(at, down.size)) {
+                                event.changes.forEach { it.consume() }
+                            } else if (awaitPointerEvent(PointerEventPass.Final).changes.any { it.isConsumed }) {
+                                taken()
+                                break
                             }
                         }
                     } catch (e: CancellationException) {
-                        // The system or a parent took the touch: no tap, no scrub.
-                        gate.cancelled()
-                        model.lift()
-                        panEnded?.invoke()
+                        // The system took the touch: no tap, no scrub.
+                        taken()
                         throw e
                     }
                 }
@@ -306,23 +328,44 @@ private fun DrawScope.lit(chart: ChartContext, track: ScrubTrack, r: IntRange, p
     }
 }
 
-/** The haptics a scrub plays: a tick per slot, a firmer one at a landmark. */
+/**
+ * The haptics a scrub plays: a tick per slot, a firmer one at a landmark,
+ * each when its counter on the model moves, both when both move, as the
+ * iPhone's two `sensoryFeedback` triggers do.
+ */
 public object ScrubHaptics {
-    /** Selection, per slot: Android's frequent segment tick. */
-    public val selection: HapticFeedbackType = HapticFeedbackType.SegmentFrequentTick
+    public enum class Kind {
+        /** Per slot crossed, at most about 25 a second (`ScrubStep`). */
+        SELECTION,
 
-    /** The light impact at now, the cheapest window's edges, the day's high and low, the car's goal and a span's ends. */
-    public val impact: HapticFeedbackType = HapticFeedbackType.SegmentTick
+        /** Now, the cheapest window's edges, the day's high and low, the car's goal and a span's ends. */
+        IMPACT,
+    }
+
+    /**
+     * The platform's constant for [kind] on [sdk]. The segment ticks
+     * arrived in API 34; on API 33 an unknown constant plays nothing, so
+     * the clock tick and the context click stand in for them.
+     */
+    // Lint cannot read [sdk] as the version check it is.
+    @SuppressLint("InlinedApi")
+    public fun constant(kind: Kind, sdk: Int = Build.VERSION.SDK_INT): Int = when (kind) {
+        Kind.SELECTION -> if (sdk >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK
+        Kind.IMPACT -> if (sdk >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CONTEXT_CLICK
+    }
+
+    /** What to play after a change moved the counters from ([ticks], [bumps]) to the model's. */
+    public fun after(ticks: Long, bumps: Long, model: ScrubModel): List<Kind> = buildList {
+        if (model.bumps != bumps) add(Kind.IMPACT)
+        if (model.ticks != ticks) add(Kind.SELECTION)
+    }
 
     /** Runs [change] on [model] and plays what its counters say moved, in the same event. */
-    public inline fun play(haptics: HapticFeedback, model: ScrubModel, change: () -> Unit) {
+    public inline fun play(view: View, model: ScrubModel, change: () -> Unit) {
         val ticks = model.ticks
         val bumps = model.bumps
         change()
-        when {
-            model.bumps != bumps -> haptics.performHapticFeedback(impact)
-            model.ticks != ticks -> haptics.performHapticFeedback(selection)
-        }
+        for (kind in after(ticks, bumps, model)) view.performHapticFeedback(constant(kind))
     }
 }
 
@@ -369,6 +412,18 @@ public class FingerGate {
             TouchIntent.State.SCRUB -> Act.SCRUB
             TouchIntent.State.WAITING, TouchIntent.State.TAP -> Act.WAIT
         }
+    }
+
+    /**
+     * Whether the chart keeps the touch from the page under it: once it
+     * scrubs or pans, while the lead finger has gone at least as far along
+     * the chart as up or down from where it came down, or two fingers are
+     * down. A touch that goes more up or down is left to a scrolling page.
+     */
+    public fun keeps(at: CGPoint, fingers: Int): Boolean {
+        val touch = intent ?: return false
+        if (touch.state != TouchIntent.State.SCRUB && touch.state != TouchIntent.State.PAN) return false
+        return fingers >= 2 || abs(at.x - touch.start.x) >= abs(at.y - touch.start.y)
     }
 
     /** The finger rested; true when it now scrubs. */

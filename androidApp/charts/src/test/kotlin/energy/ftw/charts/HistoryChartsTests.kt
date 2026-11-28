@@ -1,13 +1,17 @@
 package energy.ftw.charts
 
+import energy.ftw.shared.charts.CGPoint
 import energy.ftw.shared.charts.CGRect
 import energy.ftw.shared.charts.CGSize
 import energy.ftw.shared.charts.ChartPath
 import energy.ftw.shared.charts.LiveSample
 import energy.ftw.shared.charts.LiveSeries
 import energy.ftw.shared.charts.SlotGrid
+import energy.ftw.shared.charts.YMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -25,6 +29,46 @@ class HistoryChartsTests {
         assertEquals(30.0, HistoryDrawing.uncovered(0.0..40.0, runs, grid, width), 1e-9)
         assertEquals(40.0, HistoryDrawing.uncovered(0.0..40.0, emptyList(), grid, width))
         assertEquals(0.0, HistoryDrawing.uncovered(0.0..5.0, runs, grid, width))
+    }
+
+    @Test
+    fun theStoredMeansShowWhereNoObservedRunCoversThem() {
+        val width = 288.0
+        val runs = listOf(grid.startMs(10)..grid.startMs(20), grid.startMs(200)..grid.startMs(288))
+        val spans = HistoryDrawing.visible(runs, grid, width)
+        assertEquals(listOf(0.0..10.0, 20.0..200.0), spans)
+        assertEquals(listOf(0.0..width), HistoryDrawing.visible(emptyList(), grid, width))
+    }
+
+    @Test
+    fun aPlotWithNoWidthShowsNothingAndNamesNoHole() {
+        val runs = listOf(grid.startMs(10)..grid.startMs(20))
+        assertEquals(emptyList(), HistoryDrawing.visible(runs, grid, 0.0))
+        assertEquals(0.0, HistoryDrawing.uncovered(0.0..0.0, runs, grid, 0.0))
+        val frames = steady(0.0, 300_000.0) { 500.0 }
+        val trace = LiveSeries.build(frames, sourceGapMs = 3_500.0, windowMs = 300_000.0, nowMs = 300_000.0, size = CGSize(0.0, 0.0), inset = 0.0)
+        val head = TimelineDrawing.head(trace, 300_000.0, YMap(trace.domain, 0.0))
+        assertTrue(head == null || (head.x.isFinite() && head.y.isFinite()), "$head")
+    }
+
+    @Test
+    fun aTimelineHeadIsTheLastReadingSeenAndFresh() {
+        val frames = steady(0.0, 300_000.0) { 500.0 }
+        val trace = LiveSeries.build(frames, sourceGapMs = 3_500.0, windowMs = 300_000.0, nowMs = 300_000.0, size = CGSize(300.0, 100.0), inset = 0.0)
+        val map = YMap(trace.domain, 100.0)
+        assertEquals(CGPoint(trace.x(300_000.0), map.y(500.0)), TimelineDrawing.head(trace, 300_000.0, map))
+        assertNull(TimelineDrawing.head(trace, 300_000.0 + trace.gapMs + 1, map), "stale")
+        assertNull(TimelineDrawing.head(trace, null, map))
+    }
+
+    @Test
+    fun aTraceThatIsNotLiveStillScrollsAndOnlyPausedHoldsIt() {
+        assertFalse(TraceClock.still(reduceMotion = false, frozen = false, onScreen = true, paused = false))
+        assertTrue(TraceClock.still(reduceMotion = false, frozen = false, onScreen = true, paused = true))
+        assertTrue(TraceClock.still(reduceMotion = true, frozen = false, onScreen = true, paused = false))
+        assertEquals(0L, TraceClock.everyMs(sinceMoveMs = 100.0, lowPower = false))
+        assertEquals(66L, TraceClock.everyMs(sinceMoveMs = 400.0, lowPower = false))
+        assertEquals(100L, TraceClock.everyMs(sinceMoveMs = 100.0, lowPower = true))
     }
 
     @Test

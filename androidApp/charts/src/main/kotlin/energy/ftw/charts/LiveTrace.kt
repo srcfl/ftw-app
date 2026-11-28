@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import energy.ftw.charts.TraceInk.band
 import energy.ftw.charts.TraceInk.body
 import energy.ftw.charts.TraceInk.dotted
@@ -185,7 +186,7 @@ public fun LiveTraceSurface(
 ) {
     val chart = rememberChartContext()
     val tick = remember { mutableLongStateOf(0L) }
-    val still = reduceMotion || frozenAtMs != null || !onScreen || paused
+    val still = TraceClock.still(reduceMotion = reduceMotion, frozen = frozenAtMs != null, onScreen = onScreen, paused = paused)
     val moved = max(frame.arrivedAtMs, catchUp?.atMs ?: 0.0)
     LaunchedEffect(still, lowPower, moved) {
         if (still) {
@@ -195,17 +196,15 @@ public fun LiveTraceSurface(
         while (true) {
             val now = withFrameNanos { it }
             tick.longValue = now
-            // The display's rate while a reading slides or the window catches
-            // up, then 15 fps (10 under Battery Saver) for the scroll alone.
-            val moving = now / 1e6 - moved < SETTLE_MS
-            val every = if (lowPower) 100L else if (moving) 0L else 66L
-            if (every > 0) delay(every - FRAME_MS)
+            val every = TraceClock.everyMs(sinceMoveMs = now / 1e6 - moved, lowPower = lowPower)
+            if (every > 0) delay(every - TraceClock.FRAME_MS)
         }
     }
     val strokes = remember(look, live, chart) { TraceInk.strokes(look, isLive = live, dark = chart.dark, ink = chart.palette.ink2) }
     val unseen = remember(chart) { TraceInk.strokes(TraceLook(chart.palette.ink2, chart.palette.ink2), isLive = false, dark = chart.dark, ink = chart.palette.ink2) }
+    // Its own layer: a frame redraws the trace and nothing beside it.
     Spacer(
-        modifier.drawBehind {
+        modifier.graphicsLayer().drawBehind {
             val nanos = tick.longValue
             val monoMs = if (still && frozenAtMs == null) frame.arrivedAtMs else nanos / 1e6
             val wallMs = if (still && frozenAtMs == null) frame.series.nowMs else System.currentTimeMillis().toDouble()
@@ -214,8 +213,45 @@ public fun LiveTraceSurface(
     )
 }
 
-private const val SETTLE_MS = 300.0
-private const val FRAME_MS = 16L
+/**
+ * When the live trace draws. Whether the reading is live does not enter:
+ * a trace that is not live still scrolls with the clock (its line in
+ * ink); only [paused] holds it at its last reading.
+ */
+public object TraceClock {
+    /** A reading slides, or the window catches up, for this long at the display's rate. */
+    public const val SETTLE_MS: Double = 300.0
+
+    /** One frame of a 60 Hz display, the least a wait between two frames takes off. */
+    public const val FRAME_MS: Long = 16L
+
+    /** Whether the trace holds still and draws once. */
+    public fun still(reduceMotion: Boolean, frozen: Boolean, onScreen: Boolean, paused: Boolean): Boolean =
+        reduceMotion || frozen || !onScreen || paused
+
+    /**
+     * The least time between two frames: 0 (the display's rate) while a
+     * reading slides, then 66 ms (15 fps) for the scroll alone, and 100 ms
+     * (10 fps) under Battery Saver.
+     */
+    public fun everyMs(sinceMoveMs: Double, lowPower: Boolean): Long = when {
+        lowPower -> 100L
+        sinceMoveMs < SETTLE_MS -> 0L
+        else -> 66L
+    }
+}
+
+/** The reused paths one frame of the trace draws into, by what they hold. */
+private object Slot {
+    const val LINE = 0
+    const val LINE_UNSEEN = 1
+    const val BODY = 2
+    const val BODY_UNSEEN = 3
+    const val LAST_RUN = 4
+    const val SCALED_LINE = 5
+    const val SCALED_LINE_UNSEEN = 6
+    const val SCALED_BODY = 7
+}
 
 private fun DrawScope.drawTrace(
     chart: ChartContext,
@@ -285,10 +321,10 @@ private fun DrawScope.drawTrace(
                 val curve = series.sliding(previous, progress)
                 if (curve != null) {
                     val last = series.paths(curve)
-                    line = chart.scratch(0).apply { addPath(chart.path(p.beforeLine)); addPath(last.line.toPath(d, chart.scratch(4))) }
-                    lineUnseen = chart.scratch(1).apply { addPath(chart.path(p.beforeLineUnseen)); addPath(last.lineUnseen.toPath(d, chart.scratch(4))) }
-                    body = chart.scratch(2).apply { addPath(chart.path(p.beforeBody)); addPath(last.body.toPath(d, chart.scratch(4))) }
-                    bodyUnseen = chart.scratch(3).apply { addPath(chart.path(p.beforeBodyUnseen)); addPath(last.bodyUnseen.toPath(d, chart.scratch(4))) }
+                    line = chart.scratch(Slot.LINE).apply { addPath(chart.path(p.beforeLine)); addPath(last.line.toPath(d, chart.scratch(Slot.LAST_RUN))) }
+                    lineUnseen = chart.scratch(Slot.LINE_UNSEEN).apply { addPath(chart.path(p.beforeLineUnseen)); addPath(last.lineUnseen.toPath(d, chart.scratch(Slot.LAST_RUN))) }
+                    body = chart.scratch(Slot.BODY).apply { addPath(chart.path(p.beforeBody)); addPath(last.body.toPath(d, chart.scratch(Slot.LAST_RUN))) }
+                    bodyUnseen = chart.scratch(Slot.BODY_UNSEEN).apply { addPath(chart.path(p.beforeBodyUnseen)); addPath(last.bodyUnseen.toPath(d, chart.scratch(Slot.LAST_RUN))) }
                     curve.lastOrNull()?.let { head = CGPoint(series.x(it.t), map.y(it.v)) }
                 }
             }
@@ -296,13 +332,16 @@ private fun DrawScope.drawTrace(
             var gaps = chart.path(p.gaps)
             var rest = chart.path(p.rest)
             if (!scale.isIdentity) {
-                line = scale.apply(line, d, chart.scratch(5), chart.matrix)
-                lineUnseen = scale.apply(lineUnseen, d, chart.scratch(6), chart.matrix)
-                body = scale.apply(body, d, chart.scratch(7), chart.matrix)
-                bodyUnseen = scale.apply(bodyUnseen, d, chart.scratch(0), chart.matrix)
-                band = scale.apply(band, d, chart.scratch(1), chart.matrix)
-                gaps = scale.apply(gaps, d, chart.scratch(2), chart.matrix)
-                rest = scale.apply(rest, d, chart.scratch(3), chart.matrix)
+                // Each scaled copy goes into a slot whose source has been
+                // copied already: the slide's four (0-3) are read before
+                // they are written again.
+                line = scale.apply(line, d, chart.scratch(Slot.SCALED_LINE), chart.matrix)
+                lineUnseen = scale.apply(lineUnseen, d, chart.scratch(Slot.SCALED_LINE_UNSEEN), chart.matrix)
+                body = scale.apply(body, d, chart.scratch(Slot.SCALED_BODY), chart.matrix)
+                bodyUnseen = scale.apply(bodyUnseen, d, chart.scratch(Slot.LINE), chart.matrix)
+                band = scale.apply(band, d, chart.scratch(Slot.LINE_UNSEEN), chart.matrix)
+                gaps = scale.apply(gaps, d, chart.scratch(Slot.BODY), chart.matrix)
+                rest = scale.apply(rest, d, chart.scratch(Slot.BODY_UNSEEN), chart.matrix)
                 head = head?.let { CGPoint(it.x, scale.y(it.y)) }
             }
             val y0 = chart.f(baseline)

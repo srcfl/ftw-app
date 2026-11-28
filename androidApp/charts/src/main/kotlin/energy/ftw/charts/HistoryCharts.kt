@@ -151,14 +151,7 @@ public data class HistoryDrawing(
 
                     val runs = observationRuns[layer.key].orEmpty()
                     val visible = if (runs.isEmpty()) null else Path().apply {
-                        var cursor = 0.0
-                        for (run in runs) {
-                            val a = min(max(series.grid.x(atMs = run.start, width = plot.width), 0.0), plot.width)
-                            val b = min(max(series.grid.x(atMs = run.endInclusive, width = plot.width), 0.0), plot.width)
-                            if (a > cursor) addRect(chart.rect(cursor, -40.0, a - cursor, plot.height + 80))
-                            cursor = max(cursor, b)
-                        }
-                        if (cursor < plot.width) addRect(chart.rect(cursor, -40.0, plot.width - cursor, plot.height + 80))
+                        for (span in visible(runs, series.grid, plot.width)) addRect(chart.rect(span.start, -40.0, span.endInclusive - span.start, plot.height + 80))
                     }
                     chart.faded(this, fade) {
                         clipOptional(visible) {
@@ -200,11 +193,7 @@ public data class HistoryDrawing(
                                 val estimate = toShown.apply(chart.path(series.estimate), chart.density, chart.scratch(0), chart.matrix)
                                 drawPath(estimate, look.up.copy(alpha = look.up.alpha * 0.6f), style = chart.estimate)
                             }
-                            val strokes = TraceInk.strokes(
-                                look, isLive = own && filling != null, dark = chart.dark, ink = ink.ink2,
-                                width = if (own) TraceInk.LINE else TraceInk.OTHER_LINE, opacity = if (own) 1.0 else 0.85, keepsColour = true,
-                            )
-                            line(chart, line, strokes, baseline, glowFromX = if (own) filling else null)
+                            line(chart, line, strokes(layer.key, look, own, own && filling != null, chart), baseline, glowFromX = if (own) filling else null)
                         }
                     }
                 }
@@ -228,7 +217,45 @@ public data class HistoryDrawing(
         ChartAxes.time(this, chart, plot, size, picture.grid, picture.ticks.map { it.ms to it.label }, picture.nowMs, words.now, axis)
     }
 
+    // Each series' strokes, made once per look and darkness rather than
+    // in every draw.
+    private var strokesDark: Boolean? = null
+    private val strokesMade = HashMap<String, TraceStrokes>()
+
+    private fun strokes(key: String, look: TraceLook, own: Boolean, glowing: Boolean, chart: ChartContext): TraceStrokes {
+        if (strokesDark != chart.dark) {
+            strokesMade.clear()
+            strokesDark = chart.dark
+        }
+        val name = if (glowing) "$key+glow" else key
+        return strokesMade.getOrPut(name) {
+            TraceInk.strokes(
+                look, isLive = glowing, dark = chart.dark, ink = chart.palette.ink2,
+                width = if (own) TraceInk.LINE else TraceInk.OTHER_LINE, opacity = if (own) 1.0 else 0.85, keepsColour = true,
+            )
+        }
+    }
+
     public companion object {
+        /**
+         * The stretches of a plot [width] wide that no observed run covers:
+         * the stored means show there, and only there. None on a plot with
+         * no width.
+         */
+        public fun visible(runs: List<ClosedFloatingPointRange<Double>>, grid: SlotGrid, width: Double): List<ClosedFloatingPointRange<Double>> {
+            if (!(width > 0)) return emptyList()
+            val out = ArrayList<ClosedFloatingPointRange<Double>>()
+            var cursor = 0.0
+            for (run in runs) {
+                val a = min(max(grid.x(atMs = run.start, width = width), 0.0), width)
+                val b = min(max(grid.x(atMs = run.endInclusive, width = width), 0.0), width)
+                if (a > cursor) out.add(cursor..a)
+                cursor = max(cursor, b)
+            }
+            if (cursor < width) out.add(cursor..width)
+            return out
+        }
+
         /** How wide a stretch of the plot is once the observed runs are taken out of it. */
         public fun uncovered(span: ClosedFloatingPointRange<Double>, runs: List<ClosedFloatingPointRange<Double>>, grid: SlotGrid, width: Double): Double {
             var left = span.endInclusive - span.start
@@ -266,6 +293,8 @@ public object Ghost {
     public fun bars(scope: DrawScope, chart: ChartContext, values: List<Double?>, grid: SlotGrid, look: TraceLook, width: Double, map: YMap, fade: Double = 1.0) {
         val px = chart.px
         for (run in ChartPaths.runs(values, grid, width, map, scale = chart.density.toDouble(), maxRadius = 4.0)) {
+            // A run the plot has no room for comes back with a negative width.
+            if (!(run.rect.size.width > 0 && run.rect.size.height > 0)) continue
             val color = if (run.value >= 0) look.up else look.down
             val r = run.rect
             scope.drawPath(chart.bar(r, run.radius, up = run.value > 0), color.copy(alpha = color.alpha * (0.14 * fade).toFloat()))
