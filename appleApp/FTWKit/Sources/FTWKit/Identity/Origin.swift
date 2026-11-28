@@ -25,6 +25,12 @@ public enum Origin {
         site(language, "support")
     }
 
+    /// The FTW Cloud terms that pairing accepts: the privacy page's section
+    /// that names them, on ftw.energy. Swedish where the app speaks it.
+    public static func termsURL(_ language: AboutWords.Language = AboutWords.language) -> URL {
+        URL(string: "https://ftw.energy/\(language == .sv ? "sv/" : "")privacy#statistics")!
+    }
+
     /// The one page for someone with no FTW yet: what it runs on and how
     /// to start.
     public static let startURL = URL(string: "https://ftw.energy/start")!

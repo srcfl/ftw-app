@@ -52,6 +52,16 @@ import Testing
         }
     }
 
+    /// The pairing line opens the section of the privacy page that names
+    /// the FTW Cloud terms, on ftw.energy, in the app's language.
+    @Test func thePairingLineOpensTheTerms() {
+        #expect(Origin.termsURL(.en).absoluteString == "https://ftw.energy/privacy#statistics")
+        #expect(Origin.termsURL(.sv).absoluteString == "https://ftw.energy/sv/privacy#statistics")
+        AboutWords.$language.withValue(.sv) {
+            #expect(Origin.termsURL() == Origin.termsURL(.sv))
+        }
+    }
+
     /// Someone with the app and no FTW gets the one page on how to start;
     /// a box newer than the app sends its owner to the App Store.
     @Test func noFTWYetAndAnOldAppHaveTheirPages() {

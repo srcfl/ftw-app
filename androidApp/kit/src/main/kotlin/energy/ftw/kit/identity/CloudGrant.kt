@@ -23,8 +23,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * The current FTW Cloud terms. Statistics are part of Cloud; the box owns
- * the accepted version. A local-only statistics choice lives on the box UI.
+ * The current FTW Cloud terms. Statistics are part of them, with no choice
+ * of their own (Fredrik, 28 Nov 2026); the box owns the accepted version.
  *
  * Each call to the box runs to its end in the site's scope, the owner's,
  * as a Swift `Task` does, so a screen that closes mid-call leaves the
@@ -295,11 +295,12 @@ public class CloudConsent(private val defaults: Defaults) {
 
         /**
          * Under the pairing buttons: pairing is how the terms are accepted
-         * (Fredrik, 23 Nov 2026). A tap opens the privacy page.
+         * (Fredrik, 23 Nov 2026), once, and the box does not ask again
+         * (28 Nov 2026). A tap opens the terms.
          */
         public const val PAIRING_NOTE: String = "By pairing you accept the FTW Cloud terms."
         public const val INCLUDED: String =
-            "Everyone using FTW Cloud contributes to project statistics. There is no separate statistics switch. If you do not want to contribute, use FTW locally without Cloud. Local users can choose to share statistics without enabling remote access."
+            "The FTW Cloud terms include project statistics, with no separate choice. Without FTW Cloud, no statistics leave your home."
 
         /**
          * Pairing a home accepts the current terms for it (Fredrik, 23 Nov
@@ -349,7 +350,7 @@ public object CloudWords {
         CloudConsent.PAIRING_NOTE to "Genom att para godkänner du villkoren för FTW Cloud.",
         CloudConsent.STATISTICS_WAITING to "Boxen skickar inga timrapporter än.",
         CloudConsent.INCLUDED to
-            "Alla som använder FTW Cloud bidrar till projektstatistik. Det finns inget separat statistikval. Vill du inte bidra använder du FTW lokalt utan Cloud. Lokala användare kan välja att dela statistik utan att slå på fjärråtkomst.",
+            "Villkoren för FTW Cloud omfattar projektstatistik, utan något eget val. Utan FTW Cloud lämnar ingen statistik ditt hem.",
         "Accept Cloud terms" to "Godkänn Cloud-villkoren",
         "Homes" to "Hem",
         "Pair a home" to "Parkoppla ett hem",
@@ -364,14 +365,12 @@ public object CloudWords {
         "Turn FTW Cloud off?" to "Stänga av FTW Cloud?",
         "Turn off" to "Stäng av",
         "Cancel" to "Avbryt",
-        "Review the new statistics policy" to "Läs den nya statistikpolicyn",
 
         "The FTW app uses FTW Cloud" to "FTW-appen använder FTW Cloud",
         "FTW Cloud is part of the service. It keeps a copy of your home, signed by your box, so the app opens at once and stays up to date." to
             "FTW Cloud ingår i tjänsten. Den håller en kopia av ditt hem, signerad av din box, så att appen öppnar direkt och håller sig uppdaterad.",
         "Your box still decides. Commands stay encrypted between this phone and your box." to
             "Boxen bestämmer fortfarande. Kommandon är krypterade mellan telefonen och boxen.",
-        "Contribute to statistics" to "Bidra till statistik",
         "Ask the owner of this home to turn on FTW Cloud." to "Be ägaren av hemmet att slå på FTW Cloud.",
         "Your box turns on FTW Cloud after its next update." to "Din box slår på FTW Cloud efter nästa uppdatering.",
         "Continue" to "Fortsätt",

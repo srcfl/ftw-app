@@ -180,7 +180,7 @@ struct OfferReview: View {
 
 
             Section {
-                Picker(AccessWords.text("For"), selection: $flow.lengthMs) {
+                Picker(AccessWords.text("For"), selection: Binding(get: { flow.lengthMs }, set: { flow.pick($0) })) {
                     ForEach(flow.lengths(boxMs: access.boxLongestMs(offer.role)), id: \.self) { Text(AccessWords.length($0)).tag($0) }
                 }
                 .accessibilityIdentifier("offer.length")
@@ -205,8 +205,13 @@ struct OfferReview: View {
         }
         // The box's own list, read this visit: how long it lets an
         // assistant stay, and whether this key already has access. A link
-        // opens this page with nothing else having asked.
-        .task { await access.refresh() }
+        // opens this page with nothing else having asked. The length then
+        // starts within what the box takes.
+        .task {
+            flow.fit(boxMs: access.boxLongestMs(offer.role))
+            await access.refresh()
+            flow.fit(boxMs: access.boxLongestMs(offer.role))
+        }
     }
 }
 

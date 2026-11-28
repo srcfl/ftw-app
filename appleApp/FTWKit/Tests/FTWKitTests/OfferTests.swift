@@ -190,7 +190,8 @@ import Testing
         #expect(o.client == "Claude")
         #expect(flow.typed.isEmpty)
         #expect(flow.pageCode == "K7QF-2MXD")
-        // Control is off until ticked, and the length starts at 30 days.
+        // Control is off until ticked. Before the box says how long it lets
+        // an assistant stay, the length starts at the 30 days every box takes.
         #expect(!flow.control)
         #expect(flow.lengthMs == 30 * 86_400_000)
         // A code typed into a link's flow changes nothing.
@@ -407,11 +408,13 @@ import Testing
         #expect(AccessWords.length(year) == AccessWords.text("1 year"))
     }
 
-    /// The offer asks for a year; the owner starts at 30 days, Sourceful at a
+    /// The offer asks for a year; the owner starts at 90 days (Fredrik,
+    /// 28 Nov 2026), or the longest the box takes below that, Sourceful at a
     /// week.
-    @Test func anOfferStartsAt30Days() {
+    @Test func anOfferStartsAt90Days() {
         let day: Int64 = 86_400_000
-        #expect(Grant.startLength(role: Contract.roleAgent, in: [day, 7 * day, 30 * day, 90 * day, 365 * day]) == 30 * day)
+        #expect(Grant.startLength(role: Contract.roleAgent, in: [day, 7 * day, 30 * day, 90 * day, 365 * day]) == 90 * day)
+        #expect(Grant.startLength(role: Contract.roleAgent, in: [day, 7 * day, 30 * day]) == 30 * day)
         #expect(Grant.startLength(role: Contract.roleAgent, in: [day, 7 * day]) == 7 * day)
         #expect(Grant.startLength(role: Contract.roleSupport, in: [day, 3 * day, 7 * day, 14 * day]) == 7 * day)
     }

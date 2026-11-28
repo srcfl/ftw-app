@@ -31,6 +31,13 @@ public object Origin {
 
     public fun supportURL(language: Words.Language = AppWords.language): String = site(language, "support")
 
+    /**
+     * The FTW Cloud terms that pairing accepts: the privacy page's section
+     * that names them, on ftw.energy. Swedish where the app speaks it.
+     */
+    public fun termsURL(language: Words.Language = AppWords.language): String =
+        "https://ftw.energy/${if (language == Words.Language.SV) "sv/" else ""}privacy#statistics"
+
     /** The one page for someone with no FTW yet: what it runs on and how to start. */
     public const val START_URL: String = "https://ftw.energy/start"
 

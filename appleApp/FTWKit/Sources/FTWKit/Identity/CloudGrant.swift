@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// The current FTW Cloud terms. Statistics are part of Cloud; the box owns
-/// the accepted version. A local-only statistics choice lives on the box UI.
+/// The current FTW Cloud terms. Statistics are part of them, with no choice
+/// of their own (Fredrik, 28 Nov 2026); the box owns the accepted version.
 @Observable
 @MainActor
 public final class CloudConsent {
@@ -12,9 +12,10 @@ public final class CloudConsent {
     nonisolated public static let statisticsPrivacy = "Sourceful links reports to your Cloud home for deletion. They are not anonymous and stay for 48 hours. Public values need at least 20 homes, with no home above 30% of a sum. Turning FTW Cloud off deletes unpublished reports when the box reaches Cloud; published totals remain."
     nonisolated public static let statisticsWaiting = "Your box sends no hourly reports yet."
     /// Under the pairing buttons: pairing is how the terms are accepted
-    /// (Fredrik, 23 Nov 2026). A tap opens the privacy page.
+    /// (Fredrik, 23 Nov 2026), once, and the box does not ask again
+    /// (28 Nov 2026). A tap opens the terms.
     nonisolated public static let pairingNote = "By pairing you accept the FTW Cloud terms."
-    nonisolated public static let included = "Everyone using FTW Cloud contributes to project statistics. There is no separate statistics switch. If you do not want to contribute, use FTW locally without Cloud. Local users can choose to share statistics without enabling remote access."
+    nonisolated public static let included = "The FTW Cloud terms include project statistics, with no separate choice. Without FTW Cloud, no statistics leave your home."
 
     public struct BoxState: Equatable, Sendable {
         public var state: String
@@ -213,7 +214,7 @@ public enum CloudWords {
         CloudConsent.statisticsPrivacy: "Sourceful kopplar rapporterna till ditt Cloud-hem för att kunna radera dem. De är inte anonyma och sparas i 48 timmar. Publika värden kräver minst 20 hem och att inget hem står för mer än 30 procent av summan. Stänger du av FTW Cloud raderas opublicerade rapporter när boxen når Cloud; publicerade gruppsummor finns kvar.",
         CloudConsent.pairingNote: "Genom att para godkänner du villkoren för FTW Cloud.",
         CloudConsent.statisticsWaiting: "Boxen skickar inga timrapporter än.",
-        CloudConsent.included: "Alla som använder FTW Cloud bidrar till projektstatistik. Det finns inget separat statistikval. Vill du inte bidra använder du FTW lokalt utan Cloud. Lokala användare kan välja att dela statistik utan att slå på fjärråtkomst.",
+        CloudConsent.included: "Villkoren för FTW Cloud omfattar projektstatistik, utan något eget val. Utan FTW Cloud lämnar ingen statistik ditt hem.",
         "Accept Cloud terms": "Godkänn Cloud-villkoren",
         "Homes": "Hem",
         "Pair a home": "Parkoppla ett hem",
@@ -227,14 +228,12 @@ public enum CloudWords {
         "Turn FTW Cloud off?": "Stänga av FTW Cloud?",
         "Turn off": "Stäng av",
         "Cancel": "Avbryt",
-        "Review the new statistics policy": "Läs den nya statistikpolicyn",
 
         "The FTW app uses FTW Cloud": "FTW-appen använder FTW Cloud",
         "FTW Cloud is part of the service. It keeps a copy of your home, signed by your box, so the app opens at once and stays up to date.":
             "FTW Cloud ingår i tjänsten. Den håller en kopia av ditt hem, signerad av din box, så att appen öppnar direkt och håller sig uppdaterad.",
         "Your box still decides. Commands stay encrypted between this phone and your box.":
             "Boxen bestämmer fortfarande. Kommandon är krypterade mellan telefonen och boxen.",
-        "Contribute to statistics": "Bidra till statistik",
         "Ask the owner of this home to turn on FTW Cloud.": "Be ägaren av hemmet att slå på FTW Cloud.",
         "Your box turns on FTW Cloud after its next update.": "Din box slår på FTW Cloud efter nästa uppdatering.",
         "Continue": "Fortsätt",

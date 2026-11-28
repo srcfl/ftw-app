@@ -147,6 +147,8 @@ struct PairView: View {
                 prominent(NodeWords.format("Open %@", known.label)) { model.openKnown() }
                 Button(L("Scan a new pairing QR")) { model.stage = .scanning }.buttonStyle(.quiet)
                 Button(L("Enter pairing code")) { model.enterCode() }.buttonStyle(.quiet)
+                // A new QR pairs again, and so accepts the terms again.
+                termsNote
             } else {
                 prominent(L("Scan the pairing QR")) { model.stage = .scanning }
                 Button(L("Enter pairing code")) { model.enterCode() }
@@ -162,7 +164,7 @@ struct PairView: View {
 
     /// Pairing accepts the FTW Cloud terms; a tap opens them.
     private var termsNote: some View {
-        Link(CloudWords.text(CloudConsent.pairingNote), destination: Origin.privacyURL())
+        Link(CloudWords.text(CloudConsent.pairingNote), destination: Origin.termsURL())
             .font(.footnote)
             .foregroundStyle(Theme.fgDim)
             .multilineTextAlignment(.center)

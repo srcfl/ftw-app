@@ -156,6 +156,26 @@ import Testing
         #expect(viewer.relay.calls.isEmpty, "a viewer grants nothing")
         #expect(d.string(forKey: CloudConsent.Keys.grant(viewer.site.siteId!)) == nil)
     }
+    // Accepted once, at pairing (Fredrik, 28 Nov 2026): the gate a later
+    // launch makes asks nothing, and only terms newer than the ones
+    // accepted bring the consent screen back.
+    @Test func afterPairingOnlyNewTermsAskAgain() async throws {
+        let w = try await home()
+        let d = try defaults()
+        CloudConsent.acceptByPairing(w.site.siteId!, defaults: d)
+        #expect(!CloudConsent(defaults: d).shouldAsk(w.site))
+        d.set("ftw-cloud-2026-10-v2", forKey: CloudConsent.Keys.answered)
+        d.set("ftw-cloud-2026-10-v2", forKey: CloudConsent.Keys.asked(w.site.siteId!))
+        #expect(CloudConsent(defaults: d).shouldAsk(w.site))
+    }
+    // Statistics are part of the terms, with no choice of their own and no
+    // local sharing without Cloud (Fredrik, 28 Nov 2026).
+    @Test func theTermsSayStatisticsComeWithThem() {
+        #expect(CloudConsent.included.contains("FTW Cloud terms include project statistics"))
+        #expect(!CloudConsent.included.contains("Local users"))
+        #expect(CloudWords.sv[CloudConsent.included]?.contains("Lokala") == false)
+        #expect(CloudWords.sv["Contribute to statistics"] == nil)
+    }
     @Test func oldStatisticsStateIsNeverShownAsTheNewScope() throws {
         let old = CloudConsent.BoxState(try JSON(parsing: Bytes(#"{"state":"on","purposes":["serve","stats"]}"#.utf8)))
         #expect(!old.stats && !old.termsAccepted)

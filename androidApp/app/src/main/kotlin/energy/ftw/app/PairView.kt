@@ -416,6 +416,8 @@ private fun Actions(app: AppModel, model: PairModel, run: (suspend PairModel.() 
                     Prominent(NodeWords.format("Open %@", known.label)) { model.openKnown() }
                     Quiet(NodeWords.text("Scan a new pairing QR"), "pair.scan") { model.stage = Stage.SCANNING }
                     Quiet(NodeWords.text("Enter pairing code"), "pair.enterCode", model::enterCode)
+                    // A new QR pairs again, and so accepts the terms again.
+                    TermsNote()
                 }
                 else -> {
                     Prominent(NodeWords.text("Scan the pairing QR")) { model.stage = Stage.SCANNING }
@@ -437,7 +439,7 @@ private fun TermsNote() {
         style = MaterialTheme.typography.bodySmall,
         color = Theme.ink2,
         textAlign = TextAlign.Center,
-        modifier = Modifier.clickable { open(uri, Origin.privacyURL()) }.padding(vertical = 6.dp).testTag("pair.terms"),
+        modifier = Modifier.clickable { open(uri, Origin.termsURL()) }.padding(vertical = 6.dp).testTag("pair.terms"),
     )
 }
 

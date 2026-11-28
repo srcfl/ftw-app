@@ -573,8 +573,8 @@ public object NodeWords {
         "not charging" to "laddar inte",
         "Time" to "Tid",
         "Power" to "Effekt",
-        "At home, open your box's FTW dashboard, then Settings → FTW app → Show pairing code." to "Öppna boxens FTW-dashboard hemma och välj Settings → FTW app → Show pairing code.",
-        "Can't see Show pairing code? Turn on Let the FTW app connect to this box, save, and restart the box first." to "Ser du inte Show pairing code? Slå först på Let the FTW app connect to this box, spara och starta om boxen.",
+        "At home, open your box's FTW dashboard, then Settings → FTW app → Show pairing code." to "Öppna boxens FTW-dashboard hemma och välj Settings → FTW app → ”Show pairing code”.",
+        "Can't see Show pairing code? Turn on Let the FTW app connect to this box, save, and restart the box first." to "Ser du inte ”Show pairing code”? Slå först på ”Let the FTW app connect to this box”, spara och starta om boxen.",
         "Status" to "Status",
         "Shows whether FTW is in control, and how it knows." to "Visar om FTW styr, och hur det vet det.",
         // The control sheet
