@@ -154,6 +154,30 @@ import FTWDemo
         }
     }
 
+    /// A phone with no box says what FTW runs on; a box newer than the
+    /// app sends its owner to the App Store.
+    @Test func aPhoneWithNoBoxIsToldWhereToStart() async throws {
+        let world = World()
+        let app = world.app()
+        app.launch()
+        let pair = PairModel(app: app)
+        #expect(pair.noBoxYet)
+        #expect(!pair.appBehind)
+        await pair.pair(world.pairingURL.replacingOccurrences(of: "#v3.", with: "#v4."))
+        #expect(pair.appBehind)
+        await pair.pair(world.pairingURL.replacingOccurrences(of: "#v3.", with: "#v1."))
+        #expect(!pair.appBehind)
+        app.recovering = true
+        #expect(!pair.noBoxYet)
+        app.recovering = false
+
+        let task = Task { await pair.pair(world.pairingURL) }
+        await world.run(500)
+        await task.value
+        #expect(app.site?.session.phase == .streaming)
+        #expect(!PairModel(app: app).noBoxYet)
+    }
+
     @Test func decliningCloudOnThisPhoneSurvivesRestartWithoutOpeningASocket() async throws {
         let world = World()
         let app = world.app()

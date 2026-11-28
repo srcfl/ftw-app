@@ -106,6 +106,32 @@ class StatusLineTests {
         }
     }
 
+    /**
+     * Out of reach with nothing more known, the sheet names three plain
+     * checks. A sentence of help from the app, or any other state, takes
+     * their place.
+     */
+    @Test
+    fun outOfReachWithNoHelpSaysWhatToTry() {
+        AppWords.withLanguage(Language.EN) {
+            assertEquals(
+                listOf(
+                    "Check that the box has power.",
+                    "Check the home's internet.",
+                    "The box may be updating. Try again in a few minutes.",
+                ),
+                StatusLine.whatToTry(Reach.CantReach, help = null),
+            )
+            assertTrue(StatusLine.whatToTry(Reach.CantReach, help = "Unlocking was cancelled. Try again to open your home.").isEmpty())
+            for (reach in listOf(Reach.Live, Reach.Settled, Reach.Connecting, Reach.Offline, Reach.Busy, Reach.Starting(null), Reach.Ended, Reach.Demo, Reach.DemoQuiet)) {
+                assertTrue(StatusLine.whatToTry(reach, help = null).isEmpty(), "$reach")
+            }
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals("Kontrollera att boxen har ström.", StatusLine.whatToTry(Reach.CantReach, help = null).first())
+        }
+    }
+
     /** Dispatch blocked and devices gone quiet are said in alarm red; the rest of the line stays ink. */
     @Test
     fun aBlockOrAQuietDeviceIsAnAlarm() {

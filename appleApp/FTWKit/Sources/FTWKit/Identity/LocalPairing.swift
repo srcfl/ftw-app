@@ -106,9 +106,9 @@ public enum LocalPairingError: Error, HelpfulError, Equatable {
         let english = switch self {
         case .address: "Enter the box address shown beside the pairing code, for example ftw.local:8080."
         case .code: "That code has expired, was used or is incorrect. Make a new pairing code in Settings → FTW app."
-        case .password: "Enter the house password you use in the box's dashboard."
+        case .password: "Enter the house password you use on the box's page."
         case .unreachable: "Could not reach the box. Stay on your home Wi-Fi, check its address and allow Local Network access for FTW in iPhone Settings."
-        case .unavailable: "Could not pair with a code. Update the box, make a new code and try again, or use a picture of its QR."
+        case .unavailable: "Could not pair with a code. Update the box under More → Version on its page, make a new code and try again, or use a picture of its QR."
         }
         return NodeWords.text(english)
     }

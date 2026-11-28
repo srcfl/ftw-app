@@ -52,6 +52,12 @@ struct ControlSheet: View {
                         }
                     }
                     .listRowBackground(Theme.raised)
+                } else if !whatToTry.isEmpty {
+                    Section {
+                        ForEach(whatToTry, id: \.self) { Text($0) }
+                    }
+                    .listRowBackground(Theme.raised)
+                    .accessibilityIdentifier("control.whatToTry")
                 }
                 ForEach(check.rows.filter { !needsLook($0) }) { row in
                     DeviceSection(row: row, live: check.live, zone: zone)
@@ -165,6 +171,15 @@ struct ControlSheet: View {
         case .stale: tone = .stale
         }
         return (a.title, a.detail, tone)
+    }
+
+    /// Out of reach with no sentence of help: the three things to check.
+    private var whatToTry: [String] {
+        let facts = StatusLine.facts(
+            site: site, mode: home.nodes.mode, demo: app.isDemo,
+            online: NetworkState.shared.online, noCarrier: app.connectHelp != nil, receipt: nil
+        )
+        return StatusLine.whatToTry(facts.reach, help: app.connectHelp)
     }
 
     /// How the readings reach this phone, in the band's words.

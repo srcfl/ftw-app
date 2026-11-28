@@ -103,11 +103,13 @@ public object AppWords {
         "This device has no key for that home." to "Den här enheten har ingen nyckel till det hemmet.",
         "Pair this home again with a new QR from Settings → FTW app on your box." to "Parkoppla hemmet igen med en ny QR-kod från Settings → FTW app på boxen.",
         "Unlocking was cancelled. Try again to open your home." to "Upplåsningen avbröts. Försök igen för att öppna ditt hem.",
-        "This device can no longer unlock its key. Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan a new QR." to "Enheten kan inte längre låsa upp sin nyckel. Öppna boxens lokala dashboard, välj Settings → FTW app → Show pairing code och skanna en ny QR-kod.",
+        "This device can no longer unlock its key. On the box's page, open Settings → FTW app, choose Show pairing code and scan a new QR." to
+            "Enheten kan inte längre låsa upp sin nyckel. Öppna Settings → FTW app på boxens sida, välj ”Show pairing code” och skanna en ny QR-kod.",
         "This phone is already set up for a home. Sign out of it first." to "Telefonen är redan kopplad till ett hem. Logga ut från det först.",
         "That is the only passkey that can unlock this device. Add another one first." to "Det är den enda passkey som kan låsa upp enheten. Lägg till en till först.",
         "This passkey has not been given access yet. Unlock with the one you set up first." to "Den här passkeyn har inte fått åtkomst än. Lås upp med den du skapade först.",
-        "Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan the QR." to "Öppna boxens lokala dashboard, välj Settings → FTW app → Show pairing code och skanna QR-koden.",
+        "On the box's page, open Settings → FTW app, choose Show pairing code and scan the QR." to
+            "Öppna Settings → FTW app på boxens sida, välj ”Show pairing code” och skanna QR-koden.",
         // A stored key that no longer reads (E_VAULT_UNREADABLE), Vault.swift's unreadableHelp.
         "This phone can no longer read its key. Choose Remove this phone, then pair it again." to
             "Telefonen kan inte längre läsa sin nyckel. Välj Ta bort den här telefonen och parkoppla den sedan igen.",

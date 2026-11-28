@@ -104,7 +104,13 @@ public object NodeWords {
         "Appearance" to "Utseende",
         "Dark" to "Mörkt",
         "Light" to "Ljust",
-        // The pairing screen (PairView), as the iPhone's words it
+        // The pairing screen (PairView), as the iPhone's words it. The
+        // box's page is in English: its labels stay, and Swedish sets its
+        // button names in ” ”.
+        "No FTW yet?" to "Ingen FTW än?",
+        "FTW runs on a computer at home: Home Assistant, a Raspberry Pi or another Linux computer." to
+            "FTW körs på en dator hemma: Home Assistant, en Raspberry Pi eller en annan Linuxdator.",
+        "See how to start" to "Se hur du kommer igång",
         "Interactive demo" to "Interaktiv demo",
         "See a home running" to "Se ett hem i drift",
         "Simulated data. Nothing is saved." to "Simulerad data. Inget sparas.",
@@ -118,8 +124,8 @@ public object NodeWords {
         "Get this phone back in" to "Få in telefonen igen",
         "Welcome back" to "Välkommen tillbaka",
         "Connect FTW" to "Anslut FTW",
-        "In your box's local dashboard, open Settings → FTW app. Hold the pairing QR inside the frame." to
-            "Öppna Settings → FTW app i boxens lokala dashboard. Håll QR-koden inom ramen.",
+        "On the box's page in your browser (where you set FTW up), open Settings → FTW app. Hold the pairing QR inside the frame." to
+            "Öppna Settings → FTW app på boxens sida i webbläsaren (där du satte upp FTW). Håll QR-koden inom ramen.",
         "Stay on your home Wi-Fi." to "Anslut till hemmets wifi.",
         "Box address" to "Boxens adress",
         "Pairing code" to "Parkod",
@@ -135,20 +141,28 @@ public object NodeWords {
         "Scan a new pairing QR" to "Skanna en ny QR-kod",
         "This link points at box %@. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone." to
             "Länken pekar på boxen %@. Ansluter du den ersätter den %@ som hemmet appen visar och styr. Din nyckel för %@ finns kvar på telefonen.",
-        "This link points at box %@. Only continue if you just opened Settings → FTW app and chose Show pairing code in this box's local dashboard." to
-            "Länken pekar på boxen %@. Fortsätt bara om du nyss öppnade Settings → FTW app och valde Show pairing code i boxens lokala dashboard.",
+        "This link points at box %@. Only continue if you just opened Settings → FTW app on this box's page and chose Show pairing code." to
+            "Länken pekar på boxen %@. Fortsätt bara om du nyss öppnade Settings → FTW app på boxens sida och valde ”Show pairing code”.",
         "Your key is still on this phone. Nothing to set up again." to "Din nyckel finns kvar på telefonen. Inget behöver ställas in igen.",
         "Use a new QR from Settings → FTW app if this key no longer works." to
             "Använd en ny QR-kod från Settings → FTW app om nyckeln inte längre fungerar.",
-        "1. Open your box's local FTW dashboard while on your home network." to
-            "1. Öppna boxens lokala FTW-dashboard när du är på hemnätverket.",
-        "2. Go to Settings → FTW app." to "2. Gå till Settings → FTW app.",
-        "3. Choose Show pairing code, then scan the QR here." to "3. Välj Show pairing code och skanna QR-koden här.",
+        "On the box's page in your browser (where you set FTW up), open Settings → FTW app and choose Show pairing code. Scan the QR here." to
+            "Öppna Settings → FTW app på boxens sida i webbläsaren (där du satte upp FTW) och välj ”Show pairing code”. Skanna QR-koden här.",
         "The QR code is inside FTW Settings. It is not printed on the Raspberry Pi or its case." to
             "QR-koden finns i FTW:s inställningar. Den står inte på Raspberry Pi:n eller dess låda.",
-        "Can't see Show pairing code? Turn on Let the FTW app connect to this box, then choose Save and restart FTW in the dashboard." to
-            "Ser du inte Show pairing code? Slå på Let the FTW app connect to this box och välj sedan Save and restart FTW i webbgränssnittet.",
+        "Can't see Show pairing code? Turn on Let the FTW app connect to this box, then choose Save and restart FTW on the box's page." to
+            "Ser du inte ”Show pairing code”? Slå på ”Let the FTW app connect to this box” och välj sedan ”Save and restart FTW” på boxens sida.",
         "Choose a picture of the QR" to "Välj en bild på QR-koden",
+        // What a scanned code says when it cannot pair (EnrollmentError)
+        "That code did not scan. Try again." to "Koden gick inte att skanna. Försök igen.",
+        "That code did not read cleanly. Hold the phone steady and scan it again." to
+            "Koden lästes inte in ordentligt. Håll telefonen stilla och skanna igen.",
+        "That is not an FTW pairing code. On the box's page, open Settings → FTW app, choose Show pairing code and scan the QR shown there." to
+            "Det är ingen FTW-kod för parkoppling. Öppna Settings → FTW app på boxens sida, välj ”Show pairing code” och skanna QR-koden som visas där.",
+        "This box needs a newer version of the app. Update the app, then scan again." to
+            "Boxen behöver en nyare version av appen. Uppdatera appen och skanna sedan igen.",
+        "This box needs a software update before it can pair. On the box's page open More → Version and choose Update FTW, or in Home Assistant open Settings → Updates. Then scan again." to
+            "Boxen behöver en programuppdatering innan den kan parkopplas. Öppna More → Version på boxens sida och välj ”Update FTW”, eller öppna Inställningar → Uppdateringar i Home Assistant. Skanna sedan igen.",
         // The camera, as the iPhone asks for it (NSCameraUsageDescription)
         // and as its scanner words a refusal. The iPhone has no Swedish for
         // either yet; these are Android's.
@@ -160,12 +174,12 @@ public object NodeWords {
         // browser, this phone and what a passkey provider asks for.
         // iOS names its Paste button itself. A refused camera, and a phone
         // whose camera will not open, name the other three ways in.
-        "On this phone, open your box in the browser. In Settings → FTW app, choose Use a pairing code. Return here and enter it while on your home Wi-Fi." to
-            "Öppna boxen i webbläsaren på den här telefonen. Välj Use a pairing code under Settings → FTW app. Gå tillbaka hit och ange koden medan du är på hemmets wifi.",
+        "On this phone, open the box's page in the browser. In Settings → FTW app, choose Use a pairing code. Return here and enter it while on your home Wi-Fi." to
+            "Öppna boxens sida i webbläsaren på den här telefonen. Välj ”Use a pairing code” under Settings → FTW app. Gå tillbaka hit och ange koden medan du är på hemmets wifi.",
         "Copying the code in the browser includes the box address. You can also paste a full pairing link here." to
             "När du kopierar koden i webbläsaren följer boxens adress med. Du kan också klistra in en hel parkopplingslänk här.",
-        "Only this phone? Open your box in the browser, then Settings → FTW app, and use a pairing code." to
-            "Bara den här telefonen? Öppna boxen i webbläsaren, välj Settings → FTW app och använd en parkod.",
+        "Only this phone? Choose Show pairing code, then Open in FTW on this phone. Or choose Use a pairing code (not shown in Home Assistant) and enter it under Enter pairing code." to
+            "Bara den här telefonen? Välj ”Show pairing code” och sedan ”Open in FTW on this phone”. Eller välj ”Use a pairing code” (visas inte i Home Assistant) och ange koden under Ange parkod.",
         "Next, your phone asks for your fingerprint, face or screen lock to protect your FTW key. There is no FTW account or password. If this phone loses its key, a new Settings QR is the way back." to
             "Sedan ber telefonen om fingeravtryck, ansikte eller skärmlås för att skydda din FTW-nyckel. Det finns inget FTW-konto och inget lösenord. Tappar telefonen nyckeln tar en ny QR-kod från Settings dig tillbaka.",
         "Paste" to "Klistra in",
@@ -208,6 +222,9 @@ public object NodeWords {
         "DEMO" to "DEMO",
         "CONNECTING…" to "ANSLUTER…",
         "CAN'T REACH THE BOX" to "NÅR INTE BOXEN",
+        "Check that the box has power." to "Kontrollera att boxen har ström.",
+        "Check the home's internet." to "Kontrollera hemmets internet.",
+        "The box may be updating. Try again in a few minutes." to "Boxen kanske uppdateras. Försök igen om några minuter.",
         "PHONE OFFLINE" to "TELEFONEN OFFLINE",
         "FTW BUSY" to "FTW UPPTAGET",
         "BOX STARTING" to "BOXEN STARTAR",
@@ -292,12 +309,12 @@ public object NodeWords {
             "Ange boxens adress som står vid parkoden, till exempel ftw.local:8080.",
         "That code has expired, was used or is incorrect. Make a new pairing code in Settings → FTW app." to
             "Koden har gått ut, har använts eller stämmer inte. Skapa en ny parkod under Settings → FTW app.",
-        "Enter the house password you use in the box's dashboard." to
-            "Ange det huslösenord du använder i boxens webbgränssnitt.",
+        "Enter the house password you use on the box's page." to
+            "Ange det huslösenord du använder på boxens sida.",
         "Could not reach the box. Stay on your home Wi-Fi, check its address and pause any VPN on this phone." to
             "Kunde inte nå boxen. Anslut till hemmets wifi, kontrollera adressen och pausa eventuell VPN i telefonen.",
-        "Could not pair with a code. Update the box, make a new code and try again, or use a picture of its QR." to
-            "Kunde inte parkoppla med kod. Uppdatera boxen, skapa en ny kod och försök igen, eller använd en bild av QR-koden.",
+        "Could not pair with a code. Update the box under More → Version on its page, make a new code and try again, or use a picture of its QR." to
+            "Kunde inte parkoppla med kod. Uppdatera boxen under More → Version på boxens sida, skapa en ny kod och försök igen, eller använd en bild av QR-koden.",
         // PairModel. The iPhone's assistant sentence names the iPhone
         // Camera; on Android it names the phone's camera.
         "That link is not an FTW pairing code." to "Länken är ingen FTW-kod för parkoppling.",

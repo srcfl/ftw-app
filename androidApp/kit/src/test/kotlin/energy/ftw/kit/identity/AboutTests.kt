@@ -89,6 +89,12 @@ class AboutTests {
         }
     }
 
+    /** Someone with the app and no FTW gets the one page on how to start. */
+    @Test
+    fun noFTWYetHasItsPage() {
+        assertEquals("https://ftw.energy/start", Origin.START_URL)
+    }
+
     /** Not in Swift, which pins the RP ID in AGENTS.md: changing it strands every passkey. */
     @Test
     fun theRelyingPartyIsTheAppSubdomain() {

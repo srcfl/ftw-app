@@ -25,6 +25,13 @@ public enum Origin {
         site(language, "support")
     }
 
+    /// The one page for someone with no FTW yet: what it runs on and how
+    /// to start.
+    public static let startURL = URL(string: "https://ftw.energy/start")!
+
+    /// FTW Energy in the App Store, for a box newer than this app.
+    public static let appStoreURL = URL(string: "https://apps.apple.com/app/ftw-energy/id6822024949")!
+
     private static func site(_ language: AboutWords.Language, _ page: String) -> URL {
         URL(string: "https://ftw.sourceful.energy/\(language == .sv ? "sv/" : "")\(page)")!
     }

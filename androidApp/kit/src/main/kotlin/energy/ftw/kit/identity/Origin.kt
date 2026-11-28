@@ -31,6 +31,9 @@ public object Origin {
 
     public fun supportURL(language: Words.Language = AppWords.language): String = site(language, "support")
 
+    /** The one page for someone with no FTW yet: what it runs on and how to start. */
+    public const val START_URL: String = "https://ftw.energy/start"
+
     private fun site(language: Words.Language, page: String): String =
         "https://ftw.sourceful.energy/${if (language == Words.Language.SV) "sv/" else ""}$page"
 }

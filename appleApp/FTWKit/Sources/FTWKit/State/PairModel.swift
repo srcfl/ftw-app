@@ -13,6 +13,9 @@ public final class PairModel {
     public var stage: Stage = .intro
     /// A sentence, when something did not work.
     public private(set) var message: String?
+    /// The scanned box is newer than this app: the screen offers the
+    /// app's store beside the sentence.
+    public private(set) var appBehind = false
     /// The box a link points at, by the same six characters the Box screen
     /// names a paired box by.
     public private(set) var offeredFingerprint: String?
@@ -35,7 +38,7 @@ public final class PairModel {
             do {
                 offeredFingerprint = SiteList.fingerprint(try Enrollment.parse(scanned: link).boxStaticPublic)
             } catch {
-                message = NodeWords.text("That link is not an FTW pairing code.")
+                say(NodeWords.text("That link is not an FTW pairing code."))
             }
         }
     }
@@ -44,12 +47,16 @@ public final class PairModel {
     /// says one of them is broken.
     public var canOpen: Bool { known != nil && app.connectHelp == nil }
 
+    /// No box on this phone yet, and none being recovered: the screen says
+    /// what FTW runs on and where to start.
+    public var noBoxYet: Bool { known == nil && !app.recovering }
+
     /// Scanned with the camera or pasted: a deliberate act, so it pairs.
     /// An assistant's consent page goes where its link goes.
     public func pair(_ raw: String) async {
         if OfferLink(raw) != nil { return scannedOffer(raw) }
         stage = .pairing
-        message = nil
+        say(nil)
         do {
             let site = try await app.pairing.pair(scanned: raw)
             // The pairing screen says pairing accepts the FTW Cloud terms.
@@ -60,10 +67,10 @@ public final class PairModel {
             stage = .intro
         } catch let e as HelpfulError {
             stage = .intro
-            message = e.help
+            say(e.help, appBehind: (e as? EnrollmentError)?.updatesApp == true)
         } catch {
             stage = .intro
-            message = NodeWords.text("That didn't work. Try scanning again.")
+            say(NodeWords.text("That didn't work. Try scanning again."))
         }
     }
 
@@ -76,22 +83,22 @@ public final class PairModel {
         do {
             enrolled = try app.vault.isEnrolled
         } catch let e as HelpfulError {
-            message = e.help
+            say(e.help)
             return
         } catch {
             // A store that cannot answer is not a phone without a home.
-            message = NodeWords.text("That didn't work. Try scanning again.")
+            say(NodeWords.text("That didn't work. Try scanning again."))
             return
         }
         guard enrolled, let home = app.sites.current() else {
-            message = NodeWords.text("That is an assistant's QR code. Connect your box first, then scan it with the iPhone Camera.")
+            say(NodeWords.text("That is an assistant's QR code. Connect your box first, then scan it with the iPhone Camera."))
             return
         }
         app.offer(raw)
         if app.connectHelp == nil {
             app.paired(home.siteId)
         } else {
-            message = NodeWords.text("The assistant's request opens once your home does.")
+            say(NodeWords.text("The assistant's request opens once your home does."))
         }
     }
 
@@ -102,7 +109,7 @@ public final class PairModel {
     }
 
     public func enterCode() {
-        message = nil
+        say(nil)
         stage = .enteringCode
     }
 
@@ -117,7 +124,7 @@ public final class PairModel {
                 password = ""
             }
         }
-        message = nil
+        say(nil)
         do {
             let link: String
             if (try? Enrollment.parse(scanned: code)) != nil {
@@ -134,7 +141,7 @@ public final class PairModel {
             codeBusy = false
             password = ""
             needsPassword = (error as? LocalPairingError) == .password
-            message = (error as? HelpfulError)?.help ?? LocalPairingError.unreachable.help
+            say((error as? HelpfulError)?.help ?? LocalPairingError.unreachable.help)
         }
     }
 
@@ -151,7 +158,7 @@ public final class PairModel {
     /// A picture was read and held no pairing code.
     public func noCodeFound() {
         stage = .intro
-        message = NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR.")
+        say(NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR."))
     }
 
     public func tryDemo() {
@@ -164,10 +171,17 @@ public final class PairModel {
         codeBusy = false
         password = ""
         stage = .intro
-        message = nil
+        say(nil)
     }
 
     public func dismiss() {
         app.recovering = false
+    }
+
+    /// Every sentence goes through here, so the store's offer never
+    /// outlives the sentence it belongs to.
+    private func say(_ text: String?, appBehind behind: Bool = false) {
+        message = text
+        appBehind = behind
     }
 }

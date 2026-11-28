@@ -4,9 +4,11 @@ import energy.ftw.kit.FakePasskeys
 import energy.ftw.kit.VectorFiles
 import energy.ftw.kit.carrier.Rendezvous
 import energy.ftw.kit.checks.IdentityChecks
+import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.runNow
 import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SiteList
+import energy.ftw.shared.Words.Language
 import energy.ftw.wire.support.Base64url
 import energy.ftw.wire.support.bytesFromHex
 import energy.ftw.wire.support.hex
@@ -156,11 +158,26 @@ class EnrollmentTest {
     @Test
     fun versionErrorsNameTheSideThatIsBehind() {
         val url = good.url()
-        val v1 = error(url.replace("#v2.", "#v1."))
-        assertEquals("E_QR_VERSION", v1.code)
-        assertTrue(v1.help.contains("box needs a software update"))
-        val v4 = error(url.replace("#v2.", "#v4."))
-        assertTrue(v4.help.contains("newer version of the app"))
+        AppWords.withLanguage(Language.EN) {
+            val v1 = error(url.replace("#v2.", "#v1."))
+            assertEquals("E_QR_VERSION", v1.code)
+            assertTrue(v1.help.contains("box needs a software update"))
+            // How, on a box of its own and inside Home Assistant.
+            assertTrue(v1.help.contains("On the box's page open More → Version and choose Update FTW, or in Home Assistant open Settings → Updates."))
+            val v4 = error(url.replace("#v2.", "#v4."))
+            assertTrue(v4.help.contains("newer version of the app"))
+        }
+        // The sentences in the app's language.
+        AppWords.withLanguage(Language.SV) {
+            assertEquals(EnrollmentError("E_QR_VERSION", "payload version v1", EnrollmentError.BOX_TOO_OLD), error(url.replace("#v2.", "#v1.")))
+            // Home Assistant speaks Swedish too; the box's page does not.
+            val old = EnrollmentError("E", "", EnrollmentError.BOX_TOO_OLD).help
+            assertTrue("Öppna More → Version på boxens sida och välj \u201DUpdate FTW\u201D" in old, old)
+            assertTrue("öppna Inställningar → Uppdateringar i Home Assistant" in old, old)
+            for (english in listOf(EnrollmentError.BOX_TOO_OLD, EnrollmentError.APP_TOO_OLD, EnrollmentError.WRONG_CODE, EnrollmentError.SCAN_AGAIN)) {
+                assertTrue(EnrollmentError("E", "", english).help != english, "no Swedish for \"$english\"")
+            }
+        }
     }
 
     @Test

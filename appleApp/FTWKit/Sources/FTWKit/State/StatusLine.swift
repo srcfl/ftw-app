@@ -219,6 +219,17 @@ public struct StatusLine: Equatable, Sendable {
 }
 
 extension StatusLine {
+    /// What the control sheet says to try while the line says it cannot
+    /// reach the box and the app has no sentence of its own for why.
+    public static func whatToTry(_ reach: Reach, help: String?) -> [String] {
+        guard reach == .cantReach, help == nil else { return [] }
+        return [
+            NodeWords.text("Check that the box has power."),
+            NodeWords.text("Check the home's internet."),
+            NodeWords.text("The box may be updating. Try again in a few minutes."),
+        ]
+    }
+
     /// The line for a home as the app has it now.
     ///
     /// - online: the phone has a network at all.

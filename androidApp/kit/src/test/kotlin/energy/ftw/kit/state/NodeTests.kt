@@ -473,6 +473,17 @@ class NodeWordsTests {
         }
     }
 
+    /** The box's page is in English, so Swedish keeps its button names and sets them in ” ”. */
+    @Test
+    fun theBoxsButtonsAreQuotedInSwedish() {
+        val buttons = listOf("Show pairing code", "Use a pairing code", "Open in FTW on this phone", "Update FTW", "Save and restart FTW", "Let the FTW app connect to this box")
+        for (sv in NodeWords.sv.values + AppWords.sv.values) {
+            for (button in buttons) {
+                if (button in sv) assertTrue("\u201D$button\u201D" in sv, sv)
+            }
+        }
+    }
+
     @Test
     fun timelineNamesTheReturnedHistoryResolution() {
         AppWords.withLanguage(Language.EN) {
