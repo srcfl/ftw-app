@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 
 // AppModel.swift. Left out, each with the step that brings it:
 // - HomeModels: `access` (AccessModel, A7), `savings` (SavingsModel, A5),
-//   `cars` (CarsModel, A4), `gridToday` (GridTodayShare, A9), `journal`
+//   `gridToday` (GridTodayShare, A9), `journal`
 //   (ControlJournal, which takes FTWKit/Format/ControlJournal.swift, not
 //   ported: the control sheet) and `notify` (NotifyRules, A8). Swift's
 //   `cache: CacheReader?`, the widgets' records the models open on: A9.
@@ -62,6 +62,9 @@ public class HomeModels internal constructor(public val site: SiteModel, scope: 
     public val status: StatusWatch = StatusWatch(site, scope)
     public val charging: ChargingWatch = ChargingWatch(site, scope)
     public val loadpoints: LoadpointsModel = LoadpointsModel(site, scope, charging)
+
+    /** The owner's cars, from a box that keeps them apart from chargers. */
+    public val cars: CarsModel = CarsModel(site, loadpoints, scope)
 
     /** Mode and sources for Now's nodes. */
     public val nodes: NodeModels = NodeModels(site, scope)

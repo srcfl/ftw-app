@@ -2,7 +2,9 @@ package energy.ftw.app.now
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,17 +19,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
@@ -37,12 +45,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import energy.ftw.app.Symbol
 import energy.ftw.charts.FtwFonts
 import energy.ftw.charts.Theme
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.Flow
 import energy.ftw.kit.state.EnergyNode
 import energy.ftw.kit.state.FlowPlan
+import energy.ftw.kit.state.NodeWords
 import energy.ftw.kit.state.NodeReading
 import energy.ftw.kit.state.RingGeometry
 import energy.ftw.shared.PowerFormat
@@ -58,9 +68,20 @@ import kotlin.math.min
  *
  * A reading recomposes the labels whose reading changed and hands the ring
  * its new targets; the ring's frames never come back here.
+ *
+ * The car is a door: a tap opens the car view ([onCar]), with Charge now
+ * at its foot (xorath, 6 Nov 2026), and a long press offers each of
+ * Charge now, Pause and Back to the plan that is not what the charger
+ * does already ([car]). The other nodes open their views with A5.
  */
 @Composable
-internal fun FlowDiagram(readings: List<NodeReading>, readingAt: Double?, modifier: Modifier = Modifier) {
+internal fun FlowDiagram(
+    readings: List<NodeReading>,
+    readingAt: Double?,
+    modifier: Modifier = Modifier,
+    onCar: (() -> Unit)? = null,
+    car: CarActions? = null,
+) {
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
         val width = maxWidth.value.toDouble()
@@ -86,12 +107,64 @@ internal fun FlowDiagram(readings: List<NodeReading>, readingAt: Double?, modifi
                 if (r.node == EnergyNode.HOME) continue
                 key(r.node) {
                     val spot = FlowPlan.spot(r.node, nodes)
-                    NodeLabel(r, spot, ring.labelScale.toFloat(), Modifier.align(spot.alignment()).width(labelWidth.dp))
+                    val place = Modifier.align(spot.alignment()).width(labelWidth.dp)
+                    if (r.node == EnergyNode.CAR && onCar != null) {
+                        CarDoor(onCar, car, place) { NodeLabel(r, spot, ring.labelScale.toFloat(), Modifier.fillMaxWidth()) }
+                    } else {
+                        NodeLabel(r, spot, ring.labelScale.toFloat(), place)
+                    }
                 }
             }
         }
         readings.firstOrNull { it.node == EnergyNode.HOME }?.let { home ->
             HubLabel(home, ring.hub.dp, Modifier.align(Alignment.Center))
+        }
+    }
+}
+
+/**
+ * What a long press on the car can do: each of Charge now, Pause and Back
+ * to the plan that is not what the charger does already. Null when there
+ * is no car plugged in or this phone may not command it.
+ */
+internal class CarActions(
+    val chargeNow: (() -> Unit)?,
+    val pause: (() -> Unit)?,
+    val backToPlan: (() -> Unit)?,
+)
+
+/** The car's corner as a door, with its long-press menu where there is something to offer. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CarDoor(open: () -> Unit, actions: CarActions?, modifier: Modifier, label: @Composable () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box(
+        modifier.testTag("now.ring.car").combinedClickable(
+            role = Role.Button,
+            onClickLabel = NodeWords.text("Car"),
+            onLongClick = if (actions != null) ({ menu = true }) else null,
+            onClick = open,
+        ),
+    ) {
+        label()
+        if (actions != null) {
+            DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = Theme.raised) {
+                for ((title, symbol, run) in listOf(
+                    Triple(NodeWords.text("Charge now"), Symbol.BOLT_FILL, actions.chargeNow),
+                    Triple(NodeWords.text("Pause"), Symbol.PAUSE_FILL, actions.pause),
+                    Triple(NodeWords.text("Back to the plan"), Symbol.PLAN_CLOCK, actions.backToPlan),
+                )) {
+                    if (run == null) continue
+                    DropdownMenuItem(
+                        text = { Text(title, color = Theme.ink) },
+                        leadingIcon = { Icon(symbol.vector, contentDescription = null, tint = Theme.ink, modifier = Modifier.size(18.dp)) },
+                        onClick = {
+                            menu = false
+                            run()
+                        },
+                    )
+                }
+            }
         }
     }
 }

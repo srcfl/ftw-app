@@ -9,6 +9,7 @@ import energy.ftw.kit.carrier.CloudTileStore
 import energy.ftw.kit.carrier.WebSocketFactory
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.Explanation
+import energy.ftw.kit.format.shownName
 import energy.ftw.kit.identity.StepUpOutcome
 import energy.ftw.kit.protocol.CachedSnapshot
 import energy.ftw.kit.protocol.Session
@@ -94,8 +95,8 @@ import kotlin.math.min
  * the chargers' half of `takeCloudCars`, which need `CarEntry`: A9); push tokens and what the notifications read
  * (`PushTokenSource`, `CloudPushSink`, `installPushSink`,
  * `uninstallPushSink`, `registerPush`, `takesAlerts`, `cloudKeys`,
- * `shareCloudHome`, `carButtons`: A8); and the owner's cars by name
- * (`carNames`, `shareCarNames`: A4). The iPhone's logs and signposts are
+ * `shareCloudHome`, `carButtons`, and the `shareCloudHome` in
+ * [shareCarNames]: A8). The iPhone's logs and signposts are
  * gone; the first live reading still marks [ProcessClock].
  */
 public class SiteModel(
@@ -237,6 +238,17 @@ public class SiteModel(
      */
     public var cloudCarList: Stamped<List<Car>>? = null
         internal set
+
+    /** The owner's cars by name, in the box's order, for FTW Cloud's table. */
+    internal var carNames: List<CloudHome.Car> = emptyList()
+        private set
+
+    /** The cars as [CarsModel] last read them, kept by name for FTW Cloud's table and the notifications' buttons (A8). */
+    internal fun shareCarNames(cars: List<Car>) {
+        val names = cars.map { CloudHome.Car("", it.id, it.shownName) }
+        if (names == carNames) return
+        carNames = names
+    }
 
     private var destroyed = false
 
