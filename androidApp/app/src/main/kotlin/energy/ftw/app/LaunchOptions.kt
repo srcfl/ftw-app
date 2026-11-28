@@ -69,6 +69,10 @@ data class LaunchOptions(
      * A release build has no gallery and opens as usual.
      */
     val chartGallery: String? = null,
+    /** As `-FTWSheet control`: the control sheet, open from the start. */
+    val sheet: String? = null,
+    /** As `-FTWPlanStyle lanes`: the plan's look, held there for this launch. */
+    val planStyle: String? = null,
 ) {
     /** Whether to draw dark, given whether the phone is dark now and the look kept on it. */
     fun dark(systemDark: Boolean, kept: Appearance = Appearance.STANDARD): Boolean = (appearance ?: kept).dark(systemDark)
@@ -89,6 +93,8 @@ data class LaunchOptions(
         const val DEMO_CAR: String = "demoCar"
         const val DEMO_CARS: String = "demoCars"
         const val CHART_GALLERY: String = "chartGallery"
+        const val SHEET: String = "sheet"
+        const val PLAN_STYLE: String = "planStyle"
 
         /**
          * The options from a launch's extras, each read through [extra] as
@@ -112,6 +118,8 @@ data class LaunchOptions(
             demoCar = (extra(DEMO_CAR) as? String)?.trim(),
             demoCars = (extra(DEMO_CARS) as? String)?.trim(),
             chartGallery = text(extra(CHART_GALLERY)),
+            sheet = text(extra(SHEET)),
+            planStyle = text(extra(PLAN_STYLE)),
         )
 
         private fun text(v: Any?): String? = (v as? String)?.trim()?.lowercase()
@@ -146,6 +154,11 @@ internal class Launch(options: LaunchOptions, defaults: Defaults) {
     private var start: HomeStart? = HomeRoute.initial(options)
     private var openVersion = options.openVersion
 
+    init {
+        LaunchSheet.pending = options.sheet
+        LaunchSheet.planStyle = options.planStyle
+    }
+
     /** Where the first home opens; every later one opens on Now. */
     fun takeStart(): HomeStart = start?.also { start = null } ?: HomeStart(HomeTab.NOW, emptyList())
 
@@ -158,4 +171,19 @@ internal class Launch(options: LaunchOptions, defaults: Defaults) {
         /** The process's one, made by the first activity from its launch. */
         fun once(options: LaunchOptions, defaults: Defaults): Launch = made ?: Launch(options, defaults).also { made = it }
     }
+}
+
+/**
+ * What a launch asked to show over its first screen: a sheet by name, and
+ * the plan's look. Read once, as the iPhone reads `-FTWSheet`.
+ */
+internal object LaunchSheet {
+    var pending: String? = null
+    var planStyle: String? = null
+
+    /** Whether the launch asked for [name]; true once at most. */
+    fun take(name: String): Boolean = (pending == name).also { if (it) pending = null }
+
+    /** The plan's look the launch asked for, once: after it, the viewer's own choice holds. */
+    fun takePlanStyle(): String? = planStyle.also { planStyle = null }
 }

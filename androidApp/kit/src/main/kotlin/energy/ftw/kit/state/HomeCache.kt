@@ -1,5 +1,6 @@
 package energy.ftw.kit.state
 
+import energy.ftw.kit.protocol.Plan
 import energy.ftw.kit.protocol.SessionState
 import energy.ftw.kit.support.JsonShape
 import energy.ftw.kit.support.bool
@@ -35,9 +36,7 @@ import kotlinx.serialization.json.put
  * in the files the widgets read; removing the phone erases them with the
  * rest.
  *
- * Stored as the JSON Swift's `Codable` writes for it. Left out until their
- * types are ported, each with the model that fills it: `plan` and
- * `forecast` (`PlanModel`, A6). A file with those keys reads without them.
+ * Stored as the JSON Swift's `Codable` writes for it.
  */
 public data class HomeCache(
     val siteId: String,
@@ -53,6 +52,10 @@ public data class HomeCache(
     val cars: Stamped<List<Car>>? = null,
     /** The nodes Now drew, in its order. */
     val nodes: List<EnergyNode>? = null,
+    /** The plan, which [PlanModel] keeps. */
+    val plan: Stamped<Plan>? = null,
+    /** The planner's forecast, which [PlanModel] keeps. */
+    val forecast: Stamped<List<PlanModel.Forecast>>? = null,
 ) {
     /**
      * What the box said at hello. Applied at start without `heardFromBox`:
@@ -119,7 +122,10 @@ public data class HomeCache(
      * As a later launch reads it: every stamp from the cache. Two files
      * that read back the same say the same thing.
      */
-    internal val asRead: HomeCache get() = copy(prefs = prefs?.cached, prices = prices?.cached, chargers = chargers?.cached, cars = cars?.cached)
+    internal val asRead: HomeCache get() = copy(
+        prefs = prefs?.cached, prices = prices?.cached, chargers = chargers?.cached, cars = cars?.cached,
+        plan = plan?.cached, forecast = forecast?.cached,
+    )
 
     internal val json: JsonElement
         get() = buildJsonObject {
@@ -131,6 +137,8 @@ public data class HomeCache(
             chargers?.let { put("chargers", it.json { c -> c.json }) }
             cars?.let { put("cars", it.json { list -> JsonArray(list.map(::carJson)) }) }
             nodes?.let { n -> put("nodes", JsonArray(n.map { JsonPrimitive(it.raw) })) }
+            plan?.let { put("plan", it.json(Plan::json)) }
+            forecast?.let { put("forecast", it.json { f -> JsonArray(f.map(PlanModel.Forecast::json)) }) }
         }
 
     public companion object {
@@ -151,6 +159,10 @@ public data class HomeCache(
                 cars = m.present("cars")?.let { Stamped.decode(it) { v -> (v as? JsonArray ?: throw JsonShape("cars is not an array")).map(::decodeCar) } },
                 nodes = m.optArray("nodes")?.texts("nodes")?.map { raw ->
                     EnergyNode.entries.firstOrNull { it.raw == raw } ?: throw JsonShape("$raw is not a node")
+                },
+                plan = m.present("plan")?.let { Stamped.decode(it, Plan::decode) },
+                forecast = m.present("forecast")?.let {
+                    Stamped.decode(it) { v -> (v as? JsonArray ?: throw JsonShape("the forecast is not a list")).map(PlanModel.Forecast::decode) }
                 },
             )
         } catch (_: JsonShape) {

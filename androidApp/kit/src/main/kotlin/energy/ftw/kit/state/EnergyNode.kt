@@ -187,15 +187,22 @@ public fun SiteModel.freshness(fid: Int): NodeFreshness {
  * owner's.
  *
  * Left out, each with the step that brings it: the live trace (`live`,
- * `LiveTrace`), history (`history`, `HistoryModel`) and the car's energy
- * (`carEnergy`, `CarEnergyModel`): A5. The plan (`plan`, `PlanModel`),
- * and with it the hooks a change of mode sets into it, `mode.applied`
- * (`plan.follow`) and `mode.willSend` (`plan.expectChange`): A6. The plan
- * as Now draws it and the plan widget reads it (`planShare`,
- * `PlanShare`): A9. Swift's `loadpoints`, `prices` and `cache` reach
- * `planShare` alone, so they are left out with it.
+ * `LiveTrace`), history (`history`, `HistoryModel`), History's Week and
+ * Month (`periods`, `PeriodEnergyModel`) and the car's energy
+ * (`carEnergy`, `CarEnergyModel`): A5. Swift's `cache`, the widgets'
+ * records [planShare] opens on: A9.
  */
-public class NodeModels(site: SiteModel, scope: CoroutineScope) {
+public class NodeModels(site: SiteModel, loadpoints: LoadpointsModel, prices: PriceModel, scope: CoroutineScope) {
+    public val plan: PlanModel = PlanModel(site, scope)
     public val mode: ModeModel = ModeModel(site, scope)
     public val sources: SourcesModel = SourcesModel(site, scope)
+
+    /** The plan as Now draws it, and as the plan widget will read it. */
+    public val planShare: PlanShare = PlanShare(site, plan, loadpoints, prices)
+
+    init {
+        // A change the box applied is followed by its new plan.
+        mode.applied = { plan.follow() }
+        mode.willSend = { plan.expectChange() }
+    }
 }

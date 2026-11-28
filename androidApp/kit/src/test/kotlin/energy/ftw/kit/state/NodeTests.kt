@@ -7,11 +7,16 @@ import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.CarTextTests
 import energy.ftw.kit.format.EVText.Outcome.Mark
 import energy.ftw.kit.format.EVText.Outcome.Tone
+import energy.ftw.kit.carrier.Rig
+import energy.ftw.kit.protocol.Plan
+import energy.ftw.kit.protocol.PlanSlot
 import energy.ftw.kit.protocol.Session
 import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.support.ManualScheduler
 import energy.ftw.kit.task
 import energy.ftw.shared.CarrierKind
+import energy.ftw.shared.PlanEntry
+import energy.ftw.shared.PlanSaving
 import energy.ftw.shared.SourceState
 import energy.ftw.shared.Words.Language
 import energy.ftw.shared.parseJson
@@ -36,8 +41,7 @@ import kotlin.test.assertTrue
 // `LiveTrace`, A5), `NodeFreshnessTests` (in NodeFreshnessTests.kt),
 // `HistoryGeometryTests`, `HistoryPlotTests`, `HistoryGapTests`,
 // `OpenStepTests`, `ReadoutTests` and `HistoryWireTests` (history, A5),
-// `PlanTests` and `PlanShareTests` (the plan, A6, and the widgets' plan
-// record, A9), all of `HomeTabTests` but `theTabsInBothLanguages`
+// `PlanShareTests` (the widgets' plan record, A9), all of `HomeTabTests` but `theTabsInBothLanguages`
 // (`TimelineLabel`, `DayWords`, `HistoryModel`: A5; `CarText.goalPct`: A4) and
 // `NodeWordsTests.timelineNamesTheReturnedHistoryResolution` (A5).
 
@@ -180,11 +184,35 @@ class ModeTests {
     /**
      * A change of the person's own sets the new plan beside the one
      * before it, until the next plan; the stops of the style's scale sit
-     * at even steps. Left out (A6): the first half, the plan set beside
-     * the one before it, which needs the plan model.
+     * at even steps.
      */
     @Test
-    fun aChangeShowsWhatThePlanMoved() {
+    fun aChangeShowsWhatThePlanMoved() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = DemoRig(this)
+            rig.app.startDemo()
+            val home = assertNotNull(rig.app.home)
+            val mode = home.nodes.mode
+            val plan = home.nodes.plan
+            mode.activate()
+            plan.activate()
+            rig.run(1_500.0)
+            val before = assertNotNull(plan.plan)
+            assertNull(plan.move)
+            val change = task { mode.setStyle(ModeModel.styles[0]) }
+            rig.run(2_000.0)
+            change.value
+            rig.run(8_000.0)
+            val move = assertNotNull(plan.move)
+            assertEquals(before, move.before)
+            assertTrue(plan.plan?.rev != before.rev)
+            // Asked again past the hold, the box's next plan is its own.
+            rig.run(PlanModel.MOVE_HOLD_MS + 1_000)
+            mode.deactivate()
+            plan.follow()
+            rig.run(1_000.0)
+            assertTrue(plan.move == null || plan.move == move)
+        }
         assertTrue(ModeModel.stop(0.0) == 0 && ModeModel.stop(1.0) == 4)
         assertTrue(ModeModel.stop(0.6) == 2 && ModeModel.stop(0.63) == 3)
         assertTrue(ModeModel.stop(-1.0) == 0 && ModeModel.stop(Double.NaN) == 2)
@@ -386,6 +414,18 @@ class NodeWordsTests {
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/PairModel.kt",
             "androidApp/app/src/main/kotlin/energy/ftw/app/PairView.kt",
             "androidApp/app/src/main/kotlin/energy/ftw/app/RootView.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/PlanModel.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/PlanShare.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/GridPhases.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/PlanView.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/PlanStrip.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/ModeSheet.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/StyleScale.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/ReceiptView.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/ControlSheet.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/GridPhasesRow.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/now/NowScreen.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/now/StatusLineView.kt",
         )
         val pattern = Regex("""(?:\bL|NodeWords\.(?:text|format)|AppWords\.(?:text|format))\("((?:[^"\\]|\\.)*)"""")
         val english = mutableSetOf<String>()
@@ -401,6 +441,7 @@ class NodeWordsTests {
         english += ModeWords.names.values
         english += ModeWords.helps.values
         english += ModeModel.styles.flatMap { listOf(it.name, it.help) }
+        english += PlanText.reasons.values
         for (word in english.sorted()) {
             assertTrue(NodeWords.sv[word] != null || AppWords.sv[word] != null, "no Swedish for \"$word\"")
         }
@@ -439,6 +480,88 @@ class HomeTabTests {
         AppWords.withLanguage(Language.SV) {
             assertEquals(listOf("Nu", "Plan", "Historik", "Inställningar"), HomeTab.entries.map { it.title })
             assertTrue(EnergyNode.HOME.title != HomeTab.HOME.title)
+        }
+    }
+}
+
+/** The plan: what it saves, how it arrives, its level and its sentences. */
+class PlanTests {
+    /**
+     * What the plan saves comes from the planner's own document: its cost,
+     * the no-battery baseline, and the levels at either end.
+     */
+    @Test
+    fun theSavingComesFromThePlannersDocument() {
+        val plan = parseJson("""{"total_cost_ore": 4350, "initial_soc": 1, "baselines": {"no_battery_ore": 7168},
+            "actions": [{"slot_start_ms": 1000, "slot_len_min": 15, "soc": 0.98}]}""")
+        assertEquals(PlanSaving(costMinor = 4350.0, noBatteryMinor = 7168.0, startLevel = 1.0, endLevel = 0.98, endMs = 901_000.0), PlanModel.saving(plan))
+        // A plan without a baseline says nothing.
+        assertNull(PlanModel.saving(parseJson("""{"total_cost_ore": 4350, "initial_soc": 1}""")))
+    }
+
+    @Test
+    fun thePlanArrivesAndLandsOnTheSession() = runTest {
+        val rig = Rig(this)
+        rig.run(500.0)
+        val task = task { rig.session.plan() }
+        rig.run(500.0)
+        val plan = task.value
+        assertFalse(plan.stale)
+        assertTrue(plan.slots.size > 40)
+        assertTrue((plan.slots.firstOrNull()?.startMs ?: Double.POSITIVE_INFINITY) <= rig.scheduler.nowMs)
+        assertTrue(plan.slots.all { it.priceMinor != null && PlanText.reasons[it.reason] != null })
+        // The box says where each slot leaves the battery, in thousandths.
+        assertTrue(plan.slots.all { (it.socPermille ?: -1.0) >= 0 && (it.socPermille ?: 2_000.0) <= 1_000 })
+        assertEquals(plan, rig.session.state.plan)
+    }
+
+    /**
+     * The level travels on the wire when the box sends it, and stays null
+     * from a box that does not.
+     */
+    @Test
+    fun theLevelRoundTripsOnTheWire() {
+        val slot = PlanSlot(startMs = 1_000.0, durationMs = 900_000.0, batteryW = -1_200.0, gridW = 0.0, priceMinor = 160.0, reason = "expensive_import", socPermille = 624.0)
+        val plan = Plan(
+            rev = 3uL, uptimeMs = 0.0,
+            slots = listOf(slot, PlanSlot(startMs = 901_000.0, durationMs = 900_000.0, batteryW = 0.0, gridW = 300.0, priceMinor = 90.0, reason = "idle")),
+            stale = false, ceilingW = null,
+        )
+        val back = Plan.from(plan.wire)
+        assertEquals(624.0, back.slots[0].socPermille)
+        assertNull(back.slots[1].socPermille)
+    }
+
+    /**
+     * The plan's entry takes the level from the wire, and from the
+     * planner's own document for a box that sends none on its plan.
+     */
+    @Test
+    fun theEntryTakesTheLevelFromTheWireOrThePlanner() {
+        val a = PlanSlot(startMs = 0.0, durationMs = 900_000.0, batteryW = -1_200.0, gridW = 0.0, priceMinor = 160.0, reason = "expensive_import", socPermille = 624.0)
+        val b = PlanSlot(startMs = 900_000.0, durationMs = 900_000.0, batteryW = -1_200.0, gridW = 0.0, priceMinor = 160.0, reason = "expensive_import")
+        val plan = Plan(rev = 1uL, uptimeMs = 0.0, slots = listOf(a, b), stale = false, ceilingW = null)
+        val entry = PlanEntry.live(plan = plan, points = emptyList(), windows = emptyMap(), prices = null, levels = listOf(PlanLevel(startMs = 900_000.0, endMs = 1_800_000.0, pct = 58.0)))
+        assertEquals(listOf(62.4, 58.0), entry.battery?.map { it.levelPct })
+        assertEquals(listOf(62.4, null), PlanEntry.live(plan = plan, points = emptyList(), windows = emptyMap(), prices = null).battery?.map { it.levelPct })
+    }
+
+    @Test
+    fun theBatteryInOneSentence() {
+        val h = 3_600_000.0
+        val t = 1_791_799_200_000.0
+        val slots = listOf(
+            PlanSlot(startMs = t, durationMs = h, batteryW = 2_500.0, gridW = 3_000.0, priceMinor = 30.0, reason = "cheap_import"),
+            PlanSlot(startMs = t + h, durationMs = h, batteryW = 2_000.0, gridW = 2_400.0, priceMinor = 32.0, reason = "cheap_import"),
+            PlanSlot(startMs = t + 2 * h, durationMs = h, batteryW = -1_800.0, gridW = 0.0, priceMinor = 160.0, reason = "expensive_import"),
+        )
+        AppWords.withLanguage(Language.EN) {
+            assertEquals("Charges at up to 2.5\u00A0kW until 12:00, power costs less. Then discharges, power costs more.", PlanText.battery(slots, stale = false, nowMs = t, zone = CarTextTests.utc))
+            assertTrue(PlanText.battery(slots, stale = true, nowMs = t, zone = CarTextTests.utc).startsWith("Your box couldn't plan ahead"))
+            assertEquals("Expects to buy 5.4\u00A0kWh over the next 12 hours.", PlanText.grid(slots, stale = false))
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals("Laddar med upp till 2,5\u00A0kW till 12:00, elen kostar mindre. Sedan laddar batteriet ur, elen kostar mer.", PlanText.battery(slots, stale = false, nowMs = t, zone = CarTextTests.utc))
         }
     }
 }

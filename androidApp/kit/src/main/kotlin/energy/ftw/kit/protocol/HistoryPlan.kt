@@ -1,7 +1,21 @@
 package energy.ftw.kit.protocol
 
 import energy.ftw.kit.format.Loadpoint
+import energy.ftw.kit.support.JsonShape
+import energy.ftw.kit.support.bool
+import energy.ftw.kit.support.optArray
+import energy.ftw.kit.support.optDouble
+import energy.ftw.kit.support.optLong
+import energy.ftw.kit.support.optString
+import energy.ftw.kit.support.present
+import energy.ftw.kit.support.string
+import energy.ftw.kit.support.uLong
 import energy.ftw.wire.protocol.Cbor
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 // The plan as the box sends it: `plan.get` and its `plan`. Shapes from
 // ftw-webapp docs/protocol.md and the box's go/protocol/messages.go. History
@@ -33,7 +47,37 @@ public data class PlanSlot(
     val id: Double get() = startMs
 
     val endMs: Double get() = startMs + durationMs
+
+    /** As JSONEncoder writes the Swift value, for the home's file: a nil optional left out. */
+    internal val json: JsonElement
+        get() = buildJsonObject {
+            put("startMs", startMs)
+            put("durationMs", durationMs)
+            put("batteryW", batteryW)
+            put("gridW", gridW)
+            priceMinor?.let { put("priceMinor", it) }
+            put("reason", reason)
+            socPermille?.let { put("socPermille", it) }
+        }
+
+    internal companion object {
+        /** The slot, or [JsonShape] for anything JSONDecoder would refuse. */
+        fun decode(e: JsonElement): PlanSlot {
+            val m = e as? JsonObject ?: throw JsonShape("a slot is not an object")
+            return PlanSlot(
+                startMs = m.need("startMs"),
+                durationMs = m.need("durationMs"),
+                batteryW = m.need("batteryW"),
+                gridW = m.need("gridW"),
+                priceMinor = m.optDouble("priceMinor"),
+                reason = m.string("reason"),
+                socPermille = m.optDouble("socPermille"),
+            )
+        }
+    }
 }
+
+private fun JsonObject.need(key: String): Double = optDouble(key) ?: throw JsonShape("$key is missing")
 
 /**
  * What the box means to do, slot by slot. Intent, not prophecy: the box
@@ -69,7 +113,31 @@ public data class Plan(
             },
         )
 
+    /** As JSONEncoder writes the Swift value, for the home's file: a nil optional left out. */
+    internal val json: JsonElement
+        get() = buildJsonObject {
+            put("rev", rev.toLong())
+            put("uptimeMs", uptimeMs)
+            put("slots", JsonArray(slots.map { it.json }))
+            put("stale", stale)
+            ceilingW?.let { put("ceilingW", it) }
+            chargers?.let { c -> put("chargers", JsonArray(c.map { it.json })) }
+        }
+
     public companion object {
+        /** The plan from the home's file, or [JsonShape] for anything JSONDecoder would refuse. */
+        internal fun decode(e: JsonElement): Plan {
+            val m = e as? JsonObject ?: throw JsonShape("the plan is not an object")
+            return Plan(
+                rev = m.uLong("rev"),
+                uptimeMs = m.need("uptimeMs"),
+                slots = (m.optArray("slots") ?: throw JsonShape("slots is missing")).map(PlanSlot::decode),
+                stale = m.bool("stale"),
+                ceilingW = m.optDouble("ceilingW"),
+                chargers = m.optArray("chargers")?.map(PlanCharger::decode),
+            )
+        }
+
         /** `plan` from the wire. A slot without a start is dropped. */
         public fun from(c: Cbor): Plan = Plan(
             rev = maxOf(0L, c["rev"]?.int64 ?: 0L).toULong(),
@@ -159,7 +227,41 @@ public data class PlanCharger(
             },
         )
 
+    /** As JSONEncoder writes the Swift value, for the home's file: a nil optional left out. */
+    internal val json: JsonElement
+        get() = buildJsonObject {
+            put("id", id)
+            carId?.let { put("carId", it) }
+            put("pluggedIn", pluggedIn)
+            put("pending", pending)
+            put("outdated", outdated)
+            put("gridDeferred", gridDeferred)
+            goalRev?.let { put("goalRev", it.toLong()) }
+            put("windows", JsonArray(windows.map { it.json }))
+            put("totalWh", totalWh)
+            shortfallWh?.let { put("shortfallWh", it) }
+        }
+
     public companion object {
+        /** A charger from the home's file, or [JsonShape] for anything JSONDecoder would refuse. */
+        internal fun decode(e: JsonElement): PlanCharger {
+            val m = e as? JsonObject ?: throw JsonShape("a charger's plan is not an object")
+            val rev = m.present("goalRev")?.let { m.optLong("goalRev") ?: throw JsonShape("goalRev is not a whole number") }
+            if (rev != null && rev !in 0..UInt.MAX_VALUE.toLong()) throw JsonShape("goalRev is past a UInt32")
+            return PlanCharger(
+                id = m.string("id"),
+                carId = m.optString("carId"),
+                pluggedIn = m.bool("pluggedIn"),
+                pending = m.bool("pending"),
+                outdated = m.bool("outdated"),
+                gridDeferred = m.bool("gridDeferred"),
+                goalRev = rev?.toUInt(),
+                windows = (m.optArray("windows") ?: throw JsonShape("windows is missing")).map(Loadpoint.Window::decode),
+                totalWh = m.need("totalWh"),
+                shortfallWh = m.optDouble("shortfallWh"),
+            )
+        }
+
         /** One charger from the wire, or null without an id. A window that ends before it starts, or holds negative energy, is dropped. */
         public fun from(c: Cbor): PlanCharger? {
             val id = c["id"]?.string ?: return null
