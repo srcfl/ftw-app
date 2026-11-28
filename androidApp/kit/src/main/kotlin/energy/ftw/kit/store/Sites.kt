@@ -143,20 +143,24 @@ public class SiteList(private val store: SecureStore) {
      */
     @Throws(SecureStoreUnavailable::class)
     public fun put(site: StoredSite) {
-        val existing = StoredSite.decodeList(store.read(SITES_KEY)) ?: emptyList()
-        val rows = existing.filter { it.siteId != site.siteId } + site
+        val rows = held().filter { it.siteId != site.siteId } + site
         store.writeJson(SITES_KEY, JsonArray(rows.map { it.json }))
     }
 
     /**
      * Changes one home, if it is here. Swift's closure changes the row in
-     * place; here it returns the new row. Throws as [put].
+     * place; here it returns the new row. Throws as [put], so a store that
+     * cannot answer never passes for a home that is not here (iPhone pull
+     * request 190).
      */
     @Throws(SecureStoreUnavailable::class)
     public fun update(siteId: String, change: (StoredSite) -> StoredSite) {
-        val row = get(siteId) ?: return
+        val row = held().firstOrNull { it.siteId == siteId } ?: return
         put(change(row))
     }
+
+    /** The homes as the store holds them; [SecureStoreUnavailable] when it cannot answer. */
+    private fun held(): List<StoredSite> = StoredSite.decodeList(store.read(SITES_KEY)) ?: emptyList()
 
     /**
      * The home the app opens: the pointer, else the first row. A pointer

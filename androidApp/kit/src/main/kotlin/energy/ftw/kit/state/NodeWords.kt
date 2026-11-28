@@ -143,6 +143,15 @@ public object NodeWords {
             "Kunde inte nå boxen. Anslut till hemmets wifi, kontrollera adressen och pausa eventuell VPN i telefonen.",
         "Could not pair with a code. Update the box, make a new code and try again, or use a picture of its QR." to
             "Kunde inte parkoppla med kod. Uppdatera boxen, skapa en ny kod och försök igen, eller använd en bild av QR-koden.",
+        // PairModel. The iPhone's assistant sentence names the iPhone
+        // Camera; on Android it names the phone's camera.
+        "That link is not an FTW pairing code." to "Länken är ingen FTW-kod för parkoppling.",
+        "That didn't work. Try scanning again." to "Det gick inte. Försök skanna igen.",
+        "There is no FTW pairing code in that picture. Try a closer screenshot of the QR." to
+            "Bilden har ingen FTW-kod för parkoppling. Prova en närmare skärmbild av QR-koden.",
+        "That is an assistant's QR code. Connect your box first, then scan it with the phone's camera." to
+            "Det är en assistents QR-kod. Anslut boxen först och skanna den sedan med telefonens kamera.",
+        "The assistant's request opens once your home does." to "Assistentens begäran öppnas när ditt hem öppnas.",
         // The price model's days behind
         "Your box can't send its prices right now. Still trying." to "Boxen kan inte skicka sina priser just nu. Försöker igen.",
         "No prices yet. Your box is out of reach." to "Inga priser än. Boxen är inte nåbar.",

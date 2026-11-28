@@ -138,16 +138,22 @@ public class SignedFor(boxKey: ByteArray, public val deviceID: String) {
 }
 
 /**
- * Something that signs approvals: the phone's Keystore key behind
- * biometrics in the app, a software key in tests. [sign] returns r ‖ s and
- * hashes the bytes itself. The Android side unlocks the key (a
- * `BiometricPrompt` with a `CryptoObject`) before it calls [sign].
+ * Something that signs approvals: the phone's Keystore key behind a
+ * fingerprint or face in the app, a software key in tests. [sign] returns
+ * r ‖ s and hashes the bytes itself.
+ *
+ * Swift's `sign` is synchronous, because one Face ID evaluated before it
+ * covers every signature of an approval. Android's key asks for the
+ * biometric on every use (a `BiometricPrompt` with a `CryptoObject` over
+ * that one signature), so here [sign] suspends while the sheet is up.
+ * Every caller on iPhone signs inside an `async` function, so the access
+ * model's port keeps its shape.
  */
 public interface ApprovalSigner {
     /** SEC1 uncompressed, 65 bytes. */
     public val publicKey: ByteArray
 
-    public fun sign(message: ByteArray): ByteArray
+    public suspend fun sign(message: ByteArray): ByteArray
 }
 
 /**
@@ -166,7 +172,14 @@ public class SoftwareSigner(raw: ByteArray) : ApprovalSigner {
     /** The private scalar, for a store that keeps a software key. */
     public val rawKey: ByteArray get() = scalar.copyOf()
 
-    override fun sign(message: ByteArray): ByteArray = key.sign(message)
+    override suspend fun sign(message: ByteArray): ByteArray = signNow(message)
+
+    /**
+     * The same signature without suspending, for the simulated box and
+     * FTW Cloud, which sign as they build a message. Only a key in memory
+     * can.
+     */
+    public fun signNow(message: ByteArray): ByteArray = key.sign(message)
 
     override fun toString(): String = "SoftwareSigner($key)"
 

@@ -6,16 +6,23 @@ import energy.ftw.kit.HttpRequest
 import energy.ftw.kit.HttpSend
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.runNow
+import energy.ftw.kit.state.PairModel
+import energy.ftw.kit.state.ShellTests
+import energy.ftw.kit.task
+import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.Words
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import java.io.IOException
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.ProxySelector
@@ -25,15 +32,14 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * LocalPairingTests.swift's own suite. LocalPairingFlowTests drives
- * PairModel and the simulated world, neither of them ported yet.
- */
+/** LocalPairingTests.swift's own suite. */
 class LocalPairingTest {
     private fun error(block: () -> Unit): LocalPairingError = assertFailsWith<LocalPairingException> { block() }.error
 
@@ -229,7 +235,72 @@ class LocalPairingTest {
         }
     }
 
+    /**
+     * Not in Swift's tests: the app allows cleartext so the short code can
+     * reach the box, and this is the one sender that may use it. Plain
+     * HTTP goes only to a host the pairing guard calls local; FTW Cloud's
+     * lookup and anything else go over HTTPS.
+     */
+    @Test
+    fun plainHttpGoesOnlyToTheHomeNetwork() {
+        for (url in listOf("http://example.com/x", "http://8.8.8.8/", "http://[2606:4700::1111]/", "http://cloud.ftw.energy/v1/offer")) {
+            val e = assertFailsWith<IOException> { runBlocking { LocalPairing.request(HttpRequest(url, timeoutMs = 1_000)) } }
+            assertTrue("home network" in (e.message ?: ""), url)
+        }
+    }
+
+    /**
+     * Not in Swift, and the iPhone lacks the check: a home-network name
+     * that answers with an address off the home network gets nothing, not
+     * the code and not the house password. Every address must be local,
+     * and the connection goes to the one that was checked.
+     */
+    @Test
+    fun aLocalNameThatAnswersWithAPublicAddressGetsNothing() = withServer { base ->
+        val port = base.substringAfterLast(':').toInt()
+        val asked = mutableListOf<String>()
+        fun answering(vararg addresses: InetAddress) = LocalPairing.Resolver { host -> asked += host; addresses.toList() }
+
+        // A .local name pointed at the internet: the unreachable sentence,
+        // and nothing reached the box's port.
+        val public = LocalPairing(HttpSend { LocalPairing.request(it, answering(InetAddress.getByName("93.184.216.34"))) })
+        assertEquals(LocalPairingError.UNREACHABLE, assertFailsWith<LocalPairingException> { public.redeem("ftw.local:$port", "K7M2-9QRT", "house-secret") }.error)
+        assertEquals(listOf("ftw.local"), asked)
+        // One public address among local ones is enough to refuse; the
+        // local one here is the test box, which hears nothing.
+        val mixed = LocalPairing.Resolver { listOf(InetAddress.getByName("127.0.0.1"), InetAddress.getByName("8.8.8.8")) }
+        for (resolver in listOf(mixed, answering(mapped(8, 8, 8, 8)), answering(InetAddress.getByName("2606:4700::1111")))) {
+            val e = assertFailsWith<IOException> { LocalPairing.request(HttpRequest("http://box.home.arpa:$port/big", timeoutMs = 5_000), resolver) }
+            assertTrue("home network" in (e.message ?: ""))
+        }
+        assertEquals(0, hits.get())
+        // A local name that answers locally goes to the address it answered.
+        assertEquals(200, LocalPairing.request(HttpRequest("http://box.local:$port/big", timeoutMs = 5_000), answering(InetAddress.getByName("127.0.0.1"))).status)
+        assertEquals(1, hits.get())
+    }
+
+    /** Not in Swift: the address ranges, as bytes, IPv4-mapped IPv6 by its IPv4 half. */
+    @Test
+    fun onlyAHomeNetworkAddressIsLocal() {
+        for (text in listOf("10.0.0.1", "127.0.0.1", "172.16.0.1", "172.31.255.254", "192.168.1.40", "169.254.3.4", "::1", "fd00::1", "fc00::1", "fe80::1")) {
+            assertTrue(LocalPairing.localAddress(InetAddress.getByName(text).address), text)
+        }
+        assertTrue(LocalPairing.localAddress(mapped(192, 168, 1, 40).address))
+        for (text in listOf("8.8.8.8", "172.32.0.1", "11.0.0.1", "100.64.0.1", "2606:4700::1111", "fec0::1", "::")) {
+            assertFalse(LocalPairing.localAddress(InetAddress.getByName(text).address), text)
+        }
+        assertFalse(LocalPairing.localAddress(mapped(8, 8, 8, 8).address))
+        assertFalse(LocalPairing.localAddress(ByteArray(5)))
+    }
+
+    /** `::ffff:a.b.c.d` kept as IPv6, as a resolver may hand it over; the JDK would turn the text into IPv4. */
+    private fun mapped(a: Int, b: Int, c: Int, d: Int): InetAddress =
+        Inet6Address.getByAddress(null, ByteArray(10) + byteArrayOf(-1, -1, a.toByte(), b.toByte(), c.toByte(), d.toByte()), null)
+
     private fun elapsedMs(since: Long): Long = (System.nanoTime() - since) / 1_000_000
+
+    /** Requests the test box has answered. */
+    private val hits = java.util.concurrent.atomic.AtomicInteger()
 
     /** A box on 127.0.0.1: a redirect, a long body, and one that never answers until the test ends. */
     private fun withServer(block: suspend kotlinx.coroutines.CoroutineScope.(String) -> Unit) {
@@ -242,6 +313,7 @@ class LocalPairingTest {
             ex.close()
         }
         server.createContext("/big") { ex ->
+            hits.incrementAndGet()
             val body = ByteArray(100_000) { 'x'.code.toByte() }
             ex.sendResponseHeaders(200, body.size.toLong())
             ex.responseBody.use { it.write(body) }
@@ -257,5 +329,41 @@ class LocalPairingTest {
             release.countDown()
             server.stop(0)
         }
+    }
+}
+
+/** LocalPairingTests.swift's second suite: a typed code through PairModel to a home that streams. */
+class LocalPairingFlowTests {
+    @Test
+    fun aNewPhoneOpensItsHomeFromATypedCode() = runTest {
+        val world = ShellTests.World(this)
+        val app = world.app()
+        val model = PairModel(app)
+        val link = world.pairingURL
+        val client = LocalPairing { HttpReply(200, """{"url":"$link"}""".encodeToByteArray()) }
+        model.enterCode()
+        model.code = "K7M2-9QRT"
+        val t = task { model.connectCode(client) }
+        world.run(1_000.0)
+        t.value
+        assertEquals(SessionPhase.STREAMING, app.site?.session?.phase)
+        assertContentEquals(world.endpoint.staticKey.publicKey, app.sites.current()?.boxStaticKey)
+        assertNull(model.message)
+    }
+
+    @Test
+    fun aFailedCodeKeepsTheFormAndNeverStoresAHome() = runTest {
+        val world = ShellTests.World(this)
+        val app = world.app()
+        val model = PairModel(app)
+        model.enterCode()
+        model.code = "K7M2-9QRT"
+        val client = LocalPairing { HttpReply(401, ByteArray(0)) }
+        model.connectCode(client)
+        assertTrue(model.stage == PairModel.Stage.ENTERING_CODE && model.needsPassword)
+        assertTrue(!model.codeBusy && app.sites.all().isEmpty())
+        model.password = "house-secret"
+        model.cancel()
+        assertTrue(model.password.isEmpty() && model.stage == PairModel.Stage.INTRO)
     }
 }

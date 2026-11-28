@@ -15,6 +15,12 @@ uiautomator = "2.4.1"
 androidxTestRunner = "1.7.0"
 kotlinxSerialization = "1.13.0"
 kotlinxCoroutines = "1.11.0"
+# A3: passkeys through Credential Manager, newest stable on 18 November
+# 2026 (developer.android.com/jetpack/androidx/releases/credentials), and
+# FTW Cloud's WebSocket over OkHttp, newest stable 5.x on Maven Central.
+credentials = "1.6.0"
+okhttp = "5.5.1"
+androidxTestCore = "1.7.0"
 
 [libraries]
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -31,6 +37,13 @@ androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestJunit" }
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
+androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+# Android 13 reaches Google Password Manager through Play services; from
+# Android 14 the platform's own Credential Manager answers.
+androidx-credentials-play-services = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
+androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
 # Reads the shared vector files in tests; later ports use its JsonElement.
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 # :kit's models run on one thread the app hands them; tests pass a test dispatcher.

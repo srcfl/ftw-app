@@ -3,8 +3,8 @@ package energy.ftw.kit.identity
 import energy.ftw.kit.format.AppWords
 import energy.ftw.shared.Words
 
-// CloudGrant.swift: only `CloudWords`, with the one sentence a ported
-// model says (`AppModel.pauseCloud`). Left out until FTW Cloud's consent
+// CloudGrant.swift: only `CloudWords`, with the two sentences a ported
+// model says (`AppModel.pauseCloud` and a choice not kept). Left out until FTW Cloud's consent
 // and its row in About are ported (A7): `CloudConsent`, its `Audience`
 // and `Keys`, and the rest of the Swedish table, whose sentences belong
 // to those screens.
@@ -30,5 +30,6 @@ public object CloudWords {
     internal val sv: Map<String, String> = mapOf(
         "This phone has stopped using FTW Cloud. Your box keeps working locally." to
             "Den här telefonen har slutat använda FTW Cloud. Boxen fungerar vidare lokalt.",
+        "Not saved. Your earlier choice stands. Try again." to "Inte sparat. Ditt tidigare val gäller. Försök igen.",
     )
 }

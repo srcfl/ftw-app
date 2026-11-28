@@ -144,7 +144,7 @@ class OfferTest {
         val key = SoftwareSigner()
         val entries = offer().cbor.entries!! + Cbor.Entry(Cbor.Text("admin"), Cbor.Bool(true))
         val raw = encodeDeterministic(Cbor.Map(entries))
-        val s = SignedOffer(raw, OfferKeys.kid(key.publicKey), key.sign(SignedOffer.signedBytes(raw)))
+        val s = SignedOffer(raw, OfferKeys.kid(key.publicKey), key.signNow(SignedOffer.signedBytes(raw)))
         refused(OfferError.MALFORMED) { s.open(keysFor(key), 1_000) }
         refused(OfferError.MALFORMED) { SignedOffer.parse("not-cbor") }
     }
@@ -295,7 +295,7 @@ class OfferTest {
 
     private fun sign(o: GrantOffer, key: SoftwareSigner): SignedOffer {
         val raw = encodeDeterministic(o.cbor)
-        return SignedOffer(raw, OfferKeys.kid(key.publicKey), key.sign(SignedOffer.signedBytes(raw)))
+        return SignedOffer(raw, OfferKeys.kid(key.publicKey), key.signNow(SignedOffer.signedBytes(raw)))
     }
 
     private fun reply(status: Int, json: String) = HttpReply(status, json.encodeToByteArray())

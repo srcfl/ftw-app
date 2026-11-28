@@ -4,6 +4,8 @@ package energy.ftw.kit.state
 
 import energy.ftw.demo.SimulatedBox
 import energy.ftw.kit.FakePasskeys
+import energy.ftw.kit.access.ApprovalKeyring
+import energy.ftw.kit.access.ApprovalUnlock
 import energy.ftw.kit.access.OfferKeys
 import energy.ftw.kit.access.OfferLink
 import energy.ftw.kit.access.OfferLookup
@@ -18,6 +20,7 @@ import energy.ftw.kit.identity.Enrollment
 import energy.ftw.kit.identity.Vault
 import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SealedFiles
+import energy.ftw.kit.store.StoredSite
 import energy.ftw.kit.support.ManualScheduler
 import energy.ftw.kit.task
 import energy.ftw.shared.CarrierKind
@@ -30,7 +33,6 @@ import energy.ftw.wire.crypto.Primitives
 import energy.ftw.wire.protocol.ApiMethod
 import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.support.randomBytes
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -50,27 +52,8 @@ import kotlin.test.assertTrue
 // The twin of AppModelTests.swift. Left out, each with what it needs:
 // `demoStatisticsUsesTheRealSettingsRoutesWithoutSendingReports`
 // (CloudConsent, A7); `theDemoLeavesNothingForWidgets` and
-// `widgetsGetThePricesAndTheCar` (the widgets' records, A9);
-// `aConsentQRInThePairingScannerOpensTheOffer` (PairModel's stage and
-// message, A3; `anAssistantsLinkIsAnOfferNotAPairing` holds what
-// `AppModel.offer` does with the link). Lines left out of a ported test
-// are marked where they stood.
-
-/**
- * What `PairModel.pair` does with a box's link, which is all these tests
- * ask of it: pair, then open the home. A failure leaves the shell as it
- * was. PairModel itself comes with the pairing screens (A3).
- */
-internal suspend fun pairAsPairModelDoes(app: AppModel, raw: String) {
-    try {
-        val site = app.pairing.pair(raw)
-        app.paired(site.siteId)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        // PairModel says why on its own screen.
-    }
-}
+// `widgetsGetThePricesAndTheCar` (the widgets' records, A9). Lines left
+// out of a ported test are marked where they stood.
 
 /** A socket factory for a test that dials nothing: the demo has no socket. */
 internal val noSockets: WebSocketFactory = WebSocketFactory { _, _ -> error("this test dials no socket") }
@@ -208,7 +191,8 @@ class ShellTests {
 
         /** Pairs [app] with this home's QR, as the pairing screen does. */
         fun pair(app: AppModel, url: String = pairingURL) {
-            val t = test.task { pairAsPairModelDoes(app, url) }
+            val pair = PairModel(app)
+            val t = test.task { pair.pair(url) }
             run(500.0)
             t.value
         }
@@ -263,7 +247,48 @@ class ShellTests {
         val other = Enrollment(Primitives.generateKeyPair().publicKey, randomBytes(16), "", randomBytes(32)).url()
         app.offer(other)
         assertEquals(other, app.offeredLink)
-        // Left out (A3): PairModel names the offered box by its fingerprint.
+        assertNotNull(PairModel(app).offeredFingerprint)
+    }
+
+    /**
+     * The pairing scanner reads an assistant's consent QR as its link: the
+     * home this phone opens shows the offer, and nothing pairs. With no
+     * home it says to connect the box first.
+     */
+    @Test
+    fun aConsentQRInThePairingScannerOpensTheOffer() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val world = World(this)
+            val link = "https://app.ftw.energy/a#r1.b2ZmZXI"
+            val app = world.app()
+            app.launch()
+            val first = PairModel(app)
+            val scanned = task { first.pair(link) }
+            world.run(20.0)
+            scanned.value
+            assertEquals(PairModel.Stage.INTRO, first.stage)
+            assertEquals(NodeWords.text("That is an assistant's QR code. Connect your box first, then scan it with the phone's camera."), first.message)
+            assertNull(app.accessLink)
+            assertEquals(0, world.passkeys.registrations)
+
+            world.pair(app)
+            val siteId = assertNotNull(app.site?.siteId)
+            // Another home listed first: the one this phone opens still wins.
+            val paired = assertNotNull(app.sites.get(siteId))
+            app.sites.put(StoredSite("other", "Cabin", ByteArray(32) { 1 }, null, null, null, addedAtMs = 0, lastSeenAtMs = 0))
+            app.sites.put(paired)
+            assertEquals("other", app.sites.all().first().siteId)
+            // Back on the scanner from the home, as "Scan a new pairing QR" is.
+            app.recovering = true
+            val again = PairModel(app)
+            val offered = task { again.pair(link) }
+            world.run(20.0)
+            offered.value
+            assertEquals(OfferLink.parse(link), app.accessLink)
+            assertFalse(app.needsPairing)
+            assertEquals(siteId, app.site?.siteId)
+            assertEquals(1, world.passkeys.registrations)
+        }
     }
 
     @Test
@@ -324,6 +349,7 @@ class ShellTests {
         }
         assertTrue(seen >= 7)
         assertNotNull(AppWords.sv[Vault.LOCKED_HELP])
+        assertNotNull(AppWords.sv[Vault.UNREADABLE_HELP])
         AppWords.withLanguage(Language.SV) {
             assertTrue(AppWords.text(Vault.LOCKED_HELP).startsWith("Enheten kan inte längre"))
         }
@@ -356,6 +382,26 @@ class ShellTests {
         assertTrue(app.sites.all().isEmpty())
         assertTrue(world.store.keys.isEmpty(), "${world.store.keys}")
         // Left out (A9): the widgets lose their records and are told.
+    }
+
+    /** New on Android, from AppModel.swift's `leave`: each paired home's approval key goes with it. */
+    @Test
+    fun signingOutForgetsEachHomesApprovalKey() = runTest {
+        val world = World(this)
+        val app = world.app()
+        val forgotten = mutableListOf<String>()
+        app.approvalKeys = object : ApprovalKeyring {
+            override suspend fun unlock(home: String, reason: String): ApprovalUnlock = error("not asked")
+
+            override fun forget(home: String) {
+                forgotten += home
+            }
+        }
+        world.pair(app)
+        val siteId = assertNotNull(app.site?.siteId)
+        app.sites.put(assertNotNull(app.sites.get(siteId)).copy(siteId = "cabin"))
+        app.leave()
+        assertEquals(listOf(siteId, "cabin"), forgotten)
     }
 
     /**
@@ -462,9 +508,9 @@ class ShellTests {
     }
 
     /**
-     * New on Android, from `aConsentQRInThePairingScannerOpensTheOffer`,
-     * whose scanner (PairModel, A3) hands the link to `offer`: an
-     * assistant's consent link opens its own sheet. It is never offered as
+     * New on Android, beside `aConsentQRInThePairingScannerOpensTheOffer`,
+     * whose scanner hands the link to `offer`: an assistant's consent link
+     * opens its own sheet. It is never offered as
      * a pairing, and the home on screen stays.
      */
     @Test

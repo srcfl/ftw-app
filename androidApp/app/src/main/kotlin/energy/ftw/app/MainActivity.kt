@@ -1,6 +1,5 @@
 package energy.ftw.app
 
-import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -20,17 +19,11 @@ import androidx.core.view.OneShotPreDrawListener
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import energy.ftw.app.now.NowScreen
-import energy.ftw.app.platform.KeystoreStore
 import energy.ftw.charts.FtwTheme
 import energy.ftw.charts.Theme
-import energy.ftw.demo.SimulatedBox
-import energy.ftw.kit.carrier.WebSocketFactory
 import energy.ftw.kit.state.AppModel
 import energy.ftw.kit.state.HomeModels
-import energy.ftw.kit.store.SealedFiles
-import energy.ftw.kit.support.LiveScheduler
 import energy.ftw.shared.Words
-import kotlinx.coroutines.MainScope
 
 /** The one activity. Edge to edge, dark by default, and nothing that waits. */
 class MainActivity : ComponentActivity() {
@@ -43,7 +36,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        val app = AppProcess.model(applicationContext, options)
+        val app = AppProcess.model(this, options)
         // The app's life as the iPhone's scene phase, one for the process.
         val phase = AppProcess.phase
         lifecycle.addObserver(
@@ -68,61 +61,6 @@ class MainActivity : ComponentActivity() {
         }
         OneShotPreDrawListener.add(window.decorView) { LaunchClock.mark(LaunchClock.FIRST_FRAME) }
     }
-}
-
-/**
- * The process's one app model, made by the first activity and kept across
- * a rotation, as the iPhone's `FTWApp` makes its own in `init`, and the
- * one scene phase every activity reports to. Pairing, passkeys and the
- * real socket come with step A3; until then nothing is paired, and the
- * app opens the simulated home, as `-FTWDemo YES` does.
- *
- * The launch extras that shape the model (`demoCache`, `demoQuiet`) are
- * read once per process, from the launch that made it, as the iPhone
- * reads its arguments once per process. A later launch into the same
- * process changes the look and the language, which each activity reads,
- * but not the demo.
- */
-internal object AppProcess {
-    private var model: AppModel? = null
-    private var made: AppPhase? = null
-
-    fun model(context: Context, options: LaunchOptions): AppModel = model ?: make(context, options).also { app ->
-        model = app
-        made = AppPhase(visible = app::setVisible, glance = app::glance, background = app::suspend)
-    }
-
-    /** The scene phase; there once [model] has made the model. */
-    val phase: AppPhase get() = checkNotNull(made) { "the app model comes first" }
-
-    private fun make(context: Context, options: LaunchOptions): AppModel {
-        LaunchClock.install()
-        val scope = MainScope()
-        val scheduler = LiveScheduler(scope)
-        val store = KeystoreStore(context)
-        val app = AppModel(
-            store = store,
-            files = SealedFiles(context.noBackupFilesDir, store),
-            passkeys = null,
-            scope = scope,
-            scheduler = scheduler,
-            build = "${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}",
-            ua = "FTW Android ${BuildConfig.VERSION_NAME}",
-            makeSocket = noSocket,
-            // Anyone without a box can try a simulated home.
-            demo = { SimulatedBox.loopback(it, options.demo) },
-        )
-        // A paired phone paints its cached home before anything else runs.
-        app.launch()
-        // `demoCache` lets the demo keep its sealed cache like a paired
-        // home, to time a cold start.
-        app.demoKeepsCache = options.demoCache
-        if (app.home == null) app.startDemo()
-        return app
-    }
-
-    /** FTW Cloud's socket comes with pairing (A3); nothing in this build dials one. */
-    private val noSocket = WebSocketFactory { _, _ -> throw UnsupportedOperationException("FTW Cloud's socket comes with pairing (step A3)") }
 }
 
 /**

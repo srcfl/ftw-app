@@ -430,7 +430,7 @@ public class SimulatedAccess internal constructor(internal val nowMs: () -> Doub
                 expMs = nowMs.toLong() + 9 * 60_000,
             )
             val raw = encodeDeterministic(o.cbor)
-            val sig = runCatching { offerKey.sign(SignedOffer.signedBytes(raw)) }.getOrDefault(ByteArray(0))
+            val sig = runCatching { offerKey.signNow(SignedOffer.signedBytes(raw)) }.getOrDefault(ByteArray(0))
             return SignedOffer(raw, OfferKeys.kid(offerKey.publicKey), sig)
         }
 
