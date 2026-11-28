@@ -20,12 +20,44 @@
              Baseline Profile. It exposes nothing else. -->
         <profileable android:shell="true" />
 
+        <!-- Play services fetches Google's code scanner when the app is
+             installed, so the first scan of a pairing QR does not wait. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
+
+        <!-- One activity: a link that arrives while the app runs goes to
+             onNewIntent, never a second copy of the app. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- A pairing QR read by the phone's camera, or a pairing link,
+                 opens the app on the pairing screen, shown before anything
+                 is trusted. Verified against
+                 https://app.ftw.energy/.well-known/assetlinks.json, which
+                 names the key the test builds are signed with. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="app.ftw.energy" />
+                <data android:path="/p" />
+            </intent-filter>
+            <!-- An assistant's consent page. Access comes with A7; until
+                 then the app opens and says so. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="app.ftw.energy" />
+                <data android:path="/a" />
             </intent-filter>
         </activity>
     </application>

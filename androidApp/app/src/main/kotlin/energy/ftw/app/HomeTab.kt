@@ -41,7 +41,7 @@ import energy.ftw.kit.state.homes
  *
  * Left out until their steps land, with no empty row: the cars (A4),
  * assistants and support (A7), notifications (A8), the price shown (A5),
- * "Pair a home" (pairing's screen, A3), and the watch, which is the
+ * and the watch, which is the
  * iPhone's alone. A later step adds its group to the list below, in the
  * iPhone's order: the cars into [ThisHome] before the version, access and
  * notifications between [ThisHome] and [Homes], the price between
@@ -70,16 +70,18 @@ private fun ThisHome(app: AppModel, home: HomeModels, open: (HomeRoute) -> Unit)
     Group(header = app.homeName, rows = listOf { BoxVersionRow(home.version) { open(HomeRoute.Version) } })
 }
 
-/** The homes this phone holds, the open one ticked. Tap one to open it. */
+/**
+ * The homes this phone holds, the open one ticked. Tap one to open it;
+ * "Pair a home" opens pairing over the home.
+ */
 @Composable
 private fun Homes(app: AppModel) {
     // The store is read once per home that opens, not on every frame.
     val homes = remember(app.home) { runCatching { app.homes }.getOrDefault(emptyList()) }
-    if (homes.isEmpty()) return
     Group(
         header = NodeWords.text("Homes"),
         rows = homes.map { h ->
-            {
+            @Composable {
                 val current = !app.isDemo && app.site?.siteId == h.siteId
                 ListRow(HomeName.title(h.label), trailing = if (current) {
                     { Icon(Symbol.CHECK.vector, contentDescription = null, tint = Theme.ink, modifier = Modifier.size(20.dp)) }
@@ -87,6 +89,8 @@ private fun Homes(app: AppModel) {
                     null
                 }) { app.open(h.siteId) }
             }
+        } + listOf<@Composable () -> Unit> {
+            ListRow(CloudWords.text("Pair a home"), symbol = Symbol.QR, modifier = Modifier.testTag("homes.pair")) { app.recovering = true }
         },
     )
 }

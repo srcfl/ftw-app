@@ -48,6 +48,7 @@ internal enum class Symbol(val sfName: String) {
     CHEVRON("chevron.forward"),
     UP_DOWN("chevron.up.chevron.down"),
     SHARE("square.and.arrow.up"),
+    QR("qrcode.viewfinder"),
     ;
 
     val vector: ImageVector get() = built.getOrPut(this) { build(this) }
@@ -98,6 +99,10 @@ internal enum class Symbol(val sfName: String) {
             BACK -> vector(stroke = listOf("M15,4.5L7.5,12L15,19.5"), mirrored = true)
             CHEVRON -> vector(stroke = listOf("M9.5,6l6,6l-6,6"), mirrored = true, width = 2f)
             UP_DOWN -> vector(stroke = listOf("M8,9.5l4,-4l4,4", "M8,14.5l4,4l4,-4"), width = 2f)
+            QR -> vector(
+                fill = listOf("M7,7h4v4H7Z", "M13,7h4v4h-4Z", "M7,13h4v4H7Z", "M14,14h3v3h-3Z"),
+                stroke = listOf("M3,8V5a2,2 0 0 1 2,-2h3M16,3h3a2,2 0 0 1 2,2v3M21,16v3a2,2 0 0 1 -2,2h-3M8,21H5a2,2 0 0 1 -2,-2v-3"),
+            )
             SHARE -> vector(stroke = listOf("M8,9H6.5a1.5,1.5 0 0 0 -1.5,1.5v9a1.5,1.5 0 0 0 1.5,1.5h11a1.5,1.5 0 0 0 1.5,-1.5v-9A1.5,1.5 0 0 0 17.5,9H16", "M12,15V3", "M8.3,6.7L12,3l3.7,3.7"))
         }
 

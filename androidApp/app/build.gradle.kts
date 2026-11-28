@@ -114,6 +114,10 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
     implementation(libs.okhttp)
+    // The pairing QR through the camera: Google's code scanner runs in Play
+    // services, so the app asks for no camera permission and carries no
+    // camera code. A picture of the QR is read by :kit (ZXing) instead.
+    implementation(libs.play.services.code.scanner)
 
     baselineProfile(project(":benchmark"))
 
@@ -250,6 +254,12 @@ abstract class ThirdPartyNotices : DefaultTask() {
         group == "com.google.android.libraries.identity.googleid" -> "googleid"
         group == "com.squareup.okhttp3" -> "OkHttp"
         group == "com.squareup.okio" -> "Okio"
+        group == "com.google.zxing" -> "ZXing"
+        group == "com.google.mlkit" -> "ML Kit"
+        group == "com.google.android.odml" -> "ODML"
+        group == "com.google.android.datatransport" -> "datatransport"
+        group == "com.google.firebase" -> "Firebase"
+        group == "javax.inject" -> "javax.inject"
         else -> null
     }
 }

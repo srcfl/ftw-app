@@ -45,14 +45,14 @@ class StartupBenchmark {
         startupMode = StartupMode.COLD,
         setupBlock = {
             pressHome()
-            startActivityAndWait { it.putExtra(DEMO_CACHE, true) }
+            startActivityAndWait { it.putExtra(DEMO, true).putExtra(DEMO_CACHE, true) }
             Thread.sleep(READING_WAIT_MS)
             pressHome()
             Thread.sleep(WRITE_WAIT_MS)
             killProcess()
         },
     ) {
-        startActivityAndWait { it.putExtra(DEMO_CACHE, true) }
+        startActivityAndWait { it.putExtra(DEMO, true).putExtra(DEMO_CACHE, true) }
     }
 
     private fun coldStart(mode: CompilationMode) = rule.measureRepeated(
@@ -63,11 +63,14 @@ class StartupBenchmark {
         startupMode = StartupMode.COLD,
     ) {
         pressHome()
-        startActivityAndWait()
+        startActivityAndWait { it.putExtra(DEMO, true) }
     }
 }
 
 internal const val TARGET_PACKAGE = "energy.ftw.app"
+
+/** The launch extra that opens the simulated home (`LaunchOptions.DEMO`); without it a fresh install opens on pairing. */
+internal const val DEMO = "demo"
 
 /** The launch extra that lets the demo keep its sealed cache (`LaunchOptions.DEMO_CACHE`). */
 internal const val DEMO_CACHE = "demoCache"

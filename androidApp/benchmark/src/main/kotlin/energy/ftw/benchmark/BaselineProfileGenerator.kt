@@ -27,7 +27,7 @@ class BaselineProfileGenerator {
         includeInStartupProfile = true,
     ) {
         pressHome()
-        startActivityAndWait { it.putExtra(DEMO_CACHE, true) }
+        startActivityAndWait { it.putExtra(DEMO, true).putExtra(DEMO_CACHE, true) }
         // Now with the ring running, so its drawing is in the profile.
         Thread.sleep(3_000)
         // Paused and stopped: the cache is written.
