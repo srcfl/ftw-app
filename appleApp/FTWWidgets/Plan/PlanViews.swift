@@ -17,7 +17,7 @@ struct PlanWidgetView: View {
     private var background: AnyShapeStyle {
         switch family {
         case .accessoryRectangular, .accessoryInline, .accessoryCircular: return AnyShapeStyle(.clear)
-        default: return AnyShapeStyle(moment.isGrey ? Theme.hairline : Theme.ground)
+        default: return AnyShapeStyle(moment.drawsInk ? Theme.hairline : Theme.ground)
         }
     }
 
@@ -38,7 +38,7 @@ struct SmallPlan: View {
         VStack(alignment: .leading, spacing: 2) {
             Kicker(text: PlanGlance.title)
             if let when = moment.nextWhen, let what = moment.nextWhat {
-                NextEvent(when: when, what: what, until: moment.nextUntil, kind: moment.next?.kind, grey: moment.isGrey)
+                NextEvent(when: when, what: what, until: moment.nextUntil, kind: moment.next?.kind, grey: moment.drawsInk)
                 Spacer(minLength: 2)
                 CheapLine(moment: moment)
             } else {
@@ -66,7 +66,7 @@ struct MediumPlan: View {
             VStack(alignment: .leading, spacing: 2) {
                 Kicker(text: PlanGlance.title)
                 if let when = moment.nextWhen, let what = moment.nextWhat {
-                    NextEvent(when: when, what: what, until: moment.nextUntil, kind: moment.next?.kind, grey: moment.isGrey)
+                    NextEvent(when: when, what: what, until: moment.nextUntil, kind: moment.next?.kind, grey: moment.drawsInk)
                 } else {
                     Text(moment.summary)
                         .font(.footnote.weight(.medium))
@@ -133,7 +133,8 @@ struct RectangularPlan: View {
 // MARK: Parts
 
 /// "Now" or "02:00", large, in the colour of what happens; what; until
-/// when. An old plan says it in ink: it is no longer a plan for now.
+/// when. An old plan keeps its colours and says when it was made; only a
+/// box that could not plan is drawn in ink.
 struct NextEvent: View {
     let when: String
     let what: String
@@ -203,8 +204,9 @@ struct Age: View {
 
 /// The next twelve hours as Now's strip draws them, in still paths: the car
 /// and the battery as 6 pt lanes of merged runs (violet for the car with a
-/// tick at its goal, cyan where the battery stores and gold where it
-/// gives), an idle lane as a faint hairline, the price as bars in eight
+/// tick at its goal, cyan where the battery stores, gold where it gives and
+/// the grid's magenta where most of what it gives leaves the home), an
+/// idle lane as a faint hairline, the price as bars in eight
 /// levels by thirds, the hours under it, and now as a rule at the left.
 ///
 /// In full colour the runs are a ghost at `Theme.plan`: a plan, not a
@@ -224,7 +226,7 @@ struct PlanLanes: View {
     var body: some View {
         GeometryReader { geo in
             let full = renderingMode == .fullColor
-            let fade = moment.isGrey ? 0.45 : 1.0
+            let fade = moment.drawsInk ? 0.45 : 1.0
             let px = 1 / max(displayScale, 1)
             let w = geo.size.width
             let from = moment.atMs, span = PlanGlance.horizonMs
@@ -238,7 +240,7 @@ struct PlanLanes: View {
                 Self.idle(y: carY + Self.lane / 2, width: w, px: px).stroke(ink.opacity(0.08), lineWidth: px)
                 Self.idle(y: batteryY + Self.lane / 2, width: w, px: px).stroke(ink.opacity(0.08), lineWidth: px)
                 ForEach(lanes(x: x, carY: carY, batteryY: batteryY)) { run in
-                    run.path.fill(!full ? Color.primary : moment.isGrey ? Theme.ink3 : run.color.opacity(Theme.plan(contrast)))
+                    run.path.fill(!full ? Color.primary : moment.drawsInk ? Theme.ink3 : run.color.opacity(Theme.plan(contrast)))
                         .opacity(fade)
                         .widgetAccentable()
                 }
@@ -267,27 +269,37 @@ struct PlanLanes: View {
     }
 
     /// One capsule per event, radius min(3, w/2); the car's goal as a 2 pt
-    /// tick at its end.
+    /// tick at its end. A discharge splits where the home sells most of it,
+    /// each part its own capsule, as on Now's strip.
     private func lanes(x: (Double) -> CGFloat, carY: CGFloat, batteryY: CGFloat) -> [Run] {
-        moment.events.compactMap { e in
+        moment.events.flatMap { e -> [Run] in
             let y: CGFloat
             let color: Color
             switch e.kind {
             case .car: (y, color) = (carY, Theme.car)
             case .charge: (y, color) = (batteryY, Theme.stores)
-            case .discharge: (y, color) = (batteryY, Theme.gives)
-            case .cheap: return nil
+            case .discharge:
+                return moment.parts(e).compactMap { part in
+                    capsule(part.span, x: x, y: batteryY).map { Run(id: "\(e.id)-\(Int64(part.span.lowerBound))", path: $0, color: part.sells ? Theme.grid : Theme.gives) }
+                }
+            case .cheap: return []
             }
-            let x0 = x(e.startMs), x1 = x(e.endMs)
-            guard x1 - x0 > 0.5 else { return nil }
-            let rect = CGRect(x: x0, y: y, width: x1 - x0, height: Self.lane)
-            var path = Path(roundedRect: rect, cornerRadius: min(3, rect.width / 2), style: .continuous)
+            guard var path = capsule(e.startMs..<e.endMs, x: x, y: y) else { return [] }
             if e.kind == .car, e.targetPct != nil, !e.chargesAgain {
-                path.addRect(CGRect(x: max(x0, x1 - 2), y: y - 2, width: 2, height: Self.lane + 4))
+                let x1 = x(e.endMs)
+                path.addRect(CGRect(x: max(x(e.startMs), x1 - 2), y: y - 2, width: 2, height: Self.lane + 4))
             }
-            return Run(id: e.id, path: path, color: color)
+            return [Run(id: e.id, path: path, color: color)]
         }
     }
+
+    private func capsule(_ span: Range<Double>, x: (Double) -> CGFloat, y: CGFloat) -> Path? {
+        let x0 = x(span.lowerBound), x1 = x(span.upperBound)
+        guard x1 - x0 > 0.5 else { return nil }
+        let rect = CGRect(x: x0, y: y, width: x1 - x0, height: Self.lane)
+        return Path(roundedRect: rect, cornerRadius: min(3, rect.width / 2), style: .continuous)
+    }
+
 
     /// The prices under the plan as Now's strip draws them: a bar per slot,
     /// slot width less 1 px, its height one of eight steps from zero and its

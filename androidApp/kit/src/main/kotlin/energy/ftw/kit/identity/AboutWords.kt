@@ -60,8 +60,8 @@ public object AboutWords {
             "FTW samlar inte in något om dig. Mätvärden och kommandon går krypterade mellan telefonen och boxen, och Sourceful kan inte läsa dem.",
         // Android's own: the build carries the libraries that
         // THIRD-PARTY-NOTICES.txt names, where the iPhone's carries none.
-        "Google's AndroidX and Jetpack Compose, and JetBrains' Kotlin libraries, all under the Apache License 2.0." to
-            "Googles AndroidX och Jetpack Compose samt JetBrains Kotlin-bibliotek, alla under Apache License 2.0.",
+        "AndroidX, Jetpack Compose, OkHttp and Kotlin's libraries under the Apache License 2.0, and Google Play services for passkeys under Google's own license." to
+            "AndroidX, Jetpack Compose, OkHttp och Kotlins bibliotek under Apache License 2.0, och Google Play-tjänster för lösennycklar under Googles egen licens.",
 
         // Removing this phone
         "This phone" to "Den här telefonen",

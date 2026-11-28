@@ -323,7 +323,7 @@ struct LevelBlock: View {
             Kicker(L("How full is the car?"))
             if let level {
                 // The hero says FTW assumes; the line says what to do.
-                Text(level.origin == .assumed && canControl ? L("Nobody has told FTW the car's level yet. Choose it below.") : EVText.origin(level, zone: model.zone))
+                Text(level.origin == .assumed && canControl ? L("Level unknown. Choose it below.") : EVText.origin(level, zone: model.zone))
                     .font(.subheadline)
                     .foregroundStyle(assumed ? Theme.ink : Theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -349,11 +349,6 @@ struct LevelBlock: View {
             if let receipt = model.receipt(level: lp), let outcome = model.outcome(level: lp) {
                 CommandReceipt(receipt: receipt, text: outcome.text, tone: outcome.tone)
                     .transition(.opacity)
-            }
-            if level?.origin == .car, !correcting, canControl {
-                Text(L("Only correct it if the car shows something else."))
-                    .font(.footnote)
-                    .foregroundStyle(Theme.ink3)
             }
         }
         .animation(Theme.spring, value: model.receipt(level: lp))
@@ -581,7 +576,7 @@ struct ControlBar: View {
             // behind it.
             ZStack(alignment: .topLeading) {
                 ReceiptSpace()
-                Text(L("Charge now runs until you go back to the plan or unplug."))
+                Text(L("Runs until you go back to the plan or unplug."))
                     .font(.footnote)
                     .foregroundStyle(Theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)

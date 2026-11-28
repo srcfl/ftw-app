@@ -193,7 +193,7 @@ import FTWShared
         #expect(grid?.freshness.live == true)
         // Solar shows what it makes, the grid what it buys; no minus sign.
         #expect(solar?.watts == 2_000)
-        #expect(solar?.word == "making")
+        #expect(solar?.word == "producing")
         #expect(grid?.word == "buying")
         // No battery and no car field: no node rather than a dead one.
         #expect(!readings.contains { $0.node == .battery || $0.node == .car })
@@ -951,6 +951,7 @@ import FTWShared
             "appleApp/FTWKit/Sources/FTWKit/State/GridPhases.swift", "appleApp/FTW/UI/GridPhasesRow.swift",
             "appleApp/FTW/UI/HistoryTab.swift", "appleApp/FTW/UI/HomeTab.swift", "appleApp/FTWKit/Sources/FTWKit/Format/TimelineLabel.swift", "appleApp/FTWKit/Sources/FTWKit/State/HomeTab.swift",
             "appleApp/FTW/UI/Appearance.swift",
+            "appleApp/FTWKit/Sources/FTWKit/State/PeriodEnergy.swift", "appleApp/FTWKit/Sources/FTWKit/Format/HistoryPeriod.swift",
         ]
         let pattern = #/(?:\bL|NodeWords\.(?:text|format)|AppWords\.(?:text|format))\("((?:[^"\\]|\\.)*)"/#
         var english = Set<String>()

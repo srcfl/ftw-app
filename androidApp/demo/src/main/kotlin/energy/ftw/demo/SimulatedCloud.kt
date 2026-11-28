@@ -91,7 +91,7 @@ public class SimulatedCloud internal constructor(
                 ),
             )
             val home = CloudWire.homeId(pk)
-            val sig = runCatching { boxKey.sign(CloudWire.signedInput(home, CloudWire.MSG_TILES, body)) }.getOrNull()
+            val sig = runCatching { boxKey.signNow(CloudWire.signedInput(home, CloudWire.MSG_TILES, body)) }.getOrNull()
             if (sig != null) out += CloudWire.Envelope(CloudWire.MSG_TILES, body, sig)
             start += span
         }

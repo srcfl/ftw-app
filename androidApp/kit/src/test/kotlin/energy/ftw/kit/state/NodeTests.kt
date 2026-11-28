@@ -383,6 +383,7 @@ class NodeWordsTests {
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/NowFlow.kt",
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/ModeModel.kt",
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/StatusLine.kt",
+            "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/PairModel.kt",
         )
         val pattern = Regex("""(?:\bL|NodeWords\.(?:text|format)|AppWords\.(?:text|format))\("((?:[^"\\]|\\.)*)"""")
         val english = mutableSetOf<String>()
@@ -391,8 +392,8 @@ class NodeWordsTests {
                 english += match.groupValues[1].replace("\\\"", "\"")
             }
         }
-        // The iPhone's thirty files give more than 100; these four give
-        // the 59 their Swift twins give.
+        // The iPhone's thirty files give more than 100; these five give
+        // the 64 their Swift twins give.
         assertTrue(english.size > 50, "${english.size} sentences")
         // Words handed over as values rather than written at the call.
         english += ModeWords.names.values

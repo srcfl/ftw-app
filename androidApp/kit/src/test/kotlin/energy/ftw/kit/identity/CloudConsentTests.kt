@@ -91,30 +91,48 @@ class CloudConsentTests {
         assertTrue(w.relay.calls.any { it.path == "/api/cloud/grant" })
     }
 
+    /**
+     * A box on other terms gets no grant under ours, and the person is
+     * still let in (Fredrik, 23 Nov 2026: the app never holds them shut).
+     */
     @Test
-    fun unknownOrOlderPolicyIsNotAccepted() = runTest {
+    fun aBoxOnOtherTermsGetsNoGrantButThePersonIsLetIn() = runTest {
         for (p in listOf(
             """{"policy":"ftw-project-stats-2026-10-v1","available":true}""",
             """{"policy":"future-policy","cloud_policy":"future","cloud_includes_statistics":true}""",
         )) {
             val w = home()
             w.relay.api = { _, _, _ -> 200 to p }
-            val c = CloudConsent(defaults())
-            assertFalse(done(w) { c.accept(w.site) })
-            assertFalse(c.answered)
+            val d = defaults()
+            val c = CloudConsent(d)
+            assertTrue(done(w) { c.accept(w.site) })
+            assertTrue(c.answered && !c.shouldAsk(w.site))
             assertTrue(w.relay.calls.all { it.method == "GET" })
+            assertEquals(CloudConsent.POLICY, d.string(CloudConsent.Keys.grant(w.site.siteId!!)), "owed until the box can take it")
         }
     }
 
     @Test
-    fun aFailedGrantDoesNotSaveAnAcceptedAnswer() = runTest {
+    fun aFailedGrantIsGivenWhenTheBoxCanTakeIt() = runTest {
         val w = home()
         w.relay.api = { _, path, _ -> if (path == "/api/cloud/stats-policy") 200 to CURRENT_POLICY else 503 to """{"code":"E_UNAVAILABLE"}""" }
         val d = defaults()
         val c = CloudConsent(d)
-        assertFalse(done(w) { c.accept(w.site) })
-        assertTrue(!c.answered && c.box?.stats != true)
-        assertNull(d.string(CloudConsent.Keys.asked(w.site.siteId!!)))
+        assertTrue(done(w) { c.accept(w.site) })
+        assertTrue(c.answered && !c.shouldAsk(w.site))
+        assertEquals(CloudConsent.POLICY, d.string(CloudConsent.Keys.grant(w.site.siteId!!)))
+        w.relay.api = { method, path, _ ->
+            when (method to path) {
+                "GET" to "/api/cloud/stats-policy" -> 200 to CURRENT_POLICY
+                "POST" to "/api/cloud/grant" -> 200 to GRANTED
+                else -> 200 to """{"state":"off"}"""
+            }
+        }
+        done(w) { c.finishPendingAcceptance(w.site) }
+        assertEquals(true, c.box?.termsAccepted)
+        assertNull(d.string(CloudConsent.Keys.grant(w.site.siteId!!)))
+        done(w) { c.finishPendingAcceptance(w.site) }
+        assertEquals(2, w.relay.calls.count { it.method == "POST" }, "one failed, one given, none after")
     }
 
     @Test
@@ -182,11 +200,36 @@ class CloudConsentTests {
     }
 
     @Test
-    fun anOldBoxWaitsForAnUpdate() = runTest {
+    fun anOldBoxGetsItsGrantAfterAnUpdate() = runTest {
         val w = home(caps = listOf(Contract.CAP_API_PASSTHROUGH))
-        val c = CloudConsent(defaults())
-        assertFalse(done(w) { c.accept(w.site) })
-        assertTrue(!c.answered && w.relay.calls.isEmpty())
+        val d = defaults()
+        val c = CloudConsent(d)
+        assertTrue(done(w) { c.accept(w.site) })
+        assertTrue(c.answered && w.relay.calls.isEmpty())
+        assertEquals(CloudConsent.POLICY, d.string(CloudConsent.Keys.grant(w.site.siteId!!)))
+    }
+
+    /**
+     * Pairing accepts the terms (Fredrik, 23 Nov 2026): no consent sheet
+     * after it, even for a screen made before it, and the box gets its
+     * grant once.
+     */
+    @Test
+    fun pairingAcceptsTheTerms() = runTest {
+        val w = home()
+        val d = defaults()
+        val c = CloudConsent(d)
+        assertTrue(c.shouldAsk(w.site))
+        CloudConsent.acceptByPairing(w.site.siteId!!, d)
+        assertFalse(c.shouldAsk(w.site))
+        done(w) { c.finishPendingAcceptance(w.site) }
+        done(w) { c.finishPendingAcceptance(w.site) }
+        assertEquals(listOf("/api/cloud/grant"), w.relay.calls.filter { it.method == "POST" }.map { it.path })
+        val viewer = home(role = Contract.ROLE_VIEWER)
+        CloudConsent.acceptByPairing(viewer.site.siteId!!, d)
+        done(viewer) { c.finishPendingAcceptance(viewer.site) }
+        assertTrue(viewer.relay.calls.isEmpty(), "a viewer grants nothing")
+        assertNull(d.string(CloudConsent.Keys.grant(viewer.site.siteId!!)))
     }
 
     @Test
@@ -239,11 +282,43 @@ class CloudConsentTests {
         assertTrue(w.relay.calls.isEmpty())
     }
 
+    /** An owner who accepted on the box's own page is not asked again. */
+    @Test
+    fun anOwnerWhoAcceptedOnTheBoxIsNotAskedAgain() = runTest {
+        val w = home()
+        w.relay.api = { method, path, _ ->
+            when (method to path) {
+                "GET" to "/api/cloud" -> 200 to GRANTED
+                "GET" to "/api/cloud/stats-policy" -> 200 to CURRENT_POLICY
+                else -> 404 to """{"code":"E_NOT_FOUND"}"""
+            }
+        }
+        val d = defaults()
+        val c = CloudConsent(d)
+        assertTrue(c.shouldAsk(w.site))
+        assertTrue(done(w) { c.adoptBoxAcceptance(w.site) })
+        assertTrue(c.answered && !c.shouldAsk(w.site))
+        assertTrue(w.relay.calls.all { it.method == "GET" }, "taking the box's answer never grants")
+    }
+
+    @Test
+    fun aBoxThatIsOffOrOnOlderTermsIsNotTakenAsAnAnswer() = runTest {
+        val old = """{"state":"on","cloudPolicy":"ftw-cloud-2026-10","cloudTermsAccepted":true,"connected":true}"""
+        val off = """{"state":"off","cloudPolicy":"ftw-cloud-2026-10-v3","cloudTermsAccepted":true}"""
+        for (box in listOf(old, off)) {
+            val w = home()
+            w.relay.api = { _, path, _ -> if (path == "/api/cloud") 200 to box else 200 to CURRENT_POLICY }
+            val c = CloudConsent(defaults())
+            assertFalse(done(w) { c.adoptBoxAcceptance(w.site) })
+            assertFalse(c.answered)
+        }
+    }
+
     @Test
     fun theWordsAreInBothLanguages() {
         for (key in listOf(
             CloudConsent.INCLUDED, CloudConsent.STATISTICS_DETAILS, CloudConsent.STATISTICS_PRIVACY, CloudConsent.STATISTICS_WAITING,
-            "Accept Cloud terms", "Use the box locally", "Review Cloud terms",
+            CloudConsent.PAIRING_NOTE, "Accept Cloud terms", "Use the box locally", "Review Cloud terms",
         )) {
             assertNotNull(CloudWords.sv[key], "Missing translation: $key")
         }

@@ -34,6 +34,7 @@ import FTWShared
         "setpoint_changed", "device_fault", "telemetry_stale", "readings_lost", "command_failed", "command_unconfirmed",
         "default_failed", "response_unknown", "observe_only", "disabled", "device_control", "site_meter_stale",
         "site_phase_currents_stale", "import_limit", "load_balancer_limit", "charger_pilot_limit", "one_phase", "vehicle_declined",
+        "battery_limit", "learned_limit", "device_standby",
     ]
 
     /// Why the site may not dispatch: the journal's dispatch line says it.
@@ -117,6 +118,266 @@ import FTWShared
         AppWords.$language.withValue(.sv) {
             #expect(ControlFeedback.status(row { $0.kind = "ev"; $0.reason = "vehicle_declined" }).title == "Bilen slutade ladda")
             #expect(ControlFeedback.status(row { $0.kind = "ev"; $0.reason = "one_phase" }).text == "Bilen laddar bara på en fas. FTW planerar med det den tar.")
+        }
+    }
+
+    static let stockholm = TimeZone(identifier: "Europe/Stockholm")!
+    /// 8 Nov 2026 at 02:00 in Stockholm.
+    static let nov8: Double = 1_794_099_600_000
+
+    /// Core's battery that gives less than ordered (srcfl/ftw#2068): 5 kW
+    /// asked, 3.6 kW taken.
+    func limited(_ change: (inout ControlRow) -> Void) -> ControlRow {
+        row {
+            $0.driver = "sungrow"
+            $0.status = "limited"
+            $0.severity = "info"
+            $0.sentW = 5000
+            $0.requestedW = 5000
+            $0.actualW = 3600
+            $0.readbackW = nil
+            change(&$0)
+        }
+    }
+
+    /// Case for case with the box's web/control-feedback-battery-limits.test.mjs,
+    /// in the app's one word pair for the battery: it charges or discharges.
+    @Test func aLearnedLimitSaysWhatHoldsTheBatteryAndSinceWhen() {
+        AppWords.$language.withValue(.en) {
+            let grid = ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.limitSource = "learned"; $0.limitKind = "grid_import"
+                $0.limitW = 4316; $0.limitRoomW = 3610; $0.limitSeen = 14; $0.limitSinceMs = Self.nov8 }, zone: Self.stockholm)
+            #expect(grid.title == "At its usual limit")
+            #expect(grid.text == "The inverter takes at most 4.3 kW from the grid, which leaves 3.6 kW for the battery. FTW has seen this 14 times since 8 Nov.")
+            #expect(grid.next == "")
+            #expect(grid.tone == .neutral)
+
+            // A lower level replaced the one before.
+            let replaced = ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.limitKind = "grid_import"; $0.limitW = 3100
+                $0.limitSeen = 3; $0.limitSinceMs = Self.nov8 + 14 * 86_400_000; $0.limitEarlierW = 4316 }, zone: Self.stockholm)
+            #expect(replaced.text == "The inverter takes at most 3.1 kW from the grid. FTW has seen this 3 times since 22 Nov. Earlier it was 4.3 kW.")
+
+            // A current limit in amps, and the watts they make at the pack's
+            // voltage now.
+            var current = limited { $0.reason = "learned_limit"; $0.sentW = -5000; $0.requestedW = -5000; $0.actualW = -4190
+                $0.limitKind = "battery_current"; $0.limitA = 22.4; $0.limitW = 4189; $0.limitSeen = 5; $0.limitSinceMs = Self.nov8 }
+            #expect(ControlFeedback.status(current, zone: Self.stockholm).text == "The battery discharges at most 22 A (4.2 kW now). FTW has seen this 5 times since 8 Nov.")
+            current.limitW = nil
+            #expect(ControlFeedback.status(current, zone: Self.stockholm).text == "The battery discharges at most 22 A. FTW has seen this 5 times since 8 Nov.")
+            #expect(ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.limitKind = "battery_power"; $0.limitW = 4200 }).text
+                == "The battery charges at most 4.2 kW.")
+            #expect(ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.limitKind = "grid_export"; $0.limitW = 3000; $0.sentW = -5000 }).text
+                == "The inverter sends at most 3.0 kW to the grid.")
+            #expect(ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.limitKind = "grid_import"; $0.limitW = 4316; $0.limitSeen = 1
+                $0.limitSinceMs = Self.nov8 }, zone: Self.stockholm).text == "The inverter takes at most 4.3 kW from the grid. FTW has seen this 1 time since 8 Nov.")
+        }
+        AppWords.$language.withValue(.sv) {
+            let grid = ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.limitKind = "grid_import"; $0.limitW = 4316; $0.limitRoomW = 3610
+                $0.limitSeen = 14; $0.limitSinceMs = Self.nov8; $0.limitEarlierW = 4900 }, zone: Self.stockholm)
+            #expect(grid.title == "Vid sin vanliga gräns")
+            #expect(grid.text == "Växelriktaren tar högst 4,3 kW från nätet, vilket lämnar 3,6 kW åt batteriet. FTW har sett det här 14 gånger sedan 8 nov. Tidigare låg gränsen på 4,9 kW.")
+            let current = ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.sentW = -5000; $0.limitKind = "battery_current"; $0.limitA = 22.4
+                $0.limitW = 4189; $0.limitSeen = 5; $0.limitSinceMs = Self.nov8 }, zone: Self.stockholm)
+            #expect(current.text == "Batteriet laddar ur högst 22 A (4,2 kW nu). FTW har sett det här 5 gånger sedan 8 nov.")
+            #expect(ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.limitKind = "grid_export"; $0.limitW = 3000; $0.sentW = -5000 }).text
+                == "Växelriktaren skickar högst 3,0 kW till nätet.")
+        }
+    }
+
+    @Test func aLimitTheBatteryReportsExplainsItself() {
+        AppWords.$language.withValue(.en) {
+            let shown = ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitSource = "device"; $0.limitKind = "battery_reported"
+                $0.limitW = 3200; $0.sentW = -5000; $0.requestedW = -5000; $0.actualW = -3150 })
+            #expect(shown.title == "Limited by the battery")
+            #expect(shown.text == "The battery reports that it can discharge at most 3.2 kW now. FTW asked for 5.0 kW discharge.")
+            #expect(shown.next == "")
+            #expect(shown.tone == .neutral)
+            // A reported 0 means not allowed now, as below freezing.
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitW = 0; $0.actualW = 0 }).text
+                == "The battery reports that it cannot charge now. FTW asked for 5.0 kW charge.")
+        }
+        AppWords.$language.withValue(.sv) {
+            let shown = ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitW = 3200; $0.sentW = -5000 })
+            #expect(shown.title == "Begränsad av batteriet")
+            #expect(shown.text == "Batteriet rapporterar att det kan ladda ur högst 3,2 kW nu. FTW bad om 5,0 kW urladdning.")
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitW = 0 }).text
+                == "Batteriet rapporterar att det inte kan ladda nu. FTW bad om 5,0 kW laddning.")
+        }
+    }
+
+    /// srcfl/ftw#2070: the inverter reports the grid headroom it has left,
+    /// in the way FTW asked the battery to go.
+    @Test func anInverterWithNoGridHeadroomLeftNamesTheInverter() {
+        let discharge = limited { $0.reason = "battery_limit"; $0.limitSource = "device"; $0.limitKind = "inverter_export"
+            $0.sentW = -5000; $0.requestedW = -5000; $0.actualW = -3150 }
+        AppWords.$language.withValue(.en) {
+            let shown = ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitSource = "device"; $0.limitKind = "inverter_import"; $0.limitW = 0 })
+            #expect(shown.title == "Limited by the inverter")
+            #expect(shown.text == "The inverter reports that it can take no more from the grid now. FTW asked for 5.0 kW charge.")
+            #expect(shown.next == "")
+            #expect(shown.tone == .neutral)
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitKind = "inverter_import"; $0.limitW = 1200 }).text
+                == "The inverter reports that it can take only 1.2 kW more from the grid now. FTW asked for 5.0 kW charge.")
+            // A missing headroom is none left, never a number.
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitKind = "inverter_import" }).text
+                == "The inverter reports that it can take no more from the grid now. FTW asked for 5.0 kW charge.")
+            var export = discharge
+            #expect(ControlFeedback.status(export).text == "The inverter reports that it can send no more to the grid now. FTW asked for 5.0 kW discharge.")
+            export.limitW = 0
+            #expect(ControlFeedback.status(export).text == "The inverter reports that it can send no more to the grid now. FTW asked for 5.0 kW discharge.")
+            export.limitW = 60
+            #expect(ControlFeedback.status(export).title == "Limited by the inverter")
+            #expect(ControlFeedback.status(export).text == "The inverter reports that it can send only 60 W more to the grid now. FTW asked for 5.0 kW discharge.")
+            // The battery's own report keeps the battery's words.
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitKind = "battery_reported"; $0.limitW = 3600 }).title == "Limited by the battery")
+            // An inverter kind on another reason is not the inverter's limit.
+            #expect(ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.limitKind = "inverter_import"; $0.limitW = 4200 }).title == "At its usual limit")
+            // At its limit, the inverter leaves the line alone.
+            #expect(ControlFeedback.summary([discharge]).title == "Yes, FTW is in control")
+        }
+        AppWords.$language.withValue(.sv) {
+            let shown = ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitKind = "inverter_import"; $0.limitW = 1200 })
+            #expect(shown.title == "Begränsad av växelriktaren")
+            #expect(shown.text == "Växelriktaren rapporterar att den bara kan ta 1,2 kW mer från nätet nu. FTW bad om 5,0 kW laddning.")
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.limitKind = "inverter_import" }).text
+                == "Växelriktaren rapporterar att den inte kan ta mer från nätet nu. FTW bad om 5,0 kW laddning.")
+            var export = discharge
+            export.limitW = 60
+            #expect(ControlFeedback.status(export).text == "Växelriktaren rapporterar att den bara kan skicka 60 W mer till nätet nu. FTW bad om 5,0 kW urladdning.")
+            #expect(ControlFeedback.status(discharge).text == "Växelriktaren rapporterar att den inte kan skicka mer till nätet nu. FTW bad om 5,0 kW urladdning.")
+        }
+    }
+
+    @Test func aBatteryOnStandbyStillAsksForALook() {
+        let standby = limited { $0.status = "not_following"; $0.severity = "warning"; $0.reason = "device_standby"; $0.sentW = -5000; $0.actualW = 0 }
+        AppWords.$language.withValue(.en) {
+            let shown = ControlFeedback.status(standby)
+            #expect(shown.title == "On standby")
+            #expect(shown.text == "Asked for 5.0 kW discharge, but the battery reports that it is on standby or starting up.")
+            #expect(shown.next == "The battery usually starts again by itself. If it stays on standby, check its app or display.")
+            #expect(shown.tone == .warning)
+        }
+        AppWords.$language.withValue(.sv) {
+            let shown = ControlFeedback.status(standby)
+            #expect(shown.title == "I viloläge")
+            #expect(shown.text == "Bad om 5,0 kW urladdning, men batteriet rapporterar viloläge eller uppstart.")
+            #expect(shown.next == "Batteriet brukar starta igen på egen hand. Om viloläget håller i sig, titta i dess app eller display.")
+        }
+    }
+
+    /// A missing number stays out of the sentence: never a code, a zero or
+    /// "unknown".
+    @Test func limitWordsNeverShowCodesOrInventNumbers() {
+        AppWords.$language.withValue(.en) {
+            #expect(ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.limitKind = "grid_import" }).text == "The battery is at a limit it has shown before.")
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit" }).text == "The battery reports a limit below the 5.0 kW charge FTW asked for.")
+            // No target either: once "what", never "the the new target"
+            // (srcfl/ftw-webapp#144, srcfl/ftw#2070).
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.sentW = nil; $0.requestedW = nil }).text
+                == "The battery reports a limit below what FTW asked for.")
+            // How often without since when says neither.
+            #expect(ControlFeedback.status(limited { $0.reason = "learned_limit"; $0.limitKind = "battery_power"; $0.limitW = 4200; $0.limitSeen = 4 }).text
+                == "The battery charges at most 4.2 kW.")
+        }
+        AppWords.$language.withValue(.sv) {
+            #expect(ControlFeedback.status(limited { $0.reason = "learned_limit" }).text == "Batteriet är vid en gräns det har visat förut.")
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit" }).text == "Batteriet rapporterar en gräns under det FTW bad om: 5,0 kW laddning.")
+            #expect(ControlFeedback.status(limited { $0.reason = "battery_limit"; $0.sentW = nil }).text == "Batteriet rapporterar en gräns under det FTW bad om.")
+        }
+        let cases: [(inout ControlRow) -> Void] = [
+            { $0.reason = "learned_limit" }, { $0.reason = "learned_limit"; $0.limitKind = "grid_import" }, { $0.reason = "battery_limit" },
+            { $0.reason = "learned_limit"; $0.limitKind = "battery_current"; $0.limitSeen = 4 },
+            { $0.reason = "learned_limit"; $0.limitKind = "grid_export"; $0.limitSinceMs = Self.nov8 },
+            { $0.reason = "learned_limit"; $0.limitKind = "battery_current"; $0.limitA = 22; $0.limitSeen = 2; $0.limitSinceMs = Self.nov8 },
+            { $0.reason = "device_standby"; $0.status = "not_following"; $0.severity = "warning"; $0.sentW = nil },
+            { $0.reason = "battery_limit"; $0.limitKind = "inverter_import" }, { $0.reason = "battery_limit"; $0.limitKind = "inverter_export"; $0.sentW = nil },
+            { $0.reason = "battery_limit"; $0.sentW = nil },
+        ]
+        for language in [AppWords.Language.en, .sv] {
+            AppWords.$language.withValue(language) {
+                for change in cases {
+                    let r = limited(change)
+                    let shown = ControlFeedback.status(r, zone: Self.stockholm)
+                    let text = [shown.title, shown.text, shown.next].joined(separator: " ")
+                    #expect(text.range(of: #"_|undefined|NaN|null|%@|cannot describe|inte kan beskriva|unknown|okänt|\b0 W|\bthe the\b|\bdet det\b"#, options: .regularExpression) == nil,
+                            "\(r.reason) \(r.limitKind ?? "-"): \(text)")
+                }
+            }
+        }
+    }
+
+    /// The fields Core added for a battery's limit; a null is nil, never 0.
+    @Test func readsTheBatteryLimitFields() throws {
+        let json = try JSON(parsing: Array(#"{"driver": "sungrow", "kind": "battery", "status": "limited", "reason": "learned_limit", "severity": "info", "limit_w": 4189, "limit_room_w": null, "limit_a": 22.4, "limit_kind": "battery_current", "limit_source": "learned", "limit_seen": 5, "limit_since_ms": 1794099600000, "limit_earlier_w": 4316}"#.utf8))
+        let r = try #require(ControlRow(json))
+        #expect(r.limitW == 4189 && r.limitRoomW == nil && r.limitA == 22.4)
+        #expect(r.limitKind == "battery_current" && r.limitSource == "learned")
+        #expect(r.limitSeen == 5 && r.limitSinceMs == Self.nov8 && r.limitEarlierW == 4316)
+        let bare = try #require(ControlRow(try JSON(parsing: Array(#"{"driver": "sungrow", "kind": "battery", "status": "limited", "reason": "battery_limit", "limit_kind": ""}"#.utf8))))
+        #expect(bare.limitW == nil && bare.limitKind == nil && bare.limitSeen == nil && bare.limitSinceMs == nil)
+        // A battery's current limit is the battery's, not the charger's
+        // (srcfl/ftw#2070).
+        AppWords.$language.withValue(.en) {
+            let numbers = Dictionary(uniqueKeysWithValues: ControlFeedback.numbers(r))
+            #expect(numbers["Battery current limit"] == "22 A")
+            #expect(numbers["Charger lets the car take"] == nil && numbers["Load balancing allows"] == nil)
+            let charger = Dictionary(uniqueKeysWithValues: ControlFeedback.numbers(row { $0.kind = "ev"; $0.limitA = 10 }))
+            #expect(charger["Charger lets the car take"] == "10 A" && charger["Battery current limit"] == nil)
+        }
+        AppWords.$language.withValue(.sv) {
+            #expect(Dictionary(uniqueKeysWithValues: ControlFeedback.numbers(r))["Batteriets strömgräns"] == "22 A")
+        }
+    }
+
+    /// A battery at its limit is in control: the status line and the
+    /// summary stay calm. One on standby takes the line with its own title,
+    /// never "not following".
+    @Test func onlyStandbyTakesTheStatusLine() {
+        let learned = limited { $0.reason = "learned_limit"; $0.limitKind = "grid_import"; $0.limitW = 4316 }
+        let reported = limited { $0.reason = "battery_limit"; $0.limitW = 3200 }
+        let standby = limited { $0.status = "not_following"; $0.severity = "warning"; $0.reason = "device_standby"; $0.actualW = 0 }
+        AppWords.$language.withValue(.en) {
+            #expect(ControlFeedback.summary([learned, reported]).title == "Yes, FTW is in control")
+            #expect(ControlFeedback.summary([learned, standby]).title == "1 device needs a look")
+            #expect(StatusLine.make(.init(reach: .live, control: .attention([standby]))).text == "LIVE · ▲ BATTERY · ON STANDBY")
+        }
+        AppWords.$language.withValue(.sv) {
+            #expect(StatusLine.make(.init(reach: .live, control: .attention([standby]))).text == "LIVE · ▲ BATTERI · I VILOLÄGE")
+        }
+    }
+
+    /// The demo box answers with each verdict on its battery: the two
+    /// limits leave the line alone, standby takes it.
+    @MainActor
+    @Test func theDemoBoxShowsEachBatteryVerdict() async throws {
+        for limit in DemoBatteryLimit.allCases {
+            let rig = DemoRig()
+            rig.app.startDemo()
+            let home = try #require(rig.app.home)
+            let box = try #require(rig.box)
+            box.batteryLimit = limit
+            await rig.run(1_500)
+            home.control.activate()
+            await rig.run(1_500)
+            let battery = try #require(home.control.rows.first { $0.kind == "battery" })
+            let line = AppWords.$language.withValue(.sv) {
+                StatusLine.make(.init(reach: .live, control: StatusLine.control(site: home.site, mode: home.nodes.mode, attention: home.control.attention))).text
+            }
+            let words = AppWords.$language.withValue(.en) { ControlFeedback.status(battery, zone: home.site.householdZone) }
+            switch limit {
+            case .learned:
+                #expect(battery.status == "limited" && battery.reason == "learned_limit")
+                #expect(words.text.hasPrefix("The inverter takes at most 4.3 kW from the grid, which leaves 3.6 kW for the battery. FTW has seen this 14 times since "))
+                #expect(line == "LIVE · FTW STYR")
+            case .reported:
+                #expect(battery.status == "limited" && battery.reason == "battery_limit")
+                #expect(words.text == "The battery reports that it can discharge at most 3.2 kW now. FTW asked for 5.0 kW discharge.")
+                #expect(line == "LIVE · FTW STYR")
+            case .standby:
+                #expect(battery.status == "not_following" && battery.reason == "device_standby")
+                #expect(words.title == "On standby")
+                #expect(line == "LIVE · ▲ BATTERI · I VILOLÄGE")
+            }
+            home.control.deactivate()
         }
     }
 

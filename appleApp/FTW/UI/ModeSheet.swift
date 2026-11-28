@@ -132,7 +132,7 @@ struct ModeSheet: View {
             } header: {
                 Text(L("Manual"))
             } footer: {
-                Text(L("A manual mode runs until you choose another. FTW does not plan meanwhile."))
+                Text(L("A manual mode runs until you choose another."))
             }
         }
     }
@@ -188,9 +188,9 @@ struct ModeSheet: View {
     }
 }
 
-/// The foot of the sheet: why the choices rest, the receipt of the last
-/// change, or how the sheet works. Its height is held for the longest
-/// receipt, so nothing above it moves when one arrives.
+/// The foot of the sheet: why the choices rest, or the receipt of the
+/// last change. Its height is held for the longest receipt, so nothing
+/// above it moves when one arrives.
 private struct ReceiptBar: View {
     let mode: ModeModel
 
@@ -219,11 +219,6 @@ private struct ReceiptBar: View {
             Label(L("Waiting for your box. You can choose when it answers."), systemImage: "wifi.exclamationmark")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Theme.fgDim)
-                .transition(.opacity)
-        } else {
-            Text(L("Each choice goes to your box at once."))
-                .font(.footnote)
-                .foregroundStyle(Theme.fgMuted)
                 .transition(.opacity)
         }
     }

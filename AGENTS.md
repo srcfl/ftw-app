@@ -110,6 +110,10 @@ Read those before changing anything structural.
 - Errors say what happens now, not what broke inside.
 - Least code that does the whole job.
 
+**Few words.** A screen shows facts. An explanation shows only when
+something is off, or one tap away. A hint that says what the screen
+already shows goes (xorath, 21 Nov 2026).
+
 ## Feel and speed
 
 The API names in this section are the iPhone's. Each platform's form is in
@@ -208,9 +212,25 @@ native, and smooth enough to impress.
   all, so a car that is away is one tap from its goal, and each car's page
   in Settings › Cars opens its goal too (xorath, 14 Nov 2026: his wife's
   car, away, had no way to its goal).
-  History tells today: the savings, then a row per node with its energy in
-  words and its day drawn midnight to midnight on one shared axis, each
-  into that node's view on Today. Settings holds what the title's menu and the
+  History opens with a header of Today, Week and Month (HannesB, 21 Nov
+  2026; Fredrik chose these three first). Under it come the savings for
+  that span, then a row per node with its energy in Today's words, each
+  into that node's view on Today. Today draws the day midnight to midnight
+  on one shared axis from the tiles. Week (the last seven days on the
+  household's clock, today last) and Month (a calendar month, this one
+  first; its arrows go back to where the box's record begins and on to
+  this month) draw a bar per day from the box's daily ledger
+  (`GET /api/energy/daily`, the car from its energy ledger a day at a
+  time). Used is the house without the car in all three spans, as Core's
+  tiles and daily ledger both count it; the car has its own row. Today's
+  bar is hatched and the header says "so far"; a day with
+  gaps is fainter and named; a day the box has no record of is a dotted
+  baseline. A day the box answered once it was over is kept in
+  `periods-<site>` and never asked for again; the open day is asked for by
+  the quarter hour while someone looks (`PeriodEnergyModel`). A month that
+  is over shows no money: the box sums savings for the days up to today
+  alone. Year waits for Core, and so do months more than 90 days back on a
+  box before Core 0.164, which cannot name a month. Settings holds what the title's menu and the
   settings sheet held: the cars, assistants, the watch, the homes, this
   phone and About. Under the home's name sits the box's version, from the
   box's hello; on a native box an owner's phone shows a newer version, its
@@ -354,6 +374,9 @@ The rules below put these into practice.
   it gives. The dial's tick ends in magenta as far as that goes; on the
   strip and the lanes a quarter is magenta when most of the battery's
   power leaves the home, and the legend names it while the plan sells.
+  The plan widget's lanes and the watch's plan complication follow the
+  same rule (`PlanGlance.Moment.sold`, `PlanDial.soldShare`), and the
+  complication gives in gold, as the dial does.
 - **A price stands on zero.** Erik, 1 Nov 2026: the strip that put the
   window's cheapest at its floor made 450 against 550 öre look five times
   dearer. Every price bar, tick and glyph reads one `PriceScale`: zero at
@@ -372,7 +395,17 @@ The rules below put these into practice.
   the same two switches (xorath, 11 Nov 2026). The price view reads like
   an instrument: dashed lines at three to five round prices
   (`PriceScale.ticks`) with their figures, an hour every three, a faint
-  rule at each midnight, and room before the first bar. A switch that is
+  rule at each midnight, and room before the first bar. Its bars take the
+  colour of what the plan does then, as Now's strip, stronger the dearer
+  (`PriceChart.planned`), and a line per run under the chart names each in
+  its colour; the window's dearest and cheapest price stand over their
+  bars (Erik and xorath, 21 Nov 2026: the chart Now's price opens was grey
+  where the strip showed the plan, and elklocka marks the day's high and
+  low). The price widget and the watch's price page colour their bars by
+  the same rule (`PriceChart.PlanKinds`) from the plan the phone kept
+  (`PlanGlance.inColour`), and go back to ink by level only when the box
+  could not plan (Fredrik, 21 Nov 2026: the widgets and the watch had
+  missed it). A switch that is
   on shows the live green (`OnSwitch`), since an ink track under a white
   knob looked the same as off. Every chart that shows it says which, and a box that
   does not send its rate gets the price the phone has, under its own name.
@@ -435,6 +468,12 @@ The rules below put these into practice.
   line with its body, as the grid's Today. The lock screen writes the price
   as block glyphs from `PriceBlocks`. Tinted and clear home screens draw in
   `.primary`, with the line or the now bar marked `.widgetAccentable()`.
+  A plan widget and the watch keep a plan over an hour old in its colours
+  and date it ("Plan from 14:05"); only a box that could not plan draws in
+  ink (`Moment.drawsInk`; Fredrik, 23 Nov 2026, after Hannes's widgets went
+  grey an hour after he closed the app). The app asks iOS to wake it every
+  half hour for the box's newest plan (`PriceRefresh.nextWake`); iOS
+  decides whether it does.
 - **The receipt log** (`ReceiptLog`, drawn by `ReceiptRow`) keeps four
   slots on one line and lights each on its own evidence: SENT on the local
   send, ACCEPTED on `cmd.ack`, MEASURED once the box has the command and
@@ -457,7 +496,7 @@ never their graphics or brands.
 | A level that fills with a spring, one hue per kind | Fitness | Battery and car levels, as a ring (`LevelRing`) with the car's goal marked |
 | Big state, three fixed controls, receipt under them | Tesla, Rivian | The car view's Plan · Charge now · Pause bar and its receipt log |
 | A plain "what happens next" timeline with times | Flighty | Now's plan sentence, plan view, plan widget |
-| Price as bars by level, with the cheap window marked | Tibber, Octopus | Price chart: ink bars by thirds and a cheapest bracket, never red and green |
+| Price as bars by level, with the cheap window marked | Tibber, Octopus | Price chart: bars by thirds, in the plan's colour where it acts, a cheapest bracket and the day's high and low, never red and green |
 | Calm lists, one prominent action, a quiet second one | Things, Apple Home | Pairing, mode sheet |
 | A control with a few stops: a tick at each, one command when the finger lets go | Camera's zoom control | The planning style scale, in the mode sheet and under the plan |
 | Liquid Glass only where the system puts it (bars, sheets, buttons) | iOS 26 | Toolbars, sheets, glass buttons; no custom glass panels |
@@ -527,7 +566,13 @@ draw that one face. The plan view opens on the dial; the lanes are one
 tap away in the toolbar, and the phone keeps the viewer's choice. Both
 put Now's strip under them: the lanes' over the whole plan with the
 battery's level in a row of its own, and the dial's over the twelve hours
-from now, as on Now. The cheapest line under the dial names the cheapest
+from now, as on Now. Under the dial the strip has Now's height and Now's
+place on the screen (`StripPlace`, from the page and the home's shape, so
+either tab may open first), and a switch between the two tabs leaves it
+where it was (Hannes, 21 Nov 2026). The dial takes the room over it, up to
+340 pt; the legend, the lines, the price and the levers follow under the
+fold. The lanes, the accessibility sizes and a window wider than high
+scroll from the top as before. The cheapest line under the dial names the cheapest
 two hours of the whole plan ahead, the ones Now's and the lanes' sentence
 name, marked on the face of the turn that holds them. A drag round the
 ring costs one lookup per event, and only a change of quarter redraws,

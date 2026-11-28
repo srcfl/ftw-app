@@ -37,10 +37,9 @@ public object NodeWords {
         // with no home until that screen is ported
         "Interactive demo" to "Interaktiv demo",
         "See a home running" to "Se ett hem i drift",
-        "Explore live solar, battery, grid, prices and EV charging. The data is simulated and nothing is saved." to
-            "Utforska sol, batteri, elnät, priser och laddning av elbil live. Allt är simulerat och inget sparas.",
+        "Simulated data. Nothing is saved." to "Simulerad data. Inget sparas.",
         "Try the live demo" to "Prova demon",
-        "Connect your own box." to "Anslut din egen box.",
+        "Connect your own box" to "Anslut din egen box",
         // Android's own: the iPhone's "Match iPhone" ("Som iPhone"), and
         // the bar's way back and a page's share button, which iOS names itself.
         "Match the phone" to "Som telefonen",
@@ -58,7 +57,7 @@ public object NodeWords {
         "GRID" to "ELNÄT",
         "CAR" to "BIL",
         "resting" to "vilar",
-        "making" to "producerar",
+        "producing" to "producerar",
         "charging" to "laddar",
         "discharging" to "laddar ur",
         "using" to "använder",
@@ -96,17 +95,17 @@ public object NodeWords {
         "Peak shaving" to "Kapa toppar",
         "Charge the battery" to "Ladda batteriet",
         "Stop batteries" to "Stoppa batterierna",
-        "Charges when power is cheap or the sun shines, covers the home when it is dear, and never sells from the battery." to
-            "Laddar när elen är billig eller solen skiner, täcker hemmet när den är dyr och säljer aldrig från batteriet.",
+        "Charges when cheap, covers the home when dear, and never sells from the battery." to
+            "Laddar när det är billigt, täcker hemmet när det är dyrt och säljer aldrig från batteriet.",
         "Like Plan, and also sells from the battery when the price is high enough." to
             "Som Plan, och säljer också från batteriet när priset är tillräckligt högt.",
-        "No plan. The battery takes spare solar and covers the home as it happens." to
-            "Ingen plan. Batteriet tar överskott från solen och täcker hemmet allt eftersom.",
-        "No plan. The battery holds what the home buys under the peak limit." to
-            "Ingen plan. Batteriet håller köpet från elnätet under effekttaket.",
-        "No plan. Charges the battery full whatever the price." to "Ingen plan. Laddar batteriet fullt oavsett pris.",
-        "No plan. Every battery holds at 0 W. Fuse protection and car charging carry on." to
-            "Ingen plan. Alla batterier står still på 0 W. Säkringsskyddet och billaddningen fortsätter.",
+        "The battery takes spare solar and covers the home as it happens." to
+            "Batteriet tar överskott från solen och täcker hemmet allt eftersom.",
+        "The battery holds what the home buys under the peak limit." to
+            "Batteriet håller köpet från elnätet under effekttaket.",
+        "Charges the battery full whatever the price." to "Laddar batteriet fullt oavsett pris.",
+        "Every battery holds at 0 W. Fuse protection and car charging carry on." to
+            "Alla batterier står still på 0 W. Säkringsskyddet och billaddningen fortsätter.",
         // Planning styles
         "Very careful" to "Mycket försiktig",
         "Careful" to "Försiktig",
@@ -163,6 +162,15 @@ public object NodeWords {
             "Kunde inte nå boxen. Anslut till hemmets wifi, kontrollera adressen och pausa eventuell VPN i telefonen.",
         "Could not pair with a code. Update the box, make a new code and try again, or use a picture of its QR." to
             "Kunde inte parkoppla med kod. Uppdatera boxen, skapa en ny kod och försök igen, eller använd en bild av QR-koden.",
+        // PairModel. The iPhone's assistant sentence names the iPhone
+        // Camera; on Android it names the phone's camera.
+        "That link is not an FTW pairing code." to "Länken är ingen FTW-kod för parkoppling.",
+        "That didn't work. Try scanning again." to "Det gick inte. Försök skanna igen.",
+        "There is no FTW pairing code in that picture. Try a closer screenshot of the QR." to
+            "Bilden har ingen FTW-kod för parkoppling. Prova en närmare skärmbild av QR-koden.",
+        "That is an assistant's QR code. Connect your box first, then scan it with the phone's camera." to
+            "Det är en assistents QR-kod. Anslut boxen först och skanna den sedan med telefonens kamera.",
+        "The assistant's request opens once your home does." to "Assistentens begäran öppnas när ditt hem öppnas.",
         // The price model's days behind
         "Your box can't send its prices right now. Still trying." to "Boxen kan inte skicka sina priser just nu. Försöker igen.",
         "No prices yet. Your box is out of reach." to "Inga priser än. Boxen är inte nåbar.",
@@ -187,13 +195,12 @@ public object ModeWords {
     )
 
     internal val helps: Map<String, String> = mapOf(
-        "planner_passive_arbitrage" to
-            "Charges when power is cheap or the sun shines, covers the home when it is dear, and never sells from the battery.",
+        "planner_passive_arbitrage" to "Charges when cheap, covers the home when dear, and never sells from the battery.",
         "planner_arbitrage" to "Like Plan, and also sells from the battery when the price is high enough.",
-        "self_consumption" to "No plan. The battery takes spare solar and covers the home as it happens.",
-        "peak_shaving" to "No plan. The battery holds what the home buys under the peak limit.",
-        "charge" to "No plan. Charges the battery full whatever the price.",
-        "idle" to "No plan. Every battery holds at 0 W. Fuse protection and car charging carry on.",
+        "self_consumption" to "The battery takes spare solar and covers the home as it happens.",
+        "peak_shaving" to "The battery holds what the home buys under the peak limit.",
+        "charge" to "Charges the battery full whatever the price.",
+        "idle" to "Every battery holds at 0 W. Fuse protection and car charging carry on.",
     )
 
     public fun name(mode: ModeInfo?): String {

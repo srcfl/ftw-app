@@ -83,14 +83,8 @@ internal fun ColumnScope.CloudConsentView(app: AppModel, consent: CloudConsent, 
                     ),
                 )
             }
-            when (audience) {
-                CloudConsent.Audience.VIEWER -> item {
-                    Group(rows = listOf { ListRow(CloudWords.text("Ask the owner of this home to turn on FTW Cloud."), symbol = Symbol.PERSON) })
-                }
-                CloudConsent.Audience.OWNER_LATER -> item {
-                    Group(rows = listOf { ListRow(CloudWords.text("Update your box before accepting the new Cloud terms."), symbol = Symbol.DOWN) })
-                }
-                else -> Unit
+            if (audience == CloudConsent.Audience.VIEWER) {
+                item { Group(rows = listOf { ListRow(CloudWords.text("Ask the owner of this home to turn on FTW Cloud."), symbol = Symbol.PERSON) }) }
             }
             item {
                 Group(
@@ -98,25 +92,21 @@ internal fun ColumnScope.CloudConsentView(app: AppModel, consent: CloudConsent, 
                     rows = listOf { LinkRow(CloudWords.text("Privacy policy"), Origin.privacyURL(), symbol = Symbol.PRIVACY) },
                 )
             }
-            if (large) item { Actions(app, consent, audience, onPausedChoice) }
+            if (large) item { Actions(app, consent, onPausedChoice) }
         }
     }
-    if (!large) Actions(app, consent, audience, onPausedChoice)
+    if (!large) Actions(app, consent, onPausedChoice)
     LaunchedEffect(audience) {
         val site = app.site
-        if (!app.cloudPaused && site != null && audience == CloudConsent.Audience.OWNER) consent.refreshStatisticsPolicy(site)
+        // An owner who accepted on the box's own page is not asked again.
+        if (!app.cloudPaused && site != null && audience == CloudConsent.Audience.OWNER) consent.adoptBoxAcceptance(site)
     }
 }
 
 /** Accept, or use the box locally, one prominent and one quiet. */
 @Composable
-private fun Actions(app: AppModel, consent: CloudConsent, audience: CloudConsent.Audience, onPausedChoice: (() -> Unit)?) {
+private fun Actions(app: AppModel, consent: CloudConsent, onPausedChoice: (() -> Unit)?) {
     val scope = rememberCoroutineScope()
-    val blocked = !app.cloudPaused &&
-        (
-            audience == CloudConsent.Audience.UNKNOWN || audience == CloudConsent.Audience.OWNER_LATER ||
-                (audience == CloudConsent.Audience.OWNER && !consent.policyAvailable)
-            )
     Column(
         Modifier.fillMaxWidth().background(Theme.ground).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -133,7 +123,9 @@ private fun Actions(app: AppModel, consent: CloudConsent, audience: CloudConsent
                     scope.launch { consent.accept(app.site) }
                 }
             },
-            enabled = !consent.working && !blocked,
+            // Never grey: accepting lets the person in, and the box gets its
+            // grant when it can take it.
+            enabled = !consent.working,
             shape = MaterialTheme.shapes.small,
             colors = ButtonDefaults.buttonColors(containerColor = Theme.ink, contentColor = Theme.ground),
             modifier = Modifier.widthIn(max = READABLE).fillMaxWidth().heightIn(min = 48.dp),

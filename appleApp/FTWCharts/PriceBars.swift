@@ -12,6 +12,13 @@ struct PricePaths {
     var middle = Path()
     var dear = Path()
     var now = Path()
+    /// The bars where the plan acts, by what it does and by third. Empty
+    /// for a chart built without a plan, or once the plan is old.
+    var planned: [Planned: Path] = [:]
+    struct Planned: Hashable {
+        var kind: PriceChart.Planned
+        var third: PriceChart.Third
+    }
     /// Zero, one device pixel.
     var zero = Path()
     /// The window's average, across the plot.
@@ -52,10 +59,18 @@ struct PricePaths {
             return path
         }
         let nowIndex = chart.nowIndex
-        cheap = bars { $0 != nowIndex && chart.thirds[$0] == .cheap }
-        middle = bars { $0 != nowIndex && chart.thirds[$0] == .middle }
-        dear = bars { $0 != nowIndex && chart.thirds[$0] == .dear }
+        func plain(_ i: Int) -> Bool { i != nowIndex && chart.planned[i] == nil }
+        cheap = bars { plain($0) && chart.thirds[$0] == .cheap }
+        middle = bars { plain($0) && chart.thirds[$0] == .middle }
+        dear = bars { plain($0) && chart.thirds[$0] == .dear }
         now = bars { $0 == nowIndex }
+        var keys = Set<Planned>()
+        for i in chart.planned.indices where i != nowIndex {
+            if let kind = chart.planned[i], let third = chart.thirds[i] { keys.insert(Planned(kind: kind, third: third)) }
+        }
+        for key in keys {
+            planned[key] = bars { $0 != nowIndex && chart.planned[$0] == key.kind && chart.thirds[$0] == key.third }
+        }
 
         zero.move(to: CGPoint(x: origin.x, y: baseline + px / 2))
         zero.addLine(to: CGPoint(x: origin.x + width, y: baseline + px / 2))
@@ -102,8 +117,10 @@ struct PricePaths {
 
 /// The app's price chart, drawn in one Canvas: dashed grid lines at three to
 /// five round prices with their figures in the right gutter, a faint rule
-/// at each midnight, bars in ink by thirds, the now slot in full ink with
-/// its rule, the average as a dotted rule with its figure in the gutter,
+/// at each midnight, bars in ink by thirds, or in the colour of what the
+/// plan does then, stronger the dearer, as Now's strip draws them, the
+/// window's dearest and cheapest slot marked with their figures, the now
+/// slot in full ink with its rule, the average as a dotted rule with its figure in the gutter,
 /// the cheapest two hours bracketed and named, tomorrow's slots as hatched
 /// stubs, and the hours under it every three. A price can be read off it
 /// without a finger (xorath, 11 Nov 2026).
@@ -153,7 +170,41 @@ struct PriceBarsDrawing: ChartDrawing {
         g.fill(p.cheap, with: .color(Theme.ink.opacity(0.32)))
         g.fill(p.middle, with: .color(Theme.ink.opacity(0.5)))
         g.fill(p.dear, with: .color(Theme.ink.opacity(0.8)))
+        for (key, path) in p.planned {
+            g.fill(path, with: .color(Self.hue(key.kind).opacity(Self.strength(key.third))))
+        }
         g.fill(p.now, with: .color(Theme.ink))
+        // The window's dearest and cheapest price, each by its bar, clear
+        // of the bars beside it: over the tallest bar under the figure,
+        // with a tick down to its own bar where they part (a bar below
+        // zero has its figure under it). Inside the plot's width.
+        var ticks = Path()
+        for i in [chart.high, chart.low].compactMap({ $0 }) {
+            guard let value = chart.shown[i] else { continue }
+            let text = g.resolve(ChartText.label(chart.figure[i], size: axis, color: Theme.ink2))
+            let w = text.measure(in: size).width
+            func x(_ ms: Double) -> CGFloat { plot.minX + chart.grid.x(atMs: ms, width: plot.width) }
+            let mid = (x(chart.grid.startMs(i)) + x(chart.grid.endMs(i))) / 2
+            let cx = min(max(mid, plot.minX + w / 2), plot.maxX - w / 2)
+            let top = plot.minY + map.y(value)
+            guard value >= 0 else {
+                g.draw(text, at: CGPoint(x: cx, y: top + 3), anchor: .top)
+                continue
+            }
+            // The tallest bar the figure would sit over.
+            var clear = top
+            for j in chart.shown.indices where x(chart.grid.endMs(j)) > cx - w / 2 - 2 && x(chart.grid.startMs(j)) < cx + w / 2 + 2 {
+                if let v = chart.shown[j], v > 0 { clear = min(clear, plot.minY + map.y(v)) }
+            }
+            let y = clear - 4
+            if top - y > 7 {
+                let tx = ((mid * scale).rounded() / scale) + px / 2
+                ticks.move(to: CGPoint(x: tx, y: y + 2))
+                ticks.addLine(to: CGPoint(x: tx, y: top - 2))
+            }
+            g.draw(text, at: CGPoint(x: cx, y: y), anchor: .bottom)
+        }
+        g.stroke(ticks, with: .color(Theme.ink3), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round))
         g.stroke(p.zero, with: .color(Theme.ink.opacity(0.35)), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round))
 
         if !p.pending.isEmpty {
@@ -193,6 +244,26 @@ struct PriceBarsDrawing: ChartDrawing {
         }
     }
 
+    /// The colour of what the plan does, as Now's strip has it.
+    static func hue(_ kind: PriceChart.Planned) -> Color {
+        switch kind {
+        case .stores: return Theme.stores
+        case .gives: return Theme.gives
+        case .sells: return Theme.grid
+        case .car: return Theme.car
+        }
+    }
+
+    /// The dearer the price, the stronger its colour, so the level still
+    /// reads where the plan colours the bar.
+    static func strength(_ third: PriceChart.Third) -> Double {
+        switch third {
+        case .cheap: return 0.55
+        case .middle: return 0.72
+        case .dear: return 0.9
+        }
+    }
+
     /// A mono label that fits `width`: at its size if it can, else as much
     /// smaller as it needs, down to 70 %.
     static func fitted(_ string: String, size: CGFloat, width: CGFloat, color: Color = Theme.ink3, in g: GraphicsContext) -> GraphicsContext.ResolvedText {
@@ -204,22 +275,71 @@ struct PriceBarsDrawing: ChartDrawing {
 }
 
 /// The same bars as still shapes, for a widget: no Canvas, no motion and
-/// no finger. Tinted and clear home screens draw them in one colour.
+/// no finger, in the plan's colours where it acts, as the price view.
+/// Tinted and clear home screens draw them in one colour, by level.
 struct PriceBarsStill: View {
     let chart: PriceChart
     var monochrome = false
+    /// A price axis in a right gutter, as the price view has: a faint dashed
+    /// line at each round price with its figure, and the average's word and
+    /// figure by its dotted rule (HuggeK, srcfl/ftw-app#97: what does the
+    /// dashed line say?).
+    var axis = false
     @Environment(\.displayScale) private var scale
+
+    /// The axis figures' mono size.
+    static let axisSize: CGFloat = 9
 
     var body: some View {
         GeometryReader { geo in
-            let frame = ChartFrame(top: 2, bottom: 22, trailing: 0)
+            let labels = [PriceChart.averageWord, chart.meanText] + chart.lines.map(\.label)
+            let gutter = axis ? ChartGutter.trailing(labels, size: Self.axisSize) : 0
+            let frame = ChartFrame(top: 2, bottom: 22, trailing: gutter)
             let plot = frame.plot(in: geo.size)
             let p = PricePaths(chart, plot: plot, scale: scale)
             let ink: Color = monochrome ? .primary : Theme.ink
+            let dim: AnyShapeStyle = monochrome ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.ink3)
+            let px = 1 / max(scale, 1)
+            let map = YMap(domain: chart.domain, height: plot.height)
+            let lineYs: [(label: String, y: CGFloat)] = axis ? chart.lines.map { line in
+                (line.label, ((plot.minY + map.y(line.value)) * max(scale, 1)).rounded() / max(scale, 1) + px / 2)
+            } : []
             ZStack(alignment: .topLeading) {
+                if axis {
+                    Path { path in
+                        for line in lineYs {
+                            path.move(to: CGPoint(x: plot.minX, y: line.y))
+                            path.addLine(to: CGPoint(x: plot.maxX, y: line.y))
+                        }
+                    }
+                    .stroke(ink.opacity(0.16), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round, dash: [3, 3]))
+                    ForEach(lineYs.filter { line in p.averageY.map { abs($0 - line.y) >= Self.axisSize * 2.4 } ?? true }, id: \.label) { line in
+                        Text(verbatim: line.label)
+                            .font(.system(size: Self.axisSize, design: .monospaced))
+                            .foregroundStyle(dim)
+                            .fixedSize()
+                            .frame(width: gutter, alignment: .leading)
+                            .position(x: plot.maxX + 3 + gutter / 2, y: line.y)
+                    }
+                    if let y = p.averageY {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(verbatim: PriceChart.averageWord)
+                            Text(verbatim: chart.meanText)
+                                .foregroundStyle(monochrome ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.ink2))
+                        }
+                        .font(.system(size: Self.axisSize, design: .monospaced))
+                        .foregroundStyle(dim)
+                        .fixedSize()
+                        .frame(width: gutter, alignment: .leading)
+                        .position(x: plot.maxX + 3 + gutter / 2, y: y)
+                    }
+                }
                 p.cheap.fill(ink.opacity(0.32))
                 p.middle.fill(ink.opacity(0.5))
                 p.dear.fill(ink.opacity(0.8))
+                ForEach(p.planned.keys.sorted(by: Self.order), id: \.self) { key in
+                    p.planned[key]?.fill(monochrome ? ink.opacity(PlanStripDrawing.ink(key.third)) : PriceBarsDrawing.hue(key.kind).opacity(PriceBarsDrawing.strength(key.third)))
+                }
                 p.now.fill(ink).widgetAccentable()
                 p.zero.stroke(ink.opacity(0.35), style: StrokeStyle(lineWidth: 1 / max(scale, 1), lineCap: .butt, lineJoin: .round))
                 p.pendingHatch.stroke(ink.opacity(0.4), style: StrokeStyle(lineWidth: 1 / max(scale, 1), lineCap: .butt, lineJoin: .round))
@@ -234,6 +354,23 @@ struct PriceBarsStill: View {
                         .position(x: plot.minX + chart.grid.x(atMs: tick.ms, width: plot.width), y: geo.size.height - 6)
                 }
             }
+        }
+    }
+
+    /// A fixed order for the planned fills, so a redraw never shuffles them.
+    static func order(_ a: PricePaths.Planned, _ b: PricePaths.Planned) -> Bool {
+        (a.kind.order, a.third.rawValue) < (b.kind.order, b.third.rawValue)
+    }
+}
+
+extension PriceChart.Planned {
+    /// Storing first, then giving, selling and the car.
+    var order: Int {
+        switch self {
+        case .stores: return 0
+        case .gives: return 1
+        case .sells: return 2
+        case .car: return 3
         }
     }
 }

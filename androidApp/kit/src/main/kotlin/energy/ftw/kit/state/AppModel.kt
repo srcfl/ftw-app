@@ -3,6 +3,7 @@ package energy.ftw.kit.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import energy.ftw.kit.access.ApprovalKeyring
 import energy.ftw.kit.access.OfferKeys
 import energy.ftw.kit.access.OfferLink
 import energy.ftw.kit.access.OfferLookup
@@ -40,8 +41,7 @@ import kotlinx.coroutines.launch
 //   ported: the control sheet) and `notify` (NotifyRules, A8). Swift's
 //   `cache: CacheReader?`, the widgets' records the models open on: A9.
 // - AppModel: the watch (`watch`, `WatchAccess`, `watchLink`, Swift's
-//   `watchDefaults`); approval keys (`approvalKeys`, and forgetting them
-//   in `leave`), the support desk (`supportDesk`, `desk`), the demo's
+//   `watchDefaults`); the support desk (`supportDesk`, `desk`), the demo's
 //   access (`demoAccess`, which holds an `ApprovalKeyring` and a
 //   `SupportDesk`) with the demo's branch of `offerKeys` and
 //   `offerLookup`, and the owner's AccessModel in `open` and
@@ -157,6 +157,12 @@ public class AppModel(
      * until notifications come (A8); a launch extra does, for pictures.
      */
     public var versionAsked: Boolean by mutableStateOf(false)
+
+    /**
+     * This phone's approval keys, behind a fingerprint or face. The app
+     * supplies them; the access model that signs with them comes with A7.
+     */
+    public var approvalKeys: ApprovalKeyring? = null
     public var isDemo: Boolean by mutableStateOf(false)
         private set
 
@@ -189,8 +195,8 @@ public class AppModel(
     /**
      * Stopping FTW Cloud is a privacy choice. One the store did not keep
      * would end at the next start, and the phone would use FTW Cloud again
-     * unasked, so it is not taken: the earlier choice stands and the person
-     * is told to try again (the iPhone's since srcfl/ftw-app#190).
+     * unasked, so it is not taken: the earlier choice stands and the
+     * person is told to try again.
      */
     public fun pauseCloud() {
         val id = site?.siteId ?: return
@@ -238,6 +244,7 @@ public class AppModel(
         home?.site?.destroy()
         val site = SiteModel(siteId, build, ua, scheduler, scope, files)
         site.stepUp = { stepUp() }
+        // The box names its home at every hello, so one not kept is learned again.
         site.learnedHome = { home -> updateSite(siteId) { it.copy(cloudHome = home) } }
         val models = HomeModels(site, scope)
         home = models
@@ -264,6 +271,7 @@ public class AppModel(
         try {
             val stored = sites.get(siteId)
                 ?: throw ConnectError(ConnectError.Kind.NOT_PAIRED, AppWords.text("This phone has no record of that home."))
+            // A store that cannot answer throws here, and never reads as no key.
             if (!vault.isEnrolled) {
                 throw ConnectError(ConnectError.Kind.NOT_ENROLLED, AppWords.text("This device has no key for that home."))
             }
@@ -458,11 +466,12 @@ public class AppModel(
     /**
      * Sign out on this phone: the stream stops first and the disk is
      * cleared second, so a reading landing mid-clear cannot write the home
-     * back.
+     * back. Each home's approval key goes with it.
      */
     public fun leave() {
         home?.site?.destroy()
         home = null
+        for (h in sites.all()) approvalKeys?.forget(h.siteId)
         vault.reset()
         sites.clear()
         files?.clear()
@@ -472,14 +481,14 @@ public class AppModel(
     }
 
     /**
-     * [SiteList.update], as Swift's: a store that cannot answer changes
-     * nothing and says nothing.
+     * [SiteList.update] as Swift's `try?`: a store that cannot answer
+     * changes nothing and says nothing. Only for what is learned again.
      */
     private fun updateSite(siteId: String, change: (StoredSite) -> StoredSite) {
         try {
             sites.update(siteId, change)
         } catch (_: SecureStoreUnavailable) {
-            // Swift's `put` returns without a word when the store cannot read.
+            // Learned again at the box's next hello.
         }
     }
 }

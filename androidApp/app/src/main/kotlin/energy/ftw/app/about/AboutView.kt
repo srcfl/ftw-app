@@ -120,7 +120,9 @@ internal fun AboutView(app: AppModel, open: (HomeRoute) -> Unit) {
                 footer = {
                     FooterText(
                         AboutWords.text("Third-party code") + ": " +
-                            AboutWords.text("Google's AndroidX and Jetpack Compose, and JetBrains' Kotlin libraries, all under the Apache License 2.0."),
+                            AboutWords.text(
+                                "AndroidX, Jetpack Compose, OkHttp and Kotlin's libraries under the Apache License 2.0, and Google Play services for passkeys under Google's own license.",
+                            ),
                     )
                 },
                 rows = LicenseText.Document.entries.map { document ->

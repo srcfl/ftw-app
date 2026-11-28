@@ -176,6 +176,8 @@ public final class NodeModels {
     public let live: LiveTrace
     public let history: HistoryModel
     public let carEnergy: CarEnergyModel
+    /// History's Week and Month.
+    public let periods: PeriodEnergyModel
     public let plan: PlanModel
     public let mode: ModeModel
     public let sources: SourcesModel
@@ -186,6 +188,7 @@ public final class NodeModels {
         live = LiveTrace(site: site)
         history = HistoryModel(site: site)
         carEnergy = CarEnergyModel(site: site)
+        periods = PeriodEnergyModel(site: site)
         plan = PlanModel(site: site)
         mode = ModeModel(site: site)
         sources = SourcesModel(site: site)

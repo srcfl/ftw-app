@@ -1,0 +1,181 @@
+import Foundation
+import FTWShared
+
+/// History's header: what the rows tell. Today is the day the tiles draw,
+/// as before; a week is the last seven days on the household's clock,
+/// today last; a month is a calendar month, this one unless the viewer
+/// stepped back (HannesB, 21 Nov 2026; Fredrik chose these three first).
+public enum HistorySpan: String, CaseIterable, Codable, Sendable {
+    case today, week, month
+
+    public var label: String {
+        switch self {
+        case .today: return NodeWords.text("Today")
+        case .week: return NodeWords.text("Week")
+        case .month: return NodeWords.text("Month")
+        }
+    }
+}
+
+/// A calendar month, "2026-11", as the box names it in `?month=`.
+public struct MonthKey: Hashable, Comparable, Codable, Sendable, CustomStringConvertible {
+    public let year: Int
+    /// 1 to 12.
+    public let month: Int
+
+    public init(year: Int, month: Int) {
+        let index = year * 12 + (month - 1)
+        self.year = Int((Double(index) / 12).rounded(.down))
+        self.month = index - self.year * 12 + 1
+    }
+
+    /// "2026-11"; nil for anything else.
+    public init?(_ name: String) {
+        let p = name.split(separator: "-")
+        guard name.count == 7, p.count == 2, let y = Int(p[0]), let m = Int(p[1]), (1...12).contains(m) else { return nil }
+        self.init(year: y, month: m)
+    }
+
+    public var description: String { String(format: "%04d-%02d", year, month) }
+
+    /// The month `ms` falls in on `calendar`.
+    public static func of(_ ms: Double, calendar: Calendar) -> MonthKey {
+        let c = calendar.dateComponents([.year, .month], from: Date(timeIntervalSince1970: ms / 1000))
+        return MonthKey(year: c.year ?? 1970, month: c.month ?? 1)
+    }
+
+    public func adding(_ months: Int) -> MonthKey { MonthKey(year: year, month: month + months) }
+
+    public static func < (a: MonthKey, b: MonthKey) -> Bool { (a.year, a.month) < (b.year, b.month) }
+
+    /// "November", or "November 2025" in another year than `now`'s.
+    public func title(now: MonthKey) -> String {
+        let name = NodeWords.text(Self.names[month - 1])
+        return year == now.year ? name : "\(name) \(year)"
+    }
+
+    static let names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+}
+
+/// One day on the household's clock: midnight to the next midnight, so 23
+/// or 25 hours on the days the clocks change.
+public struct PeriodDay: Hashable, Sendable {
+    /// "2026-11-21", as the box names its days.
+    public let key: String
+    public let startMs: Double
+    public let endMs: Double
+
+    public init(key: String, startMs: Double, endMs: Double) {
+        self.key = key
+        self.startMs = startMs
+        self.endMs = endMs
+    }
+
+    public var lengthMs: Double { endMs - startMs }
+}
+
+/// A week or a month of days, oldest first, on the household's clock. The
+/// days after today in the current month are in it, not begun, so a month
+/// always spans its whole width.
+public struct HistoryPeriod: Hashable, Sendable {
+    public enum Kind: Hashable, Sendable {
+        case week
+        case month(MonthKey)
+    }
+
+    public let kind: Kind
+    public let days: [PeriodDay]
+    /// Today's place among `days`, or nil for a month that is over.
+    public let todayIndex: Int?
+
+    /// The days begun by now: up to today, or all of a month that is over.
+    public var begun: ArraySlice<PeriodDay> { days.prefix(todayIndex.map { $0 + 1 } ?? days.count) }
+
+    /// The period is still running: today is in it.
+    public var isOpen: Bool { todayIndex != nil }
+
+    /// A name that holds for as long as the period is the same days.
+    public var id: String {
+        switch kind {
+        case .week: return "week \(days.last?.key ?? "")"
+        case .month(let m): return "month \(m)"
+        }
+    }
+
+    /// The seven days ending today.
+    public static func week(nowMs: Double, calendar: Calendar) -> HistoryPeriod {
+        let today = calendar.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000))
+        let first = calendar.date(byAdding: .day, value: -6, to: today) ?? today
+        let days = Self.days(from: first, count: 7, calendar: calendar)
+        return HistoryPeriod(kind: .week, days: days, todayIndex: days.count - 1)
+    }
+
+    /// Every day of `month`, or nil for a month that has not begun.
+    public static func month(_ month: MonthKey, nowMs: Double, calendar: Calendar) -> HistoryPeriod? {
+        guard month <= MonthKey.of(nowMs, calendar: calendar),
+              let first = calendar.date(from: DateComponents(year: month.year, month: month.month, day: 1)),
+              let count = calendar.range(of: .day, in: .month, for: first)?.count else { return nil }
+        let days = Self.days(from: calendar.startOfDay(for: first), count: count, calendar: calendar)
+        let today = Savings.dayName(nowMs, calendar: calendar)
+        return HistoryPeriod(kind: .month(month), days: days, todayIndex: days.firstIndex { $0.key == today })
+    }
+
+    /// `count` days from `first`, each from its own midnight: a calendar
+    /// step, never 24 hours, so a day the clocks change keeps its length.
+    static func days(from first: Date, count: Int, calendar: Calendar) -> [PeriodDay] {
+        var out = [PeriodDay]()
+        out.reserveCapacity(count)
+        var start = calendar.startOfDay(for: first)
+        for _ in 0..<count {
+            let next = calendar.startOfDay(for: calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400))
+            let startMs = start.timeIntervalSince1970 * 1000
+            out.append(PeriodDay(key: Savings.dayName(startMs, calendar: calendar), startMs: startMs, endMs: next.timeIntervalSince1970 * 1000))
+            start = next
+        }
+        return out
+    }
+
+    /// Over the rows: "15–21 NOV · SO FAR", "NOVEMBER · SO FAR", "OCTOBER".
+    public func title(nowMs: Double, calendar: Calendar) -> String {
+        let name: String
+        switch kind {
+        case .week:
+            name = SavingsGlance.range(days.first?.key ?? "", days.last?.key ?? "", calendar: calendar).text
+        case .month(let m):
+            name = m.title(now: MonthKey.of(nowMs, calendar: calendar))
+        }
+        return (isOpen ? name + " · " + NodeWords.text("so far") : name).uppercased()
+    }
+
+    /// The labels under the strips, at their days: each weekday for a week,
+    /// the first of each week of a month, and today.
+    public func axis(calendar: Calendar) -> [AxisLabel] {
+        days.enumerated().compactMap { i, d in
+            if i == todayIndex, case .week = kind { return AxisLabel(index: i, text: AppWords.text("TODAY")) }
+            guard let parts = Savings.dayParts(d.key) else { return nil }
+            switch kind {
+            case .week:
+                let weekday = calendar.component(.weekday, from: Date(timeIntervalSince1970: d.startMs / 1000))
+                return AxisLabel(index: i, text: AppWords.text(EVText.dayLabels[(weekday + 5) % 7]).uppercased())
+            case .month:
+                return ((parts.day ?? 1) - 1) % 7 == 0 ? AxisLabel(index: i, text: String(parts.day ?? 1)) : nil
+            }
+        }
+    }
+
+    public struct AxisLabel: Equatable, Sendable {
+        public let index: Int
+        public let text: String
+    }
+}
+
+/// How far the month can step: never past this month, and never before the
+/// earliest month the box can serve.
+public struct MonthSteps: Equatable, Sendable {
+    public var back: Bool
+    public var forward: Bool
+
+    public static func of(_ month: MonthKey, current: MonthKey, earliest: MonthKey?) -> MonthSteps {
+        MonthSteps(back: earliest.map { month > $0 } ?? true, forward: month < current)
+    }
+}

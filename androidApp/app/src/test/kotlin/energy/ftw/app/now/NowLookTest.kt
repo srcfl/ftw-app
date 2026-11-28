@@ -25,7 +25,7 @@ class NowLookTest {
     fun aNodeSaysWhatItDoesWithItsLevel() {
         assertEquals("Charging · ${AppWords.percent(68.0)}", NodeLook.doing(reading(EnergyNode.BATTERY, "charging", Flow.Tone.CHARGING, 68.0)))
         assertEquals("Resting · ≈\u00A0${AppWords.percent(20.0)}", NodeLook.doing(reading(EnergyNode.CAR, "resting", Flow.Tone.EV, 20.0, assumed = true)))
-        assertEquals("Making", NodeLook.doing(reading(EnergyNode.SOLAR, "making", Flow.Tone.SOLAR)))
+        assertEquals("Producing", NodeLook.doing(reading(EnergyNode.SOLAR, "producing", Flow.Tone.SOLAR)))
         // Nothing yet keeps the row's height.
         assertEquals(" ", NodeLook.doing(reading(EnergyNode.GRID, "", Flow.Tone.MUTED)))
         assertEquals(

@@ -16,6 +16,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import energy.ftw.app.Symbol
+import energy.ftw.app.platform.NetworkState
 import energy.ftw.charts.FtwFonts
 import energy.ftw.kit.state.AppModel
 import energy.ftw.kit.state.HomeModels
@@ -175,8 +176,7 @@ private fun HomeStatusLine(app: AppModel, home: HomeModels) {
                     mode = mode,
                     check = home.control,
                     demo = app.isDemo,
-                    // The phone's network watch comes with the real socket (A3).
-                    online = true,
+                    online = NetworkState.online,
                     noCarrier = app.connectHelp != null,
                     receipt = StatusLine.receipt(mode, site.nowMs),
                 ),

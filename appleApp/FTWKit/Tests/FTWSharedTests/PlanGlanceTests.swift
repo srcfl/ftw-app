@@ -200,6 +200,54 @@ import Testing
         #expect(moments.allSatisfy { $0.atMs <= at(12, 20, 5) + PlanGlance.horizonMs })
     }
 
+    /// The widgets and the watch keep a kept plan's colours once it is
+    /// old, dated; only a box that could not plan is drawn in ink (Fredrik,
+    /// 23 Nov 2026: Hannes's widgets lost their colour an hour after he
+    /// closed the app). Other glances colour by it on the same terms.
+    @Test func anOldPlanKeepsItsColours() {
+        let made = at(12, 20)
+        let recent = PlanGlance.moment(read(night(), readAtMs: made), atMs: made + 60_000, calendar: calendar)
+        let old = PlanGlance.moment(read(night(), readAtMs: made), atMs: made + PlanGlance.staleAfterMs, calendar: calendar)
+        #expect(!recent.drawsInk)
+        #expect(old.state == .old)
+        #expect(!old.drawsInk)
+        #expect(old.ageText == "Plan from 20:00 · open FTW")
+        var entry = night()
+        entry.boxStale = true
+        #expect(PlanGlance.moment(read(entry, readAtMs: made, srcState: .stale), atMs: made, calendar: calendar).drawsInk)
+        #expect(PlanGlance.moment(nil, atMs: made, calendar: calendar).drawsInk)
+
+        #expect(PlanGlance.inColour(read(night(), readAtMs: made), atMs: made + PlanGlance.staleAfterMs - 60_000) == night())
+        #expect(PlanGlance.inColour(read(night(), readAtMs: made), atMs: made + PlanGlance.staleAfterMs) == night())
+        #expect(PlanGlance.inColour(read(night(), readAtMs: made), atMs: made + 20 * 3_600_000) == night())
+        #expect(PlanGlance.inColour(read(night(), readAtMs: made, srcState: .stale), atMs: made) == nil)
+        #expect(PlanGlance.inColour(nil, atMs: made) == nil)
+    }
+
+    /// Where most of what the battery gives leaves the home, the lanes
+    /// draw it in the grid's colour, as Now's strip does: touching
+    /// quarters are one stretch, and a quarter whose power covers the
+    /// home keeps its gold.
+    @Test func theLanesKnowWhereTheBatterySells() {
+        var entry = night()
+        // 20:00–20:30 the home sells most of what the battery gives,
+        // 20:30–20:45 a little, 20:45–21:15 most again.
+        for (i, g) in [-2_000.0, -1_800, -300, -1_000, -1_700].enumerated() { entry.battery?[i].gridW = g }
+        let m = PlanGlance.moment(read(entry, readAtMs: at(12, 20)), atMs: at(12, 20), calendar: calendar)
+        #expect(m.sold == [at(12, 20)..<at(12, 20, 30), at(12, 20, 45)..<at(12, 21, 15)])
+        // From 20:10 on, the first stretch starts at now.
+        let later = PlanGlance.moment(read(entry, readAtMs: at(12, 20)), atMs: at(12, 20, 10), calendar: calendar)
+        #expect(later.sold.first == at(12, 20, 10)..<at(12, 20, 30))
+        // A plan that sells nothing has no stretch.
+        #expect(PlanGlance.moment(read(night(), readAtMs: at(12, 20)), atMs: at(12, 20), calendar: calendar).sold.isEmpty)
+        // The lane cuts the run where selling starts and stops.
+        let run = m.events.first { $0.kind == .discharge }!
+        #expect(m.parts(run).map(\.span) == [at(12, 20)..<at(12, 20, 30), at(12, 20, 30)..<at(12, 20, 45), at(12, 20, 45)..<at(12, 21, 15)])
+        #expect(m.parts(run).map(\.sells) == [true, false, true])
+        let charge = m.events.first { $0.kind == .charge }!
+        #expect(m.parts(charge).map(\.sells) == [false])
+    }
+
     /// A plan from a box this phone cannot reach is old at once, however
     /// fresh: the box may have planned again since. Grey, dated, no "now".
     @Test func aPlanFromABoxOutOfReachIsOldAtOnce() {

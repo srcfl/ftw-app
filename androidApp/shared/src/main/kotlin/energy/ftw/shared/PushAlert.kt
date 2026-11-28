@@ -16,12 +16,21 @@ import kotlinx.serialization.json.JsonObject
 // is the normative text. The tests replay the Go side's push vectors case
 // by case.
 
-/** The kinds in the push catalogue (`protocol/push-catalogue.yaml`). */
+/**
+ * The kinds in the push catalogue (`protocol/push-catalogue.yaml`).
+ * `PushKindTest` holds [all] to the file.
+ */
 public object PushKind {
     public const val CHARGING_CONNECTED: String = "charging.connected"
     public const val CHARGING_SESSION_COMPLETE: String = "charging.session_complete"
     public const val CHARGING_GOAL_AT_RISK: String = "charging.goal_at_risk"
     public const val CHARGING_INTERRUPTED: String = "charging.interrupted"
+
+    /**
+     * A newer FTW an owner can install from the app. Owners alone get it:
+     * an event needs `ftw.events.read`, which a viewer does not have.
+     */
+    public const val UPDATE_AVAILABLE: String = "update.available"
     public const val UPDATE_INSTALLED: String = "update.installed"
     public const val DRIVER_OFFLINE: String = "driver.offline"
     public const val FUSE_OVER_LIMIT: String = "fuse.over_limit"
@@ -50,7 +59,7 @@ public object PushKind {
 
     /** In the catalogue's order. */
     public val all: List<String> = listOf(
-        CHARGING_CONNECTED, CHARGING_SESSION_COMPLETE, CHARGING_GOAL_AT_RISK, CHARGING_INTERRUPTED, UPDATE_INSTALLED,
+        CHARGING_CONNECTED, CHARGING_SESSION_COMPLETE, CHARGING_GOAL_AT_RISK, CHARGING_INTERRUPTED, UPDATE_AVAILABLE, UPDATE_INSTALLED,
         DRIVER_OFFLINE, FUSE_OVER_LIMIT, CONTROL_NOT_FOLLOWING, BOX_UNREACHABLE, CLOUD_GRANTED, CLOUD_REVOKED,
         AGENT_ADDED, AGENT_REQUEST, AGENT_EXPIRING, APPROVAL_KEY_SET, OWNER_ADDED, CAR_WHICH,
     )

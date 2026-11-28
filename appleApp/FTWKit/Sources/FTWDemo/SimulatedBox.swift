@@ -79,6 +79,11 @@ public final class SimulatedBox {
     public private(set) var lastCommandArgs: CBOR?
     /// Every API request, as "METHOD /path", so a test can count reads.
     public private(set) var receivedRequests: [String] = []
+    /// The same with its query, sorted: "GET /api/energy/daily days=7".
+    public private(set) var receivedQueries: [String] = []
+    /// A box from before Core 0.164, which reads no `?month=` and answers
+    /// its last seven days.
+    public var readsMonths = true
     /// Every request frame in the order it came: `hist.query`, `plan.get`,
     /// `price.get`, and each API request as "METHOD /path".
     public private(set) var asks: [String] = []
@@ -97,6 +102,9 @@ public final class SimulatedBox {
     /// A battery that does the opposite of what FTW asked, as Core then
     /// reports it: asked for 812 W one way while it runs the other.
     public var batteryNotFollowing = false
+    /// A battery held by a limit or on standby, as Core reports it since
+    /// srcfl/ftw#2068.
+    public var batteryLimit: DemoBatteryLimit?
     /// The battery covers the home while the plan means to charge it.
     public var offPlan = false
     /// A Core with the control journal (GET /api/control/journal). Off, it
@@ -486,17 +494,21 @@ public final class SimulatedBox {
             }
             result(cmdId, "applied", observed: house.manualHoldW ?? 0)
         case Contract.opLoadpointBoost:
+            // Core's own check, in its order, with its reasons: Charge now
+            // and a boost run together.
+            let reserve = (args["min_battery_soc_pct"]?.double ?? 30) / 100
+            let refusal: String? = !house.carPluggedIn ? "vehicle_unplugged"
+                : house.surplusOnly ? "surplus_only"
+                : house.socFraction <= reserve ? "battery_reserve_reached"
+                : nil
             if args["cancel"]?.bool == true {
                 house.boostUntilMs = nil
                 house.lastBoostStop = "cancelled"
-            } else if house.manualHoldW != nil || house.surplusOnly {
-                result(cmdId, "rejected", error: ("E_UNAVAILABLE", [("op", .text(op))]))
-                return
-            } else if !house.carPluggedIn {
-                result(cmdId, "rejected", error: ("E_UNAVAILABLE", [("op", .text(op))]))
+            } else if let refusal {
+                result(cmdId, "rejected", error: ("E_UNAVAILABLE", [("op", .text(op)), ("reason", .text(refusal))]))
                 return
             } else {
-                house.boostReserve = (args["min_battery_soc_pct"]?.double ?? 30) / 100
+                house.boostReserve = reserve
                 house.boostUntilMs = scheduler.nowMs + (args["duration_s"]?.double ?? 3_600) * 1000
                 house.lastBoostStop = nil
             }
@@ -596,6 +608,7 @@ public final class SimulatedBox {
             return
         }
         receivedRequests.append("\(method) \(path)")
+        receivedQueries.append(([method + " " + path] + query.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }).joined(separator: " "))
         asks.append("\(method) \(path)")
 
         guard path.hasPrefix("/api/"), let route = Self.match(method, path) else {
@@ -646,7 +659,9 @@ public final class SimulatedBox {
             "site_confirmation": moved ? "confirmed" : "no_clear_change",
             "on_plan": .bool(!offPlan),
         ]
-        if batteryNotFollowing {
+        if let batteryLimit {
+            battery = batteryLimit.row(sungrow: battery, nowMs: now, sinceMs: now - 14 * 86_400_000)
+        } else if batteryNotFollowing {
             let asked: Double = bat >= 0 ? -812 : 812
             battery = battery.setting("status", "not_following").setting("severity", "warning")
                 .setting("reason", .string(moved ? "power_wrong_direction" : "no_power_response")).setting("evidence", "measured")
@@ -791,16 +806,7 @@ public final class SimulatedBox {
         case ("GET", "/api/control/journal"):
             return keepsJournal ? (200, journalJSON(nowMs: now, query: query)) : (404, [:])
         case ("GET", "/api/energy/daily"):
-            let days = max(1, min(90, Int(query["days"] ?? "7") ?? 7))
-            let rows: [JSON] = (0..<days).reversed().map { offset in
-                let l = house.ledger(dayOffset: offset, nowMs: now)
-                return [
-                    "day": .string(house.localDay(now - Double(offset) * 86_400_000)),
-                    "load_wh": .number(l.load), "pv_wh": .number(l.pv), "import_wh": .number(l.imp),
-                    "export_wh": .number(l.exp), "bat_charged_wh": .number(l.charged), "bat_discharged_wh": .number(l.discharged),
-                ]
-            }
-            return (200, ["days": .array(rows)])
+            return dailyEnergy(query: query, nowMs: now)
         case ("GET", "/api/savings/daily"):
             let days = max(1, min(90, Int(query["days"] ?? "7") ?? 7))
             return (200, savingsAnswer(days: days, nowMs: now))
@@ -821,7 +827,7 @@ public final class SimulatedBox {
         case ("GET", "/api/energy/history"):
             let until = min(now, Double(query["until"] ?? "") ?? now)
             let since = Double(query["since"] ?? "") ?? until - 86_400_000
-            return (200, ["scope": "system", "since_ms": .number(since), "until_ms": .number(until), "truncated": false, "points": .array(carEnergyRows(sinceMs: since, untilMs: until))])
+            return (200, ["scope": "system", "since_ms": .number(since), "until_ms": .number(until), "truncated": false, "points": .array(carEnergyRows(sinceMs: since, untilMs: until, bucketMs: Self.bucketMs(query["bucket"])))])
         case ("GET", "/api/mpc/plan"):
             var plan: JSON = ["actions": .array(mpcActions())]
             // The planner's own reckoning: its cost and the same hours with
@@ -1148,6 +1154,8 @@ extension SimulatedBox {
         // what FTW asked, as xorath's did on 5 Nov 2026.
         if UserDefaults.standard.bool(forKey: "FTWDemoNotFollowing") { box.batteryNotFollowing = true }
         if UserDefaults.standard.bool(forKey: "FTWDemoOffPlan") { box.offPlan = true }
+        // `-FTWDemoBatteryLimit learned`, `reported` or `standby`.
+        box.batteryLimit = UserDefaults.standard.string(forKey: "FTWDemoBatteryLimit").flatMap(DemoBatteryLimit.init)
         // `-FTWDemoChargerUnconfirmed YES`: the box lost sight of the charger
         // during Charge now and waits for a choice.
         if UserDefaults.standard.bool(forKey: "FTWDemoChargerUnconfirmed") {

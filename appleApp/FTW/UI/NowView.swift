@@ -12,8 +12,9 @@ import SwiftUI
 /// the plan holds the foot, the flow gets a share of the room above it and
 /// sits in its middle, and the plan's price row takes a share of what the
 /// flow leaves. Each part keeps its size whatever arrives, so nothing
-/// moves when the box answers. In a window wider than it is high, as the
-/// iPhone app gets on an iPad turned on its side, the flow and the plan
+/// moves when the box answers. The plan's strip keeps that height and
+/// place on Plan too (`StripPlace`). In a window wider than it is high, as
+/// the iPhone app gets on an iPad turned on its side, the flow and the plan
 /// stand side by side instead, each its own column (a tester's iPad,
 /// 10 Nov 2026: stacked in that window the corners ran into each other).
 /// At the accessibility sizes each node gets a row of its own instead, so
@@ -55,7 +56,7 @@ struct NowView: View {
     @ViewBuilder private var content: some View {
         switch site.session.phase {
         case .booting:
-            Notice(title: L("Your box is starting"), text: L("This can take a few minutes after an update. Nothing is wrong. Your home appears here when it is ready."), hint: site.session.boot.map { "\($0.pct)%" })
+            Notice(title: L("Your box is starting"), text: L("This can take a few minutes after an update."), hint: site.session.boot.map { "\($0.pct)%" })
         case .terminated:
             Notice(title: L("Access ended"), text: site.session.terminated == .revoked ? L("Your access to this home was withdrawn by its owner.") : L("This session ended.")) {
                 if site.session.terminated == .revoked {
@@ -85,21 +86,20 @@ private struct NowPage: View {
             PlanSlot(app: app, home: home, zoom: zoom)
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 16)
+        .padding(.bottom, StripPlace.foot)
     }
 }
 
-/// Places Now's two parts by `NowLayout`: the plan at the foot, at its
-/// least height plus what its price row grows by, and the flow centred in
-/// the room above. The plan's least height is the same whatever it says,
-/// so the places come from the screen and the home's shape alone. A window
-/// wider than it is high gets two columns: the flow on the left at the
-/// window's height, the plan on the right, centred. Each column, and the
-/// single one, is at most `readable` wide.
+/// Places Now's two parts by `StripPlace`, which Plan reads too: the plan
+/// at the foot, at its least height plus what its price row grows by
+/// (`NowLayout`), and the flow centred in the room above. The plan's least
+/// height is the same whatever it says, so the places come from the screen
+/// and the home's shape alone. A window wider than it is high gets two
+/// columns: the flow on the left at the window's height, the plan on the
+/// right, centred. Each column, and the single one, is at most `readable`
+/// wide.
 private struct NowColumn: Layout {
     static let readable: CGFloat = 640
-    /// Wider than high by this much, and the parts stand side by side.
-    static let wide: CGFloat = 1.2
     static let gap: CGFloat = 24
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -109,7 +109,7 @@ private struct NowColumn: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 2 else { return }
         let flow = subviews[0], plan = subviews[1]
-        if bounds.width > bounds.height * Self.wide {
+        if StripPlace.sideBySide(bounds.size) {
             let column = min(Self.readable, (bounds.width - Self.gap) / 2)
             let x = bounds.midX - (2 * column + Self.gap) / 2
             flow.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading, proposal: ProposedViewSize(width: column, height: bounds.height))
@@ -121,9 +121,9 @@ private struct NowColumn: Layout {
         let width = min(Self.readable, bounds.width)
         let x = bounds.midX - width / 2
         let least = plan.sizeThatFits(ProposedViewSize(width: width, height: 0)).height
-        let layout = NowLayout(room: bounds.height - least, least: flow[FlowLeast.self])
-        plan.place(at: CGPoint(x: x, y: bounds.maxY), anchor: .bottomLeading, proposal: ProposedViewSize(width: width, height: least + layout.grow))
-        flow.place(at: CGPoint(x: x, y: bounds.minY + layout.above), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: layout.flow))
+        let place = StripPlace(column: bounds.height, plan: least, least: flow[FlowLeast.self])
+        plan.place(at: CGPoint(x: x, y: bounds.minY + place.planTop), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: place.planHeight))
+        flow.place(at: CGPoint(x: x, y: bounds.minY + place.now.above), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: place.now.flow))
     }
 }
 
@@ -200,7 +200,7 @@ private struct PlanSlot: View {
         // row come and go together, from the same nodes.
         let hasCar = FlowSection.readings(site: site, loadpoints: home.loadpoints).contains { $0.node == .car }
         ZStack(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: StripPlace.carGap) {
                 if hasCar { NowCarRow(home: home, zoom: zoom) }
                 PlanSection(site: site, models: home.nodes, control: home.control, prices: home.prices, loadpoints: home.loadpoints, zoom: zoom)
             }
@@ -224,9 +224,6 @@ private struct PlanSlot: View {
 private struct NowCarRow: View {
     let home: HomeModels
     let zoom: Namespace.ID
-    @Environment(\.dynamicTypeSize) private var typeSize
-    /// The icon's column grows with the text, so it never hangs over it.
-    @ScaledMetric(relativeTo: .title3) private var iconWidth: CGFloat = 32
 
     /// What the row says, and where it goes.
     struct Line: Equatable {
@@ -271,34 +268,8 @@ private struct NowCarRow: View {
         let line = Self.line(home)
         let shown = line ?? Line(title: L("Car"), detail: C("Level unknown"), guessed: false, plugged: false, route: .car(nil))
         NavigationLink(value: shown.route) {
-            HStack(spacing: 12) {
-                // Light means live: the car's colour while the home is live,
-                // ink once it is not, as the ring's nodes do.
-                Image(systemName: shown.plugged ? "bolt.car.fill" : "car.side.fill")
-                    .font(.title3)
-                    .foregroundStyle(home.site.isLive ? Theme.car : Theme.ink3)
-                    .frame(width: iconWidth)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(shown.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.ink)
-                    Text(shown.detail)
-                        .font(.footnote)
-                        .foregroundStyle(shown.guessed ? Theme.ink3 : Theme.ink2)
-                        .monospacedDigit()
-                }
-                // One line each, scaled a little; at the accessibility
-                // sizes the words wrap rather than end in "…".
-                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.85)
-                .redacted(reason: line == nil ? .placeholder : [])
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.ink3)
-            }
-            .frame(minHeight: 48)
-            .contentShape(Rectangle())
+            CarRowFace(title: shown.title, detail: shown.detail, guessed: shown.guessed, plugged: shown.plugged,
+                       live: home.site.isLive, placeholder: line == nil)
         }
         .buttonStyle(.plain)
         .disabled(line == nil)
@@ -306,6 +277,57 @@ private struct NowCarRow: View {
         .animation(Theme.spring, value: line)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("now.car")
+    }
+}
+
+/// The car row's face: the icon, its two lines and the chevron, at least
+/// 48 pt tall. Plan lays out one with no words, hidden, to know how far
+/// under Now's plan block the strip starts at this text size
+/// (`StripPlace`): each line is one line at the sizes where Now is a page.
+struct CarRowFace: View {
+    let title: String
+    let detail: String
+    /// The level is FTW's assumption or estimate, not the car's.
+    var guessed = false
+    var plugged = false
+    /// Light means live: the car's colour while the home is live, ink once
+    /// it is not, as the ring's nodes do.
+    var live = false
+    var placeholder = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The icon's column grows with the text, so it never hangs over it.
+    @ScaledMetric(relativeTo: .title3) private var iconWidth: CGFloat = 32
+
+    /// The row's shape and no words, for Plan to measure.
+    static let shape = CarRowFace(title: " ", detail: " ")
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: plugged ? "bolt.car.fill" : "car.side.fill")
+                .font(.title3)
+                .foregroundStyle(live ? Theme.car : Theme.ink3)
+                .frame(width: iconWidth)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(guessed ? Theme.ink3 : Theme.ink2)
+                    .monospacedDigit()
+            }
+            // One line each, scaled a little; at the accessibility
+            // sizes the words wrap rather than end in "…".
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.85)
+            .redacted(reason: placeholder ? .placeholder : [])
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.ink3)
+        }
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
     }
 }
 
@@ -319,7 +341,7 @@ private struct NothingYet: View {
             Text(L("Nothing from your box yet"))
                 .font(.headline)
                 .foregroundStyle(Theme.ink)
-            Text(app.connectHelp ?? L("This phone is paired to it and keeps trying on its own. Your home appears here as soon as the box answers."))
+            Text(app.connectHelp ?? L("This phone keeps trying on its own."))
                 .font(.subheadline)
                 .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -346,15 +368,10 @@ private struct FlowSection: View {
     let zoom: Namespace.ID
     let canCommand: Bool
 
-    /// What the drawing shows: the stream's readings, the cached home's
-    /// nodes before the first one, or the bare shape of a home on a phone
-    /// that has never heard from its box.
+    /// What the drawing shows (`NowFlow.drawn`).
     @MainActor
     static func readings(site: SiteModel, loadpoints: LoadpointsModel) -> [NodeReading] {
-        if site.session.fields.isEmpty, (site.kept?.nodes ?? []).isEmpty { return NowFlow.skeleton }
-        // The stream carries the car's watts; a box that leaves them out
-        // gets the charger's last answer, with its age.
-        return NowFlow.readings(site: site, loadpoints: loadpoints)
+        NowFlow.drawn(site: site, loadpoints: loadpoints)
     }
 
     var body: some View {

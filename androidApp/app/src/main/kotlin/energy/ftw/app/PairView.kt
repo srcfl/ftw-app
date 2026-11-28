@@ -30,7 +30,7 @@ import energy.ftw.kit.state.NodeWords
  * A phone with no home: a stand-in for the pairing screen until it is
  * ported (the step after A3's platform half). It shows what the iPhone's
  * pairing screen offers besides the QR, in its words: the live demo, or,
- * in a build without one, that the person connects their own box. Removing
+ * in a build without one, the title of its card for connecting a box. Removing
  * this phone and leaving the demo with no home paired end here, never on
  * an empty screen. Replace this file with the port of
  * `appleApp/FTW/UI/PairView.swift`; `RootView` calls `PairView(app)`.
@@ -43,13 +43,13 @@ internal fun PairView(app: AppModel) {
         horizontalAlignment = Alignment.Start,
     ) {
         if (!app.canDemo) {
-            Text(NodeWords.text("Connect your own box."), style = MaterialTheme.typography.bodyLarge, color = Theme.ink)
+            Text(NodeWords.text("Connect your own box"), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
             return@Column
         }
         Text(NodeWords.text("Interactive demo").uppercase(), style = Theme.mono(11.sp).copy(letterSpacing = 0.5.sp), color = Theme.ink2)
         Text(NodeWords.text("See a home running"), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
         Text(
-            NodeWords.text("Explore live solar, battery, grid, prices and EV charging. The data is simulated and nothing is saved."),
+            NodeWords.text("Simulated data. Nothing is saved."),
             style = MaterialTheme.typography.bodyLarge,
             color = Theme.ink2,
         )

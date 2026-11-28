@@ -66,26 +66,75 @@ public class CloudConsent(private val defaults: Defaults) {
     public fun shouldAsk(site: SiteModel?): Boolean {
         val id = site?.siteId ?: return false
         if (site.isDemo) return false
+        // Read again: pairing may have answered since this was made.
+        val answered = answered || defaults.string(Keys.ANSWERED) == POLICY
         val accepted = acceptedHome == id || defaults.string(Keys.asked(id)) == POLICY
         return !answered || !accepted || defaults.string(Keys.pending(id)) == POLICY
     }
 
+    /**
+     * The person accepts the current terms, and is let in at once. An
+     * owner's box gets the grant now if it can take it, or else when it
+     * next can: a box that has not answered, is too old or did not save it
+     * never holds the app shut (Fredrik, 23 Nov 2026: a tester could not
+     * get past a grey button). A viewer accepts for this phone alone; only
+     * an owner can grant the home's scope.
+     */
     public suspend fun accept(site: SiteModel?): Boolean {
         site ?: return false
         return site.scope.runToEnd { accepting(site) }
     }
 
     private suspend fun accepting(site: SiteModel): Boolean {
+        record(site)
+        if (audience(site) == Audience.VIEWER) return true
+        site.siteId?.let { defaults.set(Keys.grant(it), POLICY) }
+        grant(site, takeBoxAnswer = false)
+        return true
+    }
+
+    /**
+     * Give the box the grant this phone owes it, if the box can take it
+     * now; a box that already runs Cloud on these terms needs none.
+     */
+    private suspend fun grantIfDue(site: SiteModel) {
+        val id = site.siteId ?: return
+        if (defaults.string(Keys.grant(id)) != POLICY) return
+        grant(site, takeBoxAnswer = true)
+    }
+
+    /** The grant is kept as owed until the box takes it; a viewer owes none. */
+    private suspend fun grant(site: SiteModel, takeBoxAnswer: Boolean) {
+        val id = site.siteId
         when (audience(site)) {
-            Audience.OWNER -> if (!turningOn(site)) return false
-            // This phone accepts the terms; only an owner can grant the
-            // home's scope. Cloud enforces that scope for the whole home.
-            Audience.VIEWER -> Unit
-            Audience.OWNER_LATER, Audience.UNKNOWN -> {
-                help = CloudWords.text("Update your box before accepting the new Cloud terms.")
-                return false
+            Audience.VIEWER -> id?.let { defaults.remove(Keys.grant(it)) }
+            Audience.OWNER_LATER, Audience.UNKNOWN -> return
+            Audience.OWNER -> {
+                var given = false
+                if (takeBoxAnswer) given = adopting(site)
+                if (!given) given = turningOn(site)
+                if (given) id?.let { defaults.remove(Keys.grant(it)) }
             }
         }
+    }
+
+    /**
+     * The owner accepted the current terms on the box's own page, and the
+     * box runs FTW Cloud with them: that is this phone's answer too, so
+     * the owner is never asked twice. Reads only; it never grants.
+     */
+    public suspend fun adoptBoxAcceptance(site: SiteModel): Boolean = site.scope.runToEnd { adopting(site) }
+
+    private suspend fun adopting(site: SiteModel): Boolean {
+        if (audience(site) != Audience.OWNER) return false
+        refreshing(site)
+        val box = box ?: return false
+        if (!box.on || !box.termsAccepted) return false
+        record(site)
+        return true
+    }
+
+    private fun record(site: SiteModel) {
         site.siteId?.let { id ->
             defaults.set(Keys.asked(id), POLICY)
             defaults.remove(Keys.pending(id))
@@ -93,7 +142,6 @@ public class CloudConsent(private val defaults: Defaults) {
         defaults.set(Keys.ANSWERED, POLICY)
         acceptedHome = site.siteId
         answered = true
-        return true
     }
 
     public fun review() {
@@ -115,7 +163,8 @@ public class CloudConsent(private val defaults: Defaults) {
 
     public suspend fun finishPendingAcceptance(site: SiteModel) {
         val id = site.siteId ?: return
-        if (!site.heardFromBox || working || defaults.string(Keys.pending(id)) != POLICY) return
+        if (!site.heardFromBox || working) return
+        if (defaults.string(Keys.pending(id)) != POLICY) return site.scope.runToEnd { grantIfDue(site) }
         working = true
         try {
             accept(site)
@@ -125,19 +174,21 @@ public class CloudConsent(private val defaults: Defaults) {
     }
 
     public suspend fun refresh(site: SiteModel) {
+        site.scope.runToEnd { refreshing(site) }
+    }
+
+    private suspend fun refreshing(site: SiteModel) {
         if (!site.canConfigure) return
-        site.scope.runToEnd {
-            try {
-                box = site.callBox(ApiMethod.GET, "/api/cloud")?.let(::BoxState)
-                refreshingPolicy(site)
-                help = null
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: BoxApiError) {
-                help = e.help
-            } catch (_: Exception) {
-                help = CloudWords.text("The choice could not be saved. Check the box status before trying again.")
-            }
+        try {
+            box = site.callBox(ApiMethod.GET, "/api/cloud")?.let(::BoxState)
+            refreshingPolicy(site)
+            help = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BoxApiError) {
+            help = e.help
+        } catch (_: Exception) {
+            help = CloudWords.text("The choice could not be saved. Check the box status before trying again.")
         }
     }
 
@@ -228,6 +279,9 @@ public class CloudConsent(private val defaults: Defaults) {
         fun asked(id: String): String = "FTWCloudAsked-$id"
 
         fun pending(id: String): String = "FTWCloudPending-$id"
+
+        /** The grant this phone owes the box, after the person accepted. */
+        fun grant(id: String): String = "FTWCloudGrant-$id"
     }
 
     public companion object {
@@ -237,10 +291,27 @@ public class CloudConsent(private val defaults: Defaults) {
             "Recorded hourly energy, configured battery capacity, battery and charger power limits, and solar capacity help Sourceful improve FTW and publish group totals. Values are rounded to 10 Wh or W. No names, addresses or device ids."
         public const val STATISTICS_PRIVACY: String =
             "Sourceful links reports to your Cloud home for deletion. They are not anonymous and stay for 48 hours. Public values need at least 20 homes, with no home above 30% of a sum. Turning FTW Cloud off deletes unpublished reports when the box reaches Cloud; published totals remain."
-        public const val STATISTICS_WAITING: String =
-            "Hourly collection waits for privacy review and policy activation. Your choice can be saved now; no hourly report leaves before approval."
+        public const val STATISTICS_WAITING: String = "Your box sends no hourly reports yet."
+
+        /**
+         * Under the pairing buttons: pairing is how the terms are accepted
+         * (Fredrik, 23 Nov 2026). A tap opens the privacy page.
+         */
+        public const val PAIRING_NOTE: String = "By pairing you accept the FTW Cloud terms."
         public const val INCLUDED: String =
             "Everyone using FTW Cloud contributes to project statistics. There is no separate statistics switch. If you do not want to contribute, use FTW locally without Cloud. Local users can choose to share statistics without enabling remote access."
+
+        /**
+         * Pairing a home accepts the current terms for it (Fredrik, 23 Nov
+         * 2026: "if you pair, the terms come with it"). The box gets the
+         * grant when this phone next reaches it as its owner
+         * ([finishPendingAcceptance]).
+         */
+        public fun acceptByPairing(siteId: String, defaults: Defaults) {
+            defaults.set(Keys.ANSWERED, POLICY)
+            defaults.set(Keys.asked(siteId), POLICY)
+            defaults.set(Keys.grant(siteId), POLICY)
+        }
 
         public fun audience(site: SiteModel): Audience = when {
             !site.heardFromBox -> Audience.UNKNOWN
@@ -275,8 +346,8 @@ public object CloudWords {
             "Dela registrerad timenergi, inställd batterikapacitet, effektgränser för batterier och laddare samt solkapacitet med Sourceful för att förbättra FTW och publicera gruppsummor. Värden avrundas till 10 Wh eller W. Inga namn, adresser eller enhets-id:n.",
         CloudConsent.STATISTICS_PRIVACY to
             "Sourceful kopplar rapporterna till ditt Cloud-hem för att kunna radera dem. De är inte anonyma och sparas i 48 timmar. Publika värden kräver minst 20 hem och att inget hem står för mer än 30 procent av summan. Stänger du av FTW Cloud raderas opublicerade rapporter när boxen når Cloud; publicerade gruppsummor finns kvar.",
-        CloudConsent.STATISTICS_WAITING to
-            "Timinsamlingen väntar på integritetsgranskning och aktivering. Ditt val kan sparas nu; ingen timrapport lämnar boxen före godkännandet.",
+        CloudConsent.PAIRING_NOTE to "Genom att para godkänner du villkoren för FTW Cloud.",
+        CloudConsent.STATISTICS_WAITING to "Boxen skickar inga timrapporter än.",
         CloudConsent.INCLUDED to
             "Alla som använder FTW Cloud bidrar till projektstatistik. Det finns inget separat statistikval. Vill du inte bidra använder du FTW lokalt utan Cloud. Lokala användare kan välja att dela statistik utan att slå på fjärråtkomst.",
         "Accept Cloud terms" to "Godkänn Cloud-villkoren",

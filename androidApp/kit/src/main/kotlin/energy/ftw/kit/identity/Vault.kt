@@ -407,19 +407,15 @@ public class Vault(private val store: SecureStore) {
         /** DER header of a PKCS#8 X25519 private key; the scalar is the last 32 bytes. */
         internal val PKCS8_PREFIX: ByteArray = bytesFromHex("302e020100300506032b656e04220420")
 
+        /** A key that is there but does not read: Swift's `unreadableHelp` (iPhone pull request 190). */
+        internal const val UNREADABLE_HELP = "This phone can no longer read its key. Choose Remove this phone, then pair it again."
+
         /**
          * What to do when no key opens the stored copy. The shell says the
          * same when a connect fails for a reason it cannot name.
          */
         internal const val LOCKED_HELP =
             "This device can no longer unlock its key. Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan a new QR."
-
-        /**
-         * What to do when the stored key no longer reads: Settings' Remove
-         * this phone, then a new pairing (the iPhone's words since
-         * srcfl/ftw-app#190).
-         */
-        internal const val UNREADABLE_HELP = "This phone can no longer read its key. Choose Remove this phone, then pair it again."
     }
 }
 

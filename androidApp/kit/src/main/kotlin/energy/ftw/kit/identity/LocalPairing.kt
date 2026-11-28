@@ -18,8 +18,11 @@ import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.Proxy
 import java.net.URL
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -29,10 +32,12 @@ import kotlin.coroutines.cancellation.CancellationException
  * [send] is the platform's HTTP. Swift's default is [request]; here `:app`
  * passes it, or its own sender that keeps the same rules ([HttpSend]).
  *
- * The box answers in plain HTTP on the home network, and Android refuses
- * cleartext by default, so the app's network security config must allow
- * cleartext to the box. Which hosts it allows, and how, is a decision for
- * the app step (A3); nothing here makes it.
+ * The box answers in plain HTTP on the home network. Android refuses
+ * cleartext by default and its network security config cannot name the
+ * private address ranges, so the app allows cleartext as a whole
+ * (`app/src/main/res/xml/network_security_config.xml`) and [request] is
+ * the guard: it sends plain HTTP only to a host [localHost] calls local,
+ * as the iPhone's `NSAllowsLocalNetworking` allows it there alone.
  */
 public class LocalPairing(private val send: HttpSend) {
     /**
@@ -80,6 +85,16 @@ public class LocalPairing(private val send: HttpSend) {
     internal data class Input(val url: String, val code: String) {
         /** Leaves out the code, which pairs a phone with the box. */
         override fun toString(): String = "Input(url=$url)"
+    }
+
+    /** How a name becomes addresses. A seam for tests; the app uses the system's. */
+    public fun interface Resolver {
+        /** Every address [host] resolves to. Throws [IOException] when it resolves to none. */
+        public fun addresses(host: String): List<InetAddress>
+
+        public companion object {
+            public val SYSTEM: Resolver = Resolver { InetAddress.getAllByName(it).toList() }
+        }
     }
 
     public companion object {
@@ -158,10 +173,7 @@ public class LocalPairing(private val send: HttpSend) {
         internal fun localHost(host: String): Boolean {
             val name = host.lowercase().trim('[', ']')
             if (name == "localhost" || name.endsWith(".local") || name.endsWith(".localhost") || name.endsWith(".home.arpa")) return true
-            ipv4(name)?.let { b ->
-                return b[0] == 10 || b[0] == 127 || (b[0] == 172 && b[1] in 16..31) ||
-                    (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254)
-            }
+            ipv4(name)?.let { b -> return localV4(b) }
             ipv6(name)?.let { b ->
                 val loopback = (0 until 15).all { b[it] == 0 } && b[15] == 1
                 return loopback || b[0] and 0xfe == 0xfc || (b[0] == 0xfe && b[1] and 0xc0 == 0x80)
@@ -247,23 +259,82 @@ public class LocalPairing(private val send: HttpSend) {
          * when its coroutine is cancelled, closing the connection. The
          * blocking part runs on [Dispatchers.IO]. Throws [IOException] when
          * no answer came in time.
+         *
+         * Plain HTTP goes only to the home network. The app allows
+         * cleartext for the short code alone, and this is where that is
+         * held: an `http` URL whose host [localHost] does not call local
+         * throws [IOException] before anything is sent, and so does one
+         * whose name [resolve] answers with any address that is not
+         * private, link-local or loopback ([localAddress]), so a `.local`
+         * name a network points elsewhere never gets the code or the house
+         * password. The connection then goes to the address that was
+         * checked, never to a second lookup. The iPhone's `request` has
+         * no such check on the addresses.
          */
-        public suspend fun request(request: HttpRequest): HttpReply {
+        public suspend fun request(request: HttpRequest, resolve: Resolver = Resolver.SYSTEM): HttpReply {
             val url = URL(request.url)
-            val opened = if (request.useProxy) url.openConnection() else url.openConnection(Proxy.NO_PROXY)
-            val connection = opened as? HttpURLConnection ?: throw IOException("not an HTTP URL")
+            val plain = url.protocol.equals("http", ignoreCase = true)
+            if (plain && !localHost(url.host)) throw IOException(NOT_LOCAL)
+            val opened = AtomicReference<HttpURLConnection?>(null)
             try {
                 return withTimeoutOrNull(request.deadlineMs) {
                     suspendCancellableCoroutine { done ->
                         // Closing the connection is what unblocks a read in progress.
-                        done.invokeOnCancellation { connection.disconnect() }
-                        Dispatchers.IO.asExecutor().execute { done.resumeWith(runCatching { exchange(connection, request) }) }
+                        done.invokeOnCancellation { opened.get()?.disconnect() }
+                        Dispatchers.IO.asExecutor().execute {
+                            done.resumeWith(
+                                runCatching {
+                                    val target = if (plain) pinned(url, resolve) else url
+                                    val connection = open(target, request)
+                                    opened.set(connection)
+                                    if (!done.isActive) throw IOException("cancelled")
+                                    exchange(connection, request)
+                                },
+                            )
+                        }
                     }
                 } ?: throw IOException("no answer within ${request.deadlineMs} ms")
             } finally {
-                connection.disconnect()
+                opened.get()?.disconnect()
             }
         }
+
+        private const val NOT_LOCAL = "plain HTTP goes only to the home network"
+
+        /**
+         * [url] with its host replaced by the address it resolves to, once
+         * every address it resolves to is local. Blocks on the resolver.
+         */
+        private fun pinned(url: URL, resolve: Resolver): URL {
+            val addresses = resolve.addresses(url.host.trim('[', ']'))
+            if (addresses.isEmpty() || !addresses.all { localAddress(it.address) }) throw IOException(NOT_LOCAL)
+            val first = addresses.first()
+            val host = if (first is Inet6Address) "[" + first.hostAddress + "]" else first.hostAddress
+            return URL(url.protocol, host, url.port, url.file)
+        }
+
+        private fun open(url: URL, request: HttpRequest): HttpURLConnection {
+            val opened = if (request.useProxy) url.openConnection() else url.openConnection(Proxy.NO_PROXY)
+            return opened as? HttpURLConnection ?: throw IOException("not an HTTP URL")
+        }
+
+        /**
+         * An address on the home network: private, link-local or loopback,
+         * in IPv4 or IPv6, an IPv4-mapped IPv6 address by its IPv4 half.
+         * The same ranges [localHost] takes as text.
+         */
+        internal fun localAddress(address: ByteArray): Boolean {
+            val b = IntArray(address.size) { address[it].toInt() and 0xff }
+            if (b.size == 4) return localV4(b)
+            if (b.size != 16) return false
+            val mapped = (0 until 10).all { b[it] == 0 } && b[10] == 0xff && b[11] == 0xff
+            if (mapped) return localV4(b.copyOfRange(12, 16))
+            val loopback = (0 until 15).all { b[it] == 0 } && b[15] == 1
+            return loopback || b[0] and 0xfe == 0xfc || (b[0] == 0xfe && b[1] and 0xc0 == 0x80)
+        }
+
+        private fun localV4(b: IntArray): Boolean =
+            b[0] == 10 || b[0] == 127 || (b[0] == 172 && b[1] in 16..31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254)
 
         /** Blocks on the network. */
         private fun exchange(connection: HttpURLConnection, request: HttpRequest): HttpReply {

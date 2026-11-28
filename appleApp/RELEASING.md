@@ -16,7 +16,7 @@ Apple moves menus, so trust the screen if it differs.
 | App Group | `group.energy.ftw.app` |
 | Release | [`scripts/release.sh`](scripts/release.sh), on this Mac |
 | Store texts | [`store/`](store/) |
-| Privacy and support | `https://ftw.sourceful.energy/privacy`, `https://ftw.sourceful.energy/support` ([srcfl/ftw-web](https://github.com/srcfl/ftw-web)) |
+| Privacy and support | `https://ftw.energy/privacy`, `https://ftw.energy/support` ([srcfl/ftw-web](https://github.com/srcfl/ftw-web)) |
 
 ## How a build travels
 

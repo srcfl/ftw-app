@@ -97,8 +97,7 @@ public object AppWords {
         "Apple Watch" to "Apple Watch",
         "Let the watch work without your iPhone" to "Låt klockan fungera utan din iPhone",
         "Works without your iPhone" to "Fungerar utan din iPhone",
-        "The watch charges the car and reads your home through FTW Cloud when this iPhone is away. Your box checks every command." to "Klockan laddar bilen och läser hemmet genom FTW Cloud när den här iPhonen är borta. Boxen kontrollerar varje kommando.",
-        "Confirm with your passkey. The watch can then charge the car from anywhere, never more than this phone may." to "Bekräfta med din passkey. Klockan kan sedan ladda bilen var som helst, aldrig mer än den här telefonen får.",
+        "The watch works through FTW Cloud when this iPhone is away. It never does more than this phone may." to "Klockan fungerar genom FTW Cloud när den här iPhonen är borta. Den gör aldrig mer än den här telefonen får.",
         // Connecting, and the device key (AppModel.connect, Vault)
         "This phone has no record of that home." to "Telefonen har inga uppgifter om det hemmet.",
         "This device has no key for that home." to "Den här enheten har ingen nyckel till det hemmet.",
@@ -109,9 +108,9 @@ public object AppWords {
         "That is the only passkey that can unlock this device. Add another one first." to "Det är den enda passkey som kan låsa upp enheten. Lägg till en till först.",
         "This passkey has not been given access yet. Unlock with the one you set up first." to "Den här passkeyn har inte fått åtkomst än. Lås upp med den du skapade först.",
         "Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan the QR." to "Öppna boxens lokala dashboard, välj Settings → FTW app → Show pairing code och skanna QR-koden.",
-        // A stored key that no longer reads (E_VAULT_UNREADABLE), as the
-        // iPhone words it in srcfl/ftw-app#190.
-        "This phone can no longer read its key. Choose Remove this phone, then pair it again." to "Telefonen kan inte längre läsa sin nyckel. Välj Ta bort den här telefonen och parkoppla den sedan igen.",
+        // A stored key that no longer reads (E_VAULT_UNREADABLE), Vault.swift's unreadableHelp.
+        "This phone can no longer read its key. Choose Remove this phone, then pair it again." to
+            "Telefonen kan inte längre läsa sin nyckel. Välj Ta bort den här telefonen och parkoppla den sedan igen.",
         // The update page's (BoxVersion). The iPhone keeps its Swedish in
         // AccessWords alone, so there it shows in English.
         "Your box didn't answer. Nothing has changed. Try again when the home is live." to "Boxen svarade inte. Inget har ändrats. Försök igen när hemmet är live.",
@@ -142,18 +141,17 @@ public object AppWords {
         "From the car" to "Från bilen",
         "From the car, last reported %@" to "Från bilen, senast rapporterad %@",
         "You set %1\$@ at %2\$@" to "Du angav %1\$@ kl. %2\$@",
-        "You set %1\$@ at %2\$@. FTW adds what has charged since." to "Du angav %1\$@ kl. %2\$@. FTW räknar in det som laddats sedan.",
+        "Set to %1\$@ at %2\$@, plus what has charged since." to "Satt till %1\$@ kl. %2\$@, plus det som laddats sedan.",
         "FTW's estimate from energy delivered" to "FTW:s uppskattning från laddad energi",
-        "FTW assumes %@. Nobody has told it the real level." to "FTW antar %@. Ingen har angett den riktiga nivån.",
+        "FTW assumes %@." to "FTW antar %@.",
         "FTW assumes" to "FTW antar",
-        "Nobody has told FTW the car's level yet. Choose it below." to "Ingen har angett bilens nivå än. Välj den nedan.",
+        "Level unknown. Choose it below." to "Nivån är okänd. Välj den nedan.",
         "from the car" to "från bilen",
         "reported %@" to "rapporterad %@",
         "you set" to "du angav",
         "estimated" to "uppskattad",
         "not confirmed" to "inte bekräftad",
         "The car stopped charging. Its level is not confirmed." to "Bilen slutade ladda. Nivån är inte bekräftad.",
-        "Only correct it if the car shows something else." to "Rätta bara om bilen visar något annat.",
 
         "Goal" to "Mål",
         "Ready by" to "Klar till",
@@ -197,7 +195,7 @@ public object AppWords {
         "Charge now" to "Ladda nu",
         "Pause" to "Pausa",
         "Back to the plan" to "Tillbaka till planen",
-        "Charge now runs until you go back to the plan or unplug." to "Ladda nu kör tills du går tillbaka till planen eller kopplar ur.",
+        "Runs until you go back to the plan or unplug." to "Kör tills du går tillbaka till planen eller kopplar ur.",
         "Sent" to "Skickat",
         "Received" to "Mottaget",
         "Done" to "Utfört",
@@ -326,12 +324,12 @@ public object AppWords {
         "Unplug the car" to "Koppla ur bilen",
         "The demo plugs in a car FTW cannot read, so FTW assumes 20 %." to "Demon kopplar in en bil som FTW inte kan läsa av, så FTW antar 20 %.",
         "Your box is starting" to "Din box startar",
-        "This can take a few minutes after an update. Nothing is wrong. Your home appears here when it is ready." to "Det kan ta några minuter efter en uppdatering. Inget är fel. Hemmet visas här när boxen är klar.",
+        "This can take a few minutes after an update." to "Det kan ta några minuter efter en uppdatering.",
         "Access ended" to "Åtkomsten är avslutad",
         "This session ended." to "Sessionen är avslutad.",
         "Your box won't let this phone in?" to "Släpper boxen inte in telefonen?",
         "Nothing from your box yet" to "Inget från din box än",
-        "This phone is paired to it and keeps trying on its own. Your home appears here as soon as the box answers." to "Telefonen är parkopplad och försöker själv. Hemmet visas här så fort boxen svarar.",
+        "This phone keeps trying on its own." to "Telefonen fortsätter att försöka av sig själv.",
         "Get this phone back in" to "Släpp in telefonen igen",
         "This app is older than your box. Some things are hidden until it updates." to "Appen är äldre än din box. En del döljs tills appen uppdateras.",
 

@@ -79,6 +79,12 @@ public enum PriceGlance {
         public let asOfText: String?
         /// The zone the clock in this moment is read in.
         public let timeZone: TimeZone
+        /// The plan kept for the widgets (`PlanGlance.inColour`), so the
+        /// bars take its colours as the price view's do. Nil without one, or
+        /// when the box could not plan.
+        public var plan: PlanEntry? = nil
+        /// Per bar of `curve`, what that plan does then. Empty without it.
+        public var curvePlanned: [PriceChart.Planned?] = []
 
         /// Whether the widget should go grey: no price for this moment.
         public var isEmpty: Bool { state != .price }
@@ -97,8 +103,9 @@ public enum PriceGlance {
     }
 
     /// The timeline: one moment now and one at every boundary ahead, the
-    /// last where the prices end, in the price the phone shows.
-    public static func moments(_ read: CacheRead<PriceEntry>?, shown: PriceShown = PriceShown(), nowMs: Double, calendar given: Calendar? = nil) -> [Moment] {
+    /// last where the prices end, in the price the phone shows, its bars
+    /// in the colours of `plan` for as long as it reaches.
+    public static func moments(_ read: CacheRead<PriceEntry>?, shown: PriceShown = PriceShown(), plan: CacheRead<PlanEntry>? = nil, nowMs: Double, calendar given: Calendar? = nil) -> [Moment] {
         let calendar = given ?? .household(read?.value.timeZone)
         guard let given = read else { return [moment(nil, atMs: nowMs, calendar: calendar)] }
         let read = shown.apply(given)
@@ -111,11 +118,11 @@ public enum PriceGlance {
             edges.insert(s.startMs + s.durationMs)
         }
         let ahead = edges.filter { $0 > nowMs }.sorted()
-        return ([nowMs] + ahead).map { moment(read, slots: slots, included: included, atMs: $0, calendar: calendar) }
+        return ([nowMs] + ahead).map { moment(read, slots: slots, included: included, plan: PlanGlance.inColour(plan, atMs: $0), atMs: $0, calendar: calendar) }
     }
 
     /// The widget at one moment.
-    public static func moment(_ read: CacheRead<PriceEntry>?, shown: PriceShown = PriceShown(), atMs t: Double, calendar given: Calendar? = nil) -> Moment {
+    public static func moment(_ read: CacheRead<PriceEntry>?, shown: PriceShown = PriceShown(), plan: CacheRead<PlanEntry>? = nil, atMs t: Double, calendar given: Calendar? = nil) -> Moment {
         let calendar = given ?? .household(read?.value.timeZone)
         guard let read else {
             return Moment(
@@ -127,7 +134,7 @@ public enum PriceGlance {
         }
         let chosen = shown.apply(read)
         let slots = usable(chosen.value.prices)
-        return moment(chosen, slots: slots, included: included(slots, shown: shown, vatPermille: chosen.value.prices.vatPermille), atMs: t, calendar: calendar)
+        return moment(chosen, slots: slots, included: included(slots, shown: shown, vatPermille: chosen.value.prices.vatPermille), plan: PlanGlance.inColour(plan, atMs: t), atMs: t, calendar: calendar)
     }
 
     /// What the shown price holds, in the words the app uses for it. A box
@@ -143,7 +150,7 @@ public enum PriceGlance {
         }
     }
 
-    private static func moment(_ read: CacheRead<PriceEntry>, slots: [PriceSlot], included: Included, atMs t: Double, calendar: Calendar) -> Moment {
+    private static func moment(_ read: CacheRead<PriceEntry>, slots: [PriceSlot], included: Included, plan: PlanEntry?, atMs t: Double, calendar: Calendar) -> Moment {
         let prices = read.value.prices
         let unit = PriceUnits.unit(prices.currency)
         let current = slots.first { t >= $0.startMs && t < $0.startMs + $0.durationMs }
@@ -177,6 +184,17 @@ public enum PriceGlance {
             emptyText = slots.isEmpty ? GlanceWord.openToSee.text : GlanceWord.noPricesAfter.format(clock.at(last, asEnd: true, from: t))
         }
 
+        // What the plan does under each bar from now on, by the price
+        // view's rule.
+        let kinds = plan.map(PriceChart.PlanKinds.init)
+        let curvePlanned = kinds.map { k in curve.map { k.kind(from: max($0.startMs, t), to: $0.endMs) } } ?? []
+        var hours = PriceBlocks.hours(curve, nowMs: t, count: stripHours, clock: ZoneClock.of(calendar.timeZone))
+        if let kinds {
+            for i in hours.indices {
+                hours[i].planned = kinds.kind(from: max(hours[i].startMs, t), to: hours[i].startMs + PriceBlocks.hourMs)
+            }
+        }
+
         return Moment(
             atMs: t,
             state: state,
@@ -187,7 +205,7 @@ public enum PriceGlance {
             current: current,
             cheapest: cheapest,
             curve: curve,
-            hours: PriceBlocks.hours(curve, nowMs: t, count: stripHours, clock: ZoneClock.of(calendar.timeZone)),
+            hours: hours,
             meanMinor: mean,
             included: included,
             priceText: current.map { Words.decimal(PriceStrip.text($0.totalMinor, prices.currency)) },
@@ -199,7 +217,9 @@ public enum PriceGlance {
             emptyText: emptyText,
             fetchedText: GlanceWord.fetched.format(clock.at(read.record.readAtMs, asEnd: false, from: t)),
             asOfText: GlanceWord.asOf.format(clock.at(read.record.readAtMs, asEnd: false, from: t).uppercased()),
-            timeZone: calendar.timeZone
+            timeZone: calendar.timeZone,
+            plan: plan,
+            curvePlanned: curvePlanned
         )
     }
 

@@ -18,6 +18,9 @@ public enum PriceBlocks {
         public let third: PriceChart.Third
         /// The hour that holds now.
         public let current: Bool
+        /// What the plan does in the hour, for its bar's colour, as the
+        /// price view has it (`PriceChart.PlanKinds`). Nil without a plan.
+        public var planned: PriceChart.Planned? = nil
     }
 
     /// The next `count` hours on the household's clock, from the one that

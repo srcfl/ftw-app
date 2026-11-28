@@ -221,6 +221,45 @@ import FTWShared
         #expect(lines[0].name == "Notice not sent: timeout")
     }
 
+    /// Core's battery verdicts since srcfl/ftw#2068: a battery at a limit
+    /// is limited, an info, and stays out even when the box sends it; one
+    /// on standby is a warning, with its own title and the means over the
+    /// stretch.
+    @Test func aBatteryAtItsLimitStaysOutAndStandbyStays() {
+        func battery(_ id: Int, _ status: String, _ reason: String, _ severity: String, _ from: Double, _ to: Double?, asked: Double? = 5000, got: Double? = 0,
+                     last: JSON? = nil) -> JournalSpan {
+            JournalSpan(id: id, subject: "battery:sungrow", driver: "sungrow", kind: "battery", status: status, reason: reason, severity: severity,
+                        startMs: from, endMs: to, requested: asked.map { .init(min: $0, max: $0, mean: $0, n: 12) },
+                        actual: got.map { .init(min: $0, max: $0, mean: $0, n: 12) }, last: last)
+        }
+        let learnedRow: JSON = ["driver": "sungrow", "kind": "battery", "status": "limited", "reason": "learned_limit", "severity": "info",
+                                "sent_w": 5000, "actual_w": 3600, "limit_kind": "grid_import", "limit_w": 4316, "limit_room_w": 3610]
+        let learned = battery(1, "limited", "learned_limit", "info", Self.local(1, 0), Self.local(3, 12), got: 3600, last: learnedRow)
+        let reported = battery(2, "limited", "battery_limit", "info", Self.local(5, 0), Self.local(5, 20), got: 3200)
+        let standby = battery(3, "not_following", "device_standby", "warning", Self.local(3, 12), Self.local(3, 18))
+        let lines = happened(JournalAnswer(spans: [reported, standby, learned]))
+        #expect(lines.map(\.id) == ["span:3"])
+        #expect(lines[0].title == "On standby")
+        #expect(lines[0].name == "sungrow · battery")
+        #expect(lines[0].text == "Asked for 5.0 kW charge, delivered 0 W on average.")
+        #expect(lines[0].when == "03:12–03:18")
+        #expect(lines[0].mark == .tone(.warning))
+        // Without the means, the live row's sentence.
+        let bare = happened(JournalAnswer(spans: [battery(4, "not_following", "device_standby", "warning", Self.local(3, 12), nil, asked: nil, got: nil)]))
+        #expect(bare[0].text == "Asked for the new target, but the battery reports that it is on standby or starting up.")
+        #expect(bare[0].when == "Since 03:12")
+        #expect(bare[0].ongoing)
+        let sv = AppWords.$language.withValue(.sv) {
+            ControlFeedback.happened(JournalAnswer(spans: [standby, learned]), sources: Self.sources, zone: Self.zone, nowMs: Self.noon)
+        }
+        #expect(sv.map(\.title) == ["I viloläge"])
+        #expect(sv[0].text == "Bad om 5,0 kW laddning, levererade i snitt 0 W.")
+        for line in lines + bare + sv {
+            let shown = [line.title, line.name ?? "", line.text, line.when].joined(separator: " ")
+            #expect(shown.range(of: #"-\d|_|%@|null|unknown|okänt"#, options: .regularExpression) == nil, "\(shown)")
+        }
+    }
+
     @Test func inSwedish() throws {
         let lines = AppWords.$language.withValue(.sv) {
             ControlFeedback.happened(try! Self.answer(), sources: Self.sources, zone: Self.zone, nowMs: Self.noon)
@@ -250,9 +289,17 @@ import FTWShared
         #expect(journal.phase == .ready)
         #expect(rig.box?.receivedRequests.contains("GET /api/control/journal") == true)
         let lines = AppWords.$language.withValue(.en) { journal.entries() }
-        #expect(lines.map(\.title) == ["No fresh readings", "sungrow is not following FTW", "Battery behind the plan", "Not following", "FTW was not in control"])
-        #expect(lines.map(\.when) == ["08:02–08:09", "06:24", "06:15–06:30", "06:14–06:29", "05:52 · 3 s"])
+        // The night before: the battery at its usual limit is no line; the
+        // inverter's six minutes on standby are.
+        #expect(lines.map(\.title) == ["No fresh readings", "sungrow is not following FTW", "Battery behind the plan", "Not following", "FTW was not in control",
+                                       "On standby"])
+        #expect(lines.map(\.when) == ["08:02–08:09", "06:24", "06:15–06:30", "06:14–06:29", "05:52 · 3 s", "03:12–03:18"])
         #expect(lines[3].text == "Asked for 4.2 kW charge, delivered 1.2 kW on average.")
+        #expect(lines[5].text == "Asked for 5.0 kW charge, delivered 0 W on average.")
+        // The box keeps the limited stretches too; the phone asks for
+        // warnings and alarms only.
+        let kept = try #require(rig.box).journalJSON(nowMs: Self.noon, query: [:])["spans"]?.array ?? []
+        #expect(kept.filter { $0["reason"]?.string == "learned_limit" }.count == 2)
 
         rig.box?.keepsJournal = false
         let again = Task { await journal.read() }
