@@ -280,46 +280,92 @@ class ShellTests {
         }
     }
 
+    /** A paired, streaming phone on [world]'s clocks, and its home. */
+    private fun streaming(world: World): SiteModel {
+        val app = world.app()
+        world.pair(app)
+        world.run(5_000.0, step = 250.0)
+        val site = assertNotNull(app.site)
+        assertEquals(SourceState.LIVE, site.srcState)
+        return site
+    }
+
+    /** Asserts the newest reading is dated now, by the wall clock as it reads now. */
+    private fun datedNow(world: World, site: SiteModel, label: String) {
+        val now = world.scheduler.nowMs
+        val at = assertNotNull(site.readingAtMs, label)
+        val stamp = assertNotNull(site.readingStampMs, label)
+        assertTrue(at <= now && now - at < 2_000, "$label: read ${now - at} ms ago")
+        assertTrue(stamp <= now && now - stamp < 2_000, "$label: stamped ${now - stamp} ms ago")
+    }
+
     /**
      * Android's own: the phone's wall clock steps while the stream runs,
      * as the emulator's did when its network came back (11 minutes back,
      * then forward again); its timers do not. The stream stays live and
-     * each reading is dated now. Before the fix, a step back held every
-     * reading for as long as the step, and a step forward dated them
-     * 11 minutes old until the next hello.
+     * each reading is dated now.
      */
     @Test
     fun aClockThatStepsKeepsTheStreamLive() = runTest {
         val world = World(this)
-        val clock = SteppedClock(world.scheduler)
-        val app = world.app(clock)
-        world.pair(app)
-        world.run(5_000.0, step = 250.0)
-        val site = assertNotNull(app.site)
-        val dated = { label: String ->
-            assertEquals(SourceState.LIVE, site.srcState, label)
-            val at = assertNotNull(site.readingAtMs, label)
-            val stamp = assertNotNull(site.readingStampMs, label)
-            assertTrue(at <= clock.nowMs && clock.nowMs - at < 2_000, "$label: read ${clock.nowMs - at} ms ago")
-            assertTrue(stamp <= clock.nowMs && clock.nowMs - stamp < 2_000, "$label: stamped ${clock.nowMs - stamp} ms ago")
-        }
-        dated("before")
-        clock.stepMs = -11 * 60_000.0
+        val site = streaming(world)
+        datedNow(world, site, "before")
+        world.scheduler.stepWallClock(-11 * 60_000.0)
         world.run(10_000.0, step = 250.0)
-        dated("after the clock stepped back")
-        clock.stepMs = 0.0
+        assertEquals(SourceState.LIVE, site.srcState)
+        datedNow(world, site, "after the clock stepped back")
+        world.scheduler.stepWallClock(11 * 60_000.0)
         world.run(10_000.0, step = 250.0)
-        dated("after the clock stepped forward")
+        assertEquals(SourceState.LIVE, site.srcState)
+        datedNow(world, site, "after the clock stepped forward")
     }
 
-    /** The scheduler's timers, under a wall clock moved by [stepMs]. */
-    private class SteppedClock(private val base: ManualScheduler) : Scheduler {
-        var stepMs = 0.0
-        override val nowMs: Double get() = base.nowMs + stepMs
+    /**
+     * Never fake live: readings that stop right after the wall clock
+     * stepped back go quiet on time. Measured on the wall clock, the last
+     * one stayed live for as long as the step.
+     */
+    @Test
+    fun aStreamThatStopsAfterAStepBackGoesQuietOnTime() = runTest {
+        val world = World(this)
+        val site = streaming(world)
+        world.scheduler.stepWallClock(-5 * 60_000.0)
+        world.box.send = {}
+        world.run(SiteModel.STREAM_QUIET_AFTER_MS - 500, step = 250.0)
+        assertEquals(SourceState.LIVE, site.srcState)
+        world.run(1_000.0, step = 250.0)
+        assertEquals(SourceState.LAGGING, site.srcState)
+    }
 
-        override fun after(ms: Double, action: () -> Unit): Cancellable = base.after(ms, action)
+    /** A wall clock set forward by less than a minute dates the next readings now, not by the old clock. */
+    @Test
+    fun aSmallStepForwardDatesReadingsNow() = runTest {
+        val world = World(this)
+        val site = streaming(world)
+        world.scheduler.stepWallClock(30_000.0)
+        world.run(2_000.0, step = 250.0)
+        datedNow(world, site, "after a 30 s step forward")
+    }
 
-        override fun random(): Double = base.random()
+    /**
+     * A reading delivered a minute late keeps the box's time, a minute
+     * ago, rather than being read as a clock that was set.
+     */
+    @Test
+    fun aLateReadingKeepsItsTime() = runTest {
+        val world = World(this)
+        val site = streaming(world)
+        val send = assertNotNull(world.box.send)
+        val held = mutableListOf<ByteArray>()
+        world.box.send = { held += it }
+        world.run(65_000.0, step = 1_000.0)
+        world.box.send = {}
+        // The first frame held: the box took it 65 s ago.
+        send(held.first())
+        world.run(100.0)
+        val stamp = assertNotNull(site.readingStampMs)
+        val ago = world.scheduler.nowMs - stamp
+        assertTrue(ago in 63_000.0..67_000.0, "stamped $ago ms ago")
     }
 
     @Test

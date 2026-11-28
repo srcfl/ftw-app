@@ -185,7 +185,10 @@ one thread, as `@MainActor` has it: `:kit` never names `Dispatchers.Main`.
 Its owner passes the `CoroutineScope` (the app its main scope, a test the
 `runTest` scope); Swift's `async` is `suspend`, and `Task { }` is a launch
 in that scope. Time comes only from the `Scheduler` (`LiveScheduler` in
-the app, `ManualScheduler` in tests). A value one model hands another
+the app, `ManualScheduler` in tests). The wall clock (`nowMs`) dates
+things; how long ago something happened is measured on `monoMs`, which
+never steps (`elapsedRealtime` in the app), since a phone sets its wall
+clock from the network while Now streams. A value one model hands another
 (`SessionState`, `CloudTileStore`) is immutable and replaced whole.
 
 ```kotlin

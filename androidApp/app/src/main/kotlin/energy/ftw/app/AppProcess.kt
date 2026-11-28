@@ -63,7 +63,8 @@ internal object AppProcess {
         activity.application.registerActivityLifecycleCallbacks(screens)
         screens.seen(activity)
         val scope = MainScope()
-        val scheduler = LiveScheduler(scope)
+        // Ages count from elapsedRealtime, which never steps and counts sleep.
+        val scheduler = LiveScheduler(scope, mono = { android.os.SystemClock.elapsedRealtime().toDouble() })
         val store = KeystoreStore(context)
         val app = AppModel(
             store = store,
