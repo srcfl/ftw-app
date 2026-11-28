@@ -91,6 +91,10 @@ internal fun PlanDialCard(
 ) {
     val scrub = remember { ScrubModel() }
     var spoken by remember { mutableStateOf<Int?>(null) }
+    // The dial is made again each minute, and loses a quarter at each
+    // quarter hour when the plan reaches past twelve hours: a step
+    // TalkBack took that no longer fits goes back to now.
+    if ((spoken ?: 0) >= dial.quarters.size) spoken = null
     val view = LocalView.current
     val reduceMotion = rememberReduceMotion()
     val current = remember { DialRef() }
@@ -104,7 +108,7 @@ internal fun PlanDialCard(
                 .testTag("plan.dial")
                 .clearAndSetSemantics {
                     contentDescription = PlanDial.title
-                    val i = spoken ?: 0
+                    val i = DialIndex.shown(null, spoken, dial.quarters.size)
                     stateDescription = listOf(dial.`when`(i), dial.price(i), dial.what(i)).joinToString(", ")
                     val hours = (dial.quarters.size - 1) / 4
                     progressBarRangeInfo = ProgressBarRangeInfo(i / 4f, 0f..hours.toFloat(), steps = max(0, hours - 1))
@@ -123,7 +127,8 @@ internal fun PlanDialCard(
             }
             // The hand and the lock-on, the only marks that move with a
             // finger, on the face as far as it is wound.
-            PlanDialHand(dial.wound(dial.offset(keeping = scrub.index ?: 0)), scrub.index, Modifier.fillMaxSize(), reduceMotion = reduceMotion)
+            val held = scrub.index?.let { DialIndex.shown(it, null, dial.quarters.size) }
+            PlanDialHand(dial.wound(dial.offset(keeping = held ?: 0)), held, Modifier.fillMaxSize(), reduceMotion = reduceMotion)
             DialCentre(dial, scrub, spoken)
         }
     }
@@ -209,7 +214,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.dialGest
  */
 @Composable
 private fun WoundFace(dial: PlanDial, scrub: ScrubModel, spoken: Int?, grey: Boolean, lit: ClosedFloatingPointRange<Double>?, reduceMotion: Boolean) {
-    val shown = dial.wound(dial.offset(keeping = scrub.index ?: spoken ?: 0))
+    val shown = dial.wound(dial.offset(keeping = DialIndex.shown(scrub.index, spoken, dial.quarters.size)))
     AnimatedContent(
         shown,
         contentKey = { it.offset },
@@ -229,7 +234,7 @@ private fun WoundFace(dial: PlanDial, scrub: ScrubModel, spoken: Int?, grey: Boo
  */
 @Composable
 private fun DialCentre(dial: PlanDial, scrub: ScrubModel, spoken: Int?) {
-    val i = scrub.index ?: spoken ?: 0
+    val i = DialIndex.shown(scrub.index, spoken, dial.quarters.size)
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         val side = min(maxWidth.value, maxHeight.value)
@@ -249,6 +254,16 @@ private fun DialCentre(dial: PlanDial, scrub: ScrubModel, spoken: Int?) {
 @Composable
 private fun Line(text: String, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color) {
     Text(text, style = style, color = color, maxLines = 1, overflow = TextOverflow.Clip, textAlign = TextAlign.Center, softWrap = false)
+}
+
+/**
+ * The quarter the dial shows: the finger's, else the one TalkBack stepped
+ * to, else now, always one the dial has. A finger held while the minute
+ * turns, or a step on the plan's last hour, can name a quarter the new
+ * dial no longer holds.
+ */
+internal object DialIndex {
+    fun shown(finger: Int?, spoken: Int?, count: Int): Int = (finger ?: spoken ?: 0).coerceIn(0, max(0, count - 1))
 }
 
 /** Where a finger scrubs: the ring of ticks and the rim, not the middle. */

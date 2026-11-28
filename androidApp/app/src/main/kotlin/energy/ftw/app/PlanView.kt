@@ -177,10 +177,11 @@ internal enum class PlanStyle(val raw: String) {
     companion object {
         /**
          * The viewer's own choice, kept on this phone. The launch extra
-         * `planStyle` holds it there for the launch, for screenshots.
+         * `planStyle` opens the first plan on it, for screenshots; a choice
+         * made after that holds.
          */
         fun stored(context: Context): PlanStyle {
-            val held = LaunchSheet.planStyle?.let { raw -> entries.firstOrNull { it.raw == raw } }
+            val held = LaunchSheet.takePlanStyle()?.let { raw -> entries.firstOrNull { it.raw == raw } }
             if (held != null) return held
             val kept = PreferencesDefaults.of(context).string(PLAN_STYLE_KEY)
             return entries.firstOrNull { it.raw == kept } ?: DIAL

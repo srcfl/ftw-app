@@ -183,4 +183,7 @@ internal object LaunchSheet {
 
     /** Whether the launch asked for [name]; true once at most. */
     fun take(name: String): Boolean = (pending == name).also { if (it) pending = null }
+
+    /** The plan's look the launch asked for, once: after it, the viewer's own choice holds. */
+    fun takePlanStyle(): String? = planStyle.also { planStyle = null }
 }
