@@ -15,9 +15,32 @@ android {
         applicationId = "energy.ftw.app"
         minSdk = 33
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // scripts/release.sh sets both: the code from the date and hour
+        // (2026112814), as the iPhone's release.sh makes its build numbers,
+        // and the name it is given. A build by hand keeps these.
+        versionCode = providers.gradleProperty("ftw.versionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("ftw.versionName").orNull ?: "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // The test builds' key, named by the environment and never by this
+    // repository: FTW_ANDROID_KEYSTORE (a PKCS12 file), its password in
+    // FTW_ANDROID_KEYSTORE_PASSWORD and the key's alias in
+    // FTW_ANDROID_KEY_ALIAS. scripts/release.sh sets them from the Keychain.
+    // https://app.ftw.energy/.well-known/assetlinks.json names this key, so
+    // only a build it signs can make passkeys and open the app's links.
+    // Without them a release build is signed with this Mac's debug key, so
+    // anyone can still build one.
+    val keystore = providers.environmentVariable("FTW_ANDROID_KEYSTORE").orNull
+    if (keystore != null) {
+        signingConfigs.create("ftwTest") {
+            storeFile = file(keystore)
+            storeType = "pkcs12"
+            storePassword = providers.environmentVariable("FTW_ANDROID_KEYSTORE_PASSWORD").orNull
+            keyAlias = providers.environmentVariable("FTW_ANDROID_KEY_ALIAS").orNull
+            // A PKCS12 file has one password for the file and its key.
+            keyPassword = providers.environmentVariable("FTW_ANDROID_KEY_PASSWORD").orNull ?: storePassword
+        }
     }
 
     buildTypes {
@@ -38,10 +61,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key for now, so a release build installs
-            // on the emulator and on a test phone. The real release key comes
-            // with the release step (A10) and never lives in this repository.
-            signingConfig = signingConfigs.getByName("debug")
+            // The test key when the environment names it, else the debug
+            // key. Play's release key comes with the release step (A10) and
+            // never lives in this repository either.
+            signingConfig = signingConfigs.findByName("ftwTest") ?: signingConfigs.getByName("debug")
         }
     }
 
