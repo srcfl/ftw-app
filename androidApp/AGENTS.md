@@ -49,8 +49,9 @@ the FTW-stack workspace, in Swedish).
 A0 delivered seven modules, an empty app that opens dark on the ground
 `#05080F`, R8 and resource shrinking on the release build, a cold-start
 benchmark, a Baseline Profile and Startup Profile generator, and
-`./gradlew verify` green. The release build is signed with the debug key
-until A10. A0's first cold-start figure and first generated profiles came
+`./gradlew verify` green. The release build is signed with the test key
+when the environment names it (`scripts/release.sh`), else with the debug
+key; Play's key comes with A10. A0's first cold-start figure and first generated profiles came
 from an emulator; A2 made the profiles again from the app with Now in it.
 README Status has the figures; a phone's figure is still open. Do not start a step
 before the one before it has its evidence. Wear OS and QUIC come later, as
@@ -86,6 +87,13 @@ any prompt; absent and unreadable stay apart, as the contract asks.
 app fully drawn at the first content, so Macrobenchmark's time to full
 display is the time to the home.
 
+A3 delivered the pairing screen (`PairView`), the links and the signed
+test build. The camera is Google's code scanner in Play services
+(`platform/QRScanner.kt`): no camera permission and no camera code in the
+app; it carries ML Kit's client, which reports its own use to Google
+under the ML Kit terms. A picture of the QR is read by `PairingImage` in
+`:kit` (ZXing), which needs neither the camera nor Play services.
+
 A model's work runs to its end whatever happens to its caller
 (`runToEnd` in `state/BoxAPI.kt`): a command, its wait and a shared read
 run in the owner's scope, as Swift's unstructured `Task`s do, so a screen
@@ -106,7 +114,7 @@ in the base. How it runs on Android:
   text grows to 1.35 times and the bar's to 1.25, then holds, as the
   iPhone caps them; Now has no row layout for the largest sizes yet.
 - Launch extras mirror the iPhone's arguments: `appearance`, `language`,
-  `demoCache` and `demoQuiet` (README, Android). They point the app at no
+  `demo`, `demoCache` and `demoQuiet` (README, Android). They point the app at no
   server and no key, so they work in the release build, where Android is
   measured.
 
