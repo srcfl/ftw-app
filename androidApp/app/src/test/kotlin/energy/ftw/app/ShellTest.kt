@@ -101,7 +101,7 @@ class ShellTest {
     @Test
     fun onlyAnHttpsAddressOpens() {
         assertTrue(openable("https://github.com/srcfl/ftw/releases/tag/v0.165.0"))
-        assertTrue(openable("HTTPS://ftw.sourceful.energy/privacy"))
+        assertTrue(openable("HTTPS://ftw.energy/privacy"))
         for (bad in listOf("x", "", "https://", "http://example.org", "javascript:alert(1)", "intent://x#Intent;end", "file:///sdcard/a", "ftw.local:8080", "https://exa mple.org")) {
             assertFalse(openable(bad), bad)
         }

@@ -80,10 +80,10 @@ class AboutTests {
      */
     @Test
     fun privacyAndSupportFollowTheLanguage() {
-        assertEquals("https://ftw.sourceful.energy/privacy", Origin.privacyURL(Language.EN))
-        assertEquals("https://ftw.sourceful.energy/sv/privacy", Origin.privacyURL(Language.SV))
-        assertEquals("https://ftw.sourceful.energy/support", Origin.supportURL(Language.EN))
-        assertEquals("https://ftw.sourceful.energy/sv/support", Origin.supportURL(Language.SV))
+        assertEquals("https://ftw.energy/privacy", Origin.privacyURL(Language.EN))
+        assertEquals("https://ftw.energy/sv/privacy", Origin.privacyURL(Language.SV))
+        assertEquals("https://ftw.energy/support", Origin.supportURL(Language.EN))
+        assertEquals("https://ftw.energy/sv/support", Origin.supportURL(Language.SV))
         AppWords.withLanguage(Language.SV) {
             assertEquals(Origin.privacyURL(Language.SV), Origin.privacyURL())
         }
