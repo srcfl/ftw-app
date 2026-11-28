@@ -171,11 +171,18 @@ public final class OfferFlow {
 
     /// The box said how long it lets this role stay: the length starts
     /// where `startLength` puts it within that, 90 days for an assistant on
-    /// a box that takes them, unless the owner already picked another.
+    /// a box that takes them, unless the owner already picked one.
     public func fit(boxMs: Int64?) {
-        guard let offer, lengthMs == startMs else { return }
+        guard let offer, let startMs, lengthMs == startMs else { return }
         lengthMs = Grant.startLength(role: offer.role, in: lengths(boxMs: boxMs))
-        startMs = lengthMs
+        self.startMs = lengthMs
+    }
+
+    /// The owner picked a length: it stays, even when it is the one the
+    /// flow started at and the box's list arrives after.
+    public func pick(_ ms: Int64) {
+        lengthMs = ms
+        startMs = nil
     }
 
     func check(_ signed: SignedOffer, home: String?) throws -> GrantOffer {

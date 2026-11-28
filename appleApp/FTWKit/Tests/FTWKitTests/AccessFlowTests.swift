@@ -114,9 +114,19 @@ import FTWDemo
         let picked = OfferFlow(link: link, lookup: OfferLookup(base: URL(string: "https://cloud.test")!) { _ in (Data(), 500) },
                                keys: SimulatedAccess.offerKeys, wallMs: { [s = w.scheduler] in s.nowMs })
         await picked.start(home: nil)
-        picked.lengthMs = 7 * day
+        picked.pick(7 * day)
         picked.fit(boxMs: w.access.boxLongestMs(Contract.roleAgent))
         #expect(picked.lengthMs == 7 * day, "the owner's pick stays")
+
+        // The same length as the start, picked before the box's list came,
+        // is a pick too.
+        let same = OfferFlow(link: link, lookup: OfferLookup(base: URL(string: "https://cloud.test")!) { _ in (Data(), 500) },
+                             keys: SimulatedAccess.offerKeys, wallMs: { [s = w.scheduler] in s.nowMs })
+        await same.start(home: nil)
+        #expect(same.lengthMs == 30 * day)
+        same.pick(30 * day)
+        same.fit(boxMs: w.access.boxLongestMs(Contract.roleAgent))
+        #expect(same.lengthMs == 30 * day, "a pick of the start length stays")
     }
 
     /// Approving reads the box first when the page has not: a year chosen

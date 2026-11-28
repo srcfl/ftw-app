@@ -180,7 +180,7 @@ struct OfferReview: View {
 
 
             Section {
-                Picker(AccessWords.text("For"), selection: $flow.lengthMs) {
+                Picker(AccessWords.text("For"), selection: Binding(get: { flow.lengthMs }, set: { flow.pick($0) })) {
                     ForEach(flow.lengths(boxMs: access.boxLongestMs(offer.role)), id: \.self) { Text(AccessWords.length($0)).tag($0) }
                 }
                 .accessibilityIdentifier("offer.length")
