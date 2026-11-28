@@ -3,5 +3,6 @@
     <!-- The dark ground, ftw.ground in Theme.xcassets. The window shows it
          before Compose draws its first frame, so no light flash shows. -->
     <color name="ground">#05080F</color>
-    <color name="ink">#EEF3FF</color>
+    <!-- The bolt in the app icon, as in the iPhone icon's bolt.svg. -->
+    <color name="mark">#FFB000</color>
 </resources>

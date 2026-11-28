@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The iPhone app icon's bolt (AppIcon.icon/Assets/bolt.svg at the icon's
+     1.1 scale), placed in the 72 dp the launcher shows of this 108 dp
+     layer. It sits inside the 66 dp safe circle. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M54,36a18,18 0,1 1,0 36a18,18 0,1 1,0 -36"
-        android:strokeWidth="5"
-        android:strokeColor="@color/ink" />
+        android:pathData="M58.640625,29.25L41.625,56.475h11.446875L49.359375,78.75l17.015625,-27.225H54.928125Z"
+        android:fillColor="@color/mark" />
 </vector>

@@ -157,7 +157,7 @@ private fun Header() {
         verticalAlignment = Alignment.Top,
     ) {
         // The app's mark keeps the dark ground and its light bolt in both
-        // looks, as the launcher icon does.
+        // looks, as the iPhone app's About does.
         Box(Modifier.size(52.dp).background(Palette.Dark.ground, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
             Icon(Symbol.BOLT_FILL.vector, contentDescription = null, tint = Palette.Dark.ink, modifier = Modifier.size(26.dp))
         }
