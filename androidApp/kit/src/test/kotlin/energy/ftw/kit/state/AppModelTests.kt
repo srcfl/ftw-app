@@ -23,7 +23,9 @@ import energy.ftw.kit.store.MemoryDefaults
 import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.store.StoredSite
+import energy.ftw.kit.support.Cancellable
 import energy.ftw.kit.support.ManualScheduler
+import energy.ftw.kit.support.Scheduler
 import energy.ftw.kit.task
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.DebugBuildOnly
@@ -169,8 +171,8 @@ class ShellTests {
             cloud.pending += CloudWire.pairingHash(HOME, code)
         }
 
-        fun app(): AppModel = AppModel(
-            store, files, passkeys, test.backgroundScope, scheduler, build = "test", ua = "test",
+        fun app(clock: Scheduler = scheduler): AppModel = AppModel(
+            store, files, passkeys, test.backgroundScope, clock, build = "test", ua = "test",
             cloudEndpoint = cloud.endpoint, makeSocket = sockets,
         )
 
@@ -255,6 +257,48 @@ class ShellTests {
         val site = assertNotNull(app.site)
         assertFalse(consent.shouldAsk(site))
         assertFalse(CloudConsent(world.defaults).shouldAsk(site))
+    }
+
+    /**
+     * Android's own: the phone's wall clock steps while the stream runs,
+     * as the emulator's did when its network came back (11 minutes back,
+     * then forward again); its timers do not. The stream stays live and
+     * each reading is dated now. Before the fix, a step back held every
+     * reading for as long as the step, and a step forward dated them
+     * 11 minutes old until the next hello.
+     */
+    @Test
+    fun aClockThatStepsKeepsTheStreamLive() = runTest {
+        val world = World(this)
+        val clock = SteppedClock(world.scheduler)
+        val app = world.app(clock)
+        world.pair(app)
+        world.run(5_000.0, step = 250.0)
+        val site = assertNotNull(app.site)
+        val dated = { label: String ->
+            assertEquals(SourceState.LIVE, site.srcState, label)
+            val at = assertNotNull(site.readingAtMs, label)
+            val stamp = assertNotNull(site.readingStampMs, label)
+            assertTrue(at <= clock.nowMs && clock.nowMs - at < 2_000, "$label: read ${clock.nowMs - at} ms ago")
+            assertTrue(stamp <= clock.nowMs && clock.nowMs - stamp < 2_000, "$label: stamped ${clock.nowMs - stamp} ms ago")
+        }
+        dated("before")
+        clock.stepMs = -11 * 60_000.0
+        world.run(10_000.0, step = 250.0)
+        dated("after the clock stepped back")
+        clock.stepMs = 0.0
+        world.run(10_000.0, step = 250.0)
+        dated("after the clock stepped forward")
+    }
+
+    /** The scheduler's timers, under a wall clock moved by [stepMs]. */
+    private class SteppedClock(private val base: ManualScheduler) : Scheduler {
+        var stepMs = 0.0
+        override val nowMs: Double get() = base.nowMs + stepMs
+
+        override fun after(ms: Double, action: () -> Unit): Cancellable = base.after(ms, action)
+
+        override fun random(): Double = base.random()
     }
 
     @Test

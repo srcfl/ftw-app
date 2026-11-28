@@ -556,7 +556,9 @@ public class SiteModel(
         if (reading) {
             val offset = now - s.uptimeMs
             val held = relayOffsetMs
-            relayOffsetMs = if (held != null && s.uptimeMs >= previous.uptimeMs) min(held, offset) else offset
+            // The smallest offset is the quickest delivery, unless the wall
+            // clock stepped forward since: no delivery takes a minute.
+            relayOffsetMs = if (held != null && s.uptimeMs >= previous.uptimeMs && offset - held < CLOCK_STEP_MS) min(held, offset) else offset
             relayFrameAtMs = now
             relayDelivered = true
             finishResume()
@@ -609,7 +611,10 @@ public class SiteModel(
         source = readingSource()
         if (publishTimer != null) return
         val since = scheduler.nowMs - lastPublishMs
-        if (since >= COALESCE_MS) {
+        // A wall clock that stepped back (a phone setting its time from the
+        // network) makes the last publish look ahead of now; waiting out
+        // the step would hold every reading for as long as the step.
+        if (since >= COALESCE_MS || since < 0) {
             publishNow()
             return
         }
@@ -1462,6 +1467,13 @@ public class SiteModel(
          * on a phone; past a couple of beats the silence is real.
          */
         internal const val STREAM_QUIET_AFTER_MS: Double = 3_000.0
+
+        /**
+         * Android's own, for now: a wall clock that moved this far forward
+         * between two readings was set, not slow. The iPhone keeps the
+         * smallest offset across such a step (SiteModel.swift).
+         */
+        internal const val CLOCK_STEP_MS: Double = 60_000.0
 
         /** How long a foreground stream gets to prove its socket still works. */
         public const val FOREGROUND_FRAME_DEADLINE_MS: Double = 2_500.0
