@@ -22,6 +22,7 @@ import energy.ftw.wire.carrier.CloudWire
 import energy.ftw.wire.identity.CloudIdentity
 import energy.ftw.wire.protocol.BoxInfo
 import energy.ftw.wire.protocol.Cbor
+import energy.ftw.wire.protocol.Car
 import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.protocol.FieldDef
 import energy.ftw.wire.protocol.ModeInfo
@@ -510,6 +511,39 @@ class StoredFormTests {
         // A box with no zone is a hello the iPhone cannot write: BoxInfo's
         // `tz` is not optional.
         assertNull(HomeCache.decode(checkNotNull(parseJson(swift.replace(""","tz":"Europe/Stockholm"}""", "}")))))
+    }
+
+    /**
+     * New on Android: the cars the home file keeps (`HomeCache.cars`, A4)
+     * are the JSON Swift's synthesised `Codable` writes for `[Car]`, every
+     * stored property by its name and a nil optional left out.
+     */
+    @Test
+    fun aHomeFileKeepsTheCarsAsTheIPhoneWritesThem() {
+        val tesla = Car(
+            id = "6f1d2a3b4c5d6e7f8091a2b3c4d5e6f7", name = "Model Y", boxMinted = true, make = "Tesla", vin = "", capacityWh = 76_000.0,
+            maxW = 11_000.0, phases = 3, socPermille = 720, socSource = "vehicle", socAgeS = 4_067.0, energySinceWh = 0.0, socEstimate = false,
+            chargeLimitPermille = 800, goal = Car.Goal(targetPermille = 800, readyByMin = 420, days = 127, finishAtLimit = false),
+            surplusOnly = true, identifiers = listOf("tag:1"), sources = listOf("tesla-ha"),
+        )
+        val zoe = Car(id = "0a1b2c3d4e5f60718293a4b5c6d7e8f9", name = "Zoe")
+        val home = HomeCache("home", cars = Stamped(listOf(tesla, zoe), asOfMs = t, origin = StampOrigin.RELAY))
+        val swift = "{" +
+            """"cars":{"asOfMs":1791799200000,"origin":"relay","value":[""" +
+            """{"boxMinted":true,"capacityWh":76000,"chargeLimitPermille":800,"energySinceWh":0,""" +
+            """"goal":{"days":127,"finishAtLimit":false,"readyByMin":420,"targetPermille":800},"id":"6f1d2a3b4c5d6e7f8091a2b3c4d5e6f7",""" +
+            """"identifiers":["tag:1"],"make":"Tesla","maxW":11000,"name":"Model Y","phases":3,"socAgeS":4067,"socEstimate":false,""" +
+            """"socPermille":720,"socSource":"vehicle","sources":["tesla-ha"],"surplusOnly":true,"vin":""},""" +
+            """{"boxMinted":false,"capacityWh":0,"energySinceWh":0,"id":"0a1b2c3d4e5f60718293a4b5c6d7e8f9","identifiers":[],"make":"",""" +
+            """"maxW":0,"name":"Zoe","phases":0,"socEstimate":false,"socSource":"","sources":[],"surplusOnly":false,"vin":""}]},""" +
+            """"siteId":"home","version":1""" +
+            "}"
+        assertEquals(swift, swiftText(home.json))
+        assertEquals(home, HomeCache.decode(checkNotNull(parseJson(swift))))
+        // A later launch reads them as the cache's.
+        assertEquals(StampOrigin.CACHE, HomeCache.decode(checkNotNull(parseJson(swift)))?.asRead?.cars?.origin)
+        // A car without a property JSONDecoder needs is no file at all.
+        assertNull(HomeCache.decode(checkNotNull(parseJson(swift.replace(""""phases":0,""", "")))))
     }
 
     @Test
