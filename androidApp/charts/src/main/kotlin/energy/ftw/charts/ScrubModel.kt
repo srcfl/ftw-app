@@ -45,6 +45,9 @@ public class ScrubModel {
     private var step = ScrubStep()
     private var spanStep = ScrubStep()
 
+    /** A new number for each span, so the step sees every change as a crossing. */
+    private var spanKey = 0
+
     /** One finger is over slot [next]. Work happens only on a new slot. */
     public fun move(next: Int, landmark: Boolean, atMs: Double = ScrubStep.monotonicMs()) {
         if (next == index && span == null) return
@@ -70,7 +73,10 @@ public class ScrubModel {
             step = step.lift()
         }
         // One number per span, so the step's floor and crossing rules hold.
-        spanStep = spanStep.move(next.first * 65_536 + next.last, landmark = forming, atMs = atMs).step
+        // A count, not the ends packed in an Int: packed, 1..65536 and
+        // 0..131072 were the same number and a moved end went silent.
+        spanKey += 1
+        spanStep = spanStep.move(spanKey, landmark = forming, atMs = atMs).step
         span = next
         show(Shown.Span(next))
     }

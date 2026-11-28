@@ -62,6 +62,59 @@ class ScrubModelTests {
     }
 
     @Test
+    fun everyMovedEndTicksHoweverFarTheSlotsReach() {
+        val m = ScrubModel()
+        m.spread(1, 65_536, atMs = 0.0)
+        m.spread(0, 131_072, atMs = 100.0)
+        // Packed into one Int the two spans were the same number, and this was silent.
+        assertEquals(1L, m.ticks)
+        assertEquals(0..131_072, m.span)
+    }
+
+    @Test
+    fun bothHapticsPlayWhenBothCountersMove() {
+        val m = ScrubModel()
+        assertEquals(emptyList(), ScrubHaptics.after(m.ticks, m.bumps, m))
+        m.move(2, landmark = true, atMs = 0.0)
+        assertEquals(listOf(ScrubHaptics.Kind.IMPACT), ScrubHaptics.after(0, 0, m))
+        m.move(3, landmark = false, atMs = 100.0)
+        assertEquals(listOf(ScrubHaptics.Kind.IMPACT, ScrubHaptics.Kind.SELECTION), ScrubHaptics.after(0, 0, m))
+    }
+
+    @Test
+    fun androidThirteenTicksWithTheClockAndClicksForTheImpact() {
+        // The segment ticks came in API 34; on 33 they play nothing.
+        assertEquals(android.view.HapticFeedbackConstants.CLOCK_TICK, ScrubHaptics.constant(ScrubHaptics.Kind.SELECTION, sdk = 33))
+        assertEquals(android.view.HapticFeedbackConstants.CONTEXT_CLICK, ScrubHaptics.constant(ScrubHaptics.Kind.IMPACT, sdk = 33))
+        assertEquals(android.view.HapticFeedbackConstants.SEGMENT_FREQUENT_TICK, ScrubHaptics.constant(ScrubHaptics.Kind.SELECTION, sdk = 34))
+        assertEquals(android.view.HapticFeedbackConstants.SEGMENT_TICK, ScrubHaptics.constant(ScrubHaptics.Kind.IMPACT, sdk = 37))
+    }
+
+    @Test
+    fun aDragAlongTheChartIsItsAndOneUpOrDownIsLeftToThePage() {
+        val g = FingerGate()
+        g.begin(CGPoint(100.0, 50.0), atMs = 0.0, pans = false)
+        assertFalse(g.keeps(CGPoint(101.0, 50.0), fingers = 1), "waiting: nothing kept yet")
+        assertEquals(FingerGate.Act.SCRUB, g.changed(CGPoint(108.0, 52.0), atMs = 20.0, fingers = 1))
+        assertTrue(g.keeps(CGPoint(108.0, 52.0), fingers = 1))
+        assertFalse(g.keeps(CGPoint(104.0, 70.0), fingers = 1), "more up or down than along")
+        assertTrue(g.keeps(CGPoint(104.0, 70.0), fingers = 2), "two fingers stay the chart's")
+        val rested = FingerGate()
+        rested.begin(CGPoint(100.0, 50.0), atMs = 0.0, pans = false)
+        assertTrue(rested.rested(150.0))
+        assertFalse(rested.keeps(CGPoint(100.0, 90.0), fingers = 1), "a rested finger that goes up scrolls the page")
+    }
+
+    @Test
+    fun aPlotWithNoWidthHasNoSlotUnderTheFinger() {
+        val grid = SlotGrid(firstMs = 0.0, stepMs = 900_000.0, count = 96, fromMs = 0.0, toMs = 96 * 900_000.0)
+        val track = ScrubTrack(grid, YDomain(0.0, 1.0), values = List(96) { 1.0 }, tags = List(96) { "" }, landmarks = emptySet())
+        val plot = CGRect(8.0, 20.0, 0.0, 100.0)
+        assertNull(track.slot(50.0, plot))
+        assertEquals(8.0, track.x(10, plot))
+    }
+
+    @Test
     fun liftingKeepsWhatWasShownSoTheMarkerFadesWhereItWas() {
         val m = ScrubModel()
         m.move(5, landmark = false, atMs = 0.0)
