@@ -64,9 +64,9 @@ public struct EnrollmentError: Error, Equatable, HelpfulError {
     public var updatesApp: Bool { english == Self.appTooOld }
 
     static let scanAgain = "That code did not read cleanly. Hold the phone steady and scan it again."
-    static let wrongCode = "That is not an FTW pairing code. Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan the QR shown there."
+    static let wrongCode = "That is not an FTW pairing code. On the box's page, open Settings → FTW app, choose Show pairing code and scan the QR shown there."
     static let appTooOld = "This box needs a newer version of the app. Update the app, then scan again."
-    static let boxTooOld = "This box needs a software update before it can pair. On the box's page open Settings and update, or update the FTW app in Home Assistant. Then scan again."
+    static let boxTooOld = "This box needs a software update before it can pair. On the box's page open More → Version and choose Update FTW, or in Home Assistant open Settings → Updates. Then scan again."
 }
 
 /// An error that carries a sentence the person holding the phone can act on.

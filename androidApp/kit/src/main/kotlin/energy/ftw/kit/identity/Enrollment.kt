@@ -217,9 +217,9 @@ public class EnrollmentError(
     public companion object {
         internal const val SCAN_AGAIN = "That code did not read cleanly. Hold the phone steady and scan it again."
         internal const val WRONG_CODE =
-            "That is not an FTW pairing code. Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan the QR shown there."
+            "That is not an FTW pairing code. On the box's page, open Settings → FTW app, choose Show pairing code and scan the QR shown there."
         internal const val APP_TOO_OLD = "This box needs a newer version of the app. Update the app, then scan again."
         internal const val BOX_TOO_OLD =
-            "This box needs a software update before it can pair. On the box's page open Settings and update, or update the FTW app in Home Assistant. Then scan again."
+            "This box needs a software update before it can pair. On the box's page open More → Version and choose Update FTW, or in Home Assistant open Settings → Updates. Then scan again."
     }
 }

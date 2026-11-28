@@ -382,11 +382,11 @@ public enum class LocalPairingError : HelpfulError {
             when (this) {
                 ADDRESS -> "Enter the box address shown beside the pairing code, for example ftw.local:8080."
                 CODE -> "That code has expired, was used or is incorrect. Make a new pairing code in Settings → FTW app."
-                PASSWORD -> "Enter the house password you use in the box's dashboard."
+                PASSWORD -> "Enter the house password you use on the box's page."
                 // Android asks no permission to reach the home network; a VPN
                 // on the phone can still keep its traffic off it.
                 UNREACHABLE -> "Could not reach the box. Stay on your home Wi-Fi, check its address and pause any VPN on this phone."
-                UNAVAILABLE -> "Could not pair with a code. Update the box, make a new code and try again, or use a picture of its QR."
+                UNAVAILABLE -> "Could not pair with a code. Update the box under More → Version on its page, make a new code and try again, or use a picture of its QR."
             },
         )
 }

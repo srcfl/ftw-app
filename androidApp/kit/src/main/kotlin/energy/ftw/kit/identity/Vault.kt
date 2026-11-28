@@ -391,7 +391,7 @@ public class Vault(private val store: SecureStore) {
 
     private fun emptyVault(): VaultError = VaultError(
         "E_VAULT_EMPTY", "no device key has been created",
-        AppWords.text("Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan the QR."),
+        AppWords.text("On the box's page, open Settings → FTW app, choose Show pairing code and scan the QR."),
     )
 
     public companion object {
@@ -415,7 +415,7 @@ public class Vault(private val store: SecureStore) {
          * same when a connect fails for a reason it cannot name.
          */
         internal const val LOCKED_HELP =
-            "This device can no longer unlock its key. Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan a new QR."
+            "This device can no longer unlock its key. On the box's page, open Settings → FTW app, choose Show pairing code and scan a new QR."
     }
 }
 

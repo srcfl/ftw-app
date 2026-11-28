@@ -163,7 +163,7 @@ class EnrollmentTest {
             assertEquals("E_QR_VERSION", v1.code)
             assertTrue(v1.help.contains("box needs a software update"))
             // How, on a box of its own and inside Home Assistant.
-            assertTrue(v1.help.contains("On the box's page open Settings and update, or update the FTW app in Home Assistant."))
+            assertTrue(v1.help.contains("On the box's page open More → Version and choose Update FTW, or in Home Assistant open Settings → Updates."))
             val v4 = error(url.replace("#v2.", "#v4."))
             assertTrue(v4.help.contains("newer version of the app"))
         }

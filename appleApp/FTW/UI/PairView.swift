@@ -98,9 +98,8 @@ struct PairView: View {
             if model.codeBusy { ProgressView(L("Connecting to your box")) }
             DisclosureGroup(L("How?")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L("On this iPhone, open your box in Safari. In Settings → FTW app, choose Use a pairing code. Return here and enter it while on your home Wi-Fi."))
+                    Text(L("On this iPhone, open the box's page in Safari. In Settings → FTW app, choose Use a pairing code. Return here and enter it while on your home Wi-Fi."))
                     Hint(L("Copying the code in Safari includes the box address. You can also paste a full pairing link here."))
-                    Hint(L("Can't see Use a pairing code? Choose Show pairing code, then open the pairing link on this iPhone."))
                 }
                 .font(.callout)
                 .padding(.top, 6)
@@ -188,7 +187,7 @@ struct PairView: View {
         if let known = model.known {
             mono(NodeWords.format("This link points at box %@. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone.", fingerprint, known.label, known.label), fingerprint)
         } else {
-            mono(NodeWords.format("This link points at box %@. Only continue if you just opened Settings → FTW app and chose Show pairing code in this box's local dashboard.", fingerprint), fingerprint)
+            mono(NodeWords.format("This link points at box %@. Only continue if you just opened Settings → FTW app on this box's page and chose Show pairing code.", fingerprint), fingerprint)
         }
         if let message = model.message { Problem(message) }
     }
@@ -232,6 +231,7 @@ struct PairView: View {
     private var noBoxYet: some View {
         Card {
             Text(L("No FTW yet?")).font(.title3.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
             Text(L("FTW runs on a computer at home: Home Assistant, a Raspberry Pi or another Linux computer."))
                 .font(.callout)
                 .foregroundStyle(Theme.fgDim)
@@ -255,19 +255,20 @@ struct PairView: View {
         }
     }
 
-    /// Where the QR is, in one line; the steps behind "How?".
+    /// Where the QR is, in one line; the single phone and the rest behind
+    /// "How?", in the box's own button names.
     private var setup: some View {
         Card {
             Text(L("Connect your own box")).font(.title3.weight(.semibold))
-            Text(L("Only this iPhone? On the box's page in Safari (where you set FTW up), open Settings → FTW app. Open the pairing link, or choose Use a pairing code if you see it."))
+                .accessibilityAddTraits(.isHeader)
+            Text(L("On the box's page in your browser (where you set FTW up), open Settings → FTW app and choose Show pairing code. Scan the QR here."))
                 .font(.callout)
             DisclosureGroup(L("How?")) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L("1. On the box's page in your browser (where you set FTW up), open Settings → FTW app."))
-                    Text(L("2. Choose Show pairing code, then scan the QR here."))
+                    Text(L("Only this iPhone? Choose Show pairing code, then Open in FTW on this phone. Or choose Use a pairing code (not shown in Home Assistant) and enter it under Enter pairing code."))
                     Hint(L("The QR code is inside FTW Settings. It is not printed on the Raspberry Pi or its case."))
                     Hint(L("Next, your phone asks for Face ID or Touch ID to protect your FTW key. There is no FTW account or password. If this phone loses its key, a new Settings QR is the way back."))
-                    Hint(L("Can't see Show pairing code? Turn on Let the FTW app connect to this box, then choose Save and restart FTW in the dashboard."))
+                    Hint(L("Can't see Show pairing code? Turn on Let the FTW app connect to this box, then choose Save and restart FTW on the box's page."))
                 }
                 .font(.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)

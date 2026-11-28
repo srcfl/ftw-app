@@ -260,11 +260,6 @@ class ShellTests {
         assertFalse(CloudConsent(world.defaults).shouldAsk(site))
     }
 
-    /**
-     * Cancel while the passkey sheet is up ends the pairing: nothing is
-     * kept and no home opens when the sheet would have answered. The
-     * iPhone's Cancel does not reach its pairing `Task`.
-     */
     /** A phone with no box says what FTW runs on; one with a box does not. */
     @Test
     fun aPhoneWithNoBoxIsToldWhereToStart() = runTest {
@@ -283,6 +278,11 @@ class ShellTests {
         assertFalse(PairModel(app, MemoryDefaults()).noBoxYet)
     }
 
+    /**
+     * Cancel while the passkey sheet is up ends the pairing: nothing is
+     * kept and no home opens when the sheet would have answered. The
+     * iPhone's Cancel does not reach its pairing `Task`.
+     */
     @Test
     fun cancelStopsAPairingInFlight() = runTest {
         val world = World(this)

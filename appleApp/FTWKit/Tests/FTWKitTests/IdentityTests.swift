@@ -126,7 +126,7 @@ struct IdentityVectors: Decodable {
                 #expect(e.code == "E_QR_VERSION")
                 #expect(e.help.contains("box needs a software update"))
                 // How, on a box of its own and inside Home Assistant.
-                #expect(e.help.contains("On the box's page open Settings and update, or update the FTW app in Home Assistant."))
+                #expect(e.help.contains("On the box's page open More → Version and choose Update FTW, or in Home Assistant open Settings → Updates."))
                 #expect(!e.updatesApp)
             } catch { Issue.record("\(error)") }
             do {

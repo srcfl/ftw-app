@@ -975,6 +975,17 @@ import FTWShared
         }
     }
 
+    /// The box's page is in English, so Swedish keeps its button names and
+    /// sets them in ” ”, where they stand out from the sentence.
+    @Test func theBoxsButtonsAreQuotedInSwedish() {
+        let buttons = ["Show pairing code", "Use a pairing code", "Open in FTW on this phone", "Update FTW", "Save and restart FTW", "Let the FTW app connect to this box"]
+        for sv in Array(NodeWords.sv.values) + Array(AppWords.sv.values) {
+            for button in buttons where sv.contains(button) {
+                #expect(sv.contains("\u{201D}\(button)\u{201D}"), "\(sv)")
+            }
+        }
+    }
+
     @Test func aModeTheAppHasNotHeardOfKeepsTheBoxsLabel() {
         let unknown = ModeInfo(key: "planner_future", label: "Future plan", tooltip: "Something new.", tier: "primary")
         AppWords.$language.withValue(.sv) {

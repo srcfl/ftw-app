@@ -299,7 +299,7 @@ public final class Vault {
 
     /// What to do when no key opens the stored copy. The shell says the
     /// same when a connect fails for a reason it cannot name.
-    static let lockedHelp = "This device can no longer unlock its key. Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan a new QR."
+    static let lockedHelp = "This device can no longer unlock its key. On the box's page, open Settings → FTW app, choose Show pairing code and scan a new QR."
 
     private func locked() -> VaultError {
         VaultError(code: "E_VAULT_LOCKED", message: "no wrapping key opens the stored copy", help: AppWords.text(Self.lockedHelp))
@@ -318,7 +318,7 @@ public final class Vault {
     }
 
     private func emptyVault() -> VaultError {
-        VaultError(code: "E_VAULT_EMPTY", message: "no device key has been created", help: AppWords.text("Open your box's local dashboard, then Settings → FTW app → Show pairing code, and scan the QR."))
+        VaultError(code: "E_VAULT_EMPTY", message: "no device key has been created", help: AppWords.text("On the box's page, open Settings → FTW app, choose Show pairing code and scan the QR."))
     }
 }
 

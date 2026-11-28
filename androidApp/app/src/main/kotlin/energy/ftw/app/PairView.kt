@@ -61,6 +61,8 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -258,12 +260,11 @@ private fun Code(model: PairModel, paste: (String) -> Unit) {
     }
     How {
         Text(
-            NodeWords.text("On this phone, open your box in the browser. In Settings → FTW app, choose Use a pairing code. Return here and enter it while on your home Wi-Fi."),
+            NodeWords.text("On this phone, open the box's page in the browser. In Settings → FTW app, choose Use a pairing code. Return here and enter it while on your home Wi-Fi."),
             style = MaterialTheme.typography.bodyMedium,
             color = Theme.ink,
         )
         Hint(NodeWords.text("Copying the code in the browser includes the box address. You can also paste a full pairing link here."))
-        Hint(NodeWords.text("Can't see Use a pairing code? Choose Show pairing code, then open the pairing link on this phone."))
     }
 }
 
@@ -277,7 +278,7 @@ private fun Offer(model: PairModel, fingerprint: String) {
     val sentence = if (known != null) {
         NodeWords.format("This link points at box %@. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone.", fingerprint, known.label, known.label)
     } else {
-        NodeWords.format("This link points at box %@. Only continue if you just opened Settings → FTW app and chose Show pairing code in this box's local dashboard.", fingerprint)
+        NodeWords.format("This link points at box %@. Only continue if you just opened Settings → FTW app on this box's page and chose Show pairing code.", fingerprint)
     }
     Mono(sentence, fingerprint)
     model.message?.let { Problem(it) }
@@ -324,7 +325,12 @@ private fun Intro(app: AppModel, model: PairModel, choosePicture: () -> Unit) {
 private fun NoBoxYet() {
     val uri = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(NodeWords.text("No FTW yet?"), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
+        Text(
+            NodeWords.text("No FTW yet?"),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = Theme.ink,
+            modifier = Modifier.semantics { heading() },
+        )
         Text(
             NodeWords.text("FTW runs on a computer at home: Home Assistant, a Raspberry Pi or another Linux computer."),
             style = MaterialTheme.typography.bodyMedium,
@@ -354,26 +360,30 @@ private fun DemoOffer(model: PairModel) {
     }
 }
 
-/** Where the QR is, in one line; the steps behind "How?". */
+/** Where the QR is, in one line; the single phone and the rest behind "How?", in the box's own button names. */
 @Composable
 private fun Setup(choosePicture: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(NodeWords.text("Connect your own box"), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
         Text(
-            NodeWords.text("Only this phone? On the box's page in the browser (where you set FTW up), open Settings → FTW app. Open the pairing link, or choose Use a pairing code if you see it."),
+            NodeWords.text("Connect your own box"),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = Theme.ink,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            NodeWords.text("On the box's page in your browser (where you set FTW up), open Settings → FTW app and choose Show pairing code. Scan the QR here."),
             style = MaterialTheme.typography.bodyMedium,
             color = Theme.ink,
         )
         How {
-            for (step in listOf(
-                NodeWords.text("1. On the box's page in your browser (where you set FTW up), open Settings → FTW app."),
-                NodeWords.text("2. Choose Show pairing code, then scan the QR here."),
-            )) {
-                Text(step, style = MaterialTheme.typography.bodyMedium, color = Theme.ink)
-            }
+            Text(
+                NodeWords.text("Only this phone? Choose Show pairing code, then Open in FTW on this phone. Or choose Use a pairing code (not shown in Home Assistant) and enter it under Enter pairing code."),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Theme.ink,
+            )
             Hint(NodeWords.text("The QR code is inside FTW Settings. It is not printed on the Raspberry Pi or its case."))
             Hint(NodeWords.text("Next, your phone asks for your fingerprint, face or screen lock to protect your FTW key. There is no FTW account or password. If this phone loses its key, a new Settings QR is the way back."))
-            Hint(NodeWords.text("Can't see Show pairing code? Turn on Let the FTW app connect to this box, then choose Save and restart FTW in the dashboard."))
+            Hint(NodeWords.text("Can't see Show pairing code? Turn on Let the FTW app connect to this box, then choose Save and restart FTW on the box's page."))
         }
         Quiet(NodeWords.text("Choose a picture of the QR"), "pair.picture", choosePicture)
     }
