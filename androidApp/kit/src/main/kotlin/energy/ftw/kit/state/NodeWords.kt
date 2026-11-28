@@ -26,6 +26,25 @@ public object NodeWords {
     public fun format(en: String, vararg args: String): String = AppWords.fill(text(en), args)
 
     internal val sv: Map<String, String> = mapOf(
+        // Settings, the fourth tab
+        "Homes" to "Hem",
+        "Settings" to "Inställningar",
+        "About FTW" to "Om FTW",
+        "Appearance" to "Utseende",
+        "Dark" to "Mörkt",
+        "Light" to "Ljust",
+        // The pairing screen's demo offer, which Android shows to a phone
+        // with no home until that screen is ported
+        "Interactive demo" to "Interaktiv demo",
+        "See a home running" to "Se ett hem i drift",
+        "Simulated data. Nothing is saved." to "Simulerad data. Inget sparas.",
+        "Try the live demo" to "Prova demon",
+        "Connect your own box" to "Anslut din egen box",
+        // Android's own: the iPhone's "Match iPhone" ("Som iPhone"), and
+        // the bar's way back and a page's share button, which iOS names itself.
+        "Match the phone" to "Som telefonen",
+        "Back" to "Tillbaka",
+        "Share" to "Dela",
         // The nodes
         "Solar" to "Sol",
         "Battery" to "Batteri",

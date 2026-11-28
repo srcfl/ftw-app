@@ -6,6 +6,7 @@ import energy.ftw.kit.carrier.Carrier
 import energy.ftw.kit.carrier.CarrierStatus
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Loadpoint
+import energy.ftw.kit.identity.CloudConsent
 import energy.ftw.kit.protocol.Plan
 import energy.ftw.kit.protocol.PlanCharger
 import energy.ftw.kit.protocol.Subscription
@@ -55,7 +56,17 @@ public class SimulatedBox(
     private val requireStepUp: Boolean = false,
     uptimeAtStartMs: Double = 3_600_000.0,
 ) {
-    private val bootedAtMs: Double = scheduler.nowMs - uptimeAtStartMs
+    private var bootedAtMs: Double = scheduler.nowMs - uptimeAtStartMs
+
+    /** Its updater, and how it is installed. */
+    public val update: SimulatedUpdate = SimulatedUpdate()
+
+    /** Set by the carrier: the box goes away for a restart and comes back. */
+    internal var onRestart: ((Double, () -> Unit) -> Unit)? = null
+
+    /** Away for a restart: it hears nothing and sends nothing. */
+    public var down: Boolean = false
+        private set
 
     /** Frames to the app. */
     public var send: ((ByteArray) -> Unit)? = null
@@ -286,7 +297,7 @@ public class SimulatedBox(
     // Frames in
 
     public fun receive(bytes: ByteArray) {
-        if (mute) return
+        if (mute || down) return
         val frame = runCatching { Frame.decode(bytes) }.getOrNull() ?: return
         val env = frame.envelope
         val body = env.b ?: Cbor.EMPTY_MAP
@@ -362,7 +373,7 @@ public class SimulatedBox(
         val pairs = mutableListOf(
             "proto" to Cbor.int(Proto.MAX),
             "mode" to Cbor.Text(if (booting) "booting" else "full"),
-            "box" to Cbor.map("id" to Cbor.Text("demo-box"), "build" to Cbor.Text("0.131.0-demo"), "tz" to Cbor.Text(house.timeZone.identifier)),
+            "box" to Cbor.map("id" to Cbor.Text("demo-box"), "build" to Cbor.Text(update.current), "tz" to Cbor.Text(house.timeZone.identifier)),
             "clock" to Cbor.map("source" to Cbor.Text("ntp"), "syncedAtMs" to Cbor.number(scheduler.nowMs - 60_000), "uptimeMs" to Cbor.number(uptimeMs)),
             "caps" to Cbor.Array((CAPS + Contract.CAP_CLOUD_LINK + moreCaps + (if (cars == null) emptyList() else listOf(Contract.CAP_DER_CAR))).map { Cbor.Text(it) }),
             "capsHash" to Cbor.Text("demo"),
@@ -708,6 +719,11 @@ public class SimulatedBox(
             if (k != null && v != null) query[k] = v
         }
         val requestBody = body["body"]?.byteString?.let { parseJson(it) }
+        if (update.losesNextRequest && method == "POST" && path == "/api/version/update") {
+            update.losesNextRequest = false
+            onRestart?.invoke(1_000.0) {}
+            return
+        }
         requestList += "$method $path"
         queryList += (listOf("$method $path") + query.entries.sortedBy { it.key }.map { "${it.key}=${it.value}" }).joinToString(" ")
         askList += "$method $path"
@@ -719,7 +735,10 @@ public class SimulatedBox(
             Tier.ACTUATE -> return refuse(id, "E_USE_CMD", route.op?.let { listOf("op" to Cbor.Text(it)) } ?: emptyList())
             Tier.CONFIGURE -> {
                 if (stepUp) stepUpsSeen += 1
-                if (requireStepUp && !stepUp) return refuse(id, "E_NEEDS_STEP_UP", emptyList())
+                // Core reads the version check without a ceremony since
+                // srcfl/ftw#2027; an older Core asks for one.
+                val needsStepUp = if (route.pattern == "/api/version/check") update.checkNeedsStepUp else requireStepUp
+                if (needsStepUp && !stepUp) return refuse(id, "E_NEEDS_STEP_UP", emptyList())
             }
             Tier.READ -> Unit
         }
@@ -784,8 +803,9 @@ public class SimulatedBox(
 
     /**
      * The box's notification rules, as Core seeds them: off, apart from
-     * FTW Cloud, access, which car and a device that does not follow. A
-     * template rule the phone does not name rides along untouched.
+     * FTW Cloud, access, which car, a device that does not follow and a
+     * newer FTW (srcfl/ftw#2033). A template rule the phone does not name
+     * rides along untouched.
      */
     public var notifyOn: Boolean = false
         private set
@@ -795,6 +815,7 @@ public class SimulatedBox(
         obj("type" to str("charging.session_complete"), "enabled" to flag(false), "priority" to num(3)),
         obj("type" to str("charging.interrupted"), "enabled" to flag(false), "priority" to num(4), "cooldown_s" to num(3600)),
         obj("type" to str("charging.goal_at_risk"), "enabled" to flag(false), "priority" to num(4)),
+        obj("type" to str("update.available"), "enabled" to flag(true), "priority" to num(3)),
         obj("type" to str("update.installed"), "enabled" to flag(false), "priority" to num(2)),
         obj("type" to str("driver.offline"), "enabled" to flag(false), "threshold_s" to num(600), "priority" to num(4), "cooldown_s" to num(3600)),
         obj("type" to str("fuse.over_limit"), "enabled" to flag(false), "threshold_s" to num(30), "priority" to num(5), "cooldown_s" to num(900)),
@@ -866,6 +887,10 @@ public class SimulatedBox(
                 statisticsOn = false
                 200 to cloudConsentState()
             }
+            "GET" to "/api/version/check" -> update.check()
+            "GET" to "/api/version/update/status" -> update.statusAnswer()
+            "POST" to "/api/version/update" -> update.start(body, scheduler) { ms, boot -> restartForUpdate(ms, boot) }
+            "GET" to "/api/components" -> update.components()
             "GET" to "/api/notifications/rules" -> 200 to notifyState()
             "PUT" to "/api/notifications/rules" -> {
                 putNotifyRules(body)
@@ -1081,6 +1106,24 @@ public class SimulatedBox(
 
     // Frames out
 
+    /**
+     * The box restarts for an update: away for [ms], then back on the
+     * version its updater left, with a new uptime.
+     */
+    public fun restartForUpdate(ms: Double, boot: () -> Unit) {
+        telemetry?.cancel()
+        telemetry = null
+        subscription = null
+        down = true
+        val back = {
+            boot()
+            bootedAtMs = scheduler.nowMs
+            down = false
+        }
+        val carrier = onRestart
+        if (carrier != null) carrier(ms, back) else scheduler.after(ms, back)
+    }
+
     private fun refuse(id: UInt?, code: String, args: List<Pair<String, Cbor>>) {
         sendBulk(Envelope("error", id, Cbor.map("code" to Cbor.Text(code), "retryable" to Cbor.Bool(Contract.isRetryable(code)), "args" to Cbor.map(args))))
     }
@@ -1200,14 +1243,9 @@ public class SimulatedBox(
             "cmd.exchange",
         )
 
-        /**
-         * FTW Cloud's terms, as the box checks a grant against them. On
-         * iPhone these are `CloudConsent.policy` and `CloudConsent.statsPolicy`
-         * (FTWKit/Identity/CloudGrant.swift), not ported yet; read them from
-         * there once they are.
-         */
-        private const val CLOUD_POLICY = "ftw-cloud-2026-10-v3"
-        private const val CLOUD_STATS_POLICY = "ftw-project-stats-2026-10-v3"
+        /** FTW Cloud's terms, as the box checks a grant against them. */
+        private const val CLOUD_POLICY = CloudConsent.POLICY
+        private const val CLOUD_STATS_POLICY = CloudConsent.STATS_POLICY
 
         /** Priced beside the route, never from the method, as the box does. */
         internal val ROUTES: List<Route> = listOf(
@@ -1237,6 +1275,10 @@ public class SimulatedBox(
             Route("POST", "/api/mode", Tier.ACTUATE, Contract.OP_SET_MODE),
             Route("GET", "/api/config", Tier.LOCAL, null),
             Route("GET", "/api/support/dump", Tier.LOCAL, null),
+            Route("GET", "/api/version/check", Tier.CONFIGURE, null),
+            Route("POST", "/api/version/update", Tier.CONFIGURE, null),
+            Route("GET", "/api/version/update/status", Tier.READ, null),
+            Route("GET", "/api/components", Tier.READ, null),
         )
 
         internal fun match(method: String, path: String): Match? {
@@ -1334,6 +1376,19 @@ public class SimulatedBox(
             // For the plan's pictures: tomorrow's prices held back, and
             // another planning style to start on.
             if (options.unpublished) box.publishHour = 24.0
+            // For the update's pictures: "current", "failed", "fails",
+            // "storedData", "notReady", "askFirst", "docker" or
+            // "homeAssistant". With none, a newer version waits.
+            when (options.update) {
+                "current" -> box.update.latest = box.update.current
+                "failed" -> box.update.lastFailed = box.update.latest
+                "fails" -> box.update.failsToStart = true
+                "storedData" -> box.update.fullBackupRequired = true
+                "notReady" -> box.update.installReady = false
+                "askFirst" -> box.update.checkNeedsStepUp = true
+                "docker" -> box.update.install = SimulatedUpdate.Install.DOCKER
+                "homeAssistant" -> box.update.install = SimulatedUpdate.Install.HOME_ASSISTANT
+            }
             options.safetyK?.let { box.house.safetyK = it }
             // For the live chart's pictures: the battery held near this many
             // watts, charging, with a few watts of noise.
@@ -1418,6 +1473,8 @@ public data class DemoOptions(
     val quiet: Double? = null,
     /** `-FTWDemoBoxAway`: the box streams for three seconds, then goes. */
     val boxAway: Boolean = false,
+    /** `-FTWDemoUpdate`: what the box's updater knows, such as "fails" or "docker". */
+    val update: String? = null,
 )
 
 /**
@@ -1443,13 +1500,18 @@ public class LoopbackCarrier(
     private val toApp = ArrayDeque<ByteArray>()
     private val toBox = ArrayDeque<ByteArray>()
 
+    /** The box is away for a restart. */
+    private var restarting = false
+
     init {
-        box.send = { frame ->
+        box.send = send@{ frame ->
+            if (restarting) return@send
             toApp.addLast(frame)
             scheduler.after(latencyMs) {
-                if (!closed && toApp.isNotEmpty()) onFrame(toApp.removeFirst())
+                if (!closed && !restarting && toApp.isNotEmpty()) onFrame(toApp.removeFirst())
             }
         }
+        box.onRestart = { ms, back -> restart(ms, back) }
         scheduler.after(latencyMs) {
             if (!closed) {
                 status = CarrierStatus.Open(sinceMs = scheduler.nowMs)
@@ -1470,6 +1532,26 @@ public class LoopbackCarrier(
             if (!closed && toBox.isNotEmpty()) box.receive(toBox.removeFirst())
         }
         return true
+    }
+
+    /**
+     * The box restarts: the socket goes and comes back, as a real carrier
+     * reconnects inside itself and keeps its handlers.
+     */
+    internal fun restart(offMs: Double, back: () -> Unit) {
+        if (closed) return
+        restarting = true
+        toApp.clear()
+        toBox.clear()
+        status = CarrierStatus.Closed(reason = "box restarting", retryable = true)
+        onStatus(status)
+        scheduler.after(offMs) {
+            if (closed) return@after
+            back()
+            restarting = false
+            status = CarrierStatus.Open(sinceMs = scheduler.nowMs)
+            onStatus(status)
+        }
     }
 
     /** Pull to refresh in the demo: the house moves on a second. */

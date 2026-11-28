@@ -1,11 +1,14 @@
 package energy.ftw.kit.store
 
 import energy.ftw.kit.FakePasskeys
+import energy.ftw.kit.state.AppModel
 import energy.ftw.kit.FlakyStore
 import energy.ftw.kit.LockedStore
 import energy.ftw.kit.identity.EnrollmentTest
 import energy.ftw.kit.identity.Pairing
 import energy.ftw.kit.identity.Vault
+import energy.ftw.kit.format.AppWords
+import energy.ftw.shared.Words.Language
 import energy.ftw.kit.runNow
 import energy.ftw.kit.store.SealedFiles.Companion.KEY_NAME
 import kotlinx.serialization.json.JsonPrimitive
@@ -56,6 +59,20 @@ class StoreFailureTest {
         store.put(Vault.VAULT_KEY, broken)
         assertEquals("E_VAULT_UNREADABLE", assertFailsWith<Vault.VaultError> { vault.deviceKey(local) }.code)
         assertEquals("E_VAULT_UNREADABLE", assertFailsWith<Vault.VaultError> { vault.isEnrolled }.code)
+        // The way out is Settings' Remove this phone, in the iPhone's words
+        // (srcfl/ftw-app#190).
+        AppWords.withLanguage(Language.EN) {
+            assertEquals(
+                "This phone can no longer read its key. Choose Remove this phone, then pair it again.",
+                assertFailsWith<Vault.VaultError> { vault.deviceKey(local) }.help,
+            )
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals(
+                "Telefonen kan inte längre läsa sin nyckel. Välj Ta bort den här telefonen och parkoppla den sedan igen.",
+                assertFailsWith<Vault.VaultError> { vault.deviceKey(local) }.help,
+            )
+        }
         assertContentEquals(broken, store.get(Vault.VAULT_KEY))
         vault.reset()
         assertFalse(vault.isEnrolled)

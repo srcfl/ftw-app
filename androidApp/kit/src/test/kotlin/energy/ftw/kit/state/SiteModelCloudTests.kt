@@ -90,10 +90,25 @@ class ScriptedBox : Carrier {
         val body = b["body"]?.byteString?.decodeToString() ?: ""
         calls += Call(method, path, body)
         val (status, json) = api?.invoke(method, path, body) ?: (404 to "{}")
-        reply("api.head", id, Cbor.map("status" to Cbor.int(status), "headers" to Cbor.map("content-type" to Cbor.Text("application/json"))))
-        reply("api.chunk", id, Cbor.map("seq" to Cbor.int(0), "data" to Cbor.Bytes(json.encodeToByteArray())))
-        reply("api.end", id, Cbor.EMPTY_MAP)
+        val answer = {
+            reply("api.head", id, Cbor.map("status" to Cbor.int(status), "headers" to Cbor.map("content-type" to Cbor.Text("application/json"))))
+            reply("api.chunk", id, Cbor.map("seq" to Cbor.int(0), "data" to Cbor.Bytes(json.encodeToByteArray())))
+            reply("api.end", id, Cbor.EMPTY_MAP)
+        }
+        if (holding) held += answer else answer()
         return true
+    }
+
+    /** While true, the box keeps its API answers until [release], as a slow box does. */
+    var holding = false
+    private val held = mutableListOf<() -> Unit>()
+
+    /** Sends the answers it kept, in order. */
+    fun release() {
+        holding = false
+        val out = held.toList()
+        held.clear()
+        out.forEach { it() }
     }
 
     private fun reply(t: String, id: UInt, body: Cbor) {

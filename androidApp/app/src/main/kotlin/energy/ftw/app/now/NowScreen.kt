@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.OneShotPreDrawListener
 import energy.ftw.app.LaunchClock
-import energy.ftw.app.platform.NetworkState
 import energy.ftw.charts.FtwFonts
 import energy.ftw.charts.Theme
 import energy.ftw.kit.state.AppModel
@@ -96,7 +95,7 @@ internal fun NowScreen(app: AppModel, home: HomeModels) {
         }
     }
     Column(Modifier.fillMaxSize().background(Theme.ground)) {
-        TextCap(BAR_MOST) { NowBar(app.homeName) { HomeStatusLine(app, home) } }
+        HomeBar(app, home, app.homeName)
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
@@ -116,63 +115,9 @@ internal fun NowScreen(app: AppModel, home: HomeModels) {
     }
 }
 
-/**
- * The line itself, in its own scope so a change of the line recomposes
- * the line and not the screen under it. It reads the clock only to know
- * whether a receipt still holds; nothing on it counts. While it is on
- * screen the home asks its box whether every device does what it was told.
- */
-@Composable
-private fun HomeStatusLine(app: AppModel, home: HomeModels) {
-    DisposableEffect(home) {
-        home.control.activate()
-        onDispose { home.control.deactivate() }
-    }
-    val line by remember(app, home) {
-        derivedStateOf {
-            val site = home.site
-            val mode = home.nodes.mode
-            StatusLine.make(
-                StatusLine.facts(
-                    site = site,
-                    mode = mode,
-                    check = home.control,
-                    demo = app.isDemo,
-                    online = NetworkState.online,
-                    noCarrier = app.connectHelp != null,
-                    receipt = StatusLine.receipt(mode, site.nowMs),
-                ),
-            )
-        }
-    }
-    StatusLineView(line)
-}
-
 /** What the drawing shows: the stream's readings, or the bare shape of a home before the first one. */
 internal fun nowReadings(site: SiteModel, loadpoints: LoadpointsModel): List<NodeReading> =
     if (site.session.fields.isEmpty() && site.kept?.nodes.isNullOrEmpty()) NowFlow.skeleton else NowFlow.readings(site, loadpoints)
-
-/** The bar: the home's name over the status line, at the leading edge. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun NowBar(title: String, line: @Composable () -> Unit) {
-    TopAppBar(
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(
-                    title,
-                    style = TextStyle(fontFamily = FtwFonts.figure, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
-                    color = Theme.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
-                )
-                line()
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = Theme.ground, titleContentColor = Theme.ink),
-    )
-}
 
 /**
  * Lets the text in [content] follow the font scale up to [most] times,
@@ -180,7 +125,7 @@ private fun NowBar(title: String, line: @Composable () -> Unit) {
  * iPhone caps them at its largest standard sizes.
  */
 @Composable
-private fun TextCap(most: Float, content: @Composable () -> Unit) {
+internal fun TextCap(most: Float, content: @Composable () -> Unit) {
     val density = LocalDensity.current
     if (density.fontScale <= most) {
         content()
@@ -196,4 +141,4 @@ private val READABLE = 640.dp
 private const val FLOW_MOST = 1.35f
 
 /** The bar's to about xxLarge: 1.25 times. */
-private const val BAR_MOST = 1.25f
+internal const val BAR_MOST = 1.25f

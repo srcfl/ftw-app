@@ -1,5 +1,26 @@
 package energy.ftw.app.now
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import energy.ftw.app.Symbol
+import energy.ftw.app.platform.NetworkState
+import energy.ftw.charts.FtwFonts
+import energy.ftw.kit.state.AppModel
+import energy.ftw.kit.state.HomeModels
+import energy.ftw.kit.state.NodeWords
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseIn
 import androidx.compose.animation.core.EaseOut
@@ -87,6 +108,82 @@ internal fun StatusLineView(line: StatusLine, modifier: Modifier = Modifier) {
         }
         SideEffect { shownBefore.any = true }
     }
+}
+
+/**
+ * A screen's bar: its name over the status line, at the leading edge, as
+ * every title of a home has it on iPhone (`homeBar`). [back] adds the way
+ * back; [line] false leaves the status line out, for the pages the iPhone
+ * shows in a sheet of their own. [actions] sit at the trailing edge.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun HomeBar(
+    app: AppModel,
+    home: HomeModels,
+    title: String,
+    back: (() -> Unit)? = null,
+    line: Boolean = true,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    TextCap(BAR_MOST) {
+        TopAppBar(
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        title,
+                        style = TextStyle(fontFamily = FtwFonts.figure, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                        color = Theme.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    if (line) HomeStatusLine(app, home)
+                }
+            },
+            navigationIcon = {
+                if (back != null) {
+                    IconButton(onClick = back) {
+                        Icon(Symbol.BACK.vector, contentDescription = NodeWords.text("Back"), tint = Theme.ink, modifier = Modifier.size(24.dp))
+                    }
+                }
+            },
+            actions = actions,
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Theme.ground, titleContentColor = Theme.ink),
+        )
+    }
+}
+
+/**
+ * The line itself, in its own scope so a change of the line recomposes
+ * the line and not the screen under it. It reads the clock only to know
+ * whether a receipt still holds; nothing on it counts. While it is on
+ * screen the home asks its box whether every device does what it was told.
+ */
+@Composable
+private fun HomeStatusLine(app: AppModel, home: HomeModels) {
+    DisposableEffect(home) {
+        home.control.activate()
+        onDispose { home.control.deactivate() }
+    }
+    val line by remember(app, home) {
+        derivedStateOf {
+            val site = home.site
+            val mode = home.nodes.mode
+            StatusLine.make(
+                StatusLine.facts(
+                    site = site,
+                    mode = mode,
+                    check = home.control,
+                    demo = app.isDemo,
+                    online = NetworkState.online,
+                    noCarrier = app.connectHelp != null,
+                    receipt = StatusLine.receipt(mode, site.nowMs),
+                ),
+            )
+        }
+    }
+    StatusLineView(line)
 }
 
 @Composable

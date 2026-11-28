@@ -111,6 +111,9 @@ public object AppWords {
         // A stored key that no longer reads (E_VAULT_UNREADABLE), Vault.swift's unreadableHelp.
         "This phone can no longer read its key. Choose Remove this phone, then pair it again." to
             "Telefonen kan inte längre läsa sin nyckel. Välj Ta bort den här telefonen och parkoppla den sedan igen.",
+        // The update page's (BoxVersion). The iPhone keeps its Swedish in
+        // AccessWords alone, so there it shows in English.
+        "Your box didn't answer. Nothing has changed. Try again when the home is live." to "Boxen svarade inte. Inget har ändrats. Försök igen när hemmet är live.",
         // Clock and calendar
         "today %@" to "i dag %@",
         "tomorrow %@" to "i morgon %@",

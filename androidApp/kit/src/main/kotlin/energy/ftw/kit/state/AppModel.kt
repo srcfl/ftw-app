@@ -72,6 +72,9 @@ public class HomeModels internal constructor(public val site: SiteModel, scope: 
      */
     public val control: ControlCheck = ControlCheck(site, scope)
 
+    /** The box's version, and the update an owner can start from Settings. */
+    public val version: BoxVersion = BoxVersion(site, scope)
+
     init {
         // The nodes Now drew, so the next launch draws them in their places
         // before its first reading. Swift's closure holds the site and the
@@ -147,6 +150,13 @@ public class AppModel(
 
     /** A link from an assistant's consent page, shown before anything is granted. */
     public var accessLink: OfferLink? by mutableStateOf(null)
+
+    /**
+     * A tap on "A newer FTW is ready": Settings opens the box's version.
+     * The home's view clears it once it has. Nothing sets it on Android
+     * until notifications come (A8); a launch extra does, for pictures.
+     */
+    public var versionAsked: Boolean by mutableStateOf(false)
 
     /**
      * This phone's approval keys, behind a fingerprint or face. The app

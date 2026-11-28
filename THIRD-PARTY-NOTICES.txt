@@ -13,16 +13,32 @@ The protocol/ snapshots use Apache-2.0; see protocol/LICENSE.
 Android builds
 --------------
 The Android release build ships these third-party libraries, all under
-Apache-2.0 (checked in each library's published POM, 12 November 2026;
-list from ./gradlew :app:dependencies --configuration releaseRuntimeClasspath):
+Apache-2.0 but the last item (checked in each library's published POM, 12
+and 28 November 2026; list from ./gradlew :app:dependencies --configuration
+releaseRuntimeClasspath):
 
 - Kotlin standard library
 - kotlinx.coroutines and kotlinx.serialization (pulled in by AndroidX)
 - Jetpack Compose: runtime, UI, foundation, animation and Material 3
 - AndroidX: activity, annotation, collection, core, emoji2, graphics-path,
-  lifecycle, navigationevent, savedstate, startup, tracing and window
+  lifecycle, navigation3 (each tab's back stack, added 18 November 2026),
+  navigationevent, savedstate, startup, tracing and window, and through
+  Compose and activity: arch core, autofill, concurrent, customview,
+  interpolator and versionedparcelable
+- AndroidX for passkeys and the approval key (added with pairing, 28
+  November 2026): credentials and biometric, and through them appcompat,
+  cursoradapter, drawerlayout, fragment, loader, vectordrawable and viewpager
+- Square's OkHttp and Okio, the WebSocket to FTW Cloud
 - AndroidX profileinstaller, which installs the app's Baseline Profile
 - JetBrains annotations, JSpecify and Guava's listenablefuture stub
+- Not Apache-2.0: Google Play services (auth, auth-api-phone, auth-base,
+  auth-blockstore, base, basement, fido, identity-credentials, tasks) and
+  Google's googleid, which Credential Manager needs for passkeys, under
+  Google's Android Software Development Kit License. Each artifact carries
+  its own third_party_licenses.txt.
+
+:app's checkThirdPartyNotices fails when the release build carries a group
+this list does not name.
 
 The Apache-2.0 text is retained in NOTICE. Android publishers must retain
 the notices from the resolved dependency artifacts. This client license does

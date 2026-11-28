@@ -1,0 +1,168 @@
+package energy.ftw.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import energy.ftw.app.about.bundledSource
+import energy.ftw.app.about.canRemove
+import energy.ftw.app.now.HomeBar
+import energy.ftw.charts.Theme
+import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.identity.AboutWords
+import energy.ftw.kit.identity.CloudWords
+import energy.ftw.kit.identity.Origin
+import energy.ftw.kit.state.AppModel
+import energy.ftw.kit.state.HomeModels
+import energy.ftw.kit.state.HomeName
+import energy.ftw.kit.state.HomeTab
+import energy.ftw.kit.state.NodeWords
+import energy.ftw.kit.state.homeName
+import energy.ftw.kit.state.homes
+
+/**
+ * Settings, the fourth tab: the home itself, in the system's grouped list.
+ * The box's version under the home's name; then the homes on this phone,
+ * this phone's own settings, the look and what FTW is. The twin of
+ * `HomeTabView` in appleApp/FTW/UI/HomeTab.swift.
+ *
+ * Left out until their steps land, with no empty row: the cars (A4),
+ * assistants and support (A7), notifications (A8), the price shown (A5),
+ * "Pair a home" (pairing's screen, A3), and the watch, which is the
+ * iPhone's alone. A later step adds its group to the list below, in the
+ * iPhone's order: the cars into [ThisHome] before the version, access and
+ * notifications between [ThisHome] and [Homes], the price between
+ * [ThisPhone] and [Look].
+ */
+@Composable
+internal fun HomeTabView(app: AppModel, home: HomeModels, open: (HomeRoute) -> Unit) {
+    Column(Modifier.fillMaxSize().background(Theme.ground)) {
+        HomeBar(app, home, HomeTab.HOME.title)
+        GroupedList {
+            item { ThisHome(app, home, open) }
+            item { Homes(app) }
+            item { ThisPhone(app, open) }
+            item { Look() }
+            item { AboutGroup(app, open) }
+        }
+    }
+}
+
+/**
+ * The home's name over the box's version. How the home is run is changed
+ * in Plan, the one place for the mode and the planning style.
+ */
+@Composable
+private fun ThisHome(app: AppModel, home: HomeModels, open: (HomeRoute) -> Unit) {
+    Group(header = app.homeName, rows = listOf { BoxVersionRow(home.version) { open(HomeRoute.Version) } })
+}
+
+/** The homes this phone holds, the open one ticked. Tap one to open it. */
+@Composable
+private fun Homes(app: AppModel) {
+    // The store is read once per home that opens, not on every frame.
+    val homes = remember(app.home) { runCatching { app.homes }.getOrDefault(emptyList()) }
+    if (homes.isEmpty()) return
+    Group(
+        header = NodeWords.text("Homes"),
+        rows = homes.map { h ->
+            {
+                val current = !app.isDemo && app.site?.siteId == h.siteId
+                ListRow(HomeName.title(h.label), trailing = if (current) {
+                    { Icon(Symbol.CHECK.vector, contentDescription = null, tint = Theme.ink, modifier = Modifier.size(20.dp)) }
+                } else {
+                    null
+                }) { app.open(h.siteId) }
+            }
+        },
+    )
+}
+
+/** FTW Cloud and removing this phone, for a paired home. The demo has neither. */
+@Composable
+private fun ThisPhone(app: AppModel, open: (HomeRoute) -> Unit) {
+    if (app.isDemo) return
+    // The store is read once per home that opens, not on every frame.
+    val removable = remember(app.home) { canRemove(app) }
+    Group(
+        header = AboutWords.text("This phone"),
+        rows = listOf(
+            { ListRow(CloudWords.text("FTW Cloud"), symbol = Symbol.CLOUD, chevron = true) { open(HomeRoute.CloudSettings) } },
+            if (removable) {
+                { ListRow(AboutWords.text("Remove this phone"), titleColor = Theme.alarm, chevron = true) { open(HomeRoute.RemovePhone) } }
+            } else {
+                null
+            },
+        ),
+    )
+}
+
+/**
+ * Dark, light or the phone's own setting, for this app on this phone. The
+ * iPhone's footer, "Widgets and the watch follow the iPhone.", waits for
+ * Android's widgets (A9); Android has no watch yet.
+ */
+@Composable
+private fun Look() {
+    val choice = LocalAppearance.current ?: return
+    var picking by remember { mutableStateOf(false) }
+    Group(
+        rows = listOf {
+            Box {
+                ListRow(
+                    NodeWords.text("Appearance"),
+                    symbol = Symbol.HALF,
+                    value = choice.value.title,
+                    trailing = { Icon(Symbol.UP_DOWN.vector, contentDescription = null, tint = Theme.ink3, modifier = Modifier.size(16.dp)) },
+                    modifier = Modifier.testTag("settings.appearance"),
+                ) { picking = true }
+                DropdownMenu(expanded = picking, onDismissRequest = { picking = false }, containerColor = Theme.raised) {
+                    for (a in Appearance.entries) {
+                        DropdownMenuItem(
+                            text = { Text(a.title, color = Theme.ink) },
+                            leadingIcon = {
+                                Box(Modifier.size(20.dp)) {
+                                    if (a == choice.value) Icon(Symbol.CHECK.vector, contentDescription = null, tint = Theme.ink)
+                                }
+                            },
+                            onClick = {
+                                picking = false
+                                choice.pick(a)
+                            },
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** What FTW is and how it treats your data, the way out of the demo, and the build. */
+@Composable
+private fun AboutGroup(app: AppModel, open: (HomeRoute) -> Unit) {
+    Group(
+        footer = { FooterText("FTW ${bundledSource().versionText}") },
+        rows = listOf(
+            { ListRow(NodeWords.text("About FTW"), symbol = Symbol.INFO, chevron = true, modifier = Modifier.testTag("menu.about")) { open(HomeRoute.About) } },
+            { LinkRow(AboutWords.text("Privacy"), Origin.privacyURL(), symbol = Symbol.PRIVACY) },
+            if (app.isDemo) {
+                { ListRow(AppWords.text("Exit demo"), symbol = Symbol.EXIT, modifier = Modifier.testTag("demo.exit")) { app.exitDemo() } }
+            } else {
+                null
+            },
+        ),
+    )
+}

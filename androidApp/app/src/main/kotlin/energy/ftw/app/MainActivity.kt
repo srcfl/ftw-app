@@ -6,23 +6,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
-import androidx.compose.ui.Modifier
 import androidx.core.view.OneShotPreDrawListener
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import energy.ftw.app.now.NowScreen
+import energy.ftw.app.platform.PreferencesDefaults
 import energy.ftw.charts.FtwTheme
-import energy.ftw.charts.Theme
 import energy.ftw.kit.state.AppModel
-import energy.ftw.kit.state.HomeModels
 import energy.ftw.shared.Words
 
 /** The one activity. Edge to edge, dark by default, and nothing that waits. */
@@ -50,45 +43,30 @@ class MainActivity : ComponentActivity() {
                 }
             },
         )
+        // What the launch asks for, once per process: the look kept on this
+        // phone, which the extra overrides until someone picks, and the
+        // screen a home opens on.
+        val launch = Launch.once(options, PreferencesDefaults.of(this))
+        val appearance = launch.appearance
         setContent {
-            val dark = options.dark(isSystemInDarkTheme())
+            val dark = appearance.value.dark(isSystemInDarkTheme())
             // Light bar icons over the dark ground, dark ones over the light.
             LaunchedEffect(dark) {
                 val bars = if (dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT) else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
             }
-            FtwApp(app, dark)
+            CompositionLocalProvider(LocalAppearance provides appearance) { FtwApp(app, launch, dark) }
         }
         OneShotPreDrawListener.add(window.decorView) { LaunchClock.mark(LaunchClock.FIRST_FRAME) }
     }
 }
 
 /**
- * The app: the home's screens once a home is open. Only Now so far. The
- * app opens dark (Fredrik, 26 Oct 2026, for iPhone).
+ * The app: pairing, or the home's four tabs once a home is open
+ * (`RootView`). The app opens dark (Fredrik, 26 Oct 2026, for iPhone)
+ * until the person picks another look in Settings.
  */
 @Composable
-internal fun FtwApp(app: AppModel, dark: Boolean = true) {
-    FtwTheme(dark = dark) {
-        val home = app.home
-        if (home == null) {
-            // The pairing screen comes with A3.
-            Box(Modifier.fillMaxSize().background(Theme.ground))
-        } else {
-            key(home) { RootView(home) { NowScreen(app, home) } }
-        }
-    }
-}
-
-/**
- * A home's root. Now and the car read the chargers from one model, so a
- * screen appearing asks the box once.
- */
-@Composable
-private fun RootView(home: HomeModels, content: @Composable () -> Unit) {
-    DisposableEffect(home) {
-        home.loadpoints.activate()
-        onDispose { home.loadpoints.deactivate() }
-    }
-    content()
+internal fun FtwApp(app: AppModel, launch: Launch, dark: Boolean = true) {
+    FtwTheme(dark = dark) { RootView(app, launch) }
 }

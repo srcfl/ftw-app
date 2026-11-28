@@ -108,6 +108,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
@@ -136,4 +138,148 @@ fun quoted(value: String?): String = value?.let { "\"" + it.replace("\\", "\\\\"
 // Same reason: the Compose Preview task wants unit tests in every variant.
 androidComponents {
     beforeVariants { it.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true }
+}
+
+/**
+ * The license texts About shows, copied from the repository root into the
+ * APK's `assets/Licenses` at build time, never kept as a copy, and the
+ * commit About links to in `Licenses/REVISION`: 40 hex digits for a clean
+ * tree, the same with `-dirty` for uncommitted changes, nothing when git
+ * cannot say. `FTW_SOURCE_REVISION` gives it for a release, as on iPhone.
+ * Git is asked when the task runs, never while Gradle configures, so an
+ * edit does not cost the configuration cache; a file written the same as
+ * before leaves the APK as it was.
+ */
+abstract class LicenseAssets : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val texts: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val repoRoot: Property<String>
+
+    @get:Optional
+    @get:Input
+    abstract val pinned: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        val dir = outputDir.get().asFile.resolve("Licenses")
+        dir.mkdirs()
+        for (f in texts.files) f.copyTo(dir.resolve(f.name), overwrite = true)
+        dir.resolve("REVISION").writeText(revision())
+    }
+
+    private fun revision(): String {
+        pinned.orNull?.let { rev ->
+            require(rev.length == 40 && rev.all { it in '0'..'9' || it in 'a'..'f' }) { "FTW_SOURCE_REVISION must be a full 40-character commit, not '$rev'" }
+            return rev
+        }
+        val head = git("rev-parse", "--verify", "HEAD") ?: return ""
+        val changes = git("--no-optional-locks", "status", "--porcelain") ?: return ""
+        return if (changes.isBlank()) head.trim() else "${head.trim()}-dirty"
+    }
+
+    private fun git(vararg args: String): String? = try {
+        val p = ProcessBuilder(listOf("git", "-C", repoRoot.get()) + args).redirectErrorStream(false).start()
+        val out = p.inputStream.bufferedReader().readText()
+        if (p.waitFor() == 0) out else null
+    } catch (_: java.io.IOException) {
+        null
+    }
+}
+
+val licenseAssets = tasks.register<LicenseAssets>("licenseAssets") {
+    val root = rootDir.parentFile
+    texts.from(listOf("LICENSE", "NOTICE", "LICENSING.md").map(root::resolve))
+    repoRoot.set(root.absolutePath)
+    pinned.set(providers.environmentVariable("FTW_SOURCE_REVISION"))
+    outputDir.set(layout.buildDirectory.dir("generated/licenseAssets"))
+    // The revision moves with the tree, which no input names.
+    outputs.upToDateWhen { false }
+}
+
+androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(licenseAssets, LicenseAssets::outputDir) }
+}
+
+/**
+ * The twin of the iPhone's `thereIsNoThirdPartyCode`: About names the
+ * libraries the build carries, so this fails when the release build takes
+ * one that THIRD-PARTY-NOTICES.txt does not name. Each Maven group maps
+ * to the name the notices give its family. The unit tests depend on it,
+ * so `./gradlew verify` runs it.
+ */
+abstract class ThirdPartyNotices : DefaultTask() {
+    @get:Input
+    abstract val groups: SetProperty<String>
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val notices: RegularFileProperty
+
+    @get:OutputFile
+    abstract val checked: RegularFileProperty
+
+    @TaskAction
+    fun check() {
+        val text = notices.get().asFile.readText().substringAfter("Android builds")
+        val missing = groups.get().sorted().filter { group ->
+            val name = noticeName(group)
+            name == null || !Regex("\\b" + Regex.escape(name) + "\\b").containsMatchIn(text)
+        }
+        if (missing.isNotEmpty()) {
+            throw GradleException("THIRD-PARTY-NOTICES.txt does not name what the release build carries from: ${missing.joinToString()}")
+        }
+        checked.get().asFile.writeText(groups.get().sorted().joinToString("\n"))
+    }
+
+    /** The name the notices give a group's family; null for a group they have no family for. */
+    private fun noticeName(group: String): String? = when {
+        group == "androidx.compose" || group.startsWith("androidx.compose.") -> "Jetpack Compose"
+        group.startsWith("androidx.") -> group.removePrefix("androidx.").substringBefore('.')
+        group == "org.jetbrains.kotlin" -> "Kotlin standard library"
+        group == "org.jetbrains.kotlinx" -> "kotlinx"
+        group == "org.jetbrains" -> "JetBrains annotations"
+        group == "org.jspecify" -> "JSpecify"
+        group == "com.google.guava" -> "Guava"
+        group == "com.google.android.gms" -> "Google Play services"
+        group == "com.google.android.libraries.identity.googleid" -> "googleid"
+        group == "com.squareup.okhttp3" -> "OkHttp"
+        group == "com.squareup.okio" -> "Okio"
+        else -> null
+    }
+}
+
+val thirdPartyNotices = tasks.register<ThirdPartyNotices>("checkThirdPartyNotices") {
+    notices.set(rootDir.parentFile.resolve("THIRD-PARTY-NOTICES.txt"))
+    checked.set(layout.buildDirectory.file("thirdPartyNotices/checked.txt"))
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        thirdPartyNotices.configure {
+            groups.set(
+                variant.runtimeConfiguration.incoming.resolutionResult.rootComponent.map { root ->
+                    val out = sortedSetOf<String>()
+                    val seen = mutableSetOf<org.gradle.api.artifacts.result.ResolvedComponentResult>()
+                    val next = ArrayDeque(listOf(root))
+                    while (next.isNotEmpty()) {
+                        val c = next.removeFirst()
+                        if (!seen.add(c)) continue
+                        (c.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier)?.let { out += it.group }
+                        c.dependencies.filterIsInstance<org.gradle.api.artifacts.result.ResolvedDependencyResult>().forEach { next.addLast(it.selected) }
+                    }
+                    out
+                },
+            )
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name == "testDebugUnitTest" || name == "testReleaseUnitTest") dependsOn(thirdPartyNotices)
 }

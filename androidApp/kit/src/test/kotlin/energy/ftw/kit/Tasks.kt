@@ -19,6 +19,11 @@ class Task<T> internal constructor(private val deferred: Deferred<Result<T>>) {
         }
 
     val isDone: Boolean get() = deferred.isCompleted
+
+    /** Cancels the caller, as a screen's scope does when it goes; Swift's `task.cancel()`. */
+    fun cancel() {
+        deferred.cancel()
+    }
 }
 
 /** Starts [block] as a [Task]. */

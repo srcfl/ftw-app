@@ -1,6 +1,7 @@
 package energy.ftw.kit.identity
 
-import energy.ftw.kit.AboutWords
+import energy.ftw.kit.format.AppWords
+import energy.ftw.shared.Words
 
 /**
  * Where FTW lives, decided once. The QR host, the passkey's relying party
@@ -23,14 +24,13 @@ public object Origin {
 
     /**
      * The privacy policy, which a store review asks to be easy to find in
-     * the app, and the support page beside it. Swedish where the app speaks
-     * it. Internal until `AboutWords` is ported: Swift reads the language
-     * from it, here the caller passes it.
+     * the app, and the support page beside it. Swedish where the app
+     * speaks it.
      */
-    internal fun privacyURL(language: AboutWords.Language): String = site(language, "privacy")
+    public fun privacyURL(language: Words.Language = AppWords.language): String = site(language, "privacy")
 
-    internal fun supportURL(language: AboutWords.Language): String = site(language, "support")
+    public fun supportURL(language: Words.Language = AppWords.language): String = site(language, "support")
 
-    private fun site(language: AboutWords.Language, page: String): String =
-        "https://ftw.sourceful.energy/${if (language == AboutWords.Language.SV) "sv/" else ""}$page"
+    private fun site(language: Words.Language, page: String): String =
+        "https://ftw.sourceful.energy/${if (language == Words.Language.SV) "sv/" else ""}$page"
 }

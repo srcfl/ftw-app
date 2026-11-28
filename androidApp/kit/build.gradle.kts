@@ -76,4 +76,10 @@ tasks.test {
     val root = rootDir.parentFile
     jvmArgumentProviders += RepoRoot(root, root.resolve("appleApp/FTWKit/Tests/FTWKitTests/Resources"))
     inputs.file(root.resolve("protocol/registry.yaml")).withPathSensitivity(PathSensitivity.NONE).withPropertyName("registry")
+    // AboutTests reads the license files the app shows; the word tests read
+    // the Settings screens' sources in :app for the sentences they hand over.
+    inputs.files(listOf("LICENSE", "NOTICE", "LICENSING.md", "licenses").map(root::resolve))
+        .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("licenseTexts")
+    inputs.files(fileTree(root.resolve("androidApp/app/src/main/kotlin")))
+        .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("appSources")
 }

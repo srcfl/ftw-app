@@ -103,7 +103,8 @@ public class SiteModel(
     build: String,
     ua: String,
     internal val scheduler: Scheduler,
-    private val scope: CoroutineScope,
+    /** The owner's: the site's work, and its settings screens' calls, run in it. */
+    internal val scope: CoroutineScope,
     private val files: SealedFiles?,
     /** True for the demo: nothing is written, and the screens say so. */
     public val isDemo: Boolean = false,
