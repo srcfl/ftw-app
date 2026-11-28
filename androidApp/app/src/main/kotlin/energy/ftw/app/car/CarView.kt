@@ -48,8 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
@@ -98,10 +98,10 @@ import energy.ftw.shared.ReceiptLog
 import energy.ftw.shared.charts.TimelineWindow
 import energy.ftw.shared.charts.ZoneClock
 import energy.ftw.wire.protocol.Car
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.floor
-import kotlinx.coroutines.launch
 
 /**
  * The car, in the node view's material: the twin of
