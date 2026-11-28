@@ -98,6 +98,28 @@ class PairingImageTest {
         assertNull(PairingImage.link(IntArray(10), 64, 64))
     }
 
+    /**
+     * Android's own: a camera frame's brightness plane, rows longer than the
+     * picture and the last one cut at its width, as CameraX gives it, goes
+     * through the same reader and gives every code, an assistant's too.
+     */
+    @Test
+    fun aCameraFrameGivesEveryCode() {
+        val url = Enrollment(ByteArray(32) { 7 }, ByteArray(16) { 1 }, "", ByteArray(32) { 9 }).url()
+        for (text in listOf(url, "https://app.ftw.energy/a#r1.b2ZmZXI")) {
+            val (pixels, width, height) = picture(text)
+            val stride = width + 64
+            val plane = ByteArray(stride * (height - 1) + width) { 0xff.toByte() }
+            for (y in 0 until height) for (x in 0 until width) {
+                plane[y * stride + x] = if (pixels[y * width + x] == BLACK) 0 else 0xff.toByte()
+            }
+            assertEquals(listOf(text), PairingImage.codes(plane, width, height, stride))
+        }
+        assertEquals(emptyList(), PairingImage.codes(ByteArray(64 * 64) { 0xff.toByte() }, 64, 64))
+        assertEquals(emptyList(), PairingImage.codes(ByteArray(10), 64, 64))
+        assertEquals(emptyList(), PairingImage.codes(ByteArray(64 * 64), 64, 64, rowStride = 32))
+    }
+
     private companion object {
         const val WHITE: Int = -1
         const val BLACK: Int = 0xFF000000.toInt()

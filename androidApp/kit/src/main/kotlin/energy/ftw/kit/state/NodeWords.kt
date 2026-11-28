@@ -78,11 +78,17 @@ public object NodeWords {
         "Can't see Show pairing code? Turn on Let the FTW app connect to this box, then choose Save and restart FTW in the dashboard." to
             "Ser du inte Show pairing code? Slå på Let the FTW app connect to this box och välj sedan Save and restart FTW i webbgränssnittet.",
         "Choose a picture of the QR" to "Välj en bild på QR-koden",
+        // The camera, as the iPhone asks for it (NSCameraUsageDescription)
+        // and as its scanner words a refusal. The iPhone has no Swedish for
+        // either yet; these are Android's.
+        "FTW uses the camera to read the pairing code from your box." to "FTW använder kameran för att läsa parkoden från din box.",
+        "FTW needs the camera to read the pairing code. Allow it in Settings, then try again." to
+            "FTW behöver kameran för att läsa parkoden. Tillåt den i Inställningar och försök igen.",
         // Android's own on the pairing screen. The iPhone's sentences name
         // Safari, this iPhone and Face ID or Touch ID; these name the
         // browser, this phone and what a passkey provider asks for.
-        // iOS names its Paste button itself, and its camera reads in the
-        // app; Google's scanner runs in Play services, which a phone may lack.
+        // iOS names its Paste button itself. A refused camera, and a phone
+        // whose camera will not open, name the other three ways in.
         "On this phone, open your box in the browser. In Settings → FTW app, choose Use a pairing code. Return here and enter it while on your home Wi-Fi." to
             "Öppna boxen i webbläsaren på den här telefonen. Välj Use a pairing code under Settings → FTW app. Gå tillbaka hit och ange koden medan du är på hemmets wifi.",
         "Copying the code in the browser includes the box address. You can also paste a full pairing link here." to
@@ -92,8 +98,10 @@ public object NodeWords {
         "Next, your phone asks for your fingerprint, face or screen lock to protect your FTW key. There is no FTW account or password. If this phone loses its key, a new Settings QR is the way back." to
             "Sedan ber telefonen om fingeravtryck, ansikte eller skärmlås för att skydda din FTW-nyckel. Det finns inget FTW-konto och inget lösenord. Tappar telefonen nyckeln tar en ny QR-kod från Settings dig tillbaka.",
         "Paste" to "Klistra in",
-        "This phone cannot scan a QR code right now. Choose a picture of the QR, or enter the pairing code." to
-            "Telefonen kan inte skanna en QR-kod just nu. Välj en bild på QR-koden eller ange parkoden.",
+        "This phone cannot scan a QR code right now. Choose a picture of the QR, paste the link or enter the pairing code." to
+            "Telefonen kan inte skanna en QR-kod just nu. Välj en bild på QR-koden, klistra in länken eller ange parkoden.",
+        "Without the camera, choose a picture of the QR, paste the link or enter the pairing code." to
+            "Utan kameran kan du välja en bild på QR-koden, klistra in länken eller ange parkoden.",
         // Android's own: an assistant's consent link, before access is ported (A7).
         "Assistants come in a later build of FTW for Android." to "Assistenter kommer i en senare version av FTW för Android.",
         "OK" to "OK",

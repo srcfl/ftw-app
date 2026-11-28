@@ -137,10 +137,11 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
     implementation(libs.okhttp)
-    // The pairing QR through the camera: Google's code scanner runs in Play
-    // services, so the app asks for no camera permission and carries no
-    // camera code. A picture of the QR is read by :kit (ZXing) instead.
-    implementation(libs.play.services.code.scanner)
+    // The pairing QR through the app's own camera: a preview and frames
+    // that :kit's PairingImage (ZXing) reads, as it reads a picture.
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
 
     baselineProfile(project(":benchmark"))
 
@@ -278,11 +279,14 @@ abstract class ThirdPartyNotices : DefaultTask() {
         group == "com.squareup.okhttp3" -> "OkHttp"
         group == "com.squareup.okio" -> "Okio"
         group == "com.google.zxing" -> "ZXing"
-        group == "com.google.mlkit" -> "ML Kit"
-        group == "com.google.android.odml" -> "ODML"
-        group == "com.google.android.datatransport" -> "datatransport"
-        group == "com.google.firebase" -> "Firebase"
+        group == "com.google.auto.value" -> "AutoValue"
+        group == "com.google.code.findbugs" -> "JSR-305"
+        group == "com.google.dagger" -> "Dagger"
+        group == "com.google.errorprone" -> "Error Prone"
+        group == "com.google.j2objc" -> "J2ObjC"
+        group == "jakarta.inject" -> "jakarta.inject"
         group == "javax.inject" -> "javax.inject"
+        group == "org.checkerframework" -> "Checker Framework"
         else -> null
     }
 }

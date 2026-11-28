@@ -7,6 +7,13 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- The approval key's fingerprint or face sheet. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Reading the pairing QR, asked for only when someone chooses to scan.
+         A phone without a camera installs too: it pairs by picture, link or
+         code. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
 
     <application
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -19,12 +26,6 @@
         <!-- Lets adb shell profile the release build, for Macrobenchmark and the
              Baseline Profile. It exposes nothing else. -->
         <profileable android:shell="true" />
-
-        <!-- Play services fetches Google's code scanner when the app is
-             installed, so the first scan of a pairing QR does not wait. -->
-        <meta-data
-            android:name="com.google.mlkit.vision.DEPENDENCIES"
-            android:value="barcode_ui" />
 
         <!-- One activity: a link that arrives while the app runs goes to
              onNewIntent, never a second copy of the app. -->

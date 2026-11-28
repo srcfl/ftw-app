@@ -1,57 +1,137 @@
 package energy.ftw.app.platform
 
-import android.app.Activity
-import com.google.android.gms.common.moduleinstall.ModuleInstall
-import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import android.content.Context
+import android.content.pm.PackageManager
+import android.util.Size
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.lifecycle.awaitInstance
+import androidx.camera.view.PreviewView
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import energy.ftw.kit.identity.PairingImage
+import kotlinx.coroutines.awaitCancellation
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Reads a pairing QR, or an assistant's consent QR, through the camera.
- * The first code that looks like an FTW link is handed over once.
+ * The first code that looks like an FTW link is handed over once; the
+ * camera stops at that moment.
  *
- * The iPhone runs its own capture session behind the camera permission.
- * Android hands the camera to Google's code scanner, which runs in Play
- * services: the app asks for no camera permission, holds no camera code,
- * and sees only the text of the code that was read. A phone without Play
- * services cannot scan here; a picture of the QR, a pasted link and the
- * short code still work, and need neither the camera nor Play services.
+ * The twin of appleApp/FTW/Platform/QRScanner.swift. The iPhone runs an
+ * AVFoundation capture session; Android runs CameraX: a preview, and
+ * frames whose brightness plane `PairingImage` reads with the same ZXing
+ * reader that reads a picture. Nothing leaves the phone. The screen asks
+ * for the camera before it shows this.
  */
 internal object QRScanner {
     fun looksLikePairing(text: String): Boolean = text.contains("ftw.energy") || text.contains("/p#")
 
-    /**
-     * Opens the scanner over [activity]. [onCode] gets the first code that
-     * looks like an FTW link; another code opens the scanner again, as the
-     * iPhone's camera keeps looking. [onCancel] is a closed scanner, and
-     * [onUnavailable] a phone that cannot scan now: no Play services, or
-     * its scanner not yet installed.
-     */
-    fun scan(activity: Activity, onCode: (String) -> Unit, onCancel: () -> Unit, onUnavailable: () -> Unit) {
-        val options = GmsBarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-            .enableAutoZoom()
-            .build()
-        val scanner = try {
-            GmsBarcodeScanning.getClient(activity, options)
-        } catch (_: RuntimeException) {
-            onUnavailable()
-            return
+    /** Whether the phone has a camera to scan with at all. */
+    fun hasCamera(context: Context): Boolean = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+}
+
+/**
+ * The camera's preview, filling [modifier], reading frames until one holds
+ * an FTW link. [onCode] gets it once, on the main thread; [onUnavailable]
+ * is a camera that would not open. Leaving the screen closes the camera.
+ */
+@Composable
+internal fun QRScannerView(onCode: (String) -> Unit, onUnavailable: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current
+    val code by rememberUpdatedState(onCode)
+    val unavailable by rememberUpdatedState(onUnavailable)
+    val view = remember {
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            // A TextureView, so the preview clips to the frame's rounded corners.
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
-        scanner.startScan()
-            .addOnSuccessListener { code ->
-                val text = code.rawValue
-                if (text != null && looksLikePairing(text)) onCode(text) else scan(activity, onCode, onCancel, onUnavailable)
+    }
+    AndroidView(factory = { view }, modifier = modifier)
+
+    LaunchedEffect(lifecycle) {
+        val provider = try {
+            ProcessCameraProvider.awaitInstance(context)
+        } catch (_: Exception) {
+            unavailable()
+            return@LaunchedEffect
+        }
+        val frames = Executors.newSingleThreadExecutor()
+        val reader = FrameReader { text -> context.mainExecutor.execute { code(text) } }
+        val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
+        val analysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setResolutionSelector(
+                ResolutionSelector.Builder()
+                    .setResolutionStrategy(ResolutionStrategy(FRAME, ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                    .build(),
+            )
+            .build()
+            .also { it.setAnalyzer(frames, reader) }
+        val bound = listOf(CameraSelector.DEFAULT_BACK_CAMERA, CameraSelector.DEFAULT_FRONT_CAMERA).any { selector ->
+            try {
+                provider.unbind(preview, analysis)
+                provider.bindToLifecycle(lifecycle, selector, preview, analysis)
+                true
+            } catch (_: Exception) {
+                false
             }
-            .addOnCanceledListener(onCancel)
-            .addOnFailureListener {
-                // A scanner Play services has not fetched yet is fetched
-                // now, for the next try.
-                runCatching {
-                    ModuleInstall.getClient(activity).installModules(ModuleInstallRequest.newBuilder().addApi(scanner).build())
-                }
-                onUnavailable()
-            }
+        }
+        if (!bound) {
+            frames.shutdown()
+            unavailable()
+            return@LaunchedEffect
+        }
+        try {
+            awaitCancellation()
+        } finally {
+            reader.stop()
+            provider.unbind(preview, analysis)
+            frames.shutdown()
+        }
     }
 }
+
+/**
+ * One camera frame at a time, on the camera's own thread: its brightness
+ * plane copied into one reused buffer and read for codes. The first FTW
+ * link goes to [found], once.
+ */
+private class FrameReader(private val found: (String) -> Unit) : ImageAnalysis.Analyzer {
+    private val done = AtomicBoolean(false)
+    private var buffer = ByteArray(0)
+
+    fun stop() = done.set(true)
+
+    override fun analyze(image: ImageProxy) {
+        image.use { frame ->
+            if (done.get()) return
+            val plane = frame.planes[0]
+            val bytes = plane.buffer
+            bytes.rewind()
+            val size = bytes.remaining()
+            if (buffer.size < size) buffer = ByteArray(size)
+            bytes.get(buffer, 0, size)
+            val text = PairingImage.codes(buffer, frame.width, frame.height, plane.rowStride).firstOrNull(QRScanner::looksLikePairing) ?: return
+            if (done.compareAndSet(false, true)) found(text)
+        }
+    }
+}
+
+/** Large enough for a QR held at arm's length, small enough to read each frame quickly. */
+private val FRAME = Size(1280, 720)

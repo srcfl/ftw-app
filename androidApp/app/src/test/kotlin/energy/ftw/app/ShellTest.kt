@@ -158,8 +158,9 @@ class ShellTest {
         val source = File("src/main/kotlin/energy/ftw/app/PairView.kt").readText()
         val said = Regex("""NodeWords\.(?:text|format)\("((?:[^"\\]|\\.)*)"""").findAll(source).map { it.groupValues[1] }.toList()
         // The iPhone's PairView says 43 sentences; Android's says the same,
-        // four of them its own (Safari, this iPhone, Face ID), and Paste.
-        assertEquals(44, said.toSet().size, "$said")
+        // four of them its own (Safari, this iPhone, Face ID), Paste, and
+        // the reason for the camera, which iOS shows in its own prompt.
+        assertEquals(45, said.toSet().size, "$said")
         for (en in said) {
             AppWords.withLanguage(Words.Language.SV) { assertNotEquals(en, NodeWords.text(en), en) }
         }

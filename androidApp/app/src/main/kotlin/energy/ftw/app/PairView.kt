@@ -1,6 +1,8 @@
 package energy.ftw.app
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -9,14 +11,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -26,6 +31,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -47,7 +53,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -65,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import energy.ftw.app.platform.PreferencesDefaults
 import energy.ftw.app.platform.QRScanner
+import energy.ftw.app.platform.QRScannerView
 import energy.ftw.charts.FtwFonts
 import energy.ftw.charts.Theme
 import energy.ftw.kit.identity.CloudConsent
@@ -87,10 +96,10 @@ import kotlin.math.roundToInt
  *
  * The twin of appleApp/FTW/UI/PairView.swift: a large title over the words,
  * and one prominent action pinned at the foot, so it is in reach whatever
- * the text size. Android's own: Google's code scanner opens over this
- * screen for the camera (`QRScanner`), the photo picker gives the picture
- * of a QR, the code has a Paste button of its own, and the system's back
- * gesture leaves a step as Cancel and Not now do.
+ * the text size. Android's own: the camera is asked for when someone
+ * chooses to scan, and a refusal names the other ways in; the photo picker
+ * gives the picture of a QR; the code has a Paste button of its own; and
+ * the system's back gesture leaves a step as Cancel and Not now do.
  *
  * Not ported yet: the iPhone's About link at the foot (About opens from
  * Settings once a home is paired).
@@ -111,13 +120,21 @@ internal fun PairView(app: AppModel) {
     }
     val choosePicture = { picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 
-    // The camera's scanner opens with the step and closes it.
+    // The camera is asked for when someone chooses to scan, never before.
+    var cameraAllowed by remember { mutableStateOf(cameraGranted(context)) }
+    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        cameraAllowed = granted
+        // Android asks no more once the person said so, or refused twice.
+        if (!granted) model.cameraRefused(forGood = activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false)
+    }
     LaunchedEffect(model.stage == Stage.SCANNING) {
         if (model.stage != Stage.SCANNING) return@LaunchedEffect
-        if (activity == null) return@LaunchedEffect model.cannotScan()
-        QRScanner.scan(activity, onCode = pair, onCancel = model::cancel, onUnavailable = model::cannotScan)
+        when {
+            !QRScanner.hasCamera(context) -> model.cannotScan()
+            !cameraAllowed -> askCamera.launch(Manifest.permission.CAMERA)
+        }
     }
-    BackHandler(enabled = model.stage == Stage.ENTERING_CODE || model.stage == Stage.PAIRING) { model.cancel() }
+    BackHandler(enabled = model.stage == Stage.ENTERING_CODE || model.stage == Stage.PAIRING || model.stage == Stage.SCANNING) { model.cancel() }
     BackHandler(enabled = model.stage == Stage.INTRO && model.offeredFingerprint != null) { model.declineOffer() }
     BackHandler(enabled = model.stage == Stage.INTRO && model.offeredFingerprint == null && app.recovering) { model.dismiss() }
 
@@ -135,7 +152,7 @@ internal fun PairView(app: AppModel) {
                 color = Theme.ink,
                 modifier = Modifier.padding(top = 24.dp, bottom = 4.dp).testTag("pair.title"),
             )
-            Content(app, model, choosePicture) { model.code = it }
+            Content(app, model, cameraAllowed, pair, choosePicture) { model.code = it }
         }
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
@@ -164,9 +181,24 @@ private fun title(app: AppModel, model: PairModel): String = when (model.stage) 
 private fun problem(app: AppModel): String? = if (app.recovering) app.connectHelp else null
 
 @Composable
-private fun ColumnScope.Content(app: AppModel, model: PairModel, choosePicture: () -> Unit, paste: (String) -> Unit) {
+private fun ColumnScope.Content(
+    app: AppModel,
+    model: PairModel,
+    cameraAllowed: Boolean,
+    pair: (String) -> Unit,
+    choosePicture: () -> Unit,
+    paste: (String) -> Unit,
+) {
     when (model.stage) {
-        Stage.SCANNING -> Hint(NodeWords.text("In your box's local dashboard, open Settings → FTW app. Hold the pairing QR inside the frame."))
+        Stage.SCANNING -> {
+            Box(Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(Theme.radius)).background(Color.Black).testTag("pair.camera")) {
+                if (cameraAllowed) QRScannerView(onCode = pair, onUnavailable = model::cannotScan, modifier = Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().padding(60.dp).border(3.dp, Theme.ink, RoundedCornerShape(24.dp)))
+            }
+            // While the system asks, the iPhone's reason for the camera.
+            if (!cameraAllowed) Hint(NodeWords.text("FTW uses the camera to read the pairing code from your box."))
+            Hint(NodeWords.text("In your box's local dashboard, open Settings → FTW app. Hold the pairing QR inside the frame."))
+        }
         Stage.ENTERING_CODE -> Code(model, paste)
         Stage.PAIRING -> CircularProgressIndicator(color = Theme.ink)
         Stage.DEMOING -> {
@@ -441,6 +473,10 @@ private fun Hint(text: String) {
 private fun Problem(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = Theme.alarm, modifier = Modifier.testTag("pair.problem"))
 }
+
+/** Whether this app may use the camera now. */
+private fun cameraGranted(context: Context): Boolean =
+    context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
 /**
  * The pairing link in a picture of the QR, or null: the picture decoded

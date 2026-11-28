@@ -260,6 +260,27 @@ class ShellTests {
     }
 
     /**
+     * Android's own: a refused camera goes back to the start and names the
+     * picture, the link and the code; refused for good, it first says
+     * where to allow it, in the iPhone scanner's words.
+     */
+    @Test
+    fun aRefusedCameraNamesTheOtherWays() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val pair = PairModel(World(this).app(), MemoryDefaults())
+            val others = "Without the camera, choose a picture of the QR, paste the link or enter the pairing code."
+            pair.stage = PairModel.Stage.SCANNING
+            pair.cameraRefused(forGood = false)
+            assertEquals(PairModel.Stage.INTRO, pair.stage)
+            assertEquals(others, pair.message)
+            pair.stage = PairModel.Stage.SCANNING
+            pair.cameraRefused(forGood = true)
+            assertEquals(PairModel.Stage.INTRO, pair.stage)
+            assertEquals("FTW needs the camera to read the pairing code. Allow it in Settings, then try again. $others", pair.message)
+        }
+    }
+
+    /**
      * Android's own: the phone's wall clock steps while the stream runs,
      * as the emulator's did when its network came back (11 minutes back,
      * then forward again); its timers do not. The stream stays live and

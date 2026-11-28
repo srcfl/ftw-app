@@ -270,11 +270,12 @@ these yet.
   with the box it names before anything trusts it. Pairing records the
   FTW Cloud terms as accepted, as the iPhone does since its pull request
   220. Removing this phone, and leaving the demo with no home, end here.
-- The camera is Google's code scanner in Play services: no camera
-  permission and no camera code in the app. A picture of the QR is read
-  by `PairingImage` in `:kit` (ZXing), with neither camera nor Play
-  services, so a phone without Play services pairs by picture, link or
-  code.
+- The camera is the app's own, through CameraX, asked for only when
+  someone chooses to scan, with the iPhone's reason; a refusal, and "don't
+  ask again", name the picture, the pasted link and the short code. Its
+  frames and a picture of the QR go through one reader, `PairingImage` in
+  `:kit` (ZXing). Nothing reports to anyone, and no Play services are
+  needed to pair.
 - App Links for `https://app.ftw.energy/p` and `/a`, verified against
   `assetlinks.json` in a build signed with the test key. An assistant's
   link opens the app and says assistants come in a later Android build.
@@ -286,7 +287,13 @@ these yet.
   a cold start paints the cache at the first frame (about 550 ms after
   the process starts) and the first live reading followed at 910 to
   1,050 ms; it came back live after the background and after Wi-Fi went
-  off and on. Not shown: a phone, a real passkey, and the scanner itself.
+  off and on. The camera asked, showed the emulated back camera's
+  preview and closed on Cancel. Not shown: a phone, a real passkey, and
+  the camera reading a real QR.
+- A wall clock that steps while the stream runs (a phone setting its time
+  from the network) no longer holds the readings for as long as the step,
+  nor dates them by the old clock (`aClockThatStepsKeepsTheStreamLive`).
+  The iPhone still has both.
 
 | Check | Result |
 |---|---|
@@ -331,8 +338,8 @@ are from the final build.
 | androidx.test runner | 1.7.0 | the same |
 | kotlinx-serialization-json | 1.13.0; `:shared` reads JSON with its JsonElement, without the compiler plugin | github.com/Kotlin/kotlinx.serialization/releases |
 | kotlinx-coroutines | 1.11.0 (core and test) | github.com/Kotlin/kotlinx.coroutines/releases |
-| play-services-code-scanner | 16.1.0, the pairing QR through the camera in Play services | dl.google.com/android/maven2 |
-| ZXing core | 3.5.4, the pairing QR in a picture | repo1.maven.org/maven2/com/google/zxing/core |
+| CameraX | 1.7.0 (camera2, lifecycle, view), the pairing QR through the app's own camera | developer.android.com/jetpack/androidx/releases/camera |
+| ZXing core | 3.5.4, the pairing QR in a camera frame or a picture | repo1.maven.org/maven2/com/google/zxing/core |
 
 `compileSdk` is 37, the highest AGP 9.5 supports; `targetSdk` is 36.
 

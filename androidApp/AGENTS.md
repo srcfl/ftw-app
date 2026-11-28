@@ -88,11 +88,13 @@ app fully drawn at the first content, so Macrobenchmark's time to full
 display is the time to the home.
 
 A3 delivered the pairing screen (`PairView`), the links and the signed
-test build. The camera is Google's code scanner in Play services
-(`platform/QRScanner.kt`): no camera permission and no camera code in the
-app; it carries ML Kit's client, which reports its own use to Google
-under the ML Kit terms. A picture of the QR is read by `PairingImage` in
-`:kit` (ZXing), which needs neither the camera nor Play services.
+test build. The QR is read by the app's own camera, as on iPhone
+(coordinator, 28 November 2026: FTW keeps data local, so no scanner that
+reports its use): CameraX's preview and frames in `platform/QRScanner.kt`,
+and the frames' brightness read by `PairingImage` in `:kit` (ZXing), the
+same reader that reads a picture of the QR. The camera is asked for only
+when someone chooses to scan; a refusal names the picture, the pasted link
+and the short code, which need no camera.
 
 A model's work runs to its end whatever happens to its caller
 (`runToEnd` in `state/BoxAPI.kt`): a command, its wait and a shared read

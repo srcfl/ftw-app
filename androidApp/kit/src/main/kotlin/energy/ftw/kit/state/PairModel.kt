@@ -200,13 +200,23 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
     }
 
     /**
-     * Android's own: the camera's scanner runs in Play services, which a
-     * phone may lack or may still be fetching. The picture, a pasted link
-     * and the short code need neither.
+     * Android's own: the camera would not open, or the phone has none. The
+     * picture, a pasted link and the short code need no camera.
      */
     public fun cannotScan() {
         stage = Stage.INTRO
-        message = NodeWords.text("This phone cannot scan a QR code right now. Choose a picture of the QR, or enter the pairing code.")
+        message = NodeWords.text("This phone cannot scan a QR code right now. Choose a picture of the QR, paste the link or enter the pairing code.")
+    }
+
+    /**
+     * The camera was refused. Android asks again on the next scan unless
+     * the person chose not to be asked ([forGood]); then only Settings
+     * gives it, as on iPhone. Either way the other three ways are named.
+     */
+    public fun cameraRefused(forGood: Boolean) {
+        stage = Stage.INTRO
+        val others = NodeWords.text("Without the camera, choose a picture of the QR, paste the link or enter the pairing code.")
+        message = if (forGood) NodeWords.text("FTW needs the camera to read the pairing code. Allow it in Settings, then try again.") + " " + others else others
     }
 
     public fun tryDemo() {
