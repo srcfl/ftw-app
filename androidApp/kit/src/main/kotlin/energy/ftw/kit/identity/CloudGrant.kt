@@ -372,8 +372,6 @@ public object CloudWords {
         "Your box still decides. Commands stay encrypted between this phone and your box." to
             "Boxen bestämmer fortfarande. Kommandon är krypterade mellan telefonen och boxen.",
         "Contribute to statistics" to "Bidra till statistik",
-        "Hourly energy totals, without your name or address, help make FTW better. Off unless you turn it on." to
-            "Energisummor per timme, utan namn eller adress, hjälper oss att göra FTW bättre. Av tills du slår på det.",
         "Ask the owner of this home to turn on FTW Cloud." to "Be ägaren av hemmet att slå på FTW Cloud.",
         "Your box turns on FTW Cloud after its next update." to "Din box slår på FTW Cloud efter nästa uppdatering.",
         "Continue" to "Fortsätt",
