@@ -21,7 +21,7 @@ OTHER
 - No account to delete. With a real box, Settings → This phone → Remove this phone unpairs the phone.
 - Camera: used only to read the pairing QR code.
 - No username/password sign-in, no in-app purchases, no ads and no cross-app tracking.
-- FTW Cloud holds pseudonymous home and device identifiers. Pairing turns FTW Cloud on. While it is on, the box sends it a readable copy of the home's readings (live power, charger and car state, prices, events and the last 48 hours of history), which Cloud holds in memory only. The copy has no switch of its own: the owner stops it by turning FTW Cloud off, in the app (About FTW → FTW Cloud) or on the box. App Privacy declares User ID, Device ID and Other Data as linked to the user, not used for tracking.
+- FTW Cloud holds pseudonymous home and device identifiers. Pairing turns FTW Cloud on. While it is on, the box sends it a readable copy of the home's readings (live power, charger and car state, prices, events and the last 48 hours of history), which Cloud holds in memory only. The copy has no switch of its own: the owner stops it by turning FTW Cloud off, in the app on the owner's phone (About FTW → FTW Cloud) or on the box. App Privacy declares User ID, Device ID and Other Data as linked to the user, not used for tracking.
 - Assistants (Settings → Assistants and support) let the owner give an AI assistant access through FTW Cloud; every change needs the owner's approval on the phone. It needs a real box.
 - Encryption: Noise protocol built on Apple's CryptoKit only.
 - The demo stands in for the hardware, not for a login: the app has no login.
