@@ -437,7 +437,7 @@ private fun TermsNote() {
         style = MaterialTheme.typography.bodySmall,
         color = Theme.ink2,
         textAlign = TextAlign.Center,
-        modifier = Modifier.clickable { open(uri, Origin.privacyURL()) }.padding(vertical = 6.dp).testTag("pair.terms"),
+        modifier = Modifier.clickable { open(uri, Origin.termsURL()) }.padding(vertical = 6.dp).testTag("pair.terms"),
     )
 }
 

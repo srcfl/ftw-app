@@ -232,6 +232,34 @@ class CloudConsentTests {
         assertNull(d.string(CloudConsent.Keys.grant(viewer.site.siteId!!)))
     }
 
+    /**
+     * Accepted once, at pairing (Fredrik, 28 Nov 2026): the gate a later
+     * launch makes asks nothing, and only terms newer than the ones
+     * accepted bring the consent screen back.
+     */
+    @Test
+    fun afterPairingOnlyNewTermsAskAgain() = runTest {
+        val w = home()
+        val d = defaults()
+        CloudConsent.acceptByPairing(w.site.siteId!!, d)
+        assertFalse(CloudConsent(d).shouldAsk(w.site))
+        d.set(CloudConsent.Keys.ANSWERED, "ftw-cloud-2026-10-v2")
+        d.set(CloudConsent.Keys.asked(w.site.siteId!!), "ftw-cloud-2026-10-v2")
+        assertTrue(CloudConsent(d).shouldAsk(w.site))
+    }
+
+    /**
+     * Statistics are part of the terms, with no choice of their own and no
+     * local sharing without Cloud (Fredrik, 28 Nov 2026).
+     */
+    @Test
+    fun theTermsSayStatisticsComeWithThem() {
+        assertTrue("FTW Cloud terms include project statistics" in CloudConsent.INCLUDED)
+        assertFalse("Local users" in CloudConsent.INCLUDED)
+        assertEquals(false, CloudWords.sv[CloudConsent.INCLUDED]?.contains("Lokala"))
+        assertNull(CloudWords.sv["Contribute to statistics"])
+    }
+
     @Test
     fun oldStatisticsStateIsNeverShownAsTheNewScope() {
         val old = CloudConsent.BoxState(assertNotNull(parseJson("""{"state":"on","purposes":["serve","stats"]}""".encodeToByteArray())))

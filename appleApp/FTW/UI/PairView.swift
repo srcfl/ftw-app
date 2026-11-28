@@ -162,7 +162,7 @@ struct PairView: View {
 
     /// Pairing accepts the FTW Cloud terms; a tap opens them.
     private var termsNote: some View {
-        Link(CloudWords.text(CloudConsent.pairingNote), destination: Origin.privacyURL())
+        Link(CloudWords.text(CloudConsent.pairingNote), destination: Origin.termsURL())
             .font(.footnote)
             .foregroundStyle(Theme.fgDim)
             .multilineTextAlignment(.center)

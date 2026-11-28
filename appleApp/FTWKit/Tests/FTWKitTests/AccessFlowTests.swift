@@ -89,6 +89,36 @@ import FTWDemo
         #expect(row.expiresAtMs > Int64(w.scheduler.nowMs) + 364 * day)
     }
 
+    /// The length starts at 90 days once the box says it takes them, and at
+    /// the 30 days every box takes until then. A length the owner picked
+    /// stays.
+    @Test func aLinkStartsAt90DaysOnABoxThatTakesThem() async throws {
+        let w = await world(seed: false)
+        let day: Int64 = 86_400_000
+        let link = OfferLink(request: "r1", offer: SimulatedAccess.offer(nowMs: w.scheduler.nowMs).base64url)
+        let flow = OfferFlow(link: link, lookup: OfferLookup(base: URL(string: "https://cloud.test")!) { _ in (Data(), 500) },
+                             keys: SimulatedAccess.offerKeys, wallMs: { [s = w.scheduler] in s.nowMs })
+        await flow.start(home: nil)
+        guard case .review(let offer) = flow.step else { Issue.record("no review: \(flow.step)"); return }
+        flow.fit(boxMs: w.access.boxLongestMs(offer.role))
+        #expect(flow.lengthMs == 30 * day)
+        // What the offer page does when it appears.
+        await w.during { await w.access.refresh() }
+        flow.fit(boxMs: w.access.boxLongestMs(offer.role))
+        #expect(flow.lengthMs == 90 * day)
+        await w.during { await flow.approve(w.access, home: nil) }
+        guard case .done(let row) = flow.step else { Issue.record("not granted: \(flow.step) \(w.access.help ?? "")"); return }
+        #expect(row.expiresAtMs > Int64(w.scheduler.nowMs) + 89 * day)
+        #expect(row.expiresAtMs < Int64(w.scheduler.nowMs) + 91 * day)
+
+        let picked = OfferFlow(link: link, lookup: OfferLookup(base: URL(string: "https://cloud.test")!) { _ in (Data(), 500) },
+                               keys: SimulatedAccess.offerKeys, wallMs: { [s = w.scheduler] in s.nowMs })
+        await picked.start(home: nil)
+        picked.lengthMs = 7 * day
+        picked.fit(boxMs: w.access.boxLongestMs(Contract.roleAgent))
+        #expect(picked.lengthMs == 7 * day, "the owner's pick stays")
+    }
+
     /// Approving reads the box first when the page has not: a year chosen
     /// before the list arrived is kept, not cut to 30 days.
     @Test func approvingReadsTheBoxFirst() async throws {
@@ -118,6 +148,7 @@ import FTWDemo
         #expect(offer.ttlS == 365 * 86_400)
         let boxMs = w.access.boxLongestMs(offer.role)
         #expect(Grant.lengths(role: offer.role, offeredS: offer.ttlS, boxMs: boxMs).last == 30 * day)
+        #expect(Grant.startLength(role: offer.role, in: Grant.lengths(role: offer.role, offeredS: offer.ttlS, boxMs: boxMs)) == 30 * day)
         let grant = Grant.from(offer, control: false, lengthMs: 365 * day, boxMs: boxMs)
         #expect(grant.lengthMs == 30 * day)
         #expect(await w.during { await w.access.approve(offer, grant: grant) } != nil)

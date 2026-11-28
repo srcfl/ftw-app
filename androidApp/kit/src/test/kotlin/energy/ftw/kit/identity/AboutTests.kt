@@ -89,6 +89,19 @@ class AboutTests {
         }
     }
 
+    /**
+     * The pairing line opens the section of the privacy page that names
+     * the FTW Cloud terms, on ftw.energy, in the app's language.
+     */
+    @Test
+    fun thePairingLineOpensTheTerms() {
+        assertEquals("https://ftw.energy/privacy#statistics", Origin.termsURL(Language.EN))
+        assertEquals("https://ftw.energy/sv/privacy#statistics", Origin.termsURL(Language.SV))
+        AppWords.withLanguage(Language.SV) {
+            assertEquals(Origin.termsURL(Language.SV), Origin.termsURL())
+        }
+    }
+
     /** Someone with the app and no FTW gets the one page on how to start. */
     @Test
     fun noFTWYetHasItsPage() {

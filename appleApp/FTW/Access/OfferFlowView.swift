@@ -205,8 +205,13 @@ struct OfferReview: View {
         }
         // The box's own list, read this visit: how long it lets an
         // assistant stay, and whether this key already has access. A link
-        // opens this page with nothing else having asked.
-        .task { await access.refresh() }
+        // opens this page with nothing else having asked. The length then
+        // starts within what the box takes.
+        .task {
+            flow.fit(boxMs: access.boxLongestMs(offer.role))
+            await access.refresh()
+            flow.fit(boxMs: access.boxLongestMs(offer.role))
+        }
     }
 }
 

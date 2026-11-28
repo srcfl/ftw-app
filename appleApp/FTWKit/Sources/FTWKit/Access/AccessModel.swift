@@ -98,10 +98,10 @@ public struct Grant: Equatable, Sendable {
         return fit.isEmpty ? [most] : fit
     }
 
-    /// The length an offer starts at: 30 days for an assistant and a week
-    /// for Sourceful, or the longest pick below that.
+    /// The length an offer starts at: 90 days for an assistant (Fredrik,
+    /// 28 Nov 2026) and a week for Sourceful, or the longest pick below that.
     public static func startLength(role: String, in picks: [Int64]) -> Int64 {
-        let start: Int64 = (role == AccessWire.roleSupport ? 7 : 30) * 86_400_000
+        let start: Int64 = (role == AccessWire.roleSupport ? 7 : 90) * 86_400_000
         return picks.last(where: { $0 <= start }) ?? picks.first ?? start
     }
 

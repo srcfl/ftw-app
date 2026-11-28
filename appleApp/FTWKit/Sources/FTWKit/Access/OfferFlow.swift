@@ -39,7 +39,7 @@ public final class OfferFlow {
     /// FTW Cloud does not know this client: the owner says they started
     /// this and trust its address before Face ID.
     public var trustsUnknown = false
-    public var lengthMs: Int64 = 30 * 86_400_000
+    public var lengthMs: Int64 = 90 * 86_400_000
     /// Why the code did not go through, under the field.
     public private(set) var codeHelp: String?
 
@@ -49,6 +49,8 @@ public final class OfferFlow {
     @ObservationIgnored let wallMs: @MainActor () -> Double
     /// The offer as signed, checked again when the owner approves.
     @ObservationIgnored private var signed: SignedOffer?
+    /// The length the flow started at, until the owner picks another.
+    @ObservationIgnored private var startMs: Int64?
     /// Told of the row once the box granted it.
     @ObservationIgnored public var onDone: (@MainActor (AgentRow) -> Void)?
 
@@ -167,6 +169,15 @@ public final class OfferFlow {
         return Grant.lengths(role: offer.role, offeredS: offer.ttlS, boxMs: boxMs)
     }
 
+    /// The box said how long it lets this role stay: the length starts
+    /// where `startLength` puts it within that, 90 days for an assistant on
+    /// a box that takes them, unless the owner already picked another.
+    public func fit(boxMs: Int64?) {
+        guard let offer, lengthMs == startMs else { return }
+        lengthMs = Grant.startLength(role: offer.role, in: lengths(boxMs: boxMs))
+        startMs = lengthMs
+    }
+
     func check(_ signed: SignedOffer, home: String?) throws -> GrantOffer {
         let offer = try signed.open(keys: keys, nowMs: nowMs)
         // FTW Cloud leaves the home empty and the owner picks it. One that
@@ -177,6 +188,7 @@ public final class OfferFlow {
 
     private func review(_ offer: GrantOffer) {
         lengthMs = Grant.startLength(role: offer.role, in: Grant.lengths(role: offer.role, offeredS: offer.ttlS))
+        startMs = lengthMs
         control = false
         setup = false
         trustsUnknown = false
