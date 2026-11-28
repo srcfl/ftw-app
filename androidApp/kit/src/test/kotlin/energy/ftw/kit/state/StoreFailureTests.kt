@@ -6,6 +6,7 @@ import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.identity.CloudWords
 import energy.ftw.kit.identity.EnrollmentTest
 import energy.ftw.kit.identity.Vault
+import energy.ftw.kit.store.MemoryDefaults
 import energy.ftw.kit.store.SiteList
 import energy.ftw.kit.store.StoredSite
 import energy.ftw.kit.support.ManualScheduler
@@ -51,7 +52,7 @@ class StoreFailureTests {
         store.unreadable = true
         val passkeys = FakePasskeys()
         val app = app(store, passkeys)
-        val pair = PairModel(app)
+        val pair = PairModel(app, MemoryDefaults())
         val t = task { pair.pair(v3) }
         testScheduler.runCurrent()
         t.value
@@ -68,7 +69,7 @@ class StoreFailureTests {
         val store = FlakyStore()
         store.refuses = { it == SiteList.SITES_KEY }
         val app = app(store, null)
-        val pair = PairModel(app)
+        val pair = PairModel(app, MemoryDefaults())
         val t = task { pair.pair(v3) }
         testScheduler.runCurrent()
         t.value
@@ -113,7 +114,7 @@ class StoreFailureTests {
         app.connect()
         assertEquals(AppWords.text(Vault.UNREADABLE_HELP), app.connectHelp)
 
-        val pair = PairModel(app)
+        val pair = PairModel(app, MemoryDefaults())
         val t = task { pair.pair(v3) }
         testScheduler.runCurrent()
         t.value
@@ -164,7 +165,7 @@ class StoreFailureTests {
         val app = app(store, null)
         app.pairing.pair(v3)
         store.unreadableKeys = setOf(Vault.VAULT_KEY)
-        val pair = PairModel(app)
+        val pair = PairModel(app, MemoryDefaults())
         val t = task { pair.pair("https://app.ftw.energy/a#r1.b2ZmZXI") }
         testScheduler.runCurrent()
         t.value
@@ -174,7 +175,7 @@ class StoreFailureTests {
         // A record that does not decode says how to get back in instead.
         store.unreadableKeys = emptySet()
         store.put(Vault.VAULT_KEY, """{"publicKey":7}""".encodeToByteArray())
-        val again = PairModel(app)
+        val again = PairModel(app, MemoryDefaults())
         val u = task { again.pair("https://app.ftw.energy/a#r1.b2ZmZXI") }
         testScheduler.runCurrent()
         u.value

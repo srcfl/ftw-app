@@ -24,6 +24,12 @@ kotlinxCoroutines = "1.11.0"
 credentials = "1.6.0"
 okhttp = "5.5.1"
 androidxTestCore = "1.7.0"
+# Pairing's QR (28 November 2026): Google's code scanner, which runs in
+# Play services and asks for no camera permission (newest, 16.1.0), and
+# ZXing's core, which reads a QR from a picture with no camera and no Play
+# services (newest stable on Maven Central, 3.5.4).
+codeScanner = "16.1.0"
+zxing = "3.5.4"
 
 [libraries]
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -49,6 +55,8 @@ androidx-credentials-play-services = { module = "androidx.credentials:credential
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
+play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "codeScanner" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 # Reads the shared vector files in tests; later ports use its JsonElement.
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 # :kit's models run on one thread the app hands them; tests pass a test dispatcher.

@@ -16,8 +16,10 @@ import energy.ftw.kit.carrier.holdsKey
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.Explanation
 import energy.ftw.kit.format.Flow
+import energy.ftw.kit.identity.CloudConsent
 import energy.ftw.kit.identity.Enrollment
 import energy.ftw.kit.identity.Vault
+import energy.ftw.kit.store.MemoryDefaults
 import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.store.StoredSite
@@ -157,6 +159,8 @@ class ShellTests {
         val cloud = FakeCloudService(scheduler)
         val code: ByteArray = randomBytes(16)
         val passkeys = FakePasskeys()
+        /** Where pairing records the FTW Cloud terms as accepted. */
+        val defaults = MemoryDefaults()
 
         init {
             box.moreCaps = listOf(Contract.CAP_CLOUD_TUN)
@@ -191,7 +195,7 @@ class ShellTests {
 
         /** Pairs [app] with this home's QR, as the pairing screen does. */
         fun pair(app: AppModel, url: String = pairingURL) {
-            val pair = PairModel(app)
+            val pair = PairModel(app, defaults)
             val t = test.task { pair.pair(url) }
             run(500.0)
             t.value
@@ -236,6 +240,23 @@ class ShellTests {
         assertTrue(world.passkeys.assertions.isEmpty())
     }
 
+    /**
+     * Pairing accepts the FTW Cloud terms, as the pairing screen says
+     * under its buttons (iPhone pull request 220): the terms do not ask
+     * again for the home that was just paired. Android's own test of
+     * Swift's `PairModel.pair`.
+     */
+    @Test
+    fun pairingAcceptsTheCloudTerms() = runTest {
+        val world = World(this)
+        val app = world.app()
+        val consent = CloudConsent(world.defaults)
+        world.pair(app)
+        val site = assertNotNull(app.site)
+        assertFalse(consent.shouldAsk(site))
+        assertFalse(CloudConsent(world.defaults).shouldAsk(site))
+    }
+
     @Test
     fun aLinkToTheSameBoxIsALeftoverNotAnInvitation() = runTest {
         val world = World(this)
@@ -247,7 +268,7 @@ class ShellTests {
         val other = Enrollment(Primitives.generateKeyPair().publicKey, randomBytes(16), "", randomBytes(32)).url()
         app.offer(other)
         assertEquals(other, app.offeredLink)
-        assertNotNull(PairModel(app).offeredFingerprint)
+        assertNotNull(PairModel(app, MemoryDefaults()).offeredFingerprint)
     }
 
     /**
@@ -262,7 +283,7 @@ class ShellTests {
             val link = "https://app.ftw.energy/a#r1.b2ZmZXI"
             val app = world.app()
             app.launch()
-            val first = PairModel(app)
+            val first = PairModel(app, MemoryDefaults())
             val scanned = task { first.pair(link) }
             world.run(20.0)
             scanned.value
@@ -280,7 +301,7 @@ class ShellTests {
             assertEquals("other", app.sites.all().first().siteId)
             // Back on the scanner from the home, as "Scan a new pairing QR" is.
             app.recovering = true
-            val again = PairModel(app)
+            val again = PairModel(app, MemoryDefaults())
             val offered = task { again.pair(link) }
             world.run(20.0)
             offered.value

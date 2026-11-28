@@ -44,6 +44,9 @@ dependencies {
     // The models and the carriers run on coroutines, and LocalPairing.request
     // stops when its coroutine is cancelled.
     api(libs.kotlinx.coroutines.core)
+    // PairingImage reads a pairing QR from a picture's pixels, as the
+    // iPhone's reads it with Core Image: pure Java, no Play services.
+    implementation(libs.zxing.core)
     testFixturesImplementation(kotlin("test"))
     testFixturesImplementation(libs.kotlinx.serialization.json)
     testImplementation(kotlin("test"))

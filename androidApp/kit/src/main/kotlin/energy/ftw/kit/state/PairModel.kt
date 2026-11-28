@@ -5,12 +5,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import energy.ftw.kit.HttpSend
 import energy.ftw.kit.access.OfferLink
+import energy.ftw.kit.identity.CloudConsent
 import energy.ftw.kit.identity.Enrollment
 import energy.ftw.kit.identity.HelpfulError
 import energy.ftw.kit.identity.LocalPairing
 import energy.ftw.kit.identity.LocalPairingError
 import energy.ftw.kit.identity.LocalPairingException
 import energy.ftw.kit.identity.PasskeyCancelled
+import energy.ftw.kit.store.Defaults
 import energy.ftw.kit.store.SiteList
 import energy.ftw.kit.store.StoredSite
 import kotlinx.coroutines.CancellationException
@@ -23,9 +25,10 @@ import kotlinx.coroutines.isActive
  *
  * Confined to the models' thread, as [AppModel] is. Swift holds the app
  * model `unowned`; here the screen that holds this holds the app model
- * longer anyway.
+ * longer anyway. [defaults] is where pairing records the FTW Cloud terms
+ * as accepted, Swift's `UserDefaults.standard`.
  */
-public class PairModel(private val app: AppModel) {
+public class PairModel(private val app: AppModel, private val defaults: Defaults) {
     public enum class Stage { INTRO, SCANNING, ENTERING_CODE, PAIRING, DEMOING }
 
     public var stage: Stage by mutableStateOf(Stage.INTRO)
@@ -90,6 +93,8 @@ public class PairModel(private val app: AppModel) {
         message = null
         try {
             val site = app.pairing.pair(raw)
+            // The pairing screen says pairing accepts the FTW Cloud terms.
+            CloudConsent.acceptByPairing(site.siteId, defaults)
             app.paired(site.siteId)
         } catch (e: CancellationException) {
             // Swift's cancelled task lands in its last catch; a coroutine
@@ -192,6 +197,16 @@ public class PairModel(private val app: AppModel) {
     public fun noCodeFound() {
         stage = Stage.INTRO
         message = NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR.")
+    }
+
+    /**
+     * Android's own: the camera's scanner runs in Play services, which a
+     * phone may lack or may still be fetching. The picture, a pasted link
+     * and the short code need neither.
+     */
+    public fun cannotScan() {
+        stage = Stage.INTRO
+        message = NodeWords.text("This phone cannot scan a QR code right now. Choose a picture of the QR, or enter the pairing code.")
     }
 
     public fun tryDemo() {
