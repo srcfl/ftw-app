@@ -417,6 +417,15 @@ class NodeWordsTests {
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/PlanModel.kt",
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/PlanShare.kt",
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/GridPhases.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/PlanView.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/PlanStrip.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/ModeSheet.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/StyleScale.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/ReceiptView.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/ControlSheet.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/GridPhasesRow.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/now/NowScreen.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/now/StatusLineView.kt",
         )
         val pattern = Regex("""(?:\bL|NodeWords\.(?:text|format)|AppWords\.(?:text|format))\("((?:[^"\\]|\\.)*)"""")
         val english = mutableSetOf<String>()

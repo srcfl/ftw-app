@@ -689,6 +689,7 @@ class ControlFeedbackTests {
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/format/ControlFeedback.kt",
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/format/ControlJournal.kt",
             "androidApp/kit/src/main/kotlin/energy/ftw/kit/state/ControlJournalModel.kt",
+            "androidApp/app/src/main/kotlin/energy/ftw/app/ControlSheet.kt",
         ).joinToString("") { File(root, it).takeIf(File::exists)?.readText() ?: error("$it is missing") }
         val call = Regex("""(?:ControlWords|\bw)\.(?:text|format)\("((?:[^"\\]|\\.)*)"""")
         val english = call.findAll(source).map { it.groupValues[1] }.toMutableSet()

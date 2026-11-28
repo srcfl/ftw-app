@@ -49,6 +49,19 @@ internal enum class Symbol(val sfName: String) {
     UP_DOWN("chevron.up.chevron.down"),
     SHARE("square.and.arrow.up"),
     QR("qrcode.viewfinder"),
+    DIAL("circle.dashed"),
+    LANES("chart.bar.xaxis"),
+    CIRCLE("circle"),
+    CIRCLE_FILL("circle.fill"),
+    CHECK_CIRCLE("checkmark.circle.fill"),
+    WAITING("circle.dotted"),
+    WARNING("exclamationmark.triangle.fill"),
+    ALARM("exclamationmark.octagon.fill"),
+    ELLIPSIS("ellipsis.circle"),
+    BELL("bell"),
+    BELL_SLASH("bell.slash"),
+    MINUS("minus"),
+    XMARK("xmark"),
     ;
 
     val vector: ImageVector get() = built.getOrPut(this) { build(this) }
@@ -103,6 +116,19 @@ internal enum class Symbol(val sfName: String) {
                 fill = listOf("M7,7h4v4H7Z", "M13,7h4v4h-4Z", "M7,13h4v4H7Z", "M14,14h3v3h-3Z"),
                 stroke = listOf("M3,8V5a2,2 0 0 1 2,-2h3M16,3h3a2,2 0 0 1 2,2v3M21,16v3a2,2 0 0 1 -2,2h-3M8,21H5a2,2 0 0 1 -2,-2v-3"),
             )
+            DIAL -> vector(stroke = listOf(dashes(12, 9.0, 0.16)))
+            LANES -> vector(stroke = listOf("M3,20.5h18", "M6,17v-5", "M10,17v-9", "M14,17v-3", "M18,17v-7"))
+            CIRCLE -> vector(stroke = listOf(RING))
+            CIRCLE_FILL -> vector(fill = listOf(circle(12.0, 12.0, 9.0)))
+            CHECK_CIRCLE -> vector(fill = listOf(circle(12.0, 12.0, 9.5) + " M7.2,12.4l1.4,-1.4l2.3,2.3l4.6,-4.6l1.4,1.4l-6,6Z"))
+            WAITING -> vector(fill = (0 until 10).map { k -> val a = k * Math.PI / 5; circle(12 + 8.5 * Math.sin(a), 12 - 8.5 * Math.cos(a), 1.1) })
+            WARNING -> vector(fill = listOf("M12,2.8L22.2,20.6H1.8Z M11,9h2v6h-2Z " + circle(12.0, 17.6, 1.15)))
+            ALARM -> vector(fill = listOf("M8.3,2.5h7.4l5.3,5.3v8.4l-5.3,5.3H8.3L3,16.2V7.8Z M11,7h2v7h-2Z " + circle(12.0, 16.8, 1.15)))
+            ELLIPSIS -> vector(fill = listOf(circle(7.8, 12.0, 1.2), circle(12.0, 12.0, 1.2), circle(16.2, 12.0, 1.2)), stroke = listOf(RING))
+            BELL -> vector(stroke = listOf(BELL_PATH, "M10,20.5a2,2 0 0 0 4,0"))
+            BELL_SLASH -> vector(stroke = listOf(BELL_PATH, "M10,20.5a2,2 0 0 0 4,0", "M4,3.5l16,17"))
+            MINUS -> vector(stroke = listOf("M6,12h12"), width = 2f)
+            XMARK -> vector(stroke = listOf("M6.5,6.5l11,11M17.5,6.5l-11,11"), width = 2f)
             SHARE -> vector(stroke = listOf("M8,9H6.5a1.5,1.5 0 0 0 -1.5,1.5v9a1.5,1.5 0 0 0 1.5,1.5h11a1.5,1.5 0 0 0 1.5,-1.5v-9A1.5,1.5 0 0 0 17.5,9H16", "M12,15V3", "M8.3,6.7L12,3l3.7,3.7"))
         }
 
@@ -146,6 +172,15 @@ internal enum class Symbol(val sfName: String) {
         private fun f(v: Double): String = "%.2f".format(java.util.Locale.ROOT, v)
 
         private const val BOLT_PATH = "M13.6,1.8L4.6,13.7h6.3l-1.3,8.5l9.6,-12.4h-6.6Z"
+        /** [n] short strokes round a circle of radius [r], each [share] of a turn's [n]th: "circle.dashed". */
+        private fun dashes(n: Int, r: Double, share: Double): String = (0 until n).joinToString(" ") { k ->
+            val a0 = (k + 0.5 - share * 3) * 2 * Math.PI / n
+            val a1 = (k + 0.5 + share * 3) * 2 * Math.PI / n
+            fun pt(a: Double) = "%.2f,%.2f".format(java.util.Locale.ROOT, 12 + r * Math.sin(a), 12 - r * Math.cos(a))
+            "M${pt(a0)}A$r,$r 0 0 1 ${pt(a1)}"
+        }
+
+        private const val BELL_PATH = "M6,17V11a6,6 0 0 1 12,0v6l1.5,1.5h-15Z"
         private const val RING = "M3,12a9,9 0 1 0 18,0a9,9 0 1 0 -18,0Z"
         private const val CALENDAR_BODY = "M5.5,5h13a2.5,2.5 0 0 1 2.5,2.5v11a2.5,2.5 0 0 1 -2.5,2.5h-13A2.5,2.5 0 0 1 3,18.5v-11A2.5,2.5 0 0 1 5.5,5Z"
         private const val CALENDAR_TOP = "M5.5,5h13a2.5,2.5 0 0 1 2.5,2.5V10H3V7.5A2.5,2.5 0 0 1 5.5,5Z"

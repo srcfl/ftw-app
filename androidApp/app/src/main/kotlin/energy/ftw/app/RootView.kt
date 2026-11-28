@@ -45,6 +45,7 @@ import energy.ftw.app.cloud.rememberConsent
 import energy.ftw.app.now.HomeBar
 import energy.ftw.app.now.NowScreen
 import energy.ftw.charts.Theme
+import energy.ftw.shared.PlanGlance
 import energy.ftw.kit.identity.AboutWords
 import energy.ftw.kit.identity.CloudWords
 import energy.ftw.kit.identity.LicenseText
@@ -125,6 +126,12 @@ internal sealed interface HomeRoute {
     /** FTW Cloud's terms, to read again from About. */
     data object CloudTerms : HomeRoute
 
+    /** The plan ahead, from Now's strip. */
+    data object Plan : HomeRoute
+
+    /** The price, from the price over Now's strip and from the plan. */
+    data object Price : HomeRoute
+
     /** The name in the bar, the same as the screen's own title. */
     val title: String
         get() = when (this) {
@@ -134,13 +141,15 @@ internal sealed interface HomeRoute {
             is Document -> document.title
             RemovePhone -> AboutWords.text("Remove this phone")
             CloudSettings, CloudTerms -> CloudWords.text("FTW Cloud")
+            Plan -> PlanGlance.title
+            Price -> NodeWords.text("Electricity price")
         }
 
     /**
      * Whether the bar carries the status line. The iPhone shows About and
      * what it opens in a sheet of their own, with a plain title.
      */
-    val statusLine: Boolean get() = this == Version
+    val statusLine: Boolean get() = this == Version || this == Plan || this == Price
 
     /** A name to keep the stack by across a rotation. */
     val raw: String
@@ -152,6 +161,8 @@ internal sealed interface HomeRoute {
             RemovePhone -> "remove"
             CloudSettings -> "statistics"
             CloudTerms -> "cloud-terms"
+            Plan -> "plan"
+            Price -> "price"
         }
 
     companion object {
@@ -163,6 +174,8 @@ internal sealed interface HomeRoute {
             raw == "remove" -> RemovePhone
             raw == "statistics" -> CloudSettings
             raw == "cloud-terms" -> CloudTerms
+            raw == "plan" -> Plan
+            raw == "price" -> Price
             else -> null
         }
 
@@ -184,6 +197,7 @@ internal sealed interface HomeRoute {
             if (about != null) return HomeStart(HomeTab.HOME, about)
             return when (options.tab) {
                 "plan" -> HomeStart(HomeTab.PLAN, emptyList())
+                "price" -> HomeStart(HomeTab.PLAN, listOf(Price))
                 "history" -> HomeStart(HomeTab.HISTORY, emptyList())
                 "home", "settings" -> HomeStart(HomeTab.HOME, emptyList())
                 "version" -> HomeStart(HomeTab.HOME, listOf(Version))
@@ -294,8 +308,8 @@ private fun TabStack(app: AppModel, home: HomeModels, tab: HomeTab, stack: Snaps
             NavEntry(route, contentKey = route.raw) { r ->
                 when (r) {
                     HomeRoute.Root -> when (tab) {
-                        HomeTab.NOW -> NowScreen(app, home)
-                        HomeTab.PLAN -> PlanView(app, home)
+                        HomeTab.NOW -> NowScreen(app, home, open)
+                        HomeTab.PLAN -> PlanView(app, home, openPrice = { open(HomeRoute.Price) })
                         HomeTab.HISTORY -> HistoryTabView(app, home)
                         HomeTab.HOME -> HomeTabView(app, home, open)
                     }
@@ -306,6 +320,8 @@ private fun TabStack(app: AppModel, home: HomeModels, tab: HomeTab, stack: Snaps
                     HomeRoute.RemovePhone -> Page(app, home, r, back) { RemovePhoneView(app) { stack.toTop() } }
                     HomeRoute.CloudSettings -> Page(app, home, r, back) { CloudSettingsView(app) }
                     HomeRoute.CloudTerms -> Page(app, home, r, back) { CloudConsentView(app, rememberConsent()) }
+                    HomeRoute.Plan -> PlanView(app, home, back = back, openPrice = { open(HomeRoute.Price) })
+                    HomeRoute.Price -> Page(app, home, r, back) { PriceView(home) }
                 }
             }
         },
