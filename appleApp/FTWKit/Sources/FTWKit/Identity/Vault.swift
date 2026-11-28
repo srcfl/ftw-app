@@ -105,36 +105,6 @@ public final class Vault {
         return try Primitives.keyPair(fromSecret: Array(pkcs8.suffix(32)))
     }
 
-    /// The raw scalar, for the one caller allowed to copy it off this device:
-    /// the sealed recovery copy. The caller wipes what it gets.
-    public func exportDeviceSecret(_ wrapping: WrappingKey) throws -> Bytes {
-        guard let record = try record else { throw emptyVault() }
-        guard let copy = record.copies.first(where: { $0.credentialId == wrapping.credentialID }) else {
-            throw noCopy(wrapping.credentialID)
-        }
-        var pkcs8 = try unseal(wrapping.key, copy)
-        defer { wipe(&pkcs8) }
-        return Array(pkcs8.suffix(32))
-    }
-
-    /// Put back a device key from a sealed copy: the Noise static the box
-    /// already trusts, which is why no pairing code is needed. Refuses to sit
-    /// on top of a different identity.
-    @discardableResult
-    public func restoreDeviceKey(_ wrapping: WrappingKey, scalar: Bytes) throws -> Primitives.KeyPair {
-        let pair = try Primitives.keyPair(fromSecret: scalar)
-        let existing = try record
-        if let existing, existing.publicKey.byteArray != pair.publicKey {
-            throw VaultError(code: "E_VAULT_OTHER_KEY", message: "a different device key is already stored", help: AppWords.text("This phone is already set up for a home. Sign out of it first."))
-        }
-        var pkcs8 = Self.pkcs8Prefix + scalar
-        defer { wipe(&pkcs8) }
-        var copies = (existing?.copies ?? []).filter { $0.credentialId != wrapping.credentialID }
-        copies.append(try seal(wrapping, pkcs8))
-        try write(Record(publicKey: Data(pair.publicKey), copies: copies))
-        return pair
-    }
-
     /// Wrap the device key under another credential. `current` must already
     /// open it: prove you can unlock before you widen access.
     public func addCredential(current: WrappingKey, next: WrappingKey) throws {

@@ -62,7 +62,6 @@ public object IdentityChecks {
         val vault = Vault(store)
         assertTrue(vault.isEnrolled)
         assertEquals(v.vaultCopy.publicKey, vault.deviceKey(wrapping).publicKey.hex)
-        assertEquals(v.vaultCopy.scalar, vault.exportDeviceSecret(wrapping).hex)
         assertEquals(v.enrollment.deviceIdOnBox, vault.deviceIDOnBox)
     }
 

@@ -137,8 +137,8 @@ A3 to A7's first part, 28 November 2026 (#202, #203, #225):
 - **Links.** App Links for `https://app.ftw.energy/p` and `/a`. A pairing
   link opens an offer; an assistant's link says assistants come later.
 - **Ages on a clock that never steps.** `Scheduler.monoMs` (`elapsedRealtime`
-  in the app) times a reading's age, the stream's quiet and the relay's
-  offset. The wall clock dates things only where the protocol needs it.
+  in the app) times a reading's age and the stream's quiet. The wall clock
+  dates things only where the protocol needs it.
 - **Tabs and Settings.** Now, Plan, History and Settings in one Material 3
   bar, each tab with its own back stack (Navigation 3). Settings holds the
   homes, the box update, FTW Cloud's terms and About.

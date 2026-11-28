@@ -237,3 +237,26 @@ public final class RelayCarrier: Carrier {
         }
     }
 }
+
+/// The retired relay's handles, which the box and the app used to find each
+/// other there. Only this test carrier still joins a room, so they live
+/// beside it and not in the app.
+///
+///     handle = HKDF-SHA256(secret, info = "ftw/rendezvous/v1/<epoch>")[0..16]
+enum Rendezvous {
+    /// An hour.
+    static let epochMs: Double = 3_600_000
+    static let handleBytes = 16
+
+    /// The epoch this device's clock guesses. The relay corrects a wrong one.
+    static func epoch(nowMs: Double) -> Int64 {
+        Int64((nowMs / epochMs).rounded(.down))
+    }
+
+    static func handle(secret: Bytes, epoch: Int64) throws -> String {
+        guard secret.count >= 16 else {
+            throw Primitives.CryptoFailure(message: "rendezvous secret is too short to be a secret")
+        }
+        return Primitives.hkdf(ikm: secret, salt: [], info: Array("ftw/rendezvous/v1/\(epoch)".utf8), length: handleBytes).hex
+    }
+}

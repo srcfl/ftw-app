@@ -301,7 +301,7 @@ to the build in TestFlight; answer **None of the algorithms mentioned
 above**.
 
 Why: all cryptography runs in CryptoKit, which ships with iOS (X25519,
-ChaCha20-Poly1305, SHA-256 and HKDF, AES-GCM, Ed25519). The app implements
+ChaCha20-Poly1305, SHA-256 and HKDF, AES-GCM, P-256 signatures). The app implements
 no algorithm itself; Noise IK is a published protocol built on those.
 Apple's table says encryption "limited to that within the Apple operating
 system" needs no documentation. No Apple page says outright that CryptoKit

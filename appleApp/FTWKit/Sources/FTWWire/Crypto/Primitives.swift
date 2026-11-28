@@ -121,21 +121,4 @@ public enum Primitives {
         )
         return Bytes(try AES.GCM.open(box, using: SymmetricKey(data: key), authenticating: ad))
     }
-
-    // MARK: Ed25519
-
-    /// The public half of an RFC 8032 seed. Deterministic, so the same PRF
-    /// output yields the same escrow write key here and in the web app.
-    public static func ed25519PublicKey(seed: Bytes) throws -> Bytes {
-        Bytes(try Curve25519.Signing.PrivateKey(rawRepresentation: seed).publicKey.rawRepresentation)
-    }
-
-    public static func ed25519Sign(seed: Bytes, message: Bytes) throws -> Bytes {
-        Bytes(try Curve25519.Signing.PrivateKey(rawRepresentation: seed).signature(for: message))
-    }
-
-    public static func ed25519Verify(publicKey: Bytes, signature: Bytes, message: Bytes) -> Bool {
-        guard let key = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey) else { return false }
-        return key.isValidSignature(signature, for: message)
-    }
 }

@@ -9,20 +9,15 @@ import kotlinx.serialization.json.long
 
 /**
  * identity-vectors.json, produced by running the web app's own identity
- * code (src/lib/identity and src/lib/carrier/rendezvous in
- * srcfl/ftw-webapp). The file also holds the escrow's vectors; this app has
- * no escrow yet and reads only what it uses, as the Swift test does.
+ * code (src/lib/identity in srcfl/ftw-webapp). The file also holds the
+ * retired relay's handles and escrow's vectors; this app reads only what it
+ * uses, as the Swift test does.
  */
 public data class IdentityVectors(
-    val rendezvous: Rendezvous,
     val prf: Prf,
     val vaultCopy: VaultCopy,
     val enrollment: EnrollmentVector,
 ) {
-    public data class Handle(val epoch: Long, val handle: String)
-
-    public data class Rendezvous(val secret: String, val handles: List<Handle>)
-
     public data class Prf(val output: String, val credentialId: String)
 
     public data class VaultCopy(val publicKey: String, val iv: String, val ct: String, val scalar: String)
@@ -45,15 +40,10 @@ public data class IdentityVectors(
         /** Reads the file's text; a missing field throws, as Swift's Decodable does. */
         public fun parse(json: String): IdentityVectors {
             val root = Json.parseToJsonElement(json).jsonObject
-            val r = root.getValue("rendezvous").jsonObject
             val p = root.getValue("prf").jsonObject
             val v = root.getValue("vaultCopy").jsonObject
             val e = root.getValue("enrollment").jsonObject
             return IdentityVectors(
-                rendezvous = Rendezvous(
-                    r.text("secret"),
-                    r.getValue("handles").jsonArray.map { Handle(it.jsonObject.getValue("epoch").jsonPrimitive.long, it.jsonObject.text("handle")) },
-                ),
                 prf = Prf(p.text("output"), p.text("credentialId")),
                 vaultCopy = VaultCopy(v.text("publicKey"), v.text("iv"), v.text("ct"), v.text("scalar")),
                 enrollment = EnrollmentVector(
