@@ -88,7 +88,14 @@ public class SimulatedHouse(
     public var manualSinceMs: Double? = null
         private set
     public var chargerRampMs: Double = 0.0
+    /** Only spare solar. Turned on, it ends a boost, as in Core. */
     public var surplusOnly: Boolean = false
+        set(value) {
+            field = value
+            if (!value || boostUntilMs == null) return
+            boostUntilMs = null
+            lastBoostStop = "surplus_only"
+        }
     public var boostUntilMs: Double? = null
     public var boostReserve: Double = 0.3
     public var lastBoostStop: String? = null
@@ -148,6 +155,7 @@ public class SimulatedHouse(
     public fun unplug() {
         carPluggedIn = false
         manualHoldW = null
+        if (boostUntilMs != null) lastBoostStop = "vehicle_unplugged"
         boostUntilMs = null
         evW = 0.0
     }

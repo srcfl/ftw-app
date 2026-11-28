@@ -27,6 +27,8 @@ import energy.ftw.kit.identity.CloudWords
 import energy.ftw.kit.identity.Origin
 import energy.ftw.kit.state.AppModel
 import energy.ftw.kit.state.HomeModels
+import energy.ftw.app.car.C
+import energy.ftw.kit.format.shownName
 import energy.ftw.kit.state.HomeName
 import energy.ftw.kit.state.HomeTab
 import energy.ftw.kit.state.NodeWords
@@ -39,12 +41,11 @@ import energy.ftw.kit.state.homes
  * this phone's own settings, the look and what FTW is. The twin of
  * `HomeTabView` in appleApp/FTW/UI/HomeTab.swift.
  *
- * Left out until their steps land, with no empty row: the cars (A4),
- * assistants and support (A7), notifications (A8), the price shown (A5),
+ * Left out until their steps land, with no empty row: assistants and
+ * support (A7), notifications (A8), the price shown (A5),
  * and the watch, which is the
  * iPhone's alone. A later step adds its group to the list below, in the
- * iPhone's order: the cars into [ThisHome] before the version, access and
- * notifications between [ThisHome] and [Homes], the price between
+ * iPhone's order: access and notifications between [ThisHome] and [Homes], the price between
  * [ThisPhone] and [Look].
  */
 @Composable
@@ -67,7 +68,25 @@ internal fun HomeTabView(app: AppModel, home: HomeModels, open: (HomeRoute) -> U
  */
 @Composable
 private fun ThisHome(app: AppModel, home: HomeModels, open: (HomeRoute) -> Unit) {
-    Group(header = app.homeName, rows = listOf { BoxVersionRow(home.version) { open(HomeRoute.Version) } })
+    Group(
+        header = app.homeName,
+        rows = listOf(
+            if (home.cars.keepsCars) {
+                {
+                    ListRow(
+                        C("Cars"),
+                        symbol = Symbol.CAR_SIDE,
+                        value = home.cars.cars.joinToString(", ") { it.shownName },
+                        chevron = true,
+                        modifier = Modifier.testTag("settings.cars"),
+                    ) { open(HomeRoute.Cars) }
+                }
+            } else {
+                null
+            },
+            { BoxVersionRow(home.version) { open(HomeRoute.Version) } },
+        ),
+    )
 }
 
 /**

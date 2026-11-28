@@ -354,10 +354,26 @@ internal fun SimulatedBox.actCar(cmdId: String, op: String, args: Cbor) {
             result(cmdId, "applied", observed = soc, extra = listOf("car" to SimulatedBox.cbor(car(list[i]))))
         }
         Contract.OP_CAR_GOAL_SET -> {
+            if (id.isEmpty() && args["charger_id"] != null) {
+                // A session whose car the box does not know: its own choice,
+                // until unplug, never a car's.
+                if (args["charger_id"]?.string != "garage") return refuse("E_NOT_FOUND", "charger")
+                if (!house.carPluggedIn || pluggedCarID != null) return refuse("E_PRECONDITION", "session")
+                args["surplus_only"]?.bool?.let { house.surplusOnly = it }
+                result(cmdId, "applied", extra = listOf("charger" to chargerCBOR()))
+                replan()
+                return
+            }
             val i = list.indexOfFirst { it.id == id }
             if (i < 0) return refuse("E_NOT_FOUND", "car")
+            // As Core: the goal moves only when one is given or cleared, so
+            // `surplus_only` alone leaves it as it is.
             var goal = list[i].goal
-            if (args["clear"]?.bool == true) goal = null
+            var setsGoal = false
+            if (args["clear"]?.bool == true) {
+                goal = null
+                setsGoal = true
+            }
             val target = args["target"]?.double
             val ready = args["ready_by_min"]?.int64
             if (target != null && ready != null) {
@@ -365,13 +381,14 @@ internal fun SimulatedBox.actCar(cmdId: String, op: String, args: Cbor) {
                     targetPermille = (target * 1000).rounded().toInt(), readyByMin = ready.toInt(),
                     days = args["days"]?.int64?.toInt() ?: 0, finishAtLimit = args["finish_at_limit"]?.bool ?: false,
                 )
+                setsGoal = true
             }
             val surplus = args["surplus_only"]?.bool
             if (surplus != null) list[i] = list[i].copy(surplusOnly = surplus)
-            list[i] = list[i].copy(goal = goal)
+            if (setsGoal) list[i] = list[i].copy(goal = goal)
             cars = list
             if (id == pluggedCarID) {
-                house.schedule = goal?.let { scheduleOf(it) }
+                if (setsGoal) house.schedule = goal?.let { scheduleOf(it) }
                 if (surplus != null) house.surplusOnly = surplus
                 replan()
             }
