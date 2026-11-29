@@ -76,12 +76,12 @@ import FTWShared
             #expect(older.title(nowMs: nov, calendar: Self.calendar) == "OCTOBER 2025")
             #expect(week.axis(calendar: Self.calendar).map(\.text) == ["SUN", "MON", "TUE", "WED", "THU", "FRI", "TODAY"])
             #expect(month.axis(calendar: Self.calendar).map(\.text) == ["1", "8", "15", "22", "29"])
-            #expect(HistorySpan.allCases.map(\.label) == ["Today", "Week", "Month"])
+            #expect(HistorySpan.allCases.map(\.label) == ["Today", "Week", "Month", "Year"])
         }
         AppWords.$language.withValue(.sv) {
             #expect(week.title(nowMs: nov, calendar: Self.calendar) == "15–21 NOV · HITTILLS")
             #expect(october.title(nowMs: nov, calendar: Self.calendar) == "OKTOBER")
-            #expect(HistorySpan.allCases.map(\.label) == ["I dag", "Vecka", "Månad"])
+            #expect(HistorySpan.allCases.map(\.label) == ["I dag", "Vecka", "Månad", "År"])
         }
     }
 
@@ -197,7 +197,8 @@ import FTWShared
     @Test func savingsFollowTheSpan() {
         let now = MonthKey(year: 2026, month: 11)
         AppWords.$language.withValue(.en) {
-            let past = SavingsGlance.history(.month, month: now.adding(-1), current: now, week: nil, monthSoFar: nil, problem: nil, nowMs: Self.at(2026, 11, 21), currency: "SEK")
+            // A box that cannot name a month sums savings up to today alone.
+            let past = SavingsGlance.history(.month, month: now.adding(-1), current: now, week: nil, monthSoFar: nil, monthsUnread: true, problem: nil, nowMs: Self.at(2026, 11, 21), currency: "SEK")
             #expect(past.reading.figure == "—")
             #expect(past.reading.word == "Saved in October")
             #expect(past.footer == "THE BOX COUNTS THIS MONTH ONLY")

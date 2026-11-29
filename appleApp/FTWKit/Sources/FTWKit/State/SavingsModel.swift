@@ -19,10 +19,30 @@ public final class SavingsModel: Activatable {
     public private(set) var month: Stamped<Savings.Answer>?
     /// Why nothing has come, while nothing has.
     public private(set) var problem: String?
+    /// Calendar months asked for by name, for History's months and years
+    /// and what each is held against.
+    public private(set) var months: [String: Stamped<Savings.Answer>] = [:]
+    /// The last fourteen days, for the week against the week before.
+    public private(set) var fortnight: Stamped<Savings.Answer>?
+    /// The box answered a month by name with no month: it cannot read one.
+    public private(set) var monthsUnread = false
+
+    /// What History shows that needs more than the week and the month so
+    /// far; nil when it needs nothing more.
+    public var history: HistoryNeed? {
+        didSet { if history != oldValue { historyAsk?.evaluate() } }
+    }
+
+    public enum HistoryNeed: Equatable, Sendable {
+        case week
+        case month(MonthKey)
+        case year(Int)
+    }
 
     @ObservationIgnored private unowned let site: SiteModel
     @ObservationIgnored private var weekAsk: LiveAsk?
     @ObservationIgnored private var monthAsk: LiveAsk?
+    @ObservationIgnored private var historyAsk: LiveAsk?
     @ObservationIgnored private var looking = 0
     @ObservationIgnored private var lookingAtMonth = 0
 
@@ -32,6 +52,7 @@ public final class SavingsModel: Activatable {
         var version = File.version
         var week: Stamped<Savings.Answer>?
         var month: Stamped<Savings.Answer>?
+        var months: [String: Stamped<Savings.Answer>]?
     }
 
     public init(site: SiteModel) {
@@ -39,13 +60,15 @@ public final class SavingsModel: Activatable {
         if let kept = site.keptFile(File.self, "savings"), kept.version == File.version {
             week = kept.week?.cached
             month = kept.month?.cached
+            months = (kept.months ?? [:]).mapValues(\.cached)
         }
         // Written as a later launch reads it, so reading it back changes
         // nothing.
         site.keepFile("savings") { [weak self] () -> File? in
             guard let self, self.week != nil || self.month != nil else { return nil }
-            return File(week: self.week?.cached, month: self.month?.cached)
+            return File(week: self.week?.cached, month: self.month?.cached, months: self.months.isEmpty ? nil : self.months.mapValues(\.cached))
         }
+        historyAsk = LiveAsk(site: site, want: { [weak self] in self?.historyName() }, ask: { [weak self] in try await self?.loadHistory() })
     }
 
     /// The home node's row reads the week. The savings screen reads the
@@ -73,6 +96,7 @@ public final class SavingsModel: Activatable {
         }
         weekAsk?.evaluate()
         monthAsk?.evaluate()
+        historyAsk?.evaluate()
     }
 
     public func deactivate(month: Bool) {
@@ -80,9 +104,61 @@ public final class SavingsModel: Activatable {
         if month { lookingAtMonth = max(0, lookingAtMonth - 1) }
         weekAsk?.evaluate()
         monthAsk?.evaluate()
+        historyAsk?.evaluate()
     }
 
     private var calendar: Calendar { .household(site.session.box?.tz) }
+
+    /// The months `history` needs: a month shown and the one before it, or
+    /// every month of a year begun.
+    private func neededMonths() -> [MonthKey] {
+        let current = MonthKey.of(site.nowMs, calendar: calendar)
+        switch history {
+        case .none, .week: return []
+        case .month(let m): return m == current ? [m.adding(-1)] : [m, m.adding(-1)]
+        case .year(let y): return (1...(y == current.year ? current.month : 12)).map { MonthKey(year: y, month: $0) }
+        }
+    }
+
+    /// A month the box answered once it was over is its last word on it.
+    private func closed(_ m: MonthKey) -> Bool {
+        guard let a = months[m.description], a.value.month == m.description else { return false }
+        return a.asOfMs >= m.adding(1).startMs(calendar: calendar) + PeriodEnergyModel.closeMarginMs
+    }
+
+    private func historyName() -> String? {
+        guard looking > 0, site.hasPassthrough, let history else { return nil }
+        let quarter = Int(site.nowMs / 900_000)
+        if history == .week { return "savings 14 \(quarter)" }
+        guard !monthsUnread else { return nil }
+        // Named by what History shows, not by the months still open, so an
+        // answer landing mid-read starts no second read.
+        let months = neededMonths()
+        guard months.contains(where: { !closed($0) }) else { return nil }
+        return "savings months \(months.first?.description ?? "") \(months.count) \(quarter)"
+    }
+
+    func loadHistory() async throws {
+        if history == .week {
+            try await load(days: 14, into: \.fortnight)
+            return
+        }
+        for m in neededMonths() where !closed(m) {
+            let wire = try await site.callBox(.get, "/api/savings/daily", query: ["month": m.description])
+            let answer = Savings.answer(wire)
+            // An older box reads no month and answers its last seven
+            // days: not the month.
+            guard answer.month == m.description else {
+                monthsUnread = true
+                return
+            }
+            months[m.description] = Stamped(answer, asOfMs: site.nowMs, origin: .relay)
+        }
+        if months.count > 26 {
+            let keep = Set(months.keys.sorted(by: >).prefix(26)).union(neededMonths().map(\.description))
+            months = months.filter { keep.contains($0.key) }
+        }
+    }
     private var monthDays: Int { Savings.monthDays(site.nowMs, calendar: calendar) }
 
     /// The span and the quarter hour on the phone's clock: a new quarter,

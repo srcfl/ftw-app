@@ -2,13 +2,15 @@ import FTWKit
 import SwiftUI
 
 /// History, the third tab: what the home did, as the box recorded it. A
-/// header picks Today, the last seven days or a calendar month (HannesB,
-/// 21 Nov 2026; Fredrik chose these three first). What it saved first, as
-/// the savings view's hero; then a row per node with the period's energy in
-/// its own words, each a door into that node's day. Today draws the day's
-/// line from the five-minute tiles the node views draw; Week and Month a
-/// bar per day from the box's daily ledger. Dated, never live: the foot
-/// says where the figures end. Nothing here asks the box on a timer.
+/// header picks Today, the last seven days, a calendar month (HannesB,
+/// 21 Nov 2026; Fredrik chose these three first) or a calendar year
+/// (Fredrik, 29 Nov 2026). What it saved first, as the savings view's hero,
+/// with the period before it beside; then a row per node with the period's
+/// energy in its own words, each a door into that node's day, and under
+/// the grid the hour it drew most. Today draws the day's line from the
+/// five-minute tiles the node views draw; Week and Month a bar per day from
+/// the box's daily ledger, Year a bar per month. Dated, never live: the
+/// foot says where the figures end. Nothing here asks the box on a timer.
 struct HistoryTabView: View {
     let home: HomeModels
     let zoom: Namespace.ID
@@ -68,6 +70,7 @@ struct HistoryTabView: View {
             home.savings.activate()
             home.prices.activate()
             periods.activate()
+            home.nodes.peaks.activate()
             visible = true
             LaunchClock.mark("first content")
         }
@@ -76,6 +79,7 @@ struct HistoryTabView: View {
             home.savings.deactivate()
             home.prices.deactivate()
             periods.deactivate()
+            home.nodes.peaks.deactivate()
             visible = false
         }
         .onChange(of: periods.span) { _, now in UserDefaults.standard.set(now.rawValue, forKey: Self.key) }
@@ -92,6 +96,18 @@ struct HistoryTabView: View {
             guard want != monthAsked else { return }
             monthAsked = want
             if want { home.savings.activate(month: true) } else { home.savings.deactivate(month: true) }
+        }
+        // The savings the period is held against, and a month or a year
+        // by name.
+        .onChange(of: Self.need(periods), initial: true) { _, need in home.savings.history = need }
+    }
+
+    static func need(_ periods: PeriodEnergyModel) -> SavingsModel.HistoryNeed? {
+        switch periods.span {
+        case .today: return nil
+        case .week: return .week
+        case .month: return .month(periods.shownMonth)
+        case .year: return .year(periods.shownYear)
         }
     }
 }
@@ -125,12 +141,13 @@ private struct PeriodHeader: View {
                 .minimumScaleFactor(0.8)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            if periods.span == .month {
+            if periods.span == .month || periods.span == .year {
                 let steps = periods.steps
-                StepButton(symbol: "chevron.left", label: L("Previous month"), enabled: steps.back) { periods.step(-1) }
-                    .accessibilityIdentifier("history.month.back")
-                StepButton(symbol: "chevron.right", label: L("Next month"), enabled: steps.forward) { periods.step(1) }
-                    .accessibilityIdentifier("history.month.forward")
+                let year = periods.span == .year
+                StepButton(symbol: "chevron.left", label: L(year ? "Previous year" : "Previous month"), enabled: steps.back) { periods.step(-1) }
+                    .accessibilityIdentifier(year ? "history.year.back" : "history.month.back")
+                StepButton(symbol: "chevron.right", label: L(year ? "Next year" : "Next month"), enabled: steps.forward) { periods.step(1) }
+                    .accessibilityIdentifier(year ? "history.year.forward" : "history.month.forward")
             }
         }
         .frame(minHeight: 36)
@@ -169,18 +186,21 @@ private struct HistorySavings: View {
 
     var body: some View {
         let periods = home.nodes.periods
-        let glance = SavingsGlance.history(periods.span, month: periods.shownMonth, current: periods.currentMonth, week: home.savings.week, monthSoFar: home.savings.month,
-                                           problem: home.savings.problem, nowMs: home.site.minuteMs, currency: home.prices.currency)
+        let savings = home.savings
+        let glance = SavingsGlance.history(periods.span, month: periods.shownMonth, current: periods.currentMonth, year: periods.shownYear,
+                                           week: savings.week, monthSoFar: savings.month, months: savings.months, fortnight: savings.fortnight,
+                                           monthsUnread: savings.monthsUnread, problem: savings.problem, nowMs: home.site.minuteMs, currency: home.prices.currency)
         let r = glance.reading
         NavigationLink(value: HomeRoute.savings) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        // The figure rolls to the next period's, digit by digit.
                         Text(r.figure)
                             .font(Theme.figure(figureSize))
                             .tracking(-1)
                             .foregroundStyle(r.known ? Theme.ink : Theme.ink3)
-                            .contentTransition(.numericText())
+                            .contentTransition(.numericText(value: Self.value(r.figure)))
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
                         Text(r.unit)
@@ -193,6 +213,15 @@ private struct HistorySavings: View {
                         .foregroundStyle(Theme.ink2)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
+                    // Against the period before; kept as a line, so the
+                    // rows never move when a span has none.
+                    Text(glance.compare ?? " ")
+                        .font(Theme.mono())
+                        .tracking(0.5)
+                        .foregroundStyle(Theme.ink2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.top, 2)
                     // `AS OF 14:32`, or saved on this phone: the figure is
                     // the box's last word, dated.
                     Text(glance.footer.isEmpty ? " " : glance.footer)
@@ -218,6 +247,11 @@ private struct HistorySavings: View {
         .modifier(NotReadYet(placeholder: glance.placeholder, label: L("Savings")))
         .accessibilityHint(L("Opens what your home saved."))
         .accessibilityIdentifier("history.savings")
+    }
+
+    /// The figure as a number, so the digits roll the right way.
+    static func value(_ figure: String) -> Double {
+        Double(figure.replacingOccurrences(of: ",", with: ".").filter { $0.isNumber || $0 == "." }) ?? 0
     }
 }
 
@@ -293,6 +327,7 @@ private struct DayList: View, Equatable {
                 .buttonStyle(.plain)
                 .matchedTransitionSource(id: HomeRoute.day(node), in: zoom)
                 .accessibilityIdentifier("history.node.\(node.rawValue)")
+                if node == .grid { PeakLink(home: home, zoom: zoom) }
             }
             // What the day cost, last: the nodes tell what the home did,
             // the price what it did it at.
@@ -600,6 +635,7 @@ private struct PeriodList: View, Equatable {
                     .buttonStyle(.plain)
                     .matchedTransitionSource(id: HomeRoute.day(node), in: zoom)
                     .accessibilityIdentifier("history.node.\(node.rawValue)")
+                    if node == .grid { PeakLink(home: home, zoom: zoom) }
                 }
                 PeriodAxis(labels: period.axis(calendar: periods.calendar), count: period.days.count)
                     .padding(.leading, DayRow.indent)
@@ -867,5 +903,163 @@ private struct DayFoot: View {
             return frame.time(at: i) + frame.stepMs
         }
         return nil
+    }
+}
+
+/// The grid's peak row and the door it opens: the grid's day. Reads the
+/// peaks and the minute and hands the row a value. Gone on a box that
+/// serves no peaks.
+private struct PeakLink: View {
+    let home: HomeModels
+    let zoom: Namespace.ID
+
+    var body: some View {
+        if let row = home.nodes.peaks.row(nowMs: home.site.minuteMs) {
+            Divider().overlay(Theme.line).padding(.leading, DayRow.indent)
+            NavigationLink(value: HomeRoute.day(.grid)) {
+                PeakRowView(row: row)
+                    .equatable()
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("history.peak")
+        }
+    }
+}
+
+/// The hour the home drew most from the grid: in words, a bar per day (a
+/// month's basis per month in a year) against the basis, and with a demand
+/// tariff the basis and the hours it stands on. The top hours stand in
+/// full colour, the rest fainter, so what the grid company charges on
+/// reads at a glance.
+private struct PeakRowView: View, Equatable {
+    let row: PeakRow
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "gauge.with.needle.fill")
+                .font(.title3)
+                .foregroundStyle(Theme.grid)
+                .dynamicTypeSize(...DynamicTypeSize.large)
+                .frame(width: DayRow.indent - 12, height: 24)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(L("Peak hour"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.ink3)
+                }
+                Text(row.line)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink2)
+                    .monospacedDigit()
+                    .lineLimit(2)
+                    .redacted(reason: row.known ? [] : .placeholder)
+                    .contentTransition(.numericText())
+                if !row.bars.isEmpty {
+                    PeakSpark(row: row)
+                        .frame(height: 30)
+                        .padding(.top, 4)
+                        .accessibilityHidden(true)
+                }
+                if let fee = row.fee {
+                    FeeLines(fee: fee)
+                        .padding(.top, 8)
+                }
+            }
+        }
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
+        .animation(Theme.spring, value: row.line)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("Peak hour"))
+        .accessibilityValue(row.known ? ([row.line] + (row.fee.map { [$0.value, $0.rule] + $0.chips + [$0.note].compactMap { $0 } } ?? [])).joined(separator: ", ") : L("Not read yet"))
+        .accessibilityHint(L("Opens the grid's chart."))
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The basis and the hours it stands on, in the terminal layer: a kicker,
+/// the figure and its rule, one mono line per top hour, and while the month
+/// runs what would raise it. Space, not a box.
+private struct FeeLines: View {
+    let fee: PeakRow.Fee
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(fee.head)
+                .font(Theme.mono())
+                .tracking(0.5)
+                .foregroundStyle(Theme.ink3)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            Text(fee.value)
+                .font(Theme.figure(22))
+                .foregroundStyle(Theme.ink)
+                .contentTransition(.numericText())
+            Text(fee.rule)
+                .font(.footnote)
+                .foregroundStyle(Theme.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 2)
+            ForEach(fee.chips, id: \.self) { chip in
+                HStack(spacing: 6) {
+                    Circle().fill(Theme.grid).frame(width: 6, height: 6)
+                    Text(chip)
+                        .font(Theme.mono())
+                        .tracking(0.5)
+                        .foregroundStyle(Theme.ink)
+                }
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            }
+            if let note = fee.note {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
+            }
+        }
+    }
+}
+
+/// The peak bars, in the days' grammar: the top hours solid, the other
+/// days fainter, today hatched, a day the box has no hour of a dotted
+/// baseline, a day the tariff does not count empty. The basis is a dashed
+/// line across them. Never a glow: a peak is history.
+private struct PeakSpark: View {
+    let row: PeakRow
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Canvas { g, size in
+            let base = size.height - 1
+            var axis = Path()
+            axis.move(to: CGPoint(x: 0, y: base))
+            axis.addLine(to: CGPoint(x: size.width, y: base))
+            g.stroke(axis, with: .color(Theme.ink.opacity(scheme == .dark ? 0.16 : 0.12)), lineWidth: 1)
+            let tariff = row.basisKW != nil
+            let bars = row.bars.map { b -> PeriodRow.Bar in
+                let kind: PeriodRow.Bar.Kind
+                switch b.kind {
+                case .top: kind = .measured
+                case .measured: kind = tariff ? .gaps : .measured
+                case .soFar: kind = .soFar
+                case .notCounted, .ahead: kind = .ahead
+                case .unrecorded: kind = .unrecorded
+                case .waiting: kind = .waiting
+                }
+                return PeriodRow.Bar(inWh: b.kw * 1000, outWh: 0, kind: kind)
+            }
+            DaySpark.drawDays(bars, top: row.topKW * 1000, in: &g, size: size, base: base, twoWay: false, look: NodeChartLook.look(.grid), dark: scheme == .dark)
+            if let basis = row.basisKW, basis > 0 {
+                let y = base - (size.height - 2) * CGFloat(min(1, basis / row.topKW))
+                var line = Path()
+                line.move(to: CGPoint(x: 0, y: y))
+                line.addLine(to: CGPoint(x: size.width, y: y))
+                g.stroke(line, with: .color(Theme.grid.opacity(0.8)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 3]))
+            }
+        }
     }
 }

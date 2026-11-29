@@ -560,6 +560,7 @@ public final class SimulatedBox {
         ("POST", "/api/cloud/stats", .configure, nil),
         ("DELETE", "/api/cloud/stats", .configure, nil),
         ("GET", "/api/energy/daily", .read, nil),
+        ("GET", "/api/energy/peaks", .read, nil),
         ("GET", "/api/savings/daily", .read, nil),
         ("GET", "/api/loadpoints", .read, nil),
         ("GET", "/api/cars", .read, nil),
@@ -807,7 +808,12 @@ public final class SimulatedBox {
             return keepsJournal ? (200, journalJSON(nowMs: now, query: query)) : (404, [:])
         case ("GET", "/api/energy/daily"):
             return dailyEnergy(query: query, nowMs: now)
+        case ("GET", "/api/energy/peaks"):
+            return peaksAnswer(query: query, nowMs: now)
         case ("GET", "/api/savings/daily"):
+            if readsMonths, let raw = query["month"] {
+                return savingsMonth(raw, nowMs: now)
+            }
             let days = max(1, min(90, Int(query["days"] ?? "7") ?? 7))
             return (200, savingsAnswer(days: days, nowMs: now))
         case ("GET", "/api/loadpoints"):
