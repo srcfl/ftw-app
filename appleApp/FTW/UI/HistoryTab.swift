@@ -524,11 +524,11 @@ private struct DaySpark: View {
                 close()
                 let above = Path(CGRect(x: 0, y: 0, width: size.width, height: base))
                 let below = Path(CGRect(x: 0, y: base, width: size.width, height: size.height - base))
-                for (side, color) in [(above, look.up), (below, look.down)] {
+                for (side, color, strength) in [(above, look.up, 1.0), (below, look.down, Self.underStrength)] {
                     var s = g
                     s.clip(to: side)
-                    s.fill(body, with: .color(color.opacity(scheme == .dark ? 0.22 : 0.14)))
-                    s.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                    s.fill(body, with: .color(color.opacity((scheme == .dark ? 0.22 : 0.14) * strength)))
+                    s.stroke(line, with: .color(color.opacity(strength)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                 }
             }
             // Where the day has got to.
@@ -544,12 +544,19 @@ private struct DaySpark: View {
 }
 
 extension DaySpark {
+    /// The way under the line, the battery's discharging and the grid's
+    /// selling, in its node's colour at half strength, so the two ways read
+    /// apart at a glance (Discord, 29 Nov 2026; Fredrik chose this over the
+    /// battery's gold, which on a chart reads as the sun).
+    static let underStrength = 0.5
+
     /// A bar per day, in the three tenses' grammar: a day that is over is
     /// the box's measure, solid; one it recorded in part is fainter; today
     /// is hatched, energy on its way to a whole day; a day the box has no
     /// record of is a dotted baseline; a day still to come is empty. The
     /// battery's charging and the grid's buying stand over the line, their
-    /// other way hangs under it. Never a glow: a day is never live.
+    /// other way hangs under it at `underStrength`. Never a glow: a day is
+    /// never live.
     static func drawDays(_ days: [PeriodRow.Bar], top: Double, in g: inout GraphicsContext, size: CGSize, base: CGFloat, twoWay: Bool, look: TraceLook, dark: Bool) {
         guard !days.isEmpty else { return }
         let slot = size.width / CGFloat(days.count)
@@ -574,7 +581,7 @@ extension DaySpark {
                     let h = max(1.5, reach * CGFloat(min(1, wh / top)))
                     // The two ways part at the line, so one never reads as the other.
                     let rect = CGRect(x: x, y: up ? base - h - 0.5 : base + 0.5, width: w, height: h)
-                    let color = up ? look.up : look.down
+                    let color = (up ? look.up : look.down).opacity(up ? 1 : underStrength)
                     let bar = Path(roundedRect: rect, cornerRadius: min(1.5, w / 3))
                     switch d.kind {
                     case .soFar:

@@ -7,7 +7,6 @@ import FTWKit
 /// came in `recordedDays` ago: before that the box holds nothing. One day
 /// has gaps and one lacks the sun, so History has both to say.
 extension SimulatedBox {
-    static let recordedDays = 75
     /// Days back from today with something to say.
     static let dayWithGaps = 9
     static let dayWithoutSun = 23
@@ -43,7 +42,7 @@ extension SimulatedBox {
     }
 
     private func dayRow(day: String, startMs: Double, endMs: Double, offset: Int, periodMs: Double, nowMs: Double) -> JSON {
-        guard offset <= Self.recordedDays else {
+        guard offset <= recordedDays else {
             return [
                 "day": .string(day), "coverage_ms": 0, "period_ms": .number(periodMs), "history_quality": "incomplete",
                 "load_wh": .null, "pv_wh": .null, "import_wh": .null, "export_wh": .null, "bat_charged_wh": .null, "bat_discharged_wh": .null,

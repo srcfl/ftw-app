@@ -272,7 +272,7 @@ extension SimulatedBox {
             if house.bucket(t, nowMs: now) == nil, t <= now {
                 // Before the made-up past: the nights the car charged, as
                 // far back as the box has kept.
-                if now - t <= Double(SimulatedBox.recordedDays) * 86_400_000 { wh = house.pastCarW(t + 1_800_000) }
+                if now - t <= Double(recordedDays) * 86_400_000 { wh = house.pastCarW(t + 1_800_000) }
             } else {
                 for m in 0..<12 {
                     if let b = house.bucket(t + Double(m) * SimulatedHouse.bucketMs, nowMs: now) { wh += b.ev * SimulatedHouse.bucketMs / 3_600_000 }

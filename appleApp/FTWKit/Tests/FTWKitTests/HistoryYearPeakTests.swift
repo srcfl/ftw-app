@@ -131,6 +131,57 @@ import FTWShared
     }
 }
 
+extension HistoryYearTests {
+    /// A month of the box's own days, each saving `perDay`, whole or
+    /// priced over `coverage` of its time.
+    static func savedMonth(_ y: Int, _ m: Int, days: Int, perDay: Double, coverage: Double = 1) -> Stamped<Savings.Answer> {
+        let rows = (1...days).map {
+            Savings.Figures(day: String(format: "%04d-%02d-%02d", y, m, $0), priced: true, savedMinor: perDay, actualMinor: 0, baselineMinor: perDay,
+                            boughtMinor: nil, soldMinor: nil, importWh: 0, exportWh: 0, pricedCoverage: coverage)
+        }
+        let answer = Savings.Answer(days: rows, totals: Savings.Figures.summed(rows, weights: rows.map { _ in 1 }), tz: "Europe/Stockholm", month: String(format: "%04d-%02d", y, m))
+        return Stamped(answer, asOfMs: 0, origin: .relay)
+    }
+
+    /// The year so far against the same days of the year before; a year
+    /// that is over against the whole year before; without the year before
+    /// whole, the mean a month.
+    @Test func aYearHoldsTheSameDaysOfTheYearBefore() {
+        let now = MonthKey(year: 2026, month: 3)
+        var months = [
+            "2026-01": Self.savedMonth(2026, 1, days: 31, perDay: 1_000), "2026-02": Self.savedMonth(2026, 2, days: 28, perDay: 1_000),
+            "2026-03": Self.savedMonth(2026, 3, days: 10, perDay: 1_000),
+            "2025-01": Self.savedMonth(2025, 1, days: 31, perDay: 800), "2025-02": Self.savedMonth(2025, 2, days: 28, perDay: 800),
+            "2025-03": Self.savedMonth(2025, 3, days: 31, perDay: 800),
+        ]
+        func glance(_ year: Int) -> SavingsGlance {
+            SavingsGlance.history(.year, month: now, current: now, year: year, week: nil, monthSoFar: nil, months: months, problem: nil, nowMs: 0, currency: "SEK")
+        }
+        AppWords.$language.withValue(.en) {
+            // 690 kr against 1 January to 10 March 2025: 69 days at 8 kr.
+            #expect(glance(2026).reading.figure == "690")
+            #expect(glance(2026).compare == "25\u{00A0}% MORE THAN 1 JAN–10 MAR 2025")
+        }
+        AppWords.$language.withValue(.sv) {
+            #expect(glance(2026).compare == "25\u{00A0}% MER ÄN 1 JAN–10 MAR 2025")
+        }
+        // A year that is over against the whole year before.
+        for m in 1...12 {
+            months[String(format: "2025-%02d", m)] = Self.savedMonth(2025, m, days: 28, perDay: 1_000)
+            months[String(format: "2024-%02d", m)] = Self.savedMonth(2024, m, days: 28, perDay: 1_250)
+        }
+        AppWords.$language.withValue(.en) {
+            #expect(glance(2025).compare == "20\u{00A0}% LESS THAN 2024")
+            // A month of the year before missing, or the year priced under 95 %
+            // of its time: the mean.
+            months["2024-05"] = Self.savedMonth(2024, 5, days: 28, perDay: 1_250, coverage: 0)
+            #expect(glance(2025).compare == "MEAN 280\u{00A0}KR A MONTH")
+            months["2024-05"] = nil
+            #expect(glance(2025).compare == "MEAN 280\u{00A0}KR A MONTH")
+        }
+    }
+}
+
 @Suite struct PeakRowTests {
     static var calendar: Calendar { HistoryPeriodTests.calendar }
     static func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 12) -> Double { HistoryPeriodTests.at(y, m, d, h) }
@@ -379,6 +430,28 @@ import FTWShared
         #expect(s.months["2026-09"]?.value.month == "2026-09")
         s.history = .year(2026)
         await w.run(10_000)
+        // The demo home's FTW came in on 29 July: no year before to ask for.
         #expect(s.months.keys.sorted() == (1...10).map { String(format: "2026-%02d", $0) })
+    }
+
+    /// A box whose record holds this year's January whole is asked for the
+    /// year before too, after the year shown, each month once.
+    @Test func aYearAsksForTheYearBeforeOnceItsJanuaryIsWhole() async throws {
+        let w = ReturnRig()
+        w.box.recordedDays = 800
+        w.dial()
+        await w.run(3_000)
+        let s = w.home.savings
+        s.activate()
+        s.history = .year(2026)
+        await w.run(30_000)
+        let shown = (1...10).map { String(format: "GET /api/savings/daily month=2026-%02d", $0) }
+        let before = (1...10).map { String(format: "GET /api/savings/daily month=2025-%02d", $0) }
+        #expect(reads(w, "/api/savings/daily").filter { $0.contains("month=") } == shown + before)
+        let g = AppWords.$language.withValue(.en) {
+            SavingsGlance.history(.year, month: MonthKey(year: 2026, month: 10), current: MonthKey(year: 2026, month: 10), year: 2026, week: nil, monthSoFar: nil,
+                                  months: s.months, problem: nil, nowMs: w.scheduler.nowMs, currency: "SEK")
+        }
+        #expect(g.compare?.contains("THAN 1 JAN–12 OCT 2025") == true)
     }
 }

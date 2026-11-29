@@ -367,8 +367,44 @@ public struct SavingsGlance: Equatable, Sendable {
         let reading = Self.reading(total, when: Phrase(text: String(year)), money: money)
         let priced = withTotals.map(\.0).filter(\.priced)
         let mean = priced.isEmpty ? nil : priced.reduce(0) { $0 + $1.savedMinor } / Double(priced.count)
-        let line = mean.map { NodeWords.format("Mean %@ a month", money.text($0)).uppercased() }
+        let line = yearCompare(year, current: current, months: months, money: money)
+            ?? mean.map { NodeWords.format("Mean %@ a month", money.text($0)).uppercased() }
         return SavingsGlance(period: .month, reading: reading, chart: .empty, footer: footer, placeholder: false, compare: line)
+    }
+
+    /// The year so far against the same days of the year before; a year
+    /// that is over against the whole year before. Every month on both
+    /// sides is the box's answer for it by name, or there is nothing to
+    /// say.
+    static func yearCompare(_ year: Int, current: MonthKey, months: [String: Stamped<Savings.Answer>], money: SavingsMoney) -> String? {
+        func answer(_ y: Int, _ m: Int) -> Savings.Answer? {
+            let key = MonthKey(year: y, month: m).description
+            guard let a = months[key]?.value, a.month == key else { return nil }
+            return a
+        }
+        let open = year == current.year
+        let last = open ? current.month : 12
+        var now = [(Savings.Figures, Double)](), before = [(Savings.Figures, Double)]()
+        var lastDay: String?
+        for m in 1...max(1, last) {
+            guard let a = answer(year, m), let totals = a.totals, let b = answer(year - 1, m) else { return nil }
+            now.append((totals, Double(a.days.count)))
+            if open, m == last {
+                // This month so far against the same days of it a year ago.
+                guard let day = a.days.last.flatMap({ Savings.dayParts($0.day)?.day }) else { return nil }
+                let same = b.days.filter { (Savings.dayParts($0.day)?.day ?? 99) <= day }
+                guard let end = same.last else { return nil }
+                before.append((Savings.Figures.summed(same, weights: same.map { _ in 1 }), Double(same.count)))
+                lastDay = end.day
+            } else {
+                guard let t = b.totals else { return nil }
+                before.append((t, Double(b.days.count)))
+            }
+        }
+        let calendar = EVText.calendar(EVText.householdZone(boxTZ: answer(year - 1, 1)?.tz))
+        let against = lastDay.map { range(String(format: "%04d-01-01", year - 1), $0, calendar: calendar).text + " " + String(year - 1) } ?? String(year - 1)
+        return compare(Savings.Figures.summed(now.map(\.0), weights: now.map(\.1)),
+                       Savings.Figures.summed(before.map(\.0), weights: before.map(\.1)), against: against, money: money)
     }
 
     /// The last seven days against the seven before them, from one answer

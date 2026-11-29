@@ -30,7 +30,7 @@ extension SimulatedBox {
             // The day's peak hour, once it is over: 17–18, or today the
             // last whole hour in the tariff's window.
             let hour = offset == 0 ? min(18, cal.component(.hour, from: now)) - 1 : 17
-            if counted, offset <= Self.recordedDays, hour >= 6,
+            if counted, offset <= recordedDays, hour >= 6,
                let start = cal.date(bySettingHour: hour, minute: 0, second: 0, of: day) {
                 let startMs = start.timeIntervalSince1970 * 1000
                 let kw = ((5.2 + 1.6 * house.wobble(startMs, 11)) * 10).rounded() / 10
