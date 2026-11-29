@@ -33,6 +33,7 @@ public final class Vault {
     static let vaultKey = "device-key"
     static let localWrapKey = "local-wrap-key"
     static let userHandleKey = "user-handle"
+    static let witnessKey = "passkey-witnesses"
 
     /// DER header of a PKCS#8 X25519 private key; the scalar is the last 32.
     nonisolated static let pkcs8Prefix: Bytes = [0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20]
@@ -89,6 +90,31 @@ public final class Vault {
         get throws { try record?.copies.filter { $0.source == .prf }.map(\.credentialId) ?? [] }
     }
 
+    /// Passkeys made for this phone whose provider gives no PRF, as
+    /// Bitwarden does (xorath, 29 Nov 2026). They wrap no copy, but a
+    /// ceremony with one still says the owner is holding the phone.
+    public var witnessCredentialIDs: [String] {
+        get throws {
+            guard let bytes = try store.read(Self.witnessKey) else { return [] }
+            return (try? JSONDecoder().decode([String].self, from: Data(bytes))) ?? []
+        }
+    }
+
+    /// Every passkey this phone can name, wrapped or not.
+    public var knownPasskeys: [String] {
+        get throws {
+            let wrapped = try passkeyCredentialIDs
+            return wrapped + (try witnessCredentialIDs).filter { !wrapped.contains($0) }
+        }
+    }
+
+    private func addWitness(_ credentialID: String) throws {
+        var ids = try witnessCredentialIDs
+        guard !ids.contains(credentialID) else { return }
+        ids.append(credentialID)
+        try store.write(Self.witnessKey, Array(try JSONEncoder().encode(ids)))
+    }
+
     // MARK: The device key
 
     /// The device key, created on first use. It is this phone's identity, so
@@ -136,6 +162,7 @@ public final class Vault {
         store.remove(Self.vaultKey)
         store.remove(Self.localWrapKey)
         store.remove(Self.userHandleKey)
+        store.remove(Self.witnessKey)
     }
 
     // MARK: Wrapping keys
@@ -183,16 +210,38 @@ public final class Vault {
             // Some platforms register the passkey and only evaluate PRF on an
             // assertion. One more prompt now, while the person is looking,
             // beats a vault nothing can open later.
-            guard outcome.prfEnabled else { return try localWrappingKey() }
-            let asserted = try await passkeys.assert(credentialIDs: [outcome.credentialID])
-            if let prf = asserted.prfOutput {
-                return PRF.wrappingKey(credentialID: asserted.credentialID, prfOutput: prf)
+            if outcome.prfEnabled {
+                let asserted = try await passkeys.assert(credentialIDs: [outcome.credentialID])
+                if let prf = asserted.prfOutput {
+                    return PRF.wrappingKey(credentialID: asserted.credentialID, prfOutput: prf)
+                }
             }
+            // A passkey with no PRF wraps nothing, but the phone keeps its
+            // name, so a change on the box can still ask for it.
+            try addWitness(outcome.credentialID)
             return try localWrappingKey()
         } catch is PasskeyCancelled {
             throw PasskeyCancelled()
         } catch {
             return try localWrappingKey()
+        }
+    }
+
+    /// For a phone paired again that knows no passkey of its own: make one
+    /// now, while the person is pairing, so a change on the box can ask for
+    /// it. Its PRF, where the provider gives one, wraps another copy; else
+    /// the phone keeps its name. A decline or a failure leaves the phone as
+    /// it was: pairing goes on without it (xorath, 29 Nov 2026: pairing
+    /// again saved no new passkey).
+    public func addPasskey(_ passkeys: PasskeyAuthenticator?, current: WrappingKey, label: String = Origin.rpName) async throws {
+        guard let passkeys, passkeys.isAvailable, try knownPasskeys.isEmpty else { return }
+        let handle = try userHandle()
+        let exclude = try credentialIDs
+        guard let outcome = try? await passkeys.register(label: label, userHandle: handle, excludeCredentialIDs: exclude) else { return }
+        if let prf = outcome.prfOutput {
+            try addCredential(current: current, next: PRF.wrappingKey(credentialID: outcome.credentialID, prfOutput: prf))
+        } else {
+            try addWitness(outcome.credentialID)
         }
     }
 
@@ -298,6 +347,11 @@ public final class Vault {
 /// word. What it stops is a phone left unlocked on a table being used to
 /// reconfigure a house, because this app will not say `true` without the
 /// ceremony below running. It never falls back to the local key.
+///
+/// The ceremony asks for the passkeys this phone knows, wrapped or not;
+/// a phone that knows none asks for any passkey for FTW's relying party
+/// (xorath, 29 Nov 2026: with the passkey in Bitwarden, which gives no
+/// PRF, no passkey was ever asked and updating the box was refused).
 public enum StepUpOutcome: Equatable, Sendable {
     case done
     case declined
@@ -307,17 +361,22 @@ public enum StepUpOutcome: Equatable, Sendable {
         switch self {
         case .done: return nil
         case .declined: return "That needs your face or fingerprint. Try again when you are ready."
-        case .unavailable: return "This phone cannot confirm it is yours. Changes have to be made on your box."
+        case .unavailable: return Self.noPasskeyHelp
         }
     }
+}
+
+extension StepUpOutcome {
+    /// What to do when no passkey answers: pairing again makes one.
+    public static let noPasskeyHelp = "This phone found no passkey for FTW. On the box's page, open Settings → FTW app, choose Show pairing code and pair this phone again. Keep the passkey it makes."
 }
 
 extension Vault {
     public func stepUp(_ passkeys: PasskeyAuthenticator?) async -> StepUpOutcome {
         guard let passkeys, passkeys.isAvailable else { return .unavailable }
-        // A store that cannot answer cannot say which passkey to ask.
-        let ids = (try? passkeyCredentialIDs) ?? []
-        if ids.isEmpty { return .unavailable }
+        // The passkeys this phone knows; none asks for any passkey for the
+        // relying party, as does a store that cannot answer.
+        let ids = (try? knownPasskeys) ?? []
         do {
             // The ceremony is what is asked for, not its PRF output: reaching
             // the next line without throwing is what says it ran.

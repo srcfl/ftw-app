@@ -36,10 +36,13 @@ public final class Pairing {
 
         // Read before the passkey prompt: a store that cannot answer stops
         // here, not after a passkey nothing will use.
-        let wrapping = try vault.isEnrolled
+        let enrolled = try vault.isEnrolled
+        let wrapping = enrolled
             ? try await vault.unlockWrappingKey(passkeys)
             : try await vault.enrollWrappingKey(passkeys)
         _ = try vault.deviceKey(wrapping)
+        // A phone paired again that knows no passkey gets one now.
+        if enrolled { try await vault.addPasskey(passkeys, current: wrapping) }
         // The last prompt reading ever costs. PRF keeps guarding enrollment
         // and privileged writes; looking at your own house is not one.
         try vault.ensureLocalCopy(wrapping)
