@@ -76,11 +76,12 @@ public struct StripPlace: Equatable, Sendable {
 
     /// The dial over the strip on Plan, whose content starts `inset` under
     /// the bar: as large as the room allows, up to `mostDial` and the width,
-    /// and centred in that room, at least `dialGap` over the strip. Nil
-    /// where the room holds less than `leastDial`: there the plan stacks
-    /// the dial over the strip and scrolls.
-    public func dial(width: CGFloat, inset: CGFloat) -> Dial? {
-        let room = top - inset - Self.dialGap
+    /// and centred in that room, at least `dialGap` over the strip, with
+    /// `under` kept between it and the strip for its legend. Nil where the
+    /// room holds less than `leastDial`: there the plan stacks the dial over
+    /// the strip and scrolls.
+    public func dial(width: CGFloat, inset: CGFloat, under: CGFloat = 0) -> Dial? {
+        let room = top - inset - Self.dialGap - under
         let side = min(Self.mostDial, width, room)
         guard side >= Self.leastDial else { return nil }
         return Dial(side: side, y: inset + (room - side) / 2)

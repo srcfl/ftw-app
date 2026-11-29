@@ -121,4 +121,16 @@ import FTWShared
         #expect(drawn == NowFlow.readings(site: home.site, loadpoints: home.loadpoints))
         #expect(drawn.contains { $0.node == .car })
     }
+
+    /// The legend under the dial takes its room from the dial's, and the
+    /// dial stays centred in what is left (HannesB, 29 Nov 2026).
+    @Test func theDialMakesRoomForItsLegend() throws {
+        let p = StripPlace.parts(column: 760, strip: 180, car: nil)
+        let plain = try #require(p.dial(width: 370, inset: 12))
+        let kept = try #require(p.dial(width: 370, inset: 12, under: 60))
+        #expect(kept.side <= plain.side)
+        #expect(kept.y + kept.side + 60 + StripPlace.dialGap <= p.top + 0.5)
+        // Too little room for both: the plan stacks and scrolls.
+        #expect(StripPlace.parts(column: 560, strip: 180, car: nil).dial(width: 370, inset: 12, under: 200) == nil)
+    }
 }

@@ -41,7 +41,19 @@ public struct PlanPass: Equatable, Sendable, Identifiable {
     /// plan holds no level for now, so the level figure takes its start
     /// from the battery's reading (`figures(levelNow:)`).
     let underWayToPct: Double?
+    /// The battery's level where the run starts and where it leaves it, as
+    /// the plan says; nil for a car, or where the plan holds none.
+    let fromPct: Double?
+    let toPct: Double?
     public var id: String { "\(kind.rawValue)-\(Int64(startMs))" }
+
+    /// Where the run takes the level, from and to, with a run under way
+    /// starting from the level now; nil for a car or a plan with no level.
+    public func levels(levelNow: Double?) -> (from: Double, to: Double)? {
+        guard isBattery, let to = toPct else { return nil }
+        if underWayToPct != nil { return levelNow.flatMap { $0.isFinite ? ($0, to) : nil } }
+        return fromPct.map { ($0, to) }
+    }
 
     /// The figures, with a run under way starting from the battery's level
     /// now: "58 → 10 %" where the plan alone says "→ 10 %".
@@ -141,8 +153,10 @@ public struct PlanPass: Equatable, Sendable, Identifiable {
                 ]
                 what = PlanWord.car.text + ", " + start.lowercased() + " " + until + ", " + goal.title.lowercased() + " " + goal.value
             }
+            let before = kind == .car || underWay ? nil : slots.last { abs($0.startMs + $0.durationMs - e.startMs) < 1 }?.levelPct
             return PlanPass(kind: kind, startMs: e.startMs, endMs: e.endMs, first: first, last: last, figures: figures, spoken: what,
-                            underWayToPct: kind != .car && underWay ? e.endLevelPct : nil)
+                            underWayToPct: kind != .car && underWay ? e.endLevelPct : nil,
+                            fromPct: before, toPct: kind == .car ? nil : e.endLevelPct)
         }
     }
 

@@ -57,6 +57,11 @@ public struct PlanStrip: Equatable, Sendable {
     /// Where the plan leaves the battery by each quarter's end, in percent;
     /// nil where the box did not say.
     public let levelPct: [Double?]
+    /// The battery's planned power in each quarter against the most it
+    /// moves in the first twelve hours, at least 1 kW: 0 to 1, nil while
+    /// it waits. Under the dial the bars take their strength from it, as
+    /// the dial's band does.
+    public let reach: [Double?]
     public let batteryRuns: [Run<Battery>]
     public let carRuns: [Run<Bool>]
     /// Stretches of equal price, drawn as one bar.
@@ -134,6 +139,9 @@ public struct PlanStrip: Equatable, Sendable {
             battery[i] = planned[i].flatMap { $0.batteryW > PlanGlance.idleW ? .stores : ($0.batteryW < -PlanGlance.idleW ? ($0.sells ? .sells : .gives) : nil) }
             car[i] = charges.contains { $0.fromMs < end && $0.toMs > start }
         }
+
+        let fullW = max(PlanDial.leastFullW, (0..<min(count, Self.count)).compactMap { i in battery[i] == nil ? nil : planned[i].map { abs($0.batteryW) } }.max() ?? 0)
+        let reach = (0..<count).map { i in battery[i] == nil ? nil : planned[i].map { min(1, abs($0.batteryW) / fullW) } }
 
         var goals = [Int: Double]()
         // Once per car, where its last window ends at the goal.
@@ -218,6 +226,7 @@ public struct PlanStrip: Equatable, Sendable {
             scale: PriceScale(known, currency: currency),
             nowMinor: minor.first ?? nil,
             levelPct: planned.map { $0?.levelPct },
+            reach: reach,
             batteryRuns: runs(battery),
             carRuns: runs(car.map { $0 ? true : nil }),
             priceRuns: runs(minor),
