@@ -237,6 +237,9 @@ public enum PeriodRows {
 public final class PeriodEnergyModel {
     /// How long past midnight the box may still change a day.
     nonisolated static let closeMarginMs: Double = 15 * 60_000
+    /// How old History's figures may be before they say when they are
+    /// from: a quarter hour, as often as History asks again.
+    public nonisolated static let oldMs: Double = 15 * 60_000
     /// How far `?days=` reaches back, today included.
     nonisolated static let daysReach = 90
     /// Days the file keeps, newest first: a year and a month of stepping.
@@ -244,16 +247,23 @@ public final class PeriodEnergyModel {
     /// The ledger's name for energy into a car.
     nonisolated static let carFlow = "vehicle_charge"
 
-    /// What the header shows. Leaving Month goes back to this month.
+    /// What the header shows. Leaving a span goes back to its first: today,
+    /// the last seven days, this month, this year.
     public var span: HistorySpan = .today {
         didSet {
             guard span != oldValue else { return }
+            if span != .today { dayBack = 0 }
+            if span != .week { weekBack = 0 }
             if span != .month { month = nil }
             if span != .year { year = nil }
             ask?.evaluate()
         }
     }
 
+    /// How many days before today Day shows; 0 is today.
+    public private(set) var dayBack = 0
+    /// How many weeks before the last seven days Week shows; 0 is those.
+    public private(set) var weekBack = 0
     /// The month Month shows; nil is this month.
     public private(set) var month: MonthKey?
     /// The year Year shows; nil is this year.
@@ -326,32 +336,56 @@ public final class PeriodEnergyModel {
 
     public var shownYear: Int { year ?? currentMonth.year }
 
-    /// What the header's arrows may do for the month or the year shown.
-    public var steps: MonthSteps {
-        span == .year
-            ? MonthSteps.of(year: shownYear, current: currentMonth.year, earliest: earliest)
-            : MonthSteps.of(shownMonth, current: currentMonth, earliest: earliest)
+    /// The day Day shows.
+    public var shownDay: PeriodDay { day(nowMs: site.nowMs) }
+
+    /// The day Day shows, by `nowMs`'s clock.
+    public func day(nowMs: Double) -> PeriodDay { HistoryPeriod.day(nowMs: nowMs, back: dayBack, calendar: calendar) }
+
+    /// Over Day's rows: "TODAY", "YESTERDAY" or "TUE 25 NOV".
+    public nonisolated static func dayTitle(back: Int, nowMs: Double, calendar: Calendar) -> String {
+        switch back {
+        case ...0: return NodeWords.text("Today").uppercased()
+        case 1: return NodeWords.text("Yesterday").uppercased()
+        default: return SavingsGlance.dayText(HistoryPeriod.day(nowMs: nowMs, back: back, calendar: calendar).key, calendar: calendar).uppercased()
+        }
     }
 
-    /// One month, or under Year one year, back or on, within what the box
-    /// can serve.
+    /// What the header's arrows may do for the day, the week, the month or
+    /// the year shown.
+    public var steps: MonthSteps {
+        switch span {
+        case .today: return MonthSteps.of(daysBack: dayBack, step: 1, nowMs: site.nowMs, earliest: earliest, calendar: calendar)
+        case .week: return MonthSteps.of(daysBack: 7 * weekBack, step: 7, nowMs: site.nowMs, earliest: earliest, calendar: calendar)
+        case .month: return MonthSteps.of(shownMonth, current: currentMonth, earliest: earliest)
+        case .year: return MonthSteps.of(year: shownYear, current: currentMonth.year, earliest: earliest)
+        }
+    }
+
+    /// One day, week, month or year back or on, within what the box can
+    /// serve.
     public func step(_ by: Int) {
         guard by < 0 ? steps.back : steps.forward else { return }
-        if span == .year {
-            let next = shownYear + by
-            year = next == currentMonth.year ? nil : next
-        } else {
+        switch span {
+        case .today:
+            dayBack = max(0, dayBack - by)
+        case .week:
+            weekBack = max(0, weekBack - by)
+        case .month:
             let next = shownMonth.adding(by)
             month = next == currentMonth ? nil : next
+        case .year:
+            let next = shownYear + by
+            year = next == currentMonth.year ? nil : next
         }
         ask?.evaluate()
     }
 
-    /// The days shown; nil under Today, which the tiles tell.
+    /// The days shown; nil under Day, which the tiles tell.
     public func period(nowMs: Double) -> HistoryPeriod? {
         switch span {
         case .today: return nil
-        case .week: return .week(nowMs: nowMs, calendar: calendar)
+        case .week: return .week(nowMs: nowMs, back: weekBack, calendar: calendar)
         case .month: return .month(month ?? MonthKey.of(nowMs, calendar: calendar), nowMs: nowMs, calendar: calendar)
         case .year: return .year(year ?? MonthKey.of(nowMs, calendar: calendar).year, nowMs: nowMs, calendar: calendar)
         }
@@ -392,12 +426,14 @@ public final class PeriodEnergyModel {
         }, problem: problem(nowMs: nowMs))
     }
 
-    /// "AS OF 14:35" for the open day's figures; nothing for a period that
-    /// is over, whose days never change.
+    /// "AS OF 14:35" for the open day's figures once they are old: kept on
+    /// this phone, or a quarter hour or more since the box gave them. A
+    /// fresh figure needs no time beside it (HannesB and Fredrik, 29 Nov
+    /// 2026), and a period that is over never changes.
     public func asOf(_ period: HistoryPeriod, nowMs: Double) -> String? {
         guard period.isOpen else { return nil }
         let today = Savings.dayName(nowMs, calendar: calendar)
-        guard let at = energy[today]?.atMs else { return nil }
+        guard let at = energy[today]?.atMs, !answered || nowMs - at >= Self.oldMs else { return nil }
         let zone = calendar.timeZone
         let clock = Savings.dayName(at, calendar: calendar) == today ? AppWords.clock(at, zone: zone) : AppWords.day(at, nowMs: nowMs, zone: zone)
         let text = NodeWords.format("AS OF %@", clock)
@@ -448,6 +484,8 @@ public final class PeriodEnergyModel {
         var rows: [DayEnergy]
         if p.isOpen {
             rows = try await daily(["days": String(p.begun.count - from)])
+        } else if case .week = p.kind {
+            rows = try await pastWeek(p, nowMs: now)
         } else {
             guard case .month(let m) = p.kind else { return }
             rows = try await daily(["month": m.description])
@@ -495,6 +533,24 @@ public final class PeriodEnergyModel {
             answered = true
         }
         energy = Self.pruned(energy, keeping: keep)
+    }
+
+    /// A week that is over: by days while `?days=` reaches its first day,
+    /// else by the months it spans, which a box from Core 0.164 on names.
+    private func pastWeek(_ p: HistoryPeriod, nowMs: Double) async throws -> [DayEnergy] {
+        guard let first = p.days.first else { return [] }
+        let today = calendar.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000))
+        let n = (calendar.dateComponents([.day], from: Date(timeIntervalSince1970: first.startMs / 1000), to: today).day ?? 0) + 1
+        if n <= Self.daysReach { return try await daily(["days": String(n)]) }
+        var rows = [DayEnergy]()
+        for m in p.months {
+            let answer = try await daily(["month": m.description])
+            guard Self.isMonth(answer, m) else {
+                throw BoxAPIError(code: "E_MONTH", help: NodeWords.text("Update FTW on your box to see weeks this far back."), status: nil)
+            }
+            rows += answer
+        }
+        return rows
     }
 
     private func daily(_ query: [String: String]) async throws -> [DayEnergy] {

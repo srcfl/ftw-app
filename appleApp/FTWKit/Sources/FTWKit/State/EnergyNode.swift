@@ -178,6 +178,8 @@ public final class NodeModels {
     public let carEnergy: CarEnergyModel
     /// History's Week, Month and Year.
     public let periods: PeriodEnergyModel
+    /// History's Day on a day before today.
+    public let pastDay: PastDayModel
     /// History's peak row.
     public let peaks: PeakModel
     public let plan: PlanModel
@@ -191,6 +193,7 @@ public final class NodeModels {
         history = HistoryModel(site: site)
         carEnergy = CarEnergyModel(site: site)
         periods = PeriodEnergyModel(site: site)
+        pastDay = PastDayModel(site: site)
         peaks = PeakModel(site: site, periods: periods)
         plan = PlanModel(site: site)
         mode = ModeModel(site: site)

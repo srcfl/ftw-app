@@ -8,9 +8,6 @@
 "Below zero: you are paid to use power" = "Under noll: du får betalt för att använda el";
 "CHARGES %@ AT %@" = "LADDAR %@ VID %@";
 "DISCHARGES %@ AT %@" = "LADDAR UR %@ VID %@";
-"Average %@ · lowest %@ at %@" = "Snitt %@ · lägst %@ kl %@";
-"No prices for this day" = "Inga priser för det dygnet";
-"%@ with no price" = "%@ utan pris";
 
 /* Which price a chart shows, as this phone chose it. */
 "TOTAL INCL. VAT" = "TOTALPRIS INKL. MOMS";

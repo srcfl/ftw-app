@@ -212,17 +212,31 @@ native, and smooth enough to impress.
   all, so a car that is away is one tap from its goal, and each car's page
   in Settings › Cars opens its goal too (xorath, 14 Nov 2026: his wife's
   car, away, had no way to its goal).
-  History opens with a header of Today, Week, Month and Year (HannesB,
+  History opens with a header of Day, Week, Month and Year (HannesB,
   21 Nov 2026; Fredrik chose the first three first, and Year from a
-  community design on 29 Nov 2026). Under it come the savings for
-  that span, with the period before it on a mono line (the last seven
+  community design on 29 Nov 2026). Each opens on its newest, today,
+  the last seven days, this month and this year, and arrows over the rows
+  step it back as far as the box's record goes and on to the newest
+  (HannesB, 29 Nov 2026: Day and Week had no way back). Under it come the
+  savings for that span, with the period before it on a mono line (the last seven
   days against the seven before, the month so far against the same days
   of the month before, a month that is over against the whole month
   before, the year so far against the same days of the year before and a
   year that is over against the whole year before; without that year
   whole, the year's mean per month), then a row per node with its energy
   in Today's words, each into that node's view on Today. Today draws the day midnight to midnight
-  on one shared axis from the tiles. Week (the last seven days on the
+  on one shared axis from the tiles; a day before today draws its own day
+  from the box's tiles for it (`PastDayModel`: five minutes for four
+  weeks, then hours), held for the launch once the day is over. Under
+  today the savings say yesterday's, since a day's saving is known once
+  the day is over; a day before today says its own, and a week before
+  sums its days from the months the box names, held against the seven
+  days before it. A row says what is missing beside its name and keeps
+  one line for its words, so no row moves when a span or a step changes
+  what is told. A figure says when it is from (`AS OF 14:20`) only once it
+  is a quarter hour old or kept on this phone (HannesB and Fredrik,
+  29 Nov 2026). History has no price row: the price is one tap from Now
+  and Plan (Fredrik, 29 Nov 2026). Week (the last seven days on the
   household's clock, today last) and Month (a calendar month, this one
   first; its arrows go back to where the box's record begins and on to
   this month) draw a bar per day from the box's daily ledger

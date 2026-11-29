@@ -29,8 +29,10 @@ extension SimulatedHouse {
     }
 
     static let bucketMs: Double = 300_000
-    /// How far back the made-up past reaches: 48 hours and a tile's slack.
-    static let pastMs: Double = 62 * 3_600_000
+    /// How far back the made-up past reaches: the thirty days a box keeps
+    /// at five minutes, and a few more, so History's Day steps back into
+    /// days with a record.
+    static let pastMs: Double = 35 * 86_400_000
     static let minSoc = 0.1
 
     func recordLive(nowMs: Double, dtMs: Double) {
