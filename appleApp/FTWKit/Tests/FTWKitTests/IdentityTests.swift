@@ -231,9 +231,14 @@ struct IdentityVectors: Decodable {
     @Test func stepUpNeverClaimsACeremonyThatDidNotHappen() async throws {
         let vault = Vault(store: MemoryStore())
         let passkeys = FakePasskeys()
-        // Only a local copy: nothing to prompt with.
+        // Only a local copy: any passkey for FTW is asked, never none.
         _ = try vault.deviceKey(vault.localWrappingKey())
+        #expect(await vault.stepUp(passkeys) == .done)
+        #expect(passkeys.assertions.last == [])
+        passkeys.fail = true
         #expect(await vault.stepUp(passkeys) == .unavailable)
+        #expect(StepUpOutcome.unavailable.help == StepUpOutcome.noPasskeyHelp)
+        passkeys.fail = false
 
         let other = Vault(store: MemoryStore())
         let wrapping = try await other.enrollWrappingKey(passkeys)
@@ -244,5 +249,48 @@ struct IdentityVectors: Decodable {
         passkeys.cancel = false
         passkeys.fail = true
         #expect(await other.stepUp(passkeys) == .unavailable)
+    }
+
+    /// A passkey kept where no PRF comes back, as in Bitwarden (xorath,
+    /// 29 Nov 2026), wraps no copy, but the phone keeps its name and asks
+    /// for it when a change on the box needs the owner.
+    @Test func aPasskeyWithNoPRFStillProvesTheOwner() async throws {
+        let vault = Vault(store: MemoryStore())
+        let passkeys = FakePasskeys(prf: nil, credentialID: "Yml0d2FyZGVu")
+        let wrapping = try await vault.enrollWrappingKey(passkeys)
+        #expect(wrapping.source == .local)
+        _ = try vault.deviceKey(wrapping)
+        #expect(try vault.passkeyCredentialIDs.isEmpty)
+        #expect(try vault.witnessCredentialIDs == ["Yml0d2FyZGVu"])
+        #expect(await vault.stepUp(passkeys) == .done)
+        #expect(passkeys.assertions.last == ["Yml0d2FyZGVu"])
+        vault.reset()
+        #expect(try vault.witnessCredentialIDs.isEmpty)
+    }
+
+    /// A phone paired again that knows no passkey makes one: its PRF wraps
+    /// a copy, or with none the phone keeps its name. One that knows a
+    /// passkey asks nothing new, and a decline leaves pairing as it was.
+    @Test func pairingAgainMakesTheMissingPasskey() async throws {
+        let local = Vault(store: MemoryStore())
+        let key = try local.localWrappingKey()
+        _ = try local.deviceKey(key)
+        let withPRF = FakePasskeys()
+        try await local.addPasskey(withPRF, current: key)
+        #expect(try local.passkeyCredentialIDs == ["Y3JlZC0x"])
+        try await local.addPasskey(withPRF, current: key)
+        #expect(withPRF.registrations == 1)
+
+        let bare = Vault(store: MemoryStore())
+        let bareKey = try bare.localWrappingKey()
+        _ = try bare.deviceKey(bareKey)
+        let declined = FakePasskeys(prf: nil)
+        declined.cancel = true
+        try await bare.addPasskey(declined, current: bareKey)
+        #expect(try bare.knownPasskeys.isEmpty)
+        let noPRF = FakePasskeys(prf: nil, credentialID: "Yml0d2FyZGVu")
+        try await bare.addPasskey(noPRF, current: bareKey)
+        #expect(try bare.witnessCredentialIDs == ["Yml0d2FyZGVu"])
+        #expect(try bare.passkeyCredentialIDs.isEmpty)
     }
 }

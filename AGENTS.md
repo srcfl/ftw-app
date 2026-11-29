@@ -678,7 +678,10 @@ way or next; with no pass, the sentence stays.
   period when nothing moves, so nothing may assume one frame a second.
 - **The cache is a cache, never the original.**
 - **The cache key is not PRF-wrapped.** Cold start paints before Face ID.
-  PRF gates enrollment and privileged commands, not reading.
+  A passkey gates enrollment and privileged commands, not reading:
+  its PRF wraps the device key where the provider gives one, and a
+  passkey with none, as in Bitwarden, still answers the ceremony
+  (xorath, 29 Nov 2026).
 - **Widgets read the App Group cache and nothing else.** No key from the
   Keychain, no relay stream. Every record carries `carrier`, `srcState` and
   the time it was read, and reads back as `cache`.
