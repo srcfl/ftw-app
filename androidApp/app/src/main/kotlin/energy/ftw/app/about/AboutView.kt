@@ -1,17 +1,14 @@
 package energy.ftw.app.about
 
 import android.content.Context
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -32,8 +30,8 @@ import energy.ftw.app.GroupedList
 import energy.ftw.app.HomeRoute
 import energy.ftw.app.LinkRow
 import energy.ftw.app.ListRow
+import energy.ftw.app.R
 import energy.ftw.app.Symbol
-import energy.ftw.charts.Palette
 import energy.ftw.charts.Theme
 import energy.ftw.kit.identity.AboutWords
 import energy.ftw.kit.identity.BuildSource
@@ -156,11 +154,9 @@ private fun Header() {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        // The app's mark keeps the dark ground and its light bolt in both
-        // looks, as the launcher icon does.
-        Box(Modifier.size(52.dp).background(Palette.Dark.ground, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-            Icon(Symbol.BOLT_FILL.vector, contentDescription = null, tint = Palette.Dark.ink, modifier = Modifier.size(26.dp))
-        }
+        // FTW's mark, Planbandet, on its own dark ground in both looks, as
+        // the iPhone app's About has it.
+        Image(painterResource(R.drawable.ic_mark_small), contentDescription = null, modifier = Modifier.size(52.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("FTW", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = Theme.ink)
             Text(copyright, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = Theme.ink)

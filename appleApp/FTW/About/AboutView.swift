@@ -156,11 +156,10 @@ struct AboutView: View {
     private var header: some View {
         let stack = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
         return stack {
-            Image(systemName: "bolt.fill")
-                .font(.title2)
-                .foregroundStyle(Theme.accent)
+            // FTW's mark, Planbandet, on its own dark ground in both looks.
+            Image("Mark")
+                .resizable()
                 .frame(width: markSize, height: markSize)
-                .background(Color(white: 0.05), in: RoundedRectangle(cornerRadius: markSize * 0.23, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("FTW").font(.title2.weight(.bold))
