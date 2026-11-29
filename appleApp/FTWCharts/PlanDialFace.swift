@@ -50,6 +50,7 @@ struct PlanDialFace: View, Equatable {
     /// The time of the pass a tap chose, drawn at full strength.
     var lit: ClosedRange<Double>?
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     nonisolated static func == (a: Self, b: Self) -> Bool { a.dial == b.dial && a.grey == b.grey && a.size == b.size && a.lit == b.lit }
@@ -95,10 +96,13 @@ struct PlanDialFace: View, Equatable {
         ZStack {
             if size == .app { PriceRing(g: g, dial: dial) }
             SunArc(g: g, dial: dial, grey: grey, plan: sunPlan)
+            // On a light ground the band takes its whole hue, as a ghost
+            // there reads pastel (Fredrik, 29 Nov 2026: "mer färg").
+            let band = scheme == .light ? 1 : plan
             if grey {
                 Band(g: g, dial: dial, strength: nil, runs: dial.batteryRuns)
             } else {
-                Band(g: g, dial: dial, strength: lit == nil ? plan : plan * 0.6, runs: runs(lit: false))
+                Band(g: g, dial: dial, strength: lit == nil ? band : band * 0.6, runs: runs(lit: false))
             }
             carDots(g).fill(grey ? Theme.ink3 : Theme.car.opacity(plan))
                 .widgetAccentable()
@@ -152,6 +156,7 @@ private struct Band: View {
     let dial: PlanDial
     let strength: Double?
     let runs: [PlanStrip.Run<PlanDial.Battery>]
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ZStack {
@@ -159,7 +164,7 @@ private struct Band: View {
                 let (path, from, to) = g.capped(dial, run, radius: g.band, width: g.bandWidth)
                 if let strength {
                     let hue = run.value == .stores ? Theme.stores : Theme.gives
-                    path.stroke(g.shade(dial, run.first, run.last, from: from, to: to) { hue.opacity(strength * Self.power(dial, $0)) },
+                    path.stroke(g.shade(dial, run.first, run.last, from: from, to: to) { hue.opacity(strength * Self.power(dial, $0, light: scheme == .light)) },
                                 style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .round, lineJoin: .round))
                         .widgetAccentable(run.value == .stores)
                     if run.value == .gives {
@@ -173,8 +178,13 @@ private struct Band: View {
     }
 
     /// How strong a quarter's colour stands: from four tenths for a trickle
-    /// to whole at the most the battery moves.
-    static func power(_ dial: PlanDial, _ i: Int) -> Double { 0.4 + 0.6 * (dial.reach(i) ?? 0) }
+    /// to whole at the most the battery moves. On a light ground a weak hue
+    /// turns pastel, so there it starts at three quarters (Fredrik, 29 Nov
+    /// 2026: "mer färg").
+    static func power(_ dial: PlanDial, _ i: Int, light: Bool) -> Double {
+        let least = light ? 0.75 : 0.4
+        return least + (1 - least) * (dial.reach(i) ?? 0)
+    }
 
     /// What the home sells of what the battery gives: a stripe along the
     /// band's outer edge, as wide as its share, quarter by quarter, inside
@@ -230,8 +240,11 @@ private struct SunArc: View {
     let grey: Bool
     /// `Theme.planSun`, or 1 on a tinted face.
     let plan: Double
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        // As the band: a faint sun on a light ground starts stronger.
+        let least = scheme == .light ? 0.45 : 0.15
         ZStack {
             ForEach(dial.sunRuns, id: \.first) { run in
                 let span = dial.span(run.first, run.last)
@@ -241,7 +254,7 @@ private struct SunArc: View {
                     path.stroke(Theme.ink3, style: StrokeStyle(lineWidth: g.sunWidth, lineCap: .round, lineJoin: .round))
                 } else {
                     path.stroke(g.shade(dial, run.first, run.last, from: a, to: b) {
-                        Theme.solar.opacity(plan * (0.15 + 0.85 * (dial.sunReach($0) ?? 0)))
+                        Theme.solar.opacity(plan * (least + (1 - least) * (dial.sunReach($0) ?? 0)))
                     }, style: StrokeStyle(lineWidth: g.sunWidth, lineCap: .round, lineJoin: .round))
                 }
             }

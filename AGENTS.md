@@ -544,7 +544,8 @@ the disc, the two lines in the middle and the figures outside the rim):
    and the left (12, 15, 18 and 21, or 00, 03, 06 and 09), in mono, as
    the household's clock reads them. "NOW" stands just past the hand and
    "+12 H" just behind it, where the twelve hours end; a figure that would
-   touch either gives way. A finger that runs on past the seam turns
+   touch either, or stand within half an hour behind the hand, gives way.
+   A finger that runs on past the seam turns
    the face to the next twelve hours, drawn whole at once as far as the
    plan reaches (to the end of tomorrow at most), the one face melting
    into the other (`.blurReplace` on the one spring; a plain fade under
@@ -563,7 +564,10 @@ the disc, the two lines in the middle and the figures outside the rim):
    power against the most the battery moves in the turn (at least 1 kW),
    from four tenths to whole, and each run's round ends stay inside its
    time. Along its outer edge `Theme.grid` runs as wide as the share the
-   home sells. A plan is intent, so the band never glows. The sun is a
+   home sells. A plan is intent, so the band never glows. In dark it is
+   a ghost at `Theme.plan`, as every plan mark; on a light ground, where a
+   ghost reads pastel, it takes its whole hue from three quarters up
+   (Fredrik, 29 Nov 2026: "mer färg"). The sun is a
    thin arc inside the band on a track of its own, brighter where the
    box's forecast expects more, with an orb where it expects the most; a
    finger on a quarter with sun carries the orb there. In the dark the orb

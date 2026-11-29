@@ -373,6 +373,9 @@ public struct PlanDial: Equatable, Sendable {
     /// How near a figure may come to either word.
     static let startWordClearMs: Double = 14 * 60_000
     static let endWordClearMs: Double = 20 * 60_000
+    /// How near a figure may come to the seam from behind, where it would
+    /// read as the hour of now.
+    static let figureEndClearMs: Double = 30 * 60_000
 
     /// The hours, the figures, the scale and the words at the seam of the
     /// face now shown.
@@ -386,7 +389,7 @@ public struct PlanDial: Equatable, Sendable {
             if t - start >= Self.hourClearMs, end - t >= Self.hourClearMs, clock.minuteOfDay(t) % 60 == 0 {
                 let hour = Hour(angle: Self.clockAngle(t, clock: clock), label: String(clock.label(t).prefix(2)))
                 hours.append(hour)
-                if clock.minuteOfDay(t) % 180 == 0,
+                if clock.minuteOfDay(t) % 180 == 0, end - t >= Self.figureEndClearMs,
                    abs(t - (start + Self.startWordMs)) >= Self.startWordClearMs,
                    abs(t - (end - Self.endWordMs)) >= Self.endWordClearMs {
                     figures.append(hour)

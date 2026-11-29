@@ -399,6 +399,9 @@ import Testing
         // 12:15 sits in the gap at now; 23:45 does not.
         #expect(d.scale.count == 46 && d.scale.filter(\.hour).count == 11)
         #expect(dial(at: at(14, 20, 7)).figures.map(\.label) == ["21", "00", "03", "06"])
+        // At 12:16 the turn ends at 00:15: 00 would stand just behind the
+        // hand and read as now's hour, so it gives way.
+        #expect(dial(at: at(14, 12, 16)).figures.map(\.label) == ["15", "18", "21"])
         // From 07:05 the turn ends at 19:00; "+12 H" sits at 18:06, so 18
         // gives way.
         #expect(dial(at: at(15, 7, 5)).figures.map(\.label) == ["09", "12", "15"])
