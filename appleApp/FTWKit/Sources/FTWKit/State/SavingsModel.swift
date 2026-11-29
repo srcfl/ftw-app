@@ -120,6 +120,18 @@ public final class SavingsModel: Activatable {
         }
     }
 
+    /// The year before the year shown, for the year against it: asked only
+    /// once the shown year's January is the box's whole and priced month,
+    /// since a box that began later has no year before to hold it against.
+    private func monthsBefore() -> [MonthKey] {
+        guard case .year(let y) = history else { return [] }
+        let january = MonthKey(year: y, month: 1)
+        guard let a = months[january.description]?.value, a.month == january.description,
+              let t = a.totals, t.priced, !t.partial else { return [] }
+        let current = MonthKey.of(site.nowMs, calendar: calendar)
+        return (1...(y == current.year ? current.month : 12)).map { MonthKey(year: y - 1, month: $0) }
+    }
+
     /// A month the box answered once it was over is its last word on it.
     private func closed(_ m: MonthKey) -> Bool {
         guard let a = months[m.description], a.value.month == m.description else { return false }
@@ -134,7 +146,7 @@ public final class SavingsModel: Activatable {
         // Named by what History shows, not by the months still open, so an
         // answer landing mid-read starts no second read.
         let months = neededMonths()
-        guard months.contains(where: { !closed($0) }) else { return nil }
+        guard (months + monthsBefore()).contains(where: { !closed($0) }) else { return nil }
         return "savings months \(months.first?.description ?? "") \(months.count) \(quarter)"
     }
 
@@ -143,21 +155,32 @@ public final class SavingsModel: Activatable {
             try await load(days: 14, into: \.fortnight)
             return
         }
+        // The shown months first; the year before only once they say it
+        // can be held against them.
         for m in neededMonths() where !closed(m) {
-            let wire = try await site.callBox(.get, "/api/savings/daily", query: ["month": m.description])
-            let answer = Savings.answer(wire)
-            // An older box reads no month and answers its last seven
-            // days: not the month.
-            guard answer.month == m.description else {
-                monthsUnread = true
-                return
-            }
-            months[m.description] = Stamped(answer, asOfMs: site.nowMs, origin: .relay)
+            guard try await loadMonth(m) else { return }
+        }
+        for m in monthsBefore() where !closed(m) {
+            guard try await loadMonth(m) else { return }
         }
         if months.count > 26 {
-            let keep = Set(months.keys.sorted(by: >).prefix(26)).union(neededMonths().map(\.description))
+            let keep = Set(months.keys.sorted(by: >).prefix(26)).union((neededMonths() + monthsBefore()).map(\.description))
             months = months.filter { keep.contains($0.key) }
         }
+    }
+
+    /// One month by name; false when the box cannot name a month.
+    private func loadMonth(_ m: MonthKey) async throws -> Bool {
+        let wire = try await site.callBox(.get, "/api/savings/daily", query: ["month": m.description])
+        let answer = Savings.answer(wire)
+        // An older box reads no month and answers its last seven days: not
+        // the month.
+        guard answer.month == m.description else {
+            monthsUnread = true
+            return false
+        }
+        months[m.description] = Stamped(answer, asOfMs: site.nowMs, origin: .relay)
+        return true
     }
     private var monthDays: Int { Savings.monthDays(site.nowMs, calendar: calendar) }
 

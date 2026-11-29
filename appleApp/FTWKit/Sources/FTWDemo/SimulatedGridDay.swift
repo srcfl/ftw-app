@@ -131,7 +131,7 @@ extension SimulatedBox {
 
     /// The days `offsets` back from today, oldest first, with the totals.
     func savingsAnswer(offsets: [Int], nowMs: Double) -> JSON {
-        let rows: [JSON] = offsets.map { $0 > Self.recordedDays ? unpricedRow(dayOffset: $0, nowMs: nowMs) : savingsRow(dayOffset: $0, nowMs: nowMs) }
+        let rows: [JSON] = offsets.map { $0 > recordedDays ? unpricedRow(dayOffset: $0, nowMs: nowMs) : savingsRow(dayOffset: $0, nowMs: nowMs) }
         func sum(_ key: String) -> JSON { .number(rows.reduce(0) { $0 + ($1[key]?.number ?? 0) }) }
         let expected = rows.reduce(0) { $0 + ($1["expected_ms"]?.number ?? 0) }
         let priced = rows.reduce(0) { $0 + ($1["priced_covered_ms"]?.number ?? 0) }

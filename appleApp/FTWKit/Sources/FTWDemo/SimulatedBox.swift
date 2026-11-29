@@ -84,6 +84,10 @@ public final class SimulatedBox {
     /// A box from before Core 0.164, which reads no `?month=` and answers
     /// its last seven days.
     public var readsMonths = true
+    /// How many days back the demo home's FTW came in: before that the box
+    /// holds nothing. A test sets a longer record to hold a year against
+    /// the year before.
+    public var recordedDays = 75
     /// Every request frame in the order it came: `hist.query`, `plan.get`,
     /// `price.get`, and each API request as "METHOD /path".
     public private(set) var asks: [String] = []

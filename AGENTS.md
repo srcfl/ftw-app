@@ -218,7 +218,9 @@ native, and smooth enough to impress.
   that span, with the period before it on a mono line (the last seven
   days against the seven before, the month so far against the same days
   of the month before, a month that is over against the whole month
-  before, the year's mean per month), then a row per node with its energy
+  before, the year so far against the same days of the year before and a
+  year that is over against the whole year before; without that year
+  whole, the year's mean per month), then a row per node with its energy
   in Today's words, each into that node's view on Today. Today draws the day midnight to midnight
   on one shared axis from the tiles. Week (the last seven days on the
   household's clock, today last) and Month (a calendar month, this one
@@ -237,7 +239,9 @@ native, and smooth enough to impress.
   asked for by name. A month that is over shows the box's own figures for
   it, from `GET /api/savings/daily?month=`, and a year sums the box's
   months; a box that cannot name a month shows no money for a month that
-  is over and says to update for the year. Months more than 90 days back
+  is over and says to update for the year. The year before is asked for
+  only once the shown year's January is whole and priced, since a box that
+  began later has no year before to hold it against. Months more than 90 days back
   on a box before Core 0.164 wait for an update too. Under the grid sits
   the peak row (`PeakModel`, `GET /api/energy/peaks?month=`): each day's
   highest counted hour of grid import as a bar, a year's months as each
@@ -444,7 +448,10 @@ The rules below put these into practice.
   Gold keeps the battery on Now's ring and strip, the plan's lanes and the
   widgets, where no sun curve is drawn beside it, and on the dial, where
   the sun is an area from the rim and the battery gives power mostly once
-  the sun is gone (round 3, 1 Nov 2026).
+  the sun is gone (round 3, 1 Nov 2026). In History's rows the way under
+  the line, the battery's discharging and the grid's selling, stands in the
+  same colour at half strength, so the two ways read apart at a glance
+  (Discord, 29 Nov 2026; Fredrik chose this over gold for discharging).
 - **Space, not boxes.** No cards and no borders: 24 to 32 pt between
   groups, and a hairline only where two lists meet. `Card` keeps its
   spacing and draws nothing.
