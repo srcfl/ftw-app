@@ -228,8 +228,13 @@ native, and smooth enough to impress.
   on one shared axis from the tiles; a day before today draws its own day
   from the box's tiles for it (`PastDayModel`: five minutes for four
   weeks, then hours), held for the launch once the day is over. Under
-  today the savings say yesterday's, since a day's saving is known once
-  the day is over; a day before today says its own, and a week before
+  today, on a box that forecasts it (srcfl/ftw#2135), the savings say
+  where the day lands at midnight if the plan holds, with yesterday's
+  under it, and the savings view says what the plan adds and the energy
+  the battery carries over midnight, which that figure leaves out
+  (Fredrik, 29 Nov 2026); a box without the forecast says yesterday's,
+  since a day's saving is known once the day is over. A day before today
+  says its own, and a week before
   sums its days from the months the box names, held against the seven
   days before it. A row says what is missing beside its name and keeps
   one line for its words, so no row moves when a span or a step changes

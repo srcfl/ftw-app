@@ -45,6 +45,8 @@ public enum Savings {
         public var exportWh: Double
         /// The share of the time the box had a price for, 0 to 1.
         public var pricedCoverage: Double
+        /// Today's row while the day runs, on a box that forecasts it.
+        public var forecast: Forecast? = nil
 
         public var partial: Bool { priced && pricedCoverage < Savings.wholeCoverage }
 
@@ -60,6 +62,36 @@ public enum Savings {
             return Figures(day: "", priced: list.contains(where: \.priced), savedMinor: sum(\.savedMinor), actualMinor: sum(\.actualMinor),
                            baselineMinor: sum(\.baselineMinor), boughtMinor: maybe(\.boughtMinor), soldMinor: maybe(\.soldMinor),
                            importWh: sum(\.importWh), exportWh: sum(\.exportWh), pricedCoverage: coverage)
+        }
+    }
+
+    /// The box's forecast for today while it runs (srcfl/ftw#2135): the day
+    /// so far and the plan from now to midnight, priced as the box prices a
+    /// measured quarter. Absent, never zero, when the box cannot say.
+    public struct Forecast: Codable, Equatable, Sendable {
+        /// Where the day lands at midnight if the plan holds: the figure Day
+        /// shows (Fredrik, 29 Nov 2026), as a finished day will read.
+        public var closingMinor: Double
+        /// The plan's part, from now to midnight.
+        public var planMinor: Double
+        /// The battery's energy at midnight against the midnight that began
+        /// the day, and what it is worth at the day's mean import price.
+        public var storedWh: Double
+        public var storedMinor: Double
+
+        public init(closingMinor: Double, planMinor: Double, storedWh: Double, storedMinor: Double) {
+            self.closingMinor = closingMinor
+            self.planMinor = planMinor
+            self.storedWh = storedWh
+            self.storedMinor = storedMinor
+        }
+
+        static func parse(_ row: JSON?) -> Forecast? {
+            guard let row, row.object != nil,
+                  let closing = row["closing_saved_ore"]?.number, closing.isFinite,
+                  let plan = row["plan_saved_ore"]?.number, plan.isFinite else { return nil }
+            func n(_ key: String) -> Double { row[key]?.number.flatMap { $0.isFinite ? $0 : nil } ?? 0 }
+            return Forecast(closingMinor: closing, planMinor: plan, storedWh: n("stored_wh"), storedMinor: n("stored_ore"))
         }
     }
 
@@ -105,7 +137,8 @@ public enum Savings {
             soldMinor: maybe("export_revenue_ore"),
             importWh: max(0, n("import_wh")),
             exportWh: max(0, n("export_wh")),
-            pricedCoverage: min(1, max(0, n("priced_coverage_pct")))
+            pricedCoverage: min(1, max(0, n("priced_coverage_pct"))),
+            forecast: day.isEmpty ? nil : Forecast.parse(row["forecast"])
         )
     }
 
@@ -179,11 +212,15 @@ public struct SavingsGlance: Equatable, Sendable {
         // known: a battery charged in the morning for the evening reads as
         // a loss until the evening comes (xorath and Fredrik, 10 Nov 2026).
         let closed = a.days.lastIndex { $0.day != today }
-        let chart = SavingsChart.make(a.days, focus: period == .day ? closed : nil, today: today, calendar: calendar, money: money)
+        // Under today's forecast no finished day stands out.
+        let forecasting = period == .day && a.days.last(where: { $0.day == today })?.forecast != nil
+        let chart = SavingsChart.make(a.days, focus: period == .day && !forecasting ? closed : nil, today: today, calendar: calendar, money: money)
         let reading: Reading
         switch period {
         case .day:
-            if let closed {
+            if let row = a.days.last(where: { $0.day == today }), let f = row.forecast {
+                reading = Self.forecast(f, soFar: row, money: money)
+            } else if let closed {
                 let d = a.days[closed]
                 reading = Self.reading(d, when: Self.when(day: d.day, today: today, calendar: calendar), money: money)
             } else {
@@ -200,6 +237,24 @@ public struct SavingsGlance: Equatable, Sendable {
             }
         }
         return SavingsGlance(period: period, reading: reading, chart: chart, footer: footer, placeholder: false)
+    }
+
+    /// Today while it runs, as the box forecasts it: where the day lands at
+    /// midnight if the plan holds, what the plan adds to the day so far,
+    /// and the energy the battery carries over midnight, which the figure
+    /// leaves out (Fredrik, 29 Nov 2026: the closing figure, the stored
+    /// energy one tap away). One short line each, for the savings view's
+    /// two; money lost says so in words, never with a minus sign.
+    static func forecast(_ f: Savings.Forecast, soFar: Savings.Figures, money: SavingsMoney) -> Reading {
+        func lost(_ m: Double) -> Bool { m < 0 && money.figure(m) != money.figure(0) }
+        let more = lost(f.closingMinor)
+        var lines = [AppWords.format(lost(f.planMinor) ? "The plan takes %@ by midnight" : "The plan adds %@ by midnight", money.text(abs(f.planMinor)))]
+        if abs(f.storedWh) >= 100 {
+            lines.append(AppWords.format(f.storedWh > 0 ? "Battery: %@ more at midnight, worth %@" : "Battery: %@ less at midnight, worth %@",
+                                         AppWords.energy(abs(f.storedWh)), money.text(abs(f.storedMinor))))
+        }
+        return Reading(figure: money.figure(f.closingMinor), unit: money.unit, word: AppWords.text(more ? "Cost more today, forecast" : "Saved today, forecast"),
+                       kicker: nil, known: true, lines: lines)
     }
 
     /// What the hero and the lines say for one row or one span's totals.
@@ -323,11 +378,18 @@ public struct SavingsGlance: Equatable, Sendable {
         switch span {
         case .today:
             if let day { return pastDay(day, months: months, monthsUnread: monthsUnread, problem: problem, nowMs: nowMs, currency: currency) }
-            let g = make(period: .day, answer: week, problem: problem, nowMs: nowMs, currency: currency)
-            // Yesterday's saving, once the box was asked after the day
-            // closed, never changes again.
+            var g = make(period: .day, answer: week, problem: problem, nowMs: nowMs, currency: currency)
             guard let week else { return g }
             let calendar = EVText.calendar(EVText.householdZone(boxTZ: week.value.tz))
+            let today = Savings.dayName(nowMs, calendar: calendar)
+            // Today's forecast moves with the day: it says when it is from
+            // once it is old, and yesterday stands under it.
+            if week.value.days.last(where: { $0.day == today })?.forecast != nil {
+                g.compare = yesterdayLine(week.value, today: today, calendar: calendar, money: money)
+                return quiet(g, week, nowMs: nowMs)
+            }
+            // Yesterday's saving, once the box was asked after the day
+            // closed, never changes again.
             let midnight = calendar.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000)).timeIntervalSince1970 * 1000
             return week.asOfMs >= midnight + PeriodEnergyModel.closeMarginMs ? silent(g) : quiet(g, week, nowMs: nowMs)
         case .week:
@@ -353,6 +415,14 @@ public struct SavingsGlance: Equatable, Sendable {
             let g = yearGlance(shown, current: current, months: months, monthsUnread: monthsUnread, problem: problem, nowMs: nowMs, currency: currency)
             return shown == current.year ? quiet(g, months[current.description], nowMs: nowMs) : silent(g)
         }
+    }
+
+    /// "YESTERDAY 8.34 KR" under today's forecast, or what it cost more,
+    /// when the box priced yesterday.
+    static func yesterdayLine(_ a: Savings.Answer, today: String, calendar: Calendar, money: SavingsMoney) -> String? {
+        guard let name = yesterday(today, calendar: calendar), let d = a.days.last(where: { $0.day == name }), d.priced else { return nil }
+        let lost = d.savedMinor < 0 && money.figure(d.savedMinor) != money.figure(0)
+        return NodeWords.format(lost ? "Yesterday cost %@ more" : "Yesterday %@", money.text(abs(d.savedMinor))).uppercased()
     }
 
     /// The hero's time, only once the figure is old: kept on this phone, or
