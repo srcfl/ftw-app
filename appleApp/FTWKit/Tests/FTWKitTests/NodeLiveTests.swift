@@ -13,39 +13,39 @@ import Testing
     /// does not already give one. A clock time, never a count of seconds.
     @Test func theFooterNamesTheDeviceAndGivesTheAgeOnlyWhenThisNodeAloneIsNotLive() {
         AppWords.$language.withValue(.en) {
-            let live = NodeFreshness(carrier: .relay, srcState: .live, ageMs: 400, sourceName: "sungrow")
-            #expect(NodeLive.footer(.battery, live, carrier: .relay, periodMs: 1_000, titleSaysAge: false, nowMs: 50_000_000, zone: Self.utc) == "VIA RELAY · SUNGROW · READS EVERY 1 S")
-            #expect(NodeLive.footer(.home, live, carrier: .relay, periodMs: 1_000, titleSaysAge: false, nowMs: 50_000_000, zone: Self.utc) == "VIA RELAY · CALCULATED · READS EVERY 1 S")
+            let live = NodeFreshness(carrier: .tunnel, srcState: .live, ageMs: 400, sourceName: "sungrow")
+            #expect(NodeLive.footer(.battery, live, carrier: .tunnel, periodMs: 1_000, titleSaysAge: false, nowMs: 50_000_000, zone: Self.utc) == "ENCRYPTED VIA FTW CLOUD · SUNGROW · READS EVERY 1 S")
+            #expect(NodeLive.footer(.home, live, carrier: .tunnel, periodMs: 1_000, titleSaysAge: false, nowMs: 50_000_000, zone: Self.utc) == "ENCRYPTED VIA FTW CLOUD · CALCULATED · READS EVERY 1 S")
             // 13:53:20 less five minutes, while the rest of the home is live.
-            let old = NodeFreshness(carrier: .relay, srcState: .stale, ageMs: 300_000, sourceName: "sungrow")
-            let alone = NodeLive.footer(.battery, old, carrier: .relay, periodMs: 1_000, titleSaysAge: false, nowMs: 50_000_000, zone: Self.utc)
-            #expect(alone == "○ AS OF 13:48 · VIA RELAY · SUNGROW")
+            let old = NodeFreshness(carrier: .tunnel, srcState: .stale, ageMs: 300_000, sourceName: "sungrow")
+            let alone = NodeLive.footer(.battery, old, carrier: .tunnel, periodMs: 1_000, titleSaysAge: false, nowMs: 50_000_000, zone: Self.utc)
+            #expect(alone == "○ AS OF 13:48 · ENCRYPTED VIA FTW CLOUD · SUNGROW")
             #expect(!alone.contains(" s") && !alone.contains("●"))
             // The whole home quiet: the title says so, the footer does not.
             #expect(NodeLive.footer(.battery, old, carrier: .cache, periodMs: nil, titleSaysAge: true, nowMs: 50_000_000, zone: Self.utc) == "SAVED ON THIS PHONE · SUNGROW")
-            let never = NodeFreshness(carrier: .relay, srcState: .never, ageMs: nil, sourceName: nil)
-            #expect(NodeLive.footer(.solar, never, carrier: .relay, periodMs: nil, titleSaysAge: false, nowMs: 0, zone: Self.utc) == "○ NO READING YET · VIA RELAY")
+            let never = NodeFreshness(carrier: .tunnel, srcState: .never, ageMs: nil, sourceName: nil)
+            #expect(NodeLive.footer(.solar, never, carrier: .tunnel, periodMs: nil, titleSaysAge: false, nowMs: 0, zone: Self.utc) == "○ NO READING YET · ENCRYPTED VIA FTW CLOUD")
         }
         AppWords.$language.withValue(.sv) {
-            let old = NodeFreshness(carrier: .relay, srcState: .stale, ageMs: 300_000, sourceName: "sungrow")
-            #expect(NodeLive.footer(.battery, old, carrier: .relay, periodMs: 1_000, titleSaysAge: false, nowMs: 50_000_000, zone: Self.utc) == "○ PER 13:48 · VIA RELÄ · SUNGROW")
+            let old = NodeFreshness(carrier: .tunnel, srcState: .stale, ageMs: 300_000, sourceName: "sungrow")
+            #expect(NodeLive.footer(.battery, old, carrier: .tunnel, periodMs: 1_000, titleSaysAge: false, nowMs: 50_000_000, zone: Self.utc) == "○ PER 13:48 · KRYPTERAT VIA FTW CLOUD · SUNGROW")
         }
     }
 
-    /// A switch between the relay and FTW Cloud changes the footer's first
-    /// word and nothing else.
+    /// A switch between the box's session and FTW Cloud's copy changes the
+    /// footer's first words and nothing else.
     @Test func aSwitchOfPathChangesOnlyTheFootersFirstWord() {
-        let f = NodeFreshness(carrier: .relay, srcState: .live, ageMs: 400, sourceName: "sungrow")
+        let f = NodeFreshness(carrier: .tunnel, srcState: .live, ageMs: 400, sourceName: "sungrow")
         func footer(_ carrier: CarrierKind, _ periodMs: Double?) -> String {
             NodeLive.footer(.battery, f, carrier: carrier, periodMs: periodMs, titleSaysAge: false, nowMs: 0, zone: Self.utc)
         }
         AppWords.$language.withValue(.en) {
-            let relay = footer(.relay, 1_000)
+            let tunnel = footer(.tunnel, 1_000)
             let cloud = footer(.cloud, 1_000)
-            #expect(relay == "VIA RELAY · SUNGROW · READS EVERY 1 S")
+            #expect(tunnel == "ENCRYPTED VIA FTW CLOUD · SUNGROW · READS EVERY 1 S")
             #expect(cloud == "VIA FTW CLOUD · SUNGROW · READS EVERY 1 S")
-            #expect(relay.split(separator: "·").dropFirst() == cloud.split(separator: "·").dropFirst())
-            #expect(footer(.relay, 5_200) == "VIA RELAY · SUNGROW · READS EVERY 5 S")
+            #expect(tunnel.split(separator: "·").dropFirst() == cloud.split(separator: "·").dropFirst())
+            #expect(footer(.tunnel, 5_200) == "ENCRYPTED VIA FTW CLOUD · SUNGROW · READS EVERY 5 S")
             #expect(footer(.cache, 1_000) == "SAVED ON THIS PHONE · SUNGROW")
         }
         AppWords.$language.withValue(.sv) {
@@ -158,7 +158,7 @@ import Testing
     }
 
     @Test func everyNewWordHasSwedish() {
-        for key in ["LIVE", "CALCULATED", "NO READING YET", "AS OF %@", "VIA RELAY", "VIA FTW CLOUD", "READS EVERY %@ S", "LIVE · LAST 5 MIN", "5 min: made %@", "earns ≈ %@", "%@ of forecast"] {
+        for key in ["LIVE", "CALCULATED", "NO READING YET", "AS OF %@", "ENCRYPTED VIA FTW CLOUD", "VIA FTW CLOUD", "READS EVERY %@ S", "LIVE · LAST 5 MIN", "5 min: made %@", "earns ≈ %@", "%@ of forecast"] {
             #expect(NodeWords.sv[key] != nil, "\(key)")
         }
     }

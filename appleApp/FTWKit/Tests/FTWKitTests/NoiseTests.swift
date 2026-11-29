@@ -87,8 +87,8 @@ import Testing
     }
 
     @Test func aStrayMessageTwoLeavesTheHandshakeWaiting() throws {
-        // Two phones in one relay room read each other's 48-byte replies. A
-        // reply that does not authenticate must not poison the state.
+        // A stray 48-byte reply that does not authenticate must not poison
+        // the state.
         let box = Primitives.generateKeyPair()
         let app = Primitives.generateKeyPair()
         let i = try HandshakeState.initiator(staticKey: app, remoteStatic: box.publicKey)

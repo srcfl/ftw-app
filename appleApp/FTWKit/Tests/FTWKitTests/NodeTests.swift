@@ -123,7 +123,7 @@ import FTWShared
     }
 
     @Test func liveIsTheCarrierAndTheSourceAtOnce() {
-        let f = NodeFreshness.of(fid: Contract.FID.pvW, session: Self.session(), carrier: .relay, streamQuietMs: 0, shelfMs: nil, fallback: .live)
+        let f = NodeFreshness.of(fid: Contract.FID.pvW, session: Self.session(), carrier: .tunnel, streamQuietMs: 0, shelfMs: nil, fallback: .live)
         #expect(f.live)
         #expect(f.srcState == .live)
         #expect(f.ageMs == 400)
@@ -136,18 +136,18 @@ import FTWShared
 
     @Test func aQuietDeviceIsNotLiveWhileItsNeighbourIs() {
         let s = Self.session(state: .stale, lastOkAgo: 40_000)
-        let pv = NodeFreshness.of(fid: Contract.FID.pvW, session: s, carrier: .relay, streamQuietMs: 0, shelfMs: nil, fallback: .live)
-        let grid = NodeFreshness.of(fid: Contract.FID.gridW, session: s, carrier: .relay, streamQuietMs: 0, shelfMs: nil, fallback: .live)
+        let pv = NodeFreshness.of(fid: Contract.FID.pvW, session: s, carrier: .tunnel, streamQuietMs: 0, shelfMs: nil, fallback: .live)
+        let grid = NodeFreshness.of(fid: Contract.FID.gridW, session: s, carrier: .tunnel, streamQuietMs: 0, shelfMs: nil, fallback: .live)
         #expect(!pv.live)
         #expect(pv.srcState == .stale)
         #expect(pv.ageMs == 40_000)
         #expect(grid.live)
-        let down = NodeFreshness.of(fid: Contract.FID.pvW, session: Self.session(state: .down), carrier: .relay, streamQuietMs: 0, shelfMs: nil, fallback: .live)
+        let down = NodeFreshness.of(fid: Contract.FID.pvW, session: Self.session(state: .down), carrier: .tunnel, streamQuietMs: 0, shelfMs: nil, fallback: .live)
         #expect(down.srcState == .down)
     }
 
     @Test func aQuietStreamLagsAndACacheIsStale() {
-        let lagging = NodeFreshness.of(fid: Contract.FID.pvW, session: Self.session(), carrier: .relay, streamQuietMs: 5_000, shelfMs: nil, fallback: .live)
+        let lagging = NodeFreshness.of(fid: Contract.FID.pvW, session: Self.session(), carrier: .tunnel, streamQuietMs: 5_000, shelfMs: nil, fallback: .live)
         #expect(lagging.srcState == .lagging)
         #expect(!lagging.live)
         #expect(lagging.ageMs == 5_400)
@@ -159,18 +159,18 @@ import FTWShared
     }
 
     @Test func noFieldIsNeverAndNoSourceTakesTheHomes() {
-        let never = NodeFreshness.of(fid: Contract.FID.batteryW, session: Self.session(), carrier: .relay, streamQuietMs: 0, shelfMs: nil, fallback: .live)
+        let never = NodeFreshness.of(fid: Contract.FID.batteryW, session: Self.session(), carrier: .tunnel, streamQuietMs: 0, shelfMs: nil, fallback: .live)
         #expect(never.srcState == .never)
         #expect(!never.live)
         // A field the box computes itself names no source.
-        let computed = NodeFreshness.of(fid: Contract.FID.pvW, session: Self.session(srcId: nil), carrier: .relay, streamQuietMs: 0, shelfMs: nil, fallback: .lagging)
+        let computed = NodeFreshness.of(fid: Contract.FID.pvW, session: Self.session(srcId: nil), carrier: .tunnel, streamQuietMs: 0, shelfMs: nil, fallback: .lagging)
         #expect(computed.srcState == .lagging)
     }
 
     @Test func aLiveReadingThroughFTWCloudIsLive() {
         // 0.3.0 said "Not live, just now" on every node read through FTW
         // Cloud, and Now's flow stood still: the rule knew only the relay.
-        for carrier: CarrierKind in [.relay, .webrtc, .cloud] {
+        for carrier: CarrierKind in [.tunnel, .webrtc, .cloud] {
             #expect(NodeFreshness(carrier: carrier, srcState: .live, ageMs: 0, sourceName: nil).live, "\(carrier)")
             #expect(!NodeFreshness(carrier: carrier, srcState: .stale, ageMs: 0, sourceName: nil).live, "\(carrier)")
         }
@@ -184,7 +184,7 @@ import FTWShared
         let readings = AppWords.$language.withValue(.en) {
             NowFlow.readings(
                 fields: s.fields,
-                freshness: { NodeFreshness.of(fid: $0, session: s, carrier: .relay, streamQuietMs: 0, shelfMs: nil, fallback: .live) }
+                freshness: { NodeFreshness.of(fid: $0, session: s, carrier: .tunnel, streamQuietMs: 0, shelfMs: nil, fallback: .live) }
             )
         }
         let solar = try? #require(readings.first { $0.node == .solar })
@@ -529,7 +529,7 @@ import FTWShared
 }
 
 @Suite struct HistoryWireTests {
-    /// Over the whole stack (relay, Noise, frames, session) to the simulated
+    /// Over the whole stack (socket, Noise, frames, session) to the simulated
     /// box: tiles arrive, and a second ask with the closed tiles in `have`
     /// gets only the one still filling.
     @MainActor
@@ -912,7 +912,7 @@ import FTWShared
         #expect(abs(grid - (house + battery + solar + ev)) <= 1)
         #expect(house == box.house.baseLoadW)
         // The house node shows the house, not the house and the car.
-        let readings = NowFlow.readings(fields: f, freshness: { _ in NodeFreshness(carrier: .relay, srcState: .live, ageMs: 0, sourceName: nil) }, hasCar: true)
+        let readings = NowFlow.readings(fields: f, freshness: { _ in NodeFreshness(carrier: .tunnel, srcState: .live, ageMs: 0, sourceName: nil) }, hasCar: true)
         #expect(readings.first { $0.node == .home }?.watts == house)
         #expect(readings.first { $0.node == .car }?.watts == ev)
     }

@@ -399,9 +399,9 @@ private struct EnlargeButton: View {
     }
 }
 
-/// `VIA RELAY · SUNGROW · READS EVERY 1 S`: how the reading reaches the
-/// phone, the device behind it, and how often the device itself reads,
-/// from its readings. When this node is not live and the title does not
+/// `ENCRYPTED VIA FTW CLOUD · SUNGROW · READS EVERY 1 S`: how the reading
+/// reaches the phone, the device behind it, and how often the device itself
+/// reads, from its readings. When this node is not live and the title does not
 /// already give an age, it starts `○ AS OF 14:05`. One line, so the
 /// controls over it never move.
 struct NodeFooter: View {

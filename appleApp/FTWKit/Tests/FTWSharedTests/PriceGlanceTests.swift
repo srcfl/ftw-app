@@ -26,7 +26,7 @@ import Testing
         }
     }
 
-    func read(_ slots: [PriceSlot], readAtMs: Double, carrier: CarrierKind = .relay, srcState: SourceState = .live) -> CacheRead<PriceEntry> {
+    func read(_ slots: [PriceSlot], readAtMs: Double, carrier: CarrierKind = .tunnel, srcState: SourceState = .live) -> CacheRead<PriceEntry> {
         let prices = Prices(zone: "SE3", currency: "SEK", slots: slots, stale: false)
         let record = CacheRecord(siteId: "home", carrier: carrier, srcState: srcState, readAtMs: readAtMs, value: PriceEntry(fromMs: slots.first?.startMs ?? 0, prices: prices))
         return CacheRead(record: record, origin: .app)
@@ -46,7 +46,7 @@ import Testing
         }
         let charge = PlanEntry.Charge(loadpointID: "garage", fromMs: at(12, 22), toMs: at(12, 23), energyWh: 10_000, targetPct: 80)
         let entry = PlanEntry(battery: battery, charges: [charge], prices: [], currency: "SEK", boxStale: false)
-        return CacheRead(record: CacheRecord(siteId: "home", carrier: .relay, srcState: srcState, readAtMs: readAtMs, value: entry), origin: .app)
+        return CacheRead(record: CacheRecord(siteId: "home", carrier: .tunnel, srcState: srcState, readAtMs: readAtMs, value: entry), origin: .app)
     }
 
     /// The widget's bars take the colour of what the plan does then, by
@@ -287,7 +287,7 @@ import Testing
     /// A record read back is the cache, whatever carried it and however
     /// healthy the box was then. No moment claims live.
     @Test func aCachedPriceNeverLooksLive() {
-        let r = read(slots(from: at(12, 0), count: 48), readAtMs: at(12, 13, 5), carrier: .relay, srcState: .live)
+        let r = read(slots(from: at(12, 0), count: 48), readAtMs: at(12, 13, 5), carrier: .tunnel, srcState: .live)
         let moments = PriceGlance.moments(r, nowMs: at(12, 13, 30), calendar: calendar)
         for m in moments {
             #expect(m.carrier == .cache)

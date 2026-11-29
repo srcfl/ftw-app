@@ -173,7 +173,7 @@ public final class CarsModel: Activatable {
             let wire = try await site.callBox(.get, "/api/cars")
             guard mine == token else { return }
             let list = (wire?["cars"]?.array ?? []).compactMap(Car.init)
-            take(Stamped(list, asOfMs: site.scheduler.nowMs, origin: .relay))
+            take(Stamped(list, asOfMs: site.scheduler.nowMs, origin: .box))
             if !loaded { loaded = true }
             if error != nil { error = nil }
         } catch {
@@ -566,7 +566,7 @@ public final class CarsModel: Activatable {
             return out
         }
         s.asOfMs = now
-        s.origin = .relay
+        s.origin = .box
         stamp = s
         loadpoints.shareOutside()
     }

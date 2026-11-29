@@ -9,7 +9,7 @@ import Foundation
 /// context or the watch's cache is ink, with the time it was read.
 public enum WatchGlance {
     /// The least time a forwarded frame stays lit after it arrived: the
-    /// relay's gap rule (3.5 s), with room for the hop from the phone.
+    /// box session's gap rule (3.5 s), with room for the hop from the phone.
     /// `Glow` lengthens it to the stream's own pace.
     public static let liveForMs: Double = 4_000
     /// How long a complication shows the battery's level after the phone

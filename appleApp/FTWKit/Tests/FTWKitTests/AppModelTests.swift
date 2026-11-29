@@ -6,7 +6,7 @@ import FTWDemo
 @MainActor
 @Suite struct DemoHomeTests {
     /// The demo: every screen's model against the simulated box, with no
-    /// passkey, no relay and nothing written.
+    /// passkey, no FTW Cloud and nothing written.
     func demo() async -> (AppModel, HomeModels, ManualScheduler) {
         let scheduler = ManualScheduler()
         let app = AppModel(store: MemoryStore(), files: nil, passkeys: nil, scheduler: scheduler, build: "test", ua: "test", demo: SimulatedBox.loopback)
@@ -51,7 +51,7 @@ import FTWDemo
         #expect(app.isDemo)
         #expect(home.site.session.phase == .streaming)
         await run(s, 2_000)
-        #expect(home.site.carrier == .relay)
+        #expect(home.site.carrier == .tunnel)
         #expect(home.site.isLive)
         #expect(home.site.explanation.situation != .noData)
         #expect(home.nodes.live.points(Contract.FID.gridW, sinceMs: 0).count >= 2)
@@ -386,8 +386,8 @@ import FTWDemo
     }
 
     /// iOS freezes a backgrounded app within seconds. The session closes
-    /// first, freeing one of the relay's four streams, and a new one opens
-    /// on return without a passkey.
+    /// first, freeing one of the sessions FTW Cloud allows a home, and a new
+    /// one opens on return without a passkey.
     @Test func theBackgroundClosesTheSessionAndTheForegroundReopensIt() async throws {
         let world = World()
         let app = world.app()
@@ -451,7 +451,8 @@ import FTWDemo
         #expect(world.cloud.dialled.count == 2)
     }
 
-    /// Widgets read what the app leaves in the App Group, never the relay.
+    /// Widgets read what the app leaves in the App Group, never the box's
+    /// session.
     @Test func widgetsGetThePricesAndTheCar() async throws {
         let world = World()
         let app = world.app()
@@ -470,7 +471,7 @@ import FTWDemo
         let prices = try #require(reader.read(PriceEntry.self, siteId: siteId))
         #expect(prices.value.prices.currency == "SEK")
         #expect(!prices.value.prices.slots.isEmpty)
-        // It arrived over the relay, and reads back as the cache.
+        // It arrived through the tunnel, and reads back as the cache.
         #expect(prices.record.carrier == .tunnel)
         #expect(prices.carrier == .cache)
         let car = try #require(reader.read(CarEntry.self, siteId: siteId)?.value.cars.first)

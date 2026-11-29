@@ -53,8 +53,8 @@ final class LockedStore: SecureStore {
         let scheduler = ManualScheduler()
         let site = SiteModel(siteId: "s1", build: "t", ua: "t", scheduler: scheduler, files: nil)
         site.start()
-        let relay = ScriptedBox()
-        site.connect(relay)
+        let boxSession = ScriptedBox()
+        site.connect(boxSession)
         let started = scheduler.nowMs
         do {
             _ = try await site.command(Contract.opSetMode, args: [("mode", .text("self_consumption"))])
@@ -63,7 +63,7 @@ final class LockedStore: SecureStore {
             #expect(e.code == "E_NO_ACK")
         }
         #expect(scheduler.nowMs - started < 100)
-        #expect(relay.sent.isEmpty)
+        #expect(boxSession.sent.isEmpty)
     }
 
     /// Before the first unlock the keychain cannot answer. Nothing is then
@@ -120,17 +120,17 @@ final class LockedStore: SecureStore {
         let scheduler = ManualScheduler()
         let site = SiteModel(siteId: "s1", build: "t", ua: "t", scheduler: scheduler, files: nil)
         site.start()
-        let relay = ScriptedBox()
-        site.connect(relay)
-        relay.open(scheduler.nowMs)
-        relay.helloOk(uptimeMs: 60_000, cloud: nil)
-        relay.snap(uptimeMs: 60_000, gridW: 500)
+        let boxSession = ScriptedBox()
+        site.connect(boxSession)
+        boxSession.open(scheduler.nowMs)
+        boxSession.helloOk(uptimeMs: 60_000, cloud: nil)
+        boxSession.snap(uptimeMs: 60_000, gridW: 500)
         scheduler.advance(20)
         var changes = 0
         site.observe { changes += 1 }
         for i in 1...10 {
             scheduler.advance(1_000)
-            relay.say("delta", .map([("seq", .int(i)), ("uptimeMs", .int(60_000 + i * 1_000)), ("fields", .map(["2": .int(500 + i)]))]))
+            boxSession.say("delta", .map([("seq", .int(i)), ("uptimeMs", .int(60_000 + i * 1_000)), ("fields", .map(["2": .int(500 + i)]))]))
         }
         scheduler.advance(20)
         #expect(site.isLive)
@@ -143,32 +143,32 @@ final class LockedStore: SecureStore {
     }
 
     /// Found in the simulator: while a burst waited for its frame, the band
-    /// read the newest relay state and said "Live via encrypted relay" as
-    /// the card still said "Not live right now". Both read one snapshot now.
+    /// read the box session's newest state and said live as the card still
+    /// said "Not live right now". Both read one snapshot now.
     @Test func theBandAndTheCardsNeverDisagree() async throws {
         let scheduler = ManualScheduler()
         let site = SiteModel(siteId: "s1", build: "t", ua: "t", scheduler: scheduler, files: nil)
         site.start()
-        let relay = ScriptedBox()
-        site.connect(relay)
-        relay.open(scheduler.nowMs)
-        relay.helloOk(uptimeMs: 60_000, cloud: nil)
-        relay.snap(uptimeMs: 60_000, gridW: 500)
+        let boxSession = ScriptedBox()
+        site.connect(boxSession)
+        boxSession.open(scheduler.nowMs)
+        boxSession.helloOk(uptimeMs: 60_000, cloud: nil)
+        boxSession.snap(uptimeMs: 60_000, gridW: 500)
         // Within the frame: whatever is shown agrees with itself.
-        #expect((site.carrier == .relay) == (site.session.phase == .streaming))
-        #expect(!site.isLive || site.carrier == .relay)
+        #expect((site.carrier == .tunnel) == (site.session.phase == .streaming))
+        #expect(!site.isLive || site.carrier == .tunnel)
         scheduler.advance(20)
-        #expect(site.carrier == .relay && site.session.phase == .streaming && site.isLive)
+        #expect(site.carrier == .tunnel && site.session.phase == .streaming && site.isLive)
     }
 
     /// The same home is not written twice, and the background writes once.
     @Test func theSameSnapshotIsNotWrittenTwice() async throws {
         let w = try CloudSite()
         w.open()
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: nil)
-        w.relay.snap(uptimeMs: w.uptime, gridW: 700)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: nil)
+        w.boxSession.snap(uptimeMs: w.uptime, gridW: 700)
         await w.run(40)
         w.site.persistNow(wait: true)
         // Each write draws a new nonce, so equal bytes prove no second write.

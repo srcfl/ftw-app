@@ -305,8 +305,8 @@ final class TunnelRig {
         #expect(tunnel.status.isOpen)
     }
 
-    /// A wake after sleep dials the app session afresh, as the relay
-    /// does: a socket that looks open may be dead.
+    /// A wake after sleep dials the app session afresh: a socket that looks
+    /// open may be dead.
     @Test func aWakeDialsAfresh() async throws {
         let rig = TunnelRig()
         rig.cloud.start()
@@ -347,10 +347,53 @@ final class TunnelRig {
         #expect(!tunnel.send([1]))
     }
 
+    /// FTW Cloud closes with 4429 when the home has as many sessions as it
+    /// allows. The tunnel names that as busy, the session says the home is
+    /// busy, and the service is asked again after the usual backoff. The
+    /// tunnel opens again at once, which proves nothing: busy holds until
+    /// the box answers hello.
+    @Test func aFullHomeIsBusy() async throws {
+        let rig = TunnelRig()
+        rig.cloud.start()
+        let noise = rig.session()
+        let session = Session(build: "test", ua: "test", scheduler: rig.scheduler)
+        session.connect(noise)
+        await rig.run(40)
+        #expect(noise.status.isOpen)
+        #expect(!session.state.busy)
+
+        rig.service.close(code: CloudWire.closeBusy)
+        await rig.run(5)
+        #expect(noise.status == .closed(reason: CarrierStatus.busyReason, retryable: true))
+        #expect(noise.status.isBusy)
+        #expect(session.state.busy)
+        #expect(session.state.phase == .failed)
+
+        // Full jitter at the scheduler's 0.5: the service is asked again
+        // after 250 ms. The session opens, and is still busy.
+        await rig.run(300)
+        #expect(rig.service.dialled.count == 2)
+        #expect(noise.status.isOpen)
+        #expect(session.state.phase == .handshaking)
+        #expect(session.state.busy)
+
+        // The box answers hello: the home took this phone.
+        let hello = try Frame.encodeBulk(envelope: Envelope(t: "hello_ok", b: .map([
+            ("proto", .int(Proto.max)), ("mode", .text("full")),
+            ("box", .map([("id", .text("box")), ("build", .text("t")), ("tz", .text("Europe/Stockholm"))])),
+            ("clock", .map([("source", .text("ntp")), ("syncedAtMs", .int(0)), ("uptimeMs", .int(60_000))])),
+            ("caps", .array([])), ("role", .text(Contract.roleOwner)), ("modes", .array([])),
+            ("subscribed", .bool(true)),
+        ])))
+        rig.box.say(hello, on: try #require(rig.message1Sids.last))
+        await rig.run(30)
+        #expect(session.state.heardFromBox)
+        #expect(!session.state.busy)
+    }
+
     /// A new phone is in no roster. It proves the code it scanned by its
     /// hash, the service admits it once, and the box pairs it inside the
-    /// session as over the relay: the code itself never leaves the Noise
-    /// session to the box.
+    /// session: the code itself never leaves the Noise session to the box.
     @Test func aNewPhonePairsThroughTheService() async throws {
         let code = randomBytes(16)
         let hash = CloudWire.pairingHash(home: TunnelRig.home, code: code)
@@ -375,8 +418,8 @@ private func holds(_ hay: Bytes, _ needle: Bytes) -> Bool {
 }
 
 /// The whole app against a simulated box behind FTW Cloud: pairing from a
-/// v3 code, the stream and the carrier the band names, with the relay
-/// unreachable or with FTW Cloud unreachable.
+/// v3 code, the stream and the carrier the band names, and nothing dialled
+/// but FTW Cloud.
 @MainActor
 @Suite struct OneDoorShellTests {
     @MainActor
@@ -390,7 +433,7 @@ private func holds(_ hay: Bytes, _ needle: Bytes) -> Bool {
         /// The box behind FTW Cloud, when the tunnel world has one.
         let tunnelBox: FakeTunnelBox?
         let boxKey: Bytes
-        private(set) var relayDials: [URL] = []
+        private(set) var otherDials: [URL] = []
         let code = randomBytes(16)
         static let home = "fjzyr67buzpyncqmjliwgezvde"
 
@@ -413,8 +456,8 @@ private func holds(_ hay: Bytes, _ needle: Bytes) -> Bool {
         var sockets: WebSocketFactory {
             { [unowned self] url, events in
                 if url.host == "cloud.test" { return self.service.factory(url, events) }
-                self.relayDials.append(url)
-                // Nothing answers at the relay's address.
+                self.otherDials.append(url)
+                // Nothing answers anywhere else.
                 let socket = DeadSocket()
                 _ = self.scheduler.after(10) { events.onClose(1006, "") }
                 return socket
@@ -450,7 +493,7 @@ private func holds(_ hay: Bytes, _ needle: Bytes) -> Bool {
     /// A v3 code names the home, so the first session already goes through
     /// FTW Cloud: the service admits the new phone by its proof, the box
     /// pairs it inside the session, and the band says the tunnel carries.
-    @Test func aV3CodePairsAndStreamsThroughFTWCloudWithTheRelayUnreachable() async throws {
+    @Test func aV3CodePairsAndStreamsThroughFTWCloud() async throws {
         let world = World()
         world.simulated.moreCaps = [Contract.capCloudTun]
         let app = world.app()
@@ -462,7 +505,7 @@ private func holds(_ hay: Bytes, _ needle: Bytes) -> Bool {
         #expect(site.session.phase == .streaming)
         #expect(site.carrier == .tunnel)
         #expect(site.freshness(noCarrier: false).message == "Live, encrypted via FTW Cloud")
-        #expect(world.relayDials.isEmpty)
+        #expect(world.otherDials.isEmpty)
         #expect(world.service.pending.isEmpty)
         #expect(world.tunnelBox?.paired.count == 1)
         #expect(app.sites.get(try #require(site.siteId))?.cloudHome == World.home)
@@ -477,11 +520,54 @@ private func holds(_ hay: Bytes, _ needle: Bytes) -> Bool {
         await world.run(500)
         #expect(site.session.phase == .streaming)
         #expect(site.carrier == .tunnel)
-        #expect(world.relayDials.isEmpty)
+        #expect(world.otherDials.isEmpty)
         // The proof rides along while the phone holds a code; the service
         // admits a phone the roster lists by its key.
         #expect(world.service.nowBodies.count == 2)
         #expect(world.service.pending.isEmpty)
+    }
+
+    /// FTW Cloud turns the phone away with 4429: the home has as many
+    /// sessions as it allows. The band and the status line say FTW is busy,
+    /// not that something broke, through the retry too, and the box's
+    /// answer clears it.
+    @Test func aFullHomeSaysFTWIsBusy() async throws {
+        let world = World()
+        world.simulated.moreCaps = [Contract.capCloudTun]
+        let app = world.app()
+        let task = Task { await PairModel(app: app).pair(world.qr(home: World.home)) }
+        await world.run(500)
+        await task.value
+        let site = try #require(app.site)
+        let home = try #require(app.home)
+        #expect(site.session.phase == .streaming)
+        world.service.roster = try #require(world.tunnelBox?.paired)
+
+        func saysBusy(_ when: String) {
+            AppWords.$language.withValue(.en) {
+                let band = site.freshness(noCarrier: false)
+                #expect(band.tone == .busy, "\(when)")
+                #expect(band.message == "FTW is busy", "\(when)")
+                let line = StatusLine.make(StatusLine.facts(site: site, mode: home.nodes.mode, demo: false, online: true, noCarrier: false, receipt: nil))
+                #expect(line.text.hasSuffix("FTW BUSY"), "\(when)")
+            }
+        }
+
+        world.service.close(code: CloudWire.closeBusy)
+        await world.run(20)
+        #expect(site.busy)
+        saysBusy("closed")
+
+        // The tunnel redials and the box session opens again before the box
+        // has answered hello: still busy, in the same words.
+        for _ in 0..<1_000 where site.session.phase != .handshaking { await world.run(1, step: 1) }
+        #expect(site.session.phase == .handshaking)
+        #expect(site.busy)
+        saysBusy("open again")
+
+        await world.run(1_000)
+        #expect(site.session.phase == .streaming)
+        #expect(!site.busy)
     }
 
     @Test func aV2CodeNeedsANewQRBeforeAPasskeyPrompt() async {
@@ -492,10 +578,10 @@ private func holds(_ hay: Bytes, _ needle: Bytes) -> Bool {
         #expect(app.home == nil)
         #expect(world.passkeys.registrations == 0)
         #expect(world.service.dialled.isEmpty)
-        #expect(world.relayDials.isEmpty)
+        #expect(world.otherDials.isEmpty)
     }
 
-    @Test func aRefusingCloudNeverDialsTheRelay() async throws {
+    @Test func aRefusingCloudDialsNothingElse() async throws {
         let world = World()
         world.simulated.moreCaps = [Contract.capCloudTun]
         let app = world.app()
@@ -512,7 +598,7 @@ private func holds(_ hay: Bytes, _ needle: Bytes) -> Bool {
         #expect(site.session.phase != .streaming)
         #expect(!site.isLive)
         #expect(site.session.fields[Contract.FID.gridW] != nil)
-        #expect(world.relayDials.isEmpty)
+        #expect(world.otherDials.isEmpty)
         #expect(world.service.dialled.count >= 2)
     }
 
@@ -530,7 +616,7 @@ private func holds(_ hay: Bytes, _ needle: Bytes) -> Bool {
         await world.run(500)
         #expect(app.connectHelp != nil)
         #expect(world.service.dialled.count == dials)
-        #expect(world.relayDials.isEmpty)
+        #expect(world.otherDials.isEmpty)
         #expect(world.passkeys.assertions.isEmpty)
         let replacement = world.qr(home: World.home)
         app.offer(replacement)

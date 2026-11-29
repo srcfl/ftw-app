@@ -64,9 +64,10 @@ public final class URLSessionWebSocket: NSObject, WebSocketConnection {
                     self.receive()
                 case .failure:
                     // The close handshake arrives through the delegate with its
-                    // code and reason, and the relay's codes matter: 4409 and
-                    // 4410 carry the epoch. The delegate may land a moment after
-                    // this failure, so it gets that moment before a plain 1006.
+                    // code and reason, and FTW Cloud's codes matter: 4408 says
+                    // another session took over, 4429 that the home is full. The
+                    // delegate may land a moment after this failure, so it gets
+                    // that moment before a plain 1006.
                     try? await Task.sleep(nanoseconds: 250_000_000)
                     let code = task.closeCode.rawValue
                     let reason = task.closeReason.map { String(decoding: $0, as: UTF8.self) } ?? ""

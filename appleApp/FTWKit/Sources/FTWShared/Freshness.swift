@@ -39,8 +39,8 @@ public enum Freshness {
     ) -> Band {
         let reaching = !noCarrier && [.idle, .handshaking, .subscribing, .failed, .booting].contains(phase)
         let connected = carrier.connected
-        // The relay turned this phone away because the home already has as
-        // many phones watching as it serves. Not a fault, and not ours to fix.
+        // FTW Cloud turned this phone away because the home already has as
+        // many sessions as the service allows. Not a fault, and not ours to fix.
         let turnedAway = busy && !connected && reaching
 
         // A box that is starting says so for as long as it takes. Anything
@@ -67,12 +67,12 @@ public enum Freshness {
             default: message = Words.text("Encrypted via FTW Cloud · readings")
             }
         } else if connected {
-            let webrtc = carrier == .webrtc
+            // The home link: the only connected carrier left.
             switch srcState {
-            case .live: message = webrtc ? Words.text("Live at home") : Words.text("Live via encrypted relay")
-            case .never: message = webrtc ? Words.text("Home link connected · no reading yet") : Words.text("Encrypted relay connected · no reading yet")
-            case .down: message = webrtc ? Words.text("Home link connected · a device stopped responding") : Words.text("Encrypted relay connected · a device stopped responding")
-            default: message = webrtc ? Words.text("Home link connected · readings") : Words.text("Encrypted relay connected · readings")
+            case .live: message = Words.text("Live at home")
+            case .never: message = Words.text("Home link connected · no reading yet")
+            case .down: message = Words.text("Home link connected · a device stopped responding")
+            default: message = Words.text("Home link connected · readings")
             }
         } else if phase == .terminated {
             // The box is reachable; it told this phone to leave.
@@ -88,8 +88,6 @@ public enum Freshness {
                 message = Words.text("Reconnecting to your box")
             } else if phase == .subscribing {
                 message = Words.text("Waiting for live readings")
-            } else if phase == .handshaking, transport == .relay {
-                message = Words.text("Securing encrypted relay")
             } else if phase == .handshaking, transport == .tunnel {
                 message = Words.text("Securing link via FTW Cloud")
             } else if phase == .handshaking, transport == .webrtc {

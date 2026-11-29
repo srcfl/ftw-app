@@ -9,8 +9,8 @@ import WidgetKit
 /// An intent can wake the app in the background. `FTWApp.init` has then
 /// already started connecting; this waits for that stream, sends the
 /// command exactly as the car view does, and closes the session again if
-/// nobody is looking, because an open socket holds one of the four streams
-/// the relay allows a home.
+/// nobody is looking, because an open socket holds one of the sessions FTW
+/// Cloud allows a home.
 @MainActor
 final class IntentRunner: CommandRunner {
     static let log = Logger(subsystem: "energy.ftw.app", category: "intents")

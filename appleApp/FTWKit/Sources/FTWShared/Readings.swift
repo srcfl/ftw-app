@@ -14,12 +14,26 @@ public enum CarrierKind: String, Sendable, Codable {
     /// `tunnel` is the box's own session carried end to end by FTW Cloud,
     /// which cannot read it; `cloud` is the box-signed copy FTW Cloud
     /// holds and can read.
-    case webrtc, relay, tunnel, cloud, cache, none
+    case webrtc, tunnel, cloud, cache, none
+
+    /// A build from before the relay was retired may have written "relay":
+    /// that was the box's own session, which FTW Cloud's tunnel now carries.
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        if raw == "relay" {
+            self = .tunnel
+            return
+        }
+        guard let kind = CarrierKind(rawValue: raw) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "no carrier named \(raw)"))
+        }
+        self = kind
+    }
 
     /// Readings arrive now, from the box's session or FTW Cloud's copy.
     public var connected: Bool {
         switch self {
-        case .webrtc, .relay, .tunnel, .cloud: return true
+        case .webrtc, .tunnel, .cloud: return true
         case .cache, .none: return false
         }
     }

@@ -4,9 +4,9 @@ import Foundation
 public struct StoredSite: Codable, Equatable, Sendable, Identifiable {
     public var siteId: String
     public var label: String
-    /// Pinned optically. What stops the relay impersonating a box.
+    /// Pinned optically. What stops FTW Cloud impersonating a box.
     public var boxStaticKey: Data
-    /// Long-lived. The rotating relay handle is derived from it and only it.
+    /// Long-lived. The retired relay derived its rotating handle from it.
     /// Nil for a home paired before the v2 payload, which cannot be reached.
     public var rendezvousSecret: Data?
     /// Single use, spent in the first handshake. Kept until then.
@@ -14,9 +14,9 @@ public struct StoredSite: Codable, Equatable, Sendable, Identifiable {
     public var lanHint: String?
     /// A local choice on this phone, kept across restarts.
     public var cloudPaused: Bool? = nil
-    /// The home id at FTW Cloud, where the box session is reached without
-    /// the relay. From a v3 QR, or from the box at its first hello. Nil for
-    /// a box that has not linked.
+    /// The home id at FTW Cloud, where the box session is reached. From a
+    /// v3 QR, or from the box at its first hello. Nil for a box that has
+    /// not linked.
     public var cloudHome: String?
     public var addedAtMs: Double
     public var lastSeenAtMs: Double

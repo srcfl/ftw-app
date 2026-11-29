@@ -173,8 +173,8 @@ public final class CloudCarrier {
     }
 
     /// The box session woke with the app or the network: a socket that
-    /// looks open may be dead, so dial afresh, as the relay does. A dial
-    /// started within the last second is kept.
+    /// looks open may be dead, so dial afresh. A dial started within the
+    /// last second is kept.
     func redial() {
         guard !shutdown else { return }
         if status == .connecting, socket != nil, scheduler.nowMs - dialledAtMs < 1_000 { return }
@@ -372,7 +372,7 @@ public final class CloudCarrier {
         if retrying { schedule(backoff()) }
     }
 
-    /// Full jitter, as the relay carrier and the box's uplink do.
+    /// Full jitter, as the tunnel and the box's uplink do.
     private func backoff() -> Double {
         let ceiling = min(Self.backoffCapMs, Self.backoffBaseMs * pow(2, Double(attempt)))
         attempt = min(attempt + 1, 16)

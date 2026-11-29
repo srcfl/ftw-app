@@ -1,7 +1,7 @@
 import Foundation
 
 // What the iPhone and its Apple Watch say to each other over
-// WatchConnectivity. The watch cannot open the relay (TN3135: no WebSocket
+// WatchConnectivity. The watch cannot hold the box's session (TN3135: no WebSocket
 // and no Network connections for an ordinary watch app), and it holds no
 // key. So the phone sends it the same records its widgets read, and the
 // watch sends back intent. The phone runs every command over its own

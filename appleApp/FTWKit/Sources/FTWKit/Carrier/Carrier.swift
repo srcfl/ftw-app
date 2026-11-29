@@ -11,9 +11,13 @@ public enum CarrierStatus: Equatable, Sendable {
         return false
     }
 
+    /// The reason a carrier closes with when FTW Cloud turned this session
+    /// away: the home already has as many sessions as the service allows.
+    public static let busyReason = "home is full"
+
     /// A carrier refused this session because it was full.
     public var isBusy: Bool {
-        if case .closed(let reason, _) = self { return reason == "relay is busy" }
+        if case .closed(let reason, _) = self { return reason == Self.busyReason }
         return false
     }
 
@@ -57,7 +61,7 @@ extension Carrier {
 
 // MARK: - WebSockets
 
-/// The socket underneath the relay carrier, reduced to what it uses.
+/// The socket underneath FTW Cloud's session, reduced to what it uses.
 @MainActor
 public protocol WebSocketConnection: AnyObject {
     func send(_ data: Bytes)

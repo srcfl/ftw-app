@@ -66,7 +66,7 @@ import Testing
             owned: [CarEntry.Owned(id: Self.tesla, name: "Model Y", socPct: 72, source: "vehicle", socReadAtMs: t - 67 * 60_000, socEstimate: false, targetSocPct: 80, loadpointID: nil)],
             asking: []
         )
-        let record = CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: entry)
+        let record = CacheRecord(siteId: "s1", carrier: .tunnel, srcState: .live, readAtMs: t, value: entry)
         let car = WatchGlance.cars(record, plan: nil, nowMs: t, zone: .current)[0]
         #expect(car.name == "Model Y")
         #expect(car.levelText == "72\u{00A0}%")
@@ -79,7 +79,7 @@ import Testing
 
         var asked = entry
         asked.asking = [CarEntry.Asking(loadpointID: "easee", session: "s9", choices: [.init(id: Self.tesla, name: "Model Y"), .init(id: Self.zoe, name: "Zoe")])]
-        let ask = WatchGlance.asking(CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: asked))
+        let ask = WatchGlance.asking(CacheRecord(siteId: "s1", carrier: .tunnel, srcState: .live, readAtMs: t, value: asked))
         #expect(ask.map(\.loadpointID) == ["easee"])
         #expect(ask.first?.choices.map(\.name) == ["Model Y", "Zoe"])
     }
@@ -90,7 +90,7 @@ import Testing
         let t: Double = 1_791_799_200_000
         func glance(_ source: String, estimate: Bool) -> WatchGlance.Car {
             let entry = CarEntry(cars: [], owned: [CarEntry.Owned(id: Self.tesla, name: "Model Y", socPct: 75, source: source, socReadAtMs: t - 3_600_000, socEstimate: estimate, targetSocPct: nil, loadpointID: nil)], asking: [])
-            return WatchGlance.cars(CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: entry), plan: nil, nowMs: t, zone: .current)[0]
+            return WatchGlance.cars(CacheRecord(siteId: "s1", carrier: .tunnel, srcState: .live, readAtMs: t, value: entry), plan: nil, nowMs: t, zone: .current)[0]
         }
         let estimate = glance("vehicle", estimate: true)
         #expect(estimate.levelText == "≈ 75\u{00A0}%")
@@ -105,7 +105,7 @@ import Testing
     @Test func theWatchKeepsAChargerWithNoNamedCar() {
         let t: Double = 1_791_799_200_000
         let visitor = CarEntry.Car(loadpointID: "easee", pluggedIn: true, socPct: nil, socSource: "unknown", socReadAtMs: nil, powerW: 7_000, targetSocPct: nil, holding: false)
-        func record(_ entry: CarEntry) -> CacheRecord<CarEntry> { CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: entry) }
+        func record(_ entry: CarEntry) -> CacheRecord<CarEntry> { CacheRecord(siteId: "s1", carrier: .tunnel, srcState: .live, readAtMs: t, value: entry) }
         let unread = WatchGlance.cars(record(CarEntry(cars: [visitor], owned: [], asking: [])), plan: nil, nowMs: t, zone: .current)
         #expect(unread.map(\.loadpointID) == ["easee"])
         #expect(unread.first?.state.hasPrefix("Charging") == true)
@@ -128,7 +128,7 @@ import Testing
         let old = WatchGlance.asking(CacheRecord(siteId: "s1", carrier: .cache, srcState: .stale, readAtMs: t, value: entry), zone: TimeZone(identifier: "UTC")!)
         #expect(old.first?.live == false)
         #expect(old.first?.asOf.hasPrefix("AS OF") == true)
-        #expect(WatchGlance.asking(CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: entry)).first?.live == true)
+        #expect(WatchGlance.asking(CacheRecord(siteId: "s1", carrier: .tunnel, srcState: .live, readAtMs: t, value: entry)).first?.live == true)
     }
 
     /// At launch the buttons come from the row written last.

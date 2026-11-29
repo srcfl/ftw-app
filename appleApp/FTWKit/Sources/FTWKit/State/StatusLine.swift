@@ -63,7 +63,7 @@ public struct StatusLine: Equatable, Sendable {
         case cantReach
         /// The phone itself has no network.
         case offline
-        /// The relay serves as many phones as it can for this home.
+        /// FTW Cloud serves as many sessions as it allows for this home.
         case busy
         case starting(Int?)
         case ended

@@ -3,8 +3,7 @@ import FTWShared
 import Observation
 
 /// What the phone hands its Apple Watch, and how it runs what the watch
-/// asks for. The watch reaches the box only through this phone: it can
-/// open no relay and holds no key.
+/// asks for. The watch holds no session with the box and no key.
 ///
 /// The records are the ones the widgets read, built from the same models
 /// with the same dating: each says where it came from and when, so a watch
@@ -89,7 +88,7 @@ public enum WatchShare {
         switch origin {
         case .cache: return .cache
         case .cloud: return .cloud
-        case .relay: return site.carrier == .webrtc || site.carrier == .tunnel ? site.carrier : .relay
+        case .box: return site.carrier == .webrtc ? .webrtc : .tunnel
         }
     }
 

@@ -7,18 +7,17 @@ import FTWShared
 /// values, so each can be tested.
 public enum NodeLive {
     /// The foot of a node's view: how the reading reaches the phone, the
-    /// device behind it, and how often that device reads, as in "VIA RELAY
-    /// · SUNGROW · READS EVERY 1 S". The home has no device of its own: the
-    /// box calculates it. The status line under the title speaks for the
-    /// whole home; while it gives the home's age (`titleSaysAge`) the footer
-    /// does not repeat it. Otherwise a node that is not live starts with its
-    /// own: "○ AS OF 14:05 · VIA RELAY · SUNGROW", a clock time, never a
-    /// count of seconds. A switch between the relay and FTW Cloud changes the
-    /// path's word and nothing else.
+    /// device behind it, and how often that device reads, as in "ENCRYPTED
+    /// VIA FTW CLOUD · SUNGROW · READS EVERY 1 S". The home has no device of
+    /// its own: the box calculates it. The status line under the title speaks
+    /// for the whole home; while it gives the home's age (`titleSaysAge`) the
+    /// footer does not repeat it. Otherwise a node that is not live starts
+    /// with its own: "○ AS OF 14:05 · ENCRYPTED VIA FTW CLOUD · SUNGROW", a clock
+    /// time, never a count of seconds. A switch between the box's session
+    /// and FTW Cloud's copy changes the path's word and nothing else.
     public static func footer(_ node: EnergyNode, _ f: NodeFreshness, carrier: CarrierKind, periodMs: Double?, titleSaysAge: Bool, nowMs: Double, zone: TimeZone) -> String {
         let via: String
         switch carrier {
-        case .relay: via = NodeWords.text("VIA RELAY")
         case .tunnel: via = NodeWords.text("ENCRYPTED VIA FTW CLOUD")
         case .webrtc: via = NodeWords.text("VIA DIRECT LINK")
         case .cloud: via = NodeWords.text("VIA FTW CLOUD")

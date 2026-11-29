@@ -14,9 +14,9 @@ import Foundation
 ///     6+len   pad      u8[]     zeros to the bucket size
 ///
 /// The padding is a privacy control. A 1 Hz power stream whose frame length
-/// varied with what happened in the house would hand the relay operator the
-/// household's load pattern through perfect encryption, so lane 0 frames are
-/// always exactly one bucket and never fragment.
+/// varied with what happened in the house would hand the service's operator
+/// the household's load pattern through perfect encryption, so lane 0 frames
+/// are always exactly one bucket and never fragment.
 public enum Frame {
     public static let version: UInt8 = 1
     public static let headerBytes = 6

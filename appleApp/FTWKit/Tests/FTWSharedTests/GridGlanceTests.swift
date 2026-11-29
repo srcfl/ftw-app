@@ -39,7 +39,7 @@ import AppKit
     }
 
     func read(_ e: GridTodayEntry, readAtMs: Double) -> CacheRead<GridTodayEntry> {
-        CacheRead(record: CacheRecord(siteId: "home", carrier: .relay, srcState: .live, readAtMs: readAtMs, value: e), origin: .app)
+        CacheRead(record: CacheRecord(siteId: "home", carrier: .tunnel, srcState: .live, readAtMs: readAtMs, value: e), origin: .app)
     }
 
     func moment(_ e: GridTodayEntry, readAtMs: Double? = nil, at t: Double? = nil, _ language: GridLanguage) -> GridGlance.Moment {
@@ -315,7 +315,7 @@ import AppKit
     @Test func theSnapshotComesBackAsItWasWrittenAndAsTheCache() throws {
         let files = AppGroupFiles(directory: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-grid-\(UUID().uuidString)"))
         let e = entry(costMinor: nil, coverage: 0.4)
-        try files.write(CacheRecord(siteId: "home", carrier: .relay, srcState: .lagging, readAtMs: at(13, 16, 55), value: e))
+        try files.write(CacheRecord(siteId: "home", carrier: .tunnel, srcState: .lagging, readAtMs: at(13, 16, 55), value: e))
         #expect(try FileManager.default.contentsOfDirectory(atPath: files.directory.path) == ["grid-today-home"])
         let reader = CacheReader(sources: [files])
         #expect(reader.latestSiteID(GridTodayEntry.self) == "home")
@@ -324,7 +324,7 @@ import AppKit
         // The hole and the missing cost survive the trip as holes.
         #expect(back.value.quarters[40].importW == nil)
         #expect(back.value.costMinor == nil)
-        #expect(back.record.carrier == .relay)
+        #expect(back.record.carrier == .tunnel)
         #expect(back.carrier == .cache)
         #expect(back.srcState == .lagging)
         #expect(back.record.readAtMs == at(13, 16, 55))

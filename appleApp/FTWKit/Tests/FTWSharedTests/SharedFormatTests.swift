@@ -58,31 +58,32 @@ import Testing
         #expect(healing.wait == "7s")
         #expect(healing.age == "1 min ago")
         // Live only for live readings.
-        let quiet = band(.relay, .stale, age: 5_000, .streaming)
-        #expect(quiet.message == "Encrypted relay connected · readings")
+        let quiet = band(.tunnel, .stale, age: 5_000, .streaming)
+        #expect(quiet.message == "Encrypted via FTW Cloud · readings")
         #expect(quiet.tone == .stale)
         #expect(!quiet.message.lowercased().contains("live"))
-        #expect(band(.relay, .live, age: 0, .streaming).message == "Live via encrypted relay")
-        #expect(band(.relay, .live, age: 0, .streaming).age == nil)
+        #expect(band(.tunnel, .live, age: 0, .streaming).message == "Live, encrypted via FTW Cloud")
+        #expect(band(.tunnel, .live, age: 0, .streaming).age == nil)
+        #expect(band(.webrtc, .live, age: 0, .streaming).message == "Live at home")
         // A starting box shows its own progress.
-        let booting = band(.none, transport: .relay, .stale, age: 5_000, .booting, boot: 40)
+        let booting = band(.none, transport: .tunnel, .stale, age: 5_000, .booting, boot: 40)
         #expect(booting.message == "Your box is starting")
         #expect(booting.wait == "40%")
         // After a restart the box cannot place the reading: a dash, never a guess.
-        #expect(band(.cache, transport: .relay, .stale, age: nil, .handshaking).age == "—")
-        #expect(band(.cache, transport: .relay, .stale, age: nil, .handshaking).message == "Securing encrypted relay")
+        #expect(band(.cache, transport: .tunnel, .stale, age: nil, .handshaking).age == "—")
+        #expect(band(.cache, transport: .tunnel, .stale, age: nil, .handshaking).message == "Securing link via FTW Cloud")
     }
 
-    /// A relay that turned this phone away is busy, not broken, and has no
-    /// countdown: waiting longer does not help.
-    @Test func aFullRelayIsBusy() {
-        let busy = Freshness.band(carrier: .none, transport: .relay, srcState: .stale, ageMs: 60_000, phase: .failed, waitMs: 9_000, bootPct: nil, noCarrier: false, busy: true)
+    /// FTW Cloud turned this phone away: the home is full. That is busy, not
+    /// broken, and has no countdown: waiting longer does not help.
+    @Test func aFullHomeIsBusy() {
+        let busy = Freshness.band(carrier: .none, transport: .tunnel, srcState: .stale, ageMs: 60_000, phase: .failed, waitMs: 9_000, bootPct: nil, noCarrier: false, busy: true)
         #expect(busy.tone == .busy)
         #expect(busy.message == "FTW is busy")
         #expect(busy.wait == nil)
         #expect(busy.age == "1 min ago")
         // Once a carrier streams again, busy no longer applies.
-        let live = Freshness.band(carrier: .relay, transport: .relay, srcState: .live, ageMs: 0, phase: .streaming, waitMs: 0, bootPct: nil, noCarrier: false, busy: true)
+        let live = Freshness.band(carrier: .tunnel, transport: .tunnel, srcState: .live, ageMs: 0, phase: .streaming, waitMs: 0, bootPct: nil, noCarrier: false, busy: true)
         #expect(live.tone == .live)
     }
 

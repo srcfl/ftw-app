@@ -13,8 +13,8 @@ import XCTest
 /// The simulator must trust the rig's CA (`simctl keychain add-root-cert`),
 /// have Face ID enrolled, and be told to match while the test waits for it
 /// (`notifyutil -p com.apple.BiometricKit_Sim.pearl.match`): the rig's
-/// script does both. The box's pairing code names no home yet, so the
-/// first session goes through the relay, as a newly paired phone's does.
+/// script does both. The first session goes through the local FTW Cloud's
+/// tunnel, as a newly paired phone's does.
 final class AccessE2E: XCTestCase {
     @MainActor
     func testApproveThenRemove() throws {

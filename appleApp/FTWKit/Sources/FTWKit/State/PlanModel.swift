@@ -104,7 +104,7 @@ public final class PlanModel {
 
     private func take(_ p: Plan) {
         let previous = plan
-        if let next = Stamped.taking(Stamped(p, asOfMs: site.nowMs, origin: .relay), over: stamped) { stamped = next }
+        if let next = Stamped.taking(Stamped(p, asOfMs: site.nowMs, origin: .box), over: stamped) { stamped = next }
         guard let previous, p.rev != previous.rev else { return }
         // The plan a change of the person's own brought is set beside the
         // one before it. Plans that follow within a couple of minutes are
@@ -175,7 +175,7 @@ public final class PlanModel {
 
     func loadForecast() async throws {
         let wire = try await site.callBox(.get, "/api/mpc/plan")
-        let next = Stamped(Self.forecast(wire?["plan"]?["actions"]?.array ?? []), asOfMs: site.nowMs, origin: .relay)
+        let next = Stamped(Self.forecast(wire?["plan"]?["actions"]?.array ?? []), asOfMs: site.nowMs, origin: .box)
         let worth = Self.saving(wire?["plan"])
         if worth != saving { saving = worth }
         if let taken = Stamped.taking(next, over: forecastStamp) { forecastStamp = taken }

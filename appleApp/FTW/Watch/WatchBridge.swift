@@ -8,7 +8,7 @@ import WatchConnectivity
 /// The iPhone's side of the Apple Watch.
 ///
 /// watchOS gives an ordinary app no WebSocket and no Network connection
-/// (TN3135), so the watch can neither reach the relay nor hold a key. This
+/// (TN3135), so the watch can hold neither the box's session nor a key. This
 /// phone does both for it:
 ///
 /// - After each write of the widgets' cache it hands the watch the same

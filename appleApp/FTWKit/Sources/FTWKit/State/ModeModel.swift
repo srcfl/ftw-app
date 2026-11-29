@@ -159,7 +159,7 @@ public final class ModeModel {
             throw error
         }
         prefsMissing = false
-        let next = Stamped(Self.prefs(wire), asOfMs: site.scheduler.nowMs, origin: .relay)
+        let next = Stamped(Self.prefs(wire), asOfMs: site.scheduler.nowMs, origin: .box)
         if let taken = Stamped.taking(next, over: prefsStamp) { prefsStamp = taken }
         prefsReadAtMs = site.scheduler.nowMs
     }

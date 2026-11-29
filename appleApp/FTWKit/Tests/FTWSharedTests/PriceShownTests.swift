@@ -48,7 +48,7 @@ import Testing
     // MARK: The widget shows what the app shows
 
     func read(_ prices: Prices) -> CacheRead<PriceEntry> {
-        let record = CacheRecord(siteId: "home", carrier: .relay, srcState: .live, readAtMs: 1_000, value: PriceEntry(fromMs: 0, prices: prices))
+        let record = CacheRecord(siteId: "home", carrier: .tunnel, srcState: .live, readAtMs: 1_000, value: PriceEntry(fromMs: 0, prices: prices))
         return CacheRead(record: record, origin: .app)
     }
 

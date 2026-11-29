@@ -63,9 +63,9 @@ final class FakeTokens: Sendable {
         await w.run(30)
         #expect(w.service.registrations.last == [4, 5, 6])
 
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: nil)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: nil)
         await w.run(30)
         #expect(w.tokens.installed == nil)
     }
@@ -77,9 +77,9 @@ final class FakeTokens: Sendable {
         let w = try CloudSite(noClock: true)
         w.open()
         w.connectCloud()
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: w.identity)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: w.identity)
         await w.run(60)
         let keys = CloudKeys(directory: w.shared.directory)
         let row = try #require(keys.read(home: w.identity.home))
@@ -92,7 +92,7 @@ final class FakeTokens: Sendable {
         #expect(offset.boot == w.identity.boot)
         #expect(offset.offsetMs == w.box.start)
 
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: nil)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: nil)
         await w.run(30)
         #expect(keys.read(home: w.identity.home) == nil)
     }
@@ -104,9 +104,9 @@ final class FakeTokens: Sendable {
         w.site.pushTokens = w.tokens.source
         w.site.start()
         w.connectCloud()
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: w.identity)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: w.identity)
         await w.run(60)
         #expect(CloudKeys(directory: w.shared.directory).read(home: w.identity.home) == nil)
         #expect(w.tokens.installed == nil)

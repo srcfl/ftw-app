@@ -47,8 +47,12 @@ public struct SessionState: Sendable {
     public var terminated: TerminateReason?
     /// The box says this app is too old for everything.
     public var needsUpdate = false
-    /// The relay turned this phone away: the home already has as many
-    /// phones watching as it serves. Someone else is looking; nothing broke.
+    /// FTW Cloud turned this phone away: the home already has as many
+    /// sessions as the service allows. Someone else is looking; nothing broke.
+    /// Set from the reason a carrier closed with. It holds while the carrier
+    /// opens again, because the tunnel opens the moment it redials, before
+    /// the service has taken the session. The box's `hello_ok`, or a new
+    /// carrier, clears it.
     public var busy = false
     /// The last delta could not carry every changed field. Not a fault.
     public var truncated = false
@@ -112,15 +116,15 @@ public enum ReadOrder: Int, Sendable, Comparable {
 public final class Session {
     public static let apiTimeoutMs: Double = 20_000
     public static let priceTimeoutMs: Double = 8_000
-    /// History over a relay can be dozens of bulk frames; this is the wait
-    /// between two of them, not for the whole answer.
+    /// History through FTW Cloud can be dozens of bulk frames; this is the
+    /// wait between two of them, not for the whole answer.
     public static let historyTimeoutMs: Double = 20_000
     /// A plan is one bulk message.
     public static let planTimeoutMs: Double = 8_000
     /// A box that is starting refuses a subscription and does not announce
     /// when it is ready, so the session asks again on its own.
     public static let bootRetryMs: Double = 5_000
-    /// Two minutes of box uptime: survives a slow relay, and a command queued
+    /// Two minutes of box uptime: survives a slow path, and a command queued
     /// in a tunnel is refused rather than acted on as though new.
     public static let cmdValidForMs: Double = 120_000
     public static let cmdAckTimeoutMs: Double = 5_000
@@ -244,6 +248,7 @@ public final class Session {
         var s = state
         s.phase = .idle
         s.carrier = .none
+        s.busy = false
         state = s
         carrier = next
         next.setHandlers(
@@ -531,10 +536,11 @@ public final class Session {
     private func onCarrierStatus(_ status: CarrierStatus, kind: CarrierKind) {
         switch status {
         case .open:
+            // Busy stays until the box answers: an open carrier proves only
+            // that it dialled again.
             var s = state
             s.phase = .handshaking
             s.carrier = kind
-            s.busy = false
             state = s
             sendHello()
         case .closed:
@@ -650,6 +656,7 @@ public final class Session {
         // before roles that sends no list at all.
         s.scopes = Set(b.scopes ?? Contract.roleScopes[b.role ?? Contract.roleOwner] ?? [])
         s.heardFromBox = true
+        s.busy = false
         s.modes = b.modes
         s.box = b.box
         s.cloud = b.cloud
@@ -666,7 +673,7 @@ public final class Session {
         s.phase = .subscribing
         state = s
         if b.subscribed {
-            // Visibility can change while hello crosses the relay; send only
+            // Visibility can change while hello is on its way; send only
             // if the ask has moved since then.
             if helloSub != subscription { sendSub() }
             return

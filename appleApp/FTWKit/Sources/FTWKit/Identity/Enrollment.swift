@@ -20,7 +20,8 @@ public struct Enrollment: Equatable, Sendable {
     public var pairingCode: Bytes
     /// Where the box believes it can be reached on the LAN. May be empty.
     public var lanHint: String
-    /// The long-lived secret the rotating relay handle is derived from.
+    /// The long-lived secret the retired relay derived its rotating handle
+    /// from. The QR still carries it.
     public var rendezvousSecret: Bytes
     /// The home id at FTW Cloud. Nil from a v2 code.
     public var home: String?
