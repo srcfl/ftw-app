@@ -130,22 +130,25 @@ public struct PeakRow: Equatable, Sendable {
 }
 
 public enum PeakRows {
-    /// The row for `span`, or nil when the box serves no peaks. Today has
-    /// no bars: its words and the month's fee say it.
-    public static func make(span: HistorySpan, period: HistoryPeriod?, nowMs: Double, calendar: Calendar, peaks: (MonthKey) -> MonthPeaks?) -> PeakRow {
+    /// The row for `span`, or nil when the box serves no peaks. A day has
+    /// no bars: its words and its month's fee say it. `day` names the day
+    /// Day shows; nil is today.
+    public static func make(span: HistorySpan, period: HistoryPeriod?, day: String? = nil, nowMs: Double, calendar: Calendar, peaks: (MonthKey) -> MonthPeaks?) -> PeakRow {
         let today = Savings.dayName(nowMs, calendar: calendar)
         let current = MonthKey.of(nowMs, calendar: calendar)
         guard let period, span != .today else {
-            guard let p = peaks(current) else { return waiting() }
+            let shown = day ?? today
+            let month = MonthKey(String(shown.prefix(7))) ?? current
+            guard let p = peaks(month) else { return waiting() }
             let line: String
-            if let d = p.day(today), let kw = d.kw {
+            if let d = p.day(shown), let kw = d.kw {
                 line = NodeWords.format("Highest hour %@ · %@", kwText(kw), hours(d, calendar: calendar))
-            } else if p.day(today)?.counted == false {
-                line = NodeWords.text("Not counted today")
+            } else if p.day(shown)?.counted == false {
+                line = NodeWords.text(shown == today ? "Not counted today" : "Not counted that day")
             } else {
-                line = NodeWords.text("No whole hour yet")
+                line = NodeWords.text(shown == today ? "No whole hour yet" : "Nothing recorded")
             }
-            return PeakRow(line: line, known: true, bars: [], topKW: 1, basisKW: nil, fee: fee(p, open: true, now: current, calendar: calendar))
+            return PeakRow(line: line, known: true, bars: [], topKW: 1, basisKW: nil, fee: fee(p, open: month == current, now: current, calendar: calendar))
         }
         if period.isYear { return year(period, now: current, calendar: calendar, peaks: peaks) }
 
@@ -344,12 +347,13 @@ public final class PeakModel {
     /// no peaks.
     public func row(nowMs: Double) -> PeakRow? {
         guard !unsupported else { return nil }
-        return PeakRows.make(span: periods.span, period: periods.period(nowMs: nowMs), nowMs: nowMs, calendar: periods.calendar) { self.months[$0.description]?.value }
+        let day = periods.span == .today && periods.dayBack > 0 ? periods.shownDay.key : nil
+        return PeakRows.make(span: periods.span, period: periods.period(nowMs: nowMs), day: day, nowMs: nowMs, calendar: periods.calendar) { self.months[$0.description]?.value }
     }
 
-    /// The months History shows: this one under Today, else the period's.
+    /// The months History shows: the day's under Day, else the period's.
     private func needed() -> [MonthKey] {
-        guard let p = periods.period(nowMs: site.nowMs) else { return [periods.currentMonth] }
+        guard let p = periods.period(nowMs: site.nowMs) else { return [MonthKey.of(periods.shownDay.startMs, calendar: periods.calendar)] }
         return p.months
     }
 

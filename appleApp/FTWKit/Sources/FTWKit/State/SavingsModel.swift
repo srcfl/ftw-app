@@ -37,6 +37,9 @@ public final class SavingsModel: Activatable {
         case week
         case month(MonthKey)
         case year(Int)
+        /// The months that hold a day or a week before today, and the
+        /// week before it, first to last.
+        case months(MonthKey, MonthKey)
     }
 
     @ObservationIgnored private unowned let site: SiteModel
@@ -117,6 +120,7 @@ public final class SavingsModel: Activatable {
         case .none, .week: return []
         case .month(let m): return m == current ? [m.adding(-1)] : [m, m.adding(-1)]
         case .year(let y): return (1...(y == current.year ? current.month : 12)).map { MonthKey(year: y, month: $0) }
+        case .months(let first, let last): return stride(from: 0, through: max(0, (last.year - first.year) * 12 + last.month - first.month), by: 1).map { first.adding($0) }
         }
     }
 

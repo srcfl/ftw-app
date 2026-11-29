@@ -2,15 +2,18 @@ import FTWKit
 import SwiftUI
 
 /// History, the third tab: what the home did, as the box recorded it. A
-/// header picks Today, the last seven days, a calendar month (HannesB,
-/// 21 Nov 2026; Fredrik chose these three first) or a calendar year
-/// (Fredrik, 29 Nov 2026). What it saved first, as the savings view's hero,
+/// header picks a day, seven days, a calendar month (HannesB, 21 Nov 2026;
+/// Fredrik chose these three first) or a calendar year (Fredrik, 29 Nov
+/// 2026), each the newest first and stepped back with the header's arrows
+/// (HannesB, 29 Nov 2026). What it saved first, as the savings view's hero,
 /// with the period before it beside; then a row per node with the period's
 /// energy in its own words, each a door into that node's day, and under
-/// the grid the hour it drew most. Today draws the day's line from the
-/// five-minute tiles the node views draw; Week and Month a bar per day from
-/// the box's daily ledger, Year a bar per month. Dated, never live: the
-/// foot says where the figures end. Nothing here asks the box on a timer.
+/// the grid the hour it drew most. A day draws its line from the box's
+/// tiles; Week and Month a bar per day from the box's daily ledger, Year a
+/// bar per month. Never live, and dated only once the figures are old.
+/// Every span keeps one height, so nothing moves under the finger when a
+/// span or a step changes what is told. Nothing here asks the box on a
+/// timer.
 struct HistoryTabView: View {
     let home: HomeModels
     let zoom: Namespace.ID
@@ -41,7 +44,11 @@ struct HistoryTabView: View {
                 HistorySavings(home: home, zoom: zoom)
                     .padding(.bottom, 20)
                 PeriodHeader(periods: periods, nowMs: home.site.minuteMs)
-                if periods.span == .today {
+                if periods.span == .today, periods.dayBack > 0 {
+                    PastDayRows(home: home, zoom: zoom)
+                    Foot(text: home.nodes.pastDay.problem)
+                        .padding(.top, 10)
+                } else if periods.span == .today {
                     DayRows(home: home, zoom: zoom)
                     DayFoot(history: home.nodes.history, minuteMs: home.site.minuteMs)
                         .padding(.top, 10)
@@ -68,8 +75,10 @@ struct HistoryTabView: View {
             }
             home.nodes.history.activate()
             home.savings.activate()
+            // The savings' currency.
             home.prices.activate()
             periods.activate()
+            home.nodes.pastDay.activate()
             home.nodes.peaks.activate()
             visible = true
             LaunchClock.mark("first content")
@@ -79,6 +88,7 @@ struct HistoryTabView: View {
             home.savings.deactivate()
             home.prices.deactivate()
             periods.deactivate()
+            home.nodes.pastDay.deactivate()
             home.nodes.peaks.deactivate()
             visible = false
         }
@@ -87,6 +97,7 @@ struct HistoryTabView: View {
         // the chargers can arrive after the tab appears.
         .onChange(of: visible && hasCharger, initial: true) { _, want in
             periods.withCar = hasCharger
+            home.nodes.pastDay.withCar = hasCharger
             guard want != carAsked else { return }
             carAsked = want
             if want { home.nodes.carEnergy.activate() } else { home.nodes.carEnergy.deactivate() }
@@ -97,22 +108,37 @@ struct HistoryTabView: View {
             monthAsked = want
             if want { home.savings.activate(month: true) } else { home.savings.deactivate(month: true) }
         }
-        // The savings the period is held against, and a month or a year
-        // by name.
-        .onChange(of: Self.need(periods), initial: true) { _, need in home.savings.history = need }
+        // The savings the period is held against, and a day, a week, a
+        // month or a year by name.
+        .onChange(of: Self.need(periods, nowMs: home.site.minuteMs), initial: true) { _, need in home.savings.history = need }
+        // A day before today, read from the box.
+        .onChange(of: Self.pastDay(periods, nowMs: home.site.minuteMs), initial: true) { _, day in home.nodes.pastDay.day = day }
     }
 
-    static func need(_ periods: PeriodEnergyModel) -> SavingsModel.HistoryNeed? {
+    static func need(_ periods: PeriodEnergyModel, nowMs: Double) -> SavingsModel.HistoryNeed? {
+        let calendar = periods.calendar
         switch periods.span {
-        case .today: return nil
-        case .week: return .week
+        case .today:
+            guard let day = pastDay(periods, nowMs: nowMs) else { return nil }
+            let m = MonthKey.of(day.startMs, calendar: calendar)
+            return .months(m, m)
+        case .week:
+            guard periods.weekBack > 0, let p = periods.period(nowMs: nowMs), let first = p.days.first, let last = p.days.last else { return .week }
+            // The seven days before it too, to hold the week against.
+            return .months(MonthKey.of(first.startMs - 7 * 86_400_000, calendar: calendar), MonthKey.of(last.startMs, calendar: calendar))
         case .month: return .month(periods.shownMonth)
         case .year: return .year(periods.shownYear)
         }
     }
+
+    /// The day Day shows when it is not today.
+    static func pastDay(_ periods: PeriodEnergyModel, nowMs: Double) -> PeriodDay? {
+        periods.span == .today && periods.dayBack > 0 ? periods.day(nowMs: nowMs) : nil
+    }
 }
 
-/// Today · Week · Month, in the thumb's reach over everything it changes.
+/// Day · Week · Month · Year, in the thumb's reach over everything it
+/// changes.
 private struct SpanPicker: View {
     let periods: PeriodEnergyModel
 
@@ -125,32 +151,42 @@ private struct SpanPicker: View {
     }
 }
 
-/// Over the rows: what they tell. "TODAY", "15–21 NOV · SO FAR", or the
-/// month with the arrows that step it, as a calendar's month header does:
-/// back no further than the box serves, on no further than this month. One
-/// height for all three, so the rows never move when the span does.
+/// Over the rows: what they tell, "TODAY", "TUE 25 NOV", "15–21 NOV · SO
+/// FAR" or "OCTOBER", with the arrows that step it, as a calendar's header
+/// does: back no further than the box serves, on no further than today.
+/// One height for every span, so the rows never move when the span does.
 private struct PeriodHeader: View {
     let periods: PeriodEnergyModel
     let nowMs: Double
 
     var body: some View {
-        let title = periods.period(nowMs: nowMs)?.title(nowMs: nowMs, calendar: periods.calendar) ?? L("Today")
+        let title = periods.span == .today
+            ? PeriodEnergyModel.dayTitle(back: periods.dayBack, nowMs: nowMs, calendar: periods.calendar)
+            : periods.period(nowMs: nowMs)?.title(nowMs: nowMs, calendar: periods.calendar) ?? ""
+        let steps = periods.steps
+        let words = Self.words(periods.span)
         HStack(spacing: 0) {
             Kicker(title)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .contentTransition(.numericText())
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            if periods.span == .month || periods.span == .year {
-                let steps = periods.steps
-                let year = periods.span == .year
-                StepButton(symbol: "chevron.left", label: L(year ? "Previous year" : "Previous month"), enabled: steps.back) { periods.step(-1) }
-                    .accessibilityIdentifier(year ? "history.year.back" : "history.month.back")
-                StepButton(symbol: "chevron.right", label: L(year ? "Next year" : "Next month"), enabled: steps.forward) { periods.step(1) }
-                    .accessibilityIdentifier(year ? "history.year.forward" : "history.month.forward")
-            }
+            StepButton(symbol: "chevron.left", label: L(words.back), enabled: steps.back) { periods.step(-1) }
+                .accessibilityIdentifier("history.\(words.id).back")
+            StepButton(symbol: "chevron.right", label: L(words.on), enabled: steps.forward) { periods.step(1) }
+                .accessibilityIdentifier("history.\(words.id).forward")
         }
         .frame(minHeight: 36)
+    }
+
+    static func words(_ span: HistorySpan) -> (back: String, on: String, id: String) {
+        switch span {
+        case .today: return ("Previous day", "Next day", "day")
+        case .week: return ("Previous week", "Next week", "week")
+        case .month: return ("Previous month", "Next month", "month")
+        case .year: return ("Previous year", "Next year", "year")
+        }
     }
 }
 
@@ -176,8 +212,9 @@ private struct StepButton: View {
 }
 
 /// "18,40 kr", "Saved yesterday", into the savings view. A day's saving
-/// is said once the day is over; Week says the last seven days and Month
-/// the month so far, as the savings view does.
+/// is said once the day is over, so today says yesterday's; a day before
+/// today its own. Week says the seven days shown and Month the month, as
+/// the savings view does.
 private struct HistorySavings: View {
     let home: HomeModels
     let zoom: Namespace.ID
@@ -187,8 +224,10 @@ private struct HistorySavings: View {
     var body: some View {
         let periods = home.nodes.periods
         let savings = home.savings
+        let now = home.site.minuteMs
+        let pastWeek = periods.span == .week && periods.weekBack > 0 ? periods.period(nowMs: now) : nil
         let glance = SavingsGlance.history(periods.span, month: periods.shownMonth, current: periods.currentMonth, year: periods.shownYear,
-                                           week: savings.week, monthSoFar: savings.month, months: savings.months, fortnight: savings.fortnight,
+                                           day: HistoryTabView.pastDay(periods, nowMs: now), pastWeek: pastWeek, week: savings.week, monthSoFar: savings.month, months: savings.months, fortnight: savings.fortnight,
                                            monthsUnread: savings.monthsUnread, problem: savings.problem, nowMs: home.site.minuteMs, currency: home.prices.currency)
         let r = glance.reading
         NavigationLink(value: HomeRoute.savings) {
@@ -222,8 +261,8 @@ private struct HistorySavings: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .padding(.top, 2)
-                    // `AS OF 14:32`, or saved on this phone: the figure is
-                    // the box's last word, dated.
+                    // `AS OF 14:32`, or saved on this phone, once the
+                    // figure is old; kept as a line when it is not.
                     Text(glance.footer.isEmpty ? " " : glance.footer)
                         .font(Theme.mono())
                         .tracking(0.5)
@@ -291,17 +330,8 @@ private struct DayRows: View {
             DayList(nodes: Self.order.filter { nodes.contains($0) }, home: home, zoom: zoom)
                 .equatable()
         } else {
-            // A box that keeps no history can still serve prices: the
-            // market's day is not the home's record.
-            VStack(alignment: .leading, spacing: 0) {
-                Hint(L("Your box keeps no history."))
-                    .padding(.vertical, 12)
-                if home.prices.available {
-                    Divider().overlay(Theme.line).padding(.leading, DayRow.indent)
-                    PriceDayLink(home: home, zoom: zoom)
-                    DayAxis().padding(.leading, DayRow.indent)
-                }
-            }
+            Hint(L("Your box keeps no history."))
+                .padding(.vertical, 12)
         }
     }
 }
@@ -328,12 +358,6 @@ private struct DayList: View, Equatable {
                 .matchedTransitionSource(id: HomeRoute.day(node), in: zoom)
                 .accessibilityIdentifier("history.node.\(node.rawValue)")
                 if node == .grid { PeakLink(home: home, zoom: zoom) }
-            }
-            // What the day cost, last: the nodes tell what the home did,
-            // the price what it did it at.
-            if home.prices.available {
-                Divider().overlay(Theme.line).padding(.leading, DayRow.indent)
-                PriceDayLink(home: home, zoom: zoom)
             }
             DayAxis()
                 .padding(.leading, DayRow.indent)
@@ -401,6 +425,9 @@ private struct DayRow: View, Equatable {
     }
 
     let day: Day
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.day == b.day }
 
     /// From the row's edge to its words and its strip, so every strip
     /// starts at the same x and the five read as one day.
@@ -416,11 +443,22 @@ private struct DayRow: View, Equatable {
                 .dynamicTypeSize(...DynamicTypeSize.large)
                 .frame(width: Self.indent - 12, height: 24)
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline) {
+                // What is missing sits beside the name, so a row keeps one
+                // height whether or not the period lacks days (HannesB,
+                // 29 Nov 2026: the rows jumped on a month with no record).
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(day.node.title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.ink)
-                    Spacer(minLength: 8)
+                        .layoutPriority(1)
+                    Spacer(minLength: 0)
+                    if let note = day.note {
+                        Text(note)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.ink3)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.ink3)
@@ -429,14 +467,10 @@ private struct DayRow: View, Equatable {
                     .font(.subheadline)
                     .foregroundStyle(Theme.ink2)
                     .monospacedDigit()
-                    .lineLimit(2)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .minimumScaleFactor(0.8)
                     .redacted(reason: day.known ? [] : .placeholder)
                     .contentTransition(.numericText())
-                if let note = day.note {
-                    Text(note)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.ink3)
-                }
                 DaySpark(node: day.node, spark: day.spark, elapsed: day.elapsed)
                     .frame(height: 30)
                     .padding(.top, 4)
@@ -607,6 +641,71 @@ extension DaySpark {
     }
 }
 
+/// Day on a day before today: the same rows as today's from the box's
+/// tiles for that day, drawn midnight to midnight with no mark for now,
+/// and the grid's highest hour that day. Each row opens its node on today,
+/// as a week's does.
+private struct PastDayRows: View {
+    let home: HomeModels
+    let zoom: Namespace.ID
+
+    var body: some View {
+        let site = home.site
+        let nodes = NowFlow.nodes(fields: site.session.fields, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
+        let past = home.nodes.pastDay
+        VStack(spacing: 0) {
+            ForEach(Array(DayRows.order.filter { nodes.contains($0) }.enumerated()), id: \.element) { i, node in
+                if i > 0 { Divider().overlay(Theme.line).padding(.leading, DayRow.indent) }
+                NavigationLink(value: HomeRoute.day(node)) {
+                    DayRow(day: Self.day(node, past: past))
+                        .equatable()
+                }
+                .buttonStyle(.plain)
+                .matchedTransitionSource(id: HomeRoute.day(node), in: zoom)
+                .accessibilityIdentifier("history.node.\(node.rawValue)")
+                if node == .grid { PeakLink(home: home, zoom: zoom) }
+            }
+            DayAxis()
+                .padding(.leading, DayRow.indent)
+        }
+    }
+
+    /// One row's values. Until the box has answered for the day the row
+    /// holds its shape; a node the box recorded nothing for says so.
+    @MainActor
+    static func day(_ node: EnergyNode, past: PastDayModel) -> DayRow.Day {
+        guard let d = past.day else { return .waiting(node) }
+        func told(_ line: String, _ note: String?, _ spark: DayRow.Spark) -> DayRow.Day {
+            DayRow.Day(node: node, line: line, note: note, known: true, spark: spark, elapsed: 1, period: true)
+        }
+        let unknown = past.problem.map { told($0, nil, .none) } ?? .waiting(node)
+        if node == .car {
+            guard let hours = past.shown?.car, let wh = past.carWh() else { return unknown }
+            let bars = hours.filter { $0.startMs + $0.lenMs > d.startMs && $0.startMs < d.endMs }
+                .map { DayRow.Bar(at: ($0.startMs - d.startMs) / d.lengthMs, width: $0.lenMs / d.lengthMs, wh: $0.wh) }
+            return told(DayWords.car(wh: wh), nil, .bars(bars))
+        }
+        guard let e = past.energy(node) else { return unknown }
+        let samples = past.samples(node)
+        guard samples.contains(where: { $0.watts != nil }) else { return told(L("Nothing recorded"), nil, .none) }
+        let line = samples.map { s in s.watts.map { DayRow.Point(at: (s.startMs - d.startMs) / d.lengthMs, w: $0) } }
+        return told(DayWords.line(node, e), DayWords.missing(e), .line(line))
+    }
+}
+
+/// A mono line under the rows, or a blank one kept so the page never moves.
+private struct Foot: View {
+    let text: String?
+
+    var body: some View {
+        Text(text ?? " ")
+            .font(Theme.mono())
+            .tracking(0.5)
+            .foregroundStyle(Theme.ink3)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
 /// Week's and Month's rows: one per node, in Today's order, from the box's
 /// daily ledger. Reads the model and the minute; each row is a value.
 private struct PeriodRowsView: View {
@@ -693,178 +792,6 @@ private struct PeriodFoot: View {
     }
 }
 
-/// History's price row and the door it opens: the price screen on this
-/// same day. Reads the minute and the prices, and hands the row a value,
-/// so a reading redraws nothing here.
-private struct PriceDayLink: View {
-    let home: HomeModels
-    let zoom: Namespace.ID
-
-    var body: some View {
-        let clock = ZoneClock.of(.current)
-        let today = TimelineWindow.today(nowMs: home.site.minuteMs, clock: clock)
-        let prices = home.prices
-        // Today's prices are in the window Now already asked for; the days
-        // behind are the price screen's own read.
-        let shown = prices.window == nil
-            ? PriceDayRow.Shown.waiting(currency: prices.currency)
-            : PriceDayRow.Shown(
-                day: prices.day(fromMs: today.fromMs, toMs: today.toMs, clock: clock),
-                elapsed: min(1, max(0, (home.site.minuteMs - today.fromMs) / today.spanMs))
-            )
-        NavigationLink(value: HomeRoute.price(today.fromMs)) {
-            PriceDayRow(shown: shown)
-                .equatable()
-        }
-        .buttonStyle(.plain)
-        .matchedTransitionSource(id: HomeRoute.price(today.fromMs), in: zoom)
-        .accessibilityIdentifier("history.price")
-    }
-}
-
-/// What power cost today, in the nodes' own shape and on their axis: the
-/// price tag in ink, the day's average and its cheapest slot in words, and
-/// the day drawn midnight to midnight as bars by level.
-///
-/// The figure is the total, what the household pays, as every other price
-/// in the app is; the price screen this row opens says what the total
-/// holds. A slot the box has no price for draws nothing and is said in
-/// words, never drawn as nothing to pay.
-private struct PriceDayRow: View, Equatable {
-    struct Shown: Equatable {
-        var line: String
-        var note: String?
-        var bars: [PriceDay.Bar]
-        /// The box said; false holds the row's shape before it does.
-        var known: Bool
-        /// How far the day has got, 0 to 1.
-        var elapsed: Double
-
-        init(day: PriceDay, elapsed: Double) {
-            line = day.line
-            note = day.note
-            bars = day.bars
-            known = true
-            self.elapsed = elapsed
-        }
-
-        init(line: String, note: String?, bars: [PriceDay.Bar], known: Bool, elapsed: Double) {
-            self.line = line
-            self.note = note
-            self.bars = bars
-            self.known = known
-            self.elapsed = elapsed
-        }
-
-        /// The shape the row holds until the box has said anything.
-        static func waiting(currency: String) -> Shown {
-            Shown(line: PriceDay.shape(currency: currency), note: nil, bars: [], known: false, elapsed: 0)
-        }
-    }
-
-    let shown: Shown
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "tag.fill")
-                .font(.title3)
-                .foregroundStyle(Theme.ink2)
-                .dynamicTypeSize(...DynamicTypeSize.large)
-                .frame(width: DayRow.indent - 12, height: 24)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(L("Electricity price"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.ink)
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.ink3)
-                }
-                Text(shown.line)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink2)
-                    .monospacedDigit()
-                    .lineLimit(2)
-                    .redacted(reason: shown.known ? [] : .placeholder)
-                    .contentTransition(.numericText())
-                if let note = shown.note {
-                    Text(note)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.ink3)
-                }
-                PriceSpark(bars: shown.bars, elapsed: shown.elapsed)
-                    .frame(height: 30)
-                    .padding(.top, 4)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
-        .animation(Theme.spring, value: shown.line)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("Electricity price"))
-        .accessibilityValue(shown.known ? [shown.line, shown.note].compactMap { $0 }.joined(separator: ", ") : L("Not read yet"))
-        .accessibilityHint(L("Opens this day's prices."))
-        .accessibilityAddTraits(.isButton)
-    }
-}
-
-/// The day's prices, small: a hairline day, the same quarter marks as the
-/// nodes' strips, and a bar per slot in ink by its level — the dearer, the
-/// stronger — as the price chart draws them. A slot with no price leaves a
-/// gap. No glow: a price is never live.
-private struct PriceSpark: View {
-    let bars: [PriceDay.Bar]
-    let elapsed: Double
-    @Environment(\.colorScheme) private var scheme
-
-    private static let ink: [PriceChart.Third: Double] = [.cheap: 0.32, .middle: 0.5, .dear: 0.8]
-
-    var body: some View {
-        Canvas { g, size in
-            // Below zero exists in this market: the day's bars hang from
-            // where nothing costs anything.
-            let lo = min(0, bars.map(\.minor).min() ?? 0)
-            let hi = max(0, bars.map(\.minor).max() ?? 0)
-            let reach = size.height - 2
-            let base = hi > lo ? 1 + reach * hi / (hi - lo) : size.height - 1
-            var axis = Path()
-            axis.move(to: CGPoint(x: 0, y: base))
-            axis.addLine(to: CGPoint(x: size.width, y: base))
-            g.stroke(axis, with: .color(Theme.ink.opacity(scheme == .dark ? 0.16 : 0.12)), lineWidth: 1)
-            for quarter in 1...3 {
-                let x = size.width * CGFloat(quarter) / 4
-                var hour = Path()
-                hour.move(to: CGPoint(x: x, y: 0))
-                hour.addLine(to: CGPoint(x: x, y: size.height))
-                g.stroke(hour, with: .color(Theme.ink.opacity(scheme == .dark ? 0.08 : 0.06)), style: StrokeStyle(lineWidth: 1, dash: [1, 3]))
-            }
-            let span = hi - lo
-            for bar in bars where bar.minor != 0 {
-                let height = span > 0 ? reach * abs(bar.minor) / span : 0
-                guard height > 0 else { continue }
-                let h = max(1.5, height)
-                let rect = CGRect(
-                    x: bar.at * size.width,
-                    y: bar.minor > 0 ? base - h : base,
-                    width: max(1, bar.width * size.width - 0.5),
-                    height: h
-                )
-                g.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(Theme.ink.opacity(Self.ink[bar.third] ?? 0.5)))
-            }
-            // Where the day has got to.
-            if elapsed > 0, elapsed < 1 {
-                let x = elapsed * size.width
-                var tick = Path()
-                tick.move(to: CGPoint(x: x, y: base - 3))
-                tick.addLine(to: CGPoint(x: x, y: base + 3))
-                g.stroke(tick, with: .color(Theme.ink3), lineWidth: 1)
-            }
-        }
-    }
-}
-
 /// The hours under the strips, at the strips' own quarter lines.
 private struct DayAxis: View {
     var body: some View {
@@ -883,8 +810,9 @@ private struct DayAxis: View {
     }
 }
 
-/// `AS OF 14:35`: where the tiles end, or FTW Cloud's dated copy, or why
-/// there is nothing.
+/// `AS OF 14:35` once the tiles end a quarter hour or more ago, or FTW
+/// Cloud's dated copy, or why there is nothing; else a blank line, kept so
+/// the page never moves.
 private struct DayFoot: View {
     let history: HistoryModel
     let minuteMs: Double
@@ -892,8 +820,11 @@ private struct DayFoot: View {
     var body: some View {
         // The five minutes still filling end after now; the tiles reach no
         // further than the clock.
-        let text = history.cloudNote(nowMs: minuteMs) ?? history.problem ?? end.map { at in
+        let text = history.cloudNote(nowMs: minuteMs) ?? history.problem ?? end.flatMap { at in
             let t = min(at, minuteMs)
+            // A fresh day needs no time beside it (HannesB and Fredrik,
+            // 29 Nov 2026).
+            guard minuteMs - t >= PeriodEnergyModel.oldMs else { return nil }
             return NodeWords.format("AS OF %@", t < history.midnightMs ? Clock.dayAndTime(t).uppercased() : Clock.time(t))
         }
         Text(text ?? " ")

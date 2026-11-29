@@ -311,18 +311,30 @@ public struct SavingsGlance: Equatable, Sendable {
         return SavingsGlance(period: .month, reading: reading, chart: .empty, footer: NodeWords.text("THE BOX COUNTS THIS MONTH ONLY"), placeholder: false)
     }
 
-    /// History's savings line for the span shown: yesterday under Today,
-    /// the last seven days under Week, the month so far under Month.
-    public static func history(_ span: HistorySpan, month: MonthKey, current: MonthKey, year: Int? = nil, week: Stamped<Savings.Answer>?, monthSoFar: Stamped<Savings.Answer>?,
+    /// History's savings line for the span shown: under Day yesterday's
+    /// while today runs, else the day's own; under Week the last seven days
+    /// or the week shown; under Month the month so far or the month shown.
+    /// A figure says when it is from only once it is old (`quiet`).
+    public static func history(_ span: HistorySpan, month: MonthKey, current: MonthKey, year: Int? = nil, day: PeriodDay? = nil, pastWeek: HistoryPeriod? = nil,
+                               week: Stamped<Savings.Answer>?, monthSoFar: Stamped<Savings.Answer>?,
                                months: [String: Stamped<Savings.Answer>] = [:], fortnight: Stamped<Savings.Answer>? = nil, monthsUnread: Bool = false,
                                problem: String?, nowMs: Double, currency: String) -> SavingsGlance {
         let money = SavingsMoney(currency: currency)
         switch span {
-        case .today: return make(period: .day, answer: week, problem: problem, nowMs: nowMs, currency: currency)
+        case .today:
+            if let day { return pastDay(day, months: months, monthsUnread: monthsUnread, problem: problem, nowMs: nowMs, currency: currency) }
+            let g = make(period: .day, answer: week, problem: problem, nowMs: nowMs, currency: currency)
+            // Yesterday's saving, once the box was asked after the day
+            // closed, never changes again.
+            guard let week else { return g }
+            let calendar = EVText.calendar(EVText.householdZone(boxTZ: week.value.tz))
+            let midnight = calendar.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000)).timeIntervalSince1970 * 1000
+            return week.asOfMs >= midnight + PeriodEnergyModel.closeMarginMs ? silent(g) : quiet(g, week, nowMs: nowMs)
         case .week:
+            if let pastWeek { return Self.pastWeek(pastWeek, months: months, monthsUnread: monthsUnread, problem: problem, nowMs: nowMs, currency: currency) }
             var g = make(period: .week, answer: week, problem: problem, nowMs: nowMs, currency: currency)
             g.compare = weekCompare(fortnight, money: money)
-            return g
+            return quiet(g, week, nowMs: nowMs)
         case .month:
             let before = months[month.adding(-1).description]?.value
             guard month == current else {
@@ -331,14 +343,92 @@ public struct SavingsGlance: Equatable, Sendable {
                 }
                 var g = make(period: .month, answer: shown, problem: problem, nowMs: nowMs, currency: currency)
                 g.compare = compare(shown.value.totals, before.flatMap { $0.month == nil ? nil : $0.totals }, against: month.adding(-1).title(now: current), money: money)
-                return g
+                return silent(g)
             }
             var g = make(period: .month, answer: monthSoFar, problem: problem, nowMs: nowMs, currency: currency)
             g.compare = monthCompare(monthSoFar?.value, before: before, month: month, now: current, money: money)
-            return g
+            return quiet(g, monthSoFar, nowMs: nowMs)
         case .year:
-            return yearGlance(year ?? current.year, current: current, months: months, monthsUnread: monthsUnread, problem: problem, nowMs: nowMs, currency: currency)
+            let shown = year ?? current.year
+            let g = yearGlance(shown, current: current, months: months, monthsUnread: monthsUnread, problem: problem, nowMs: nowMs, currency: currency)
+            return shown == current.year ? quiet(g, months[current.description], nowMs: nowMs) : silent(g)
         }
+    }
+
+    /// The hero's time, only once the figure is old: kept on this phone, or
+    /// a quarter hour or more since the box gave it. A fresh figure needs
+    /// no time beside it (HannesB and Fredrik, 29 Nov 2026).
+    static func quiet(_ g: SavingsGlance, _ answer: Stamped<Savings.Answer>?, nowMs: Double) -> SavingsGlance {
+        guard let answer, !answer.fromCache, nowMs - answer.asOfMs < PeriodEnergyModel.oldMs else { return g }
+        return silent(g)
+    }
+
+    /// No time: the figure is the box's last word on a period that is over.
+    static func silent(_ g: SavingsGlance) -> SavingsGlance {
+        guard !g.placeholder, g.footer.contains(where: { $0.isNumber }) else { return g }
+        var q = g
+        q.footer = " "
+        return q
+    }
+
+    /// A day before today, from the month the box named that holds it.
+    static func pastDay(_ day: PeriodDay, months: [String: Stamped<Savings.Answer>], monthsUnread: Bool, problem: String?, nowMs: Double, currency: String) -> SavingsGlance {
+        let money = SavingsMoney(currency: currency)
+        guard let held = Self.held([day.key], months: months) else {
+            return monthsUnread ? unread(.day, NodeWords.text("Update FTW on your box to see this day."), currency: currency) : waiting(.day, problem: problem, currency: currency)
+        }
+        let calendar = EVText.calendar(EVText.householdZone(boxTZ: held.tz))
+        let when = Self.when(day: day.key, today: Savings.dayName(nowMs, calendar: calendar), calendar: calendar)
+        guard let d = held.rows.first else {
+            let reading = Reading(figure: "—", unit: money.unit, word: AppWords.format("Saved %@", when.text), kicker: nil, known: false, lines: [])
+            return SavingsGlance(period: .day, reading: reading, chart: .empty, footer: " ", placeholder: false)
+        }
+        return SavingsGlance(period: .day, reading: reading(d, when: when, money: money), chart: .empty, footer: " ", placeholder: false)
+    }
+
+    /// A week that is over, as the sum of its days in the months the box
+    /// named, held against the seven days before when those are held too.
+    static func pastWeek(_ p: HistoryPeriod, months: [String: Stamped<Savings.Answer>], monthsUnread: Bool, problem: String?, nowMs: Double, currency: String) -> SavingsGlance {
+        let money = SavingsMoney(currency: currency)
+        guard let first = p.days.first, let last = p.days.last, let held = Self.held(p.days.map(\.key), months: months) else {
+            return monthsUnread ? unread(.week, NodeWords.text("Update FTW on your box to see weeks this far back."), currency: currency) : waiting(.week, problem: problem, currency: currency)
+        }
+        let calendar = EVText.calendar(EVText.householdZone(boxTZ: held.tz))
+        let span = range(first.key, last.key, calendar: calendar)
+        guard !held.rows.isEmpty else {
+            let reading = Reading(figure: "—", unit: money.unit, word: AppWords.format("Saved %@", span.text), kicker: nil, known: false, lines: [])
+            return SavingsGlance(period: .week, reading: reading, chart: .empty, footer: " ", placeholder: false)
+        }
+        let total = Savings.Figures.summed(held.rows, weights: held.rows.map { _ in 1 })
+        var g = SavingsGlance(period: .week, reading: reading(total, when: span, money: money), chart: .empty, footer: " ", placeholder: false)
+        let start = Date(timeIntervalSince1970: first.startMs / 1000)
+        let before = HistoryPeriod.days(from: calendar.date(byAdding: .day, value: -7, to: start) ?? start, count: 7, calendar: calendar)
+        if held.rows.count == 7, let earlier = Self.held(before.map(\.key), months: months), earlier.rows.count == 7 {
+            g.compare = compare(total, Savings.Figures.summed(earlier.rows, weights: earlier.rows.map { _ in 1 }),
+                                against: range(before[0].key, before[6].key, calendar: calendar).text, money: money)
+        }
+        return g
+    }
+
+    /// The box's rows for `days`, from the months it named that hold them,
+    /// and its zone; nil until every such month is held.
+    static func held(_ days: [String], months: [String: Stamped<Savings.Answer>]) -> (rows: [Savings.Figures], tz: String?)? {
+        var rows = [Savings.Figures]()
+        var tz: String?
+        for m in Set(days.map { String($0.prefix(7)) }) {
+            guard let a = months[m]?.value, a.month == m else { return nil }
+            tz = tz ?? a.tz
+            rows += a.days.filter { days.contains($0.day) }
+        }
+        return (rows.sorted { $0.day < $1.day }, tz)
+    }
+
+    /// A box that cannot name a month cannot tell a day or a week this far
+    /// back.
+    static func unread(_ period: Savings.Period, _ line: String, currency: String) -> SavingsGlance {
+        let money = SavingsMoney(currency: currency)
+        let reading = Reading(figure: "—", unit: money.unit, word: AppWords.text("Savings"), kicker: nil, known: false, lines: [line])
+        return SavingsGlance(period: period, reading: reading, chart: .empty, footer: " ", placeholder: false)
     }
 
     /// A year as the sum of the box's months, each its own answer for the

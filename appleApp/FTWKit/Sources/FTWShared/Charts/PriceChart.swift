@@ -398,10 +398,6 @@ enum PriceWord: String, CaseIterable {
     case paid = "Below zero: you are paid to use power"
     case stores = "CHARGES %@ AT %@"
     case gives = "DISCHARGES %@ AT %@"
-    /// History's price row: the day's mean, its cheapest slot and when.
-    case dayAverage = "Average %@ · lowest %@ at %@"
-    case noPriceThatDay = "No prices for this day"
-    case someMissing = "%@ with no price"
     /// Which price a chart shows, as this phone chose it.
     case totalWithVAT = "TOTAL INCL. VAT"
     case totalWithoutVAT = "TOTAL EXCL. VAT"

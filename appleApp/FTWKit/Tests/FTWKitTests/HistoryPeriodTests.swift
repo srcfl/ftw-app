@@ -76,12 +76,12 @@ import FTWShared
             #expect(older.title(nowMs: nov, calendar: Self.calendar) == "OCTOBER 2025")
             #expect(week.axis(calendar: Self.calendar).map(\.text) == ["SUN", "MON", "TUE", "WED", "THU", "FRI", "TODAY"])
             #expect(month.axis(calendar: Self.calendar).map(\.text) == ["1", "8", "15", "22", "29"])
-            #expect(HistorySpan.allCases.map(\.label) == ["Today", "Week", "Month", "Year"])
+            #expect(HistorySpan.allCases.map(\.label) == ["Day", "Week", "Month", "Year"])
         }
         AppWords.$language.withValue(.sv) {
             #expect(week.title(nowMs: nov, calendar: Self.calendar) == "15–21 NOV · HITTILLS")
             #expect(october.title(nowMs: nov, calendar: Self.calendar) == "OKTOBER")
-            #expect(HistorySpan.allCases.map(\.label) == ["I dag", "Vecka", "Månad", "År"])
+            #expect(HistorySpan.allCases.map(\.label) == ["Dag", "Vecka", "Månad", "År"])
         }
     }
 
@@ -239,7 +239,8 @@ import FTWShared
         let row = AppWords.$language.withValue(.en) { m.row(.solar, period: p, nowMs: w.scheduler.nowMs) }
         #expect(row.known)
         #expect(row.bars.map(\.kind) == [.measured, .measured, .measured, .measured, .measured, .measured, .soFar])
-        #expect(AppWords.$language.withValue(.en) { m.asOf(p, nowMs: w.scheduler.nowMs) }?.hasPrefix("AS OF ") == true)
+        // Fresh figures say no time (HannesB and Fredrik, 29 Nov 2026).
+        #expect(m.asOf(p, nowMs: w.scheduler.nowMs) == nil)
 
         // Away and back within the quarter: nothing new.
         m.deactivate()

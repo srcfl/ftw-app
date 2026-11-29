@@ -267,12 +267,6 @@ public final class PriceModel: Activatable {
         return byStart.values.sorted { $0.startMs < $1.startMs }
     }
 
-    /// One day as History's price row tells it, out of every slot the phone
-    /// holds.
-    public func day(fromMs: Double, toMs: Double, clock: ZoneClock = .of(.current)) -> PriceDay {
-        PriceDay.make(slots(fromMs: fromMs, toMs: toMs), fromMs: fromMs, toMs: toMs, currency: currency, clock: clock)
-    }
-
     private func take(_ next: Stamped<PriceEntry>) {
         if let taken = Stamped.taking(next, over: window) { window = taken }
     }

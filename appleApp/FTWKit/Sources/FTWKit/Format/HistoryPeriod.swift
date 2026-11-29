@@ -1,17 +1,19 @@
 import Foundation
 import FTWShared
 
-/// History's header: what the rows tell. Today is the day the tiles draw,
-/// as before; a week is the last seven days on the household's clock,
-/// today last; a month is a calendar month, this one unless the viewer
-/// stepped back (HannesB, 21 Nov 2026; Fredrik chose these three first); a
-/// year is a calendar year of months, this one first (Fredrik, 29 Nov 2026).
+/// History's header: what the rows tell. A day is the day the tiles draw,
+/// today first; a week is seven days on the household's clock, the last
+/// seven first; a month is a calendar month, this one first (HannesB,
+/// 21 Nov 2026; Fredrik chose these three first); a year is a calendar year
+/// of months, this one first (Fredrik, 29 Nov 2026). Each steps back as a
+/// calendar does (HannesB, 29 Nov 2026). `today` is the day's raw value,
+/// kept so a phone's remembered choice still reads.
 public enum HistorySpan: String, CaseIterable, Codable, Sendable {
     case today, week, month, year
 
     public var label: String {
         switch self {
-        case .today: return NodeWords.text("Today")
+        case .today: return NodeWords.text("Day")
         case .week: return NodeWords.text("Week")
         case .month: return NodeWords.text("Month")
         case .year: return NodeWords.text("Year")
@@ -129,12 +131,19 @@ public struct HistoryPeriod: Hashable, Sendable {
         }
     }
 
-    /// The seven days ending today.
-    public static func week(nowMs: Double, calendar: Calendar) -> HistoryPeriod {
-        let today = calendar.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000))
-        let first = calendar.date(byAdding: .day, value: -6, to: today) ?? today
+    /// The seven days ending today, or the seven `back` weeks before them.
+    public static func week(nowMs: Double, back: Int = 0, calendar: Calendar) -> HistoryPeriod {
+        let last = day(nowMs: nowMs, back: 7 * max(0, back), calendar: calendar)
+        let first = calendar.date(byAdding: .day, value: -6, to: Date(timeIntervalSince1970: last.startMs / 1000)) ?? Date(timeIntervalSince1970: last.startMs / 1000)
         let days = Self.days(from: first, count: 7, calendar: calendar)
-        return HistoryPeriod(kind: .week, days: days, todayIndex: days.count - 1)
+        return HistoryPeriod(kind: .week, days: days, todayIndex: back > 0 ? nil : days.count - 1)
+    }
+
+    /// The day `back` days before today, from its own midnight.
+    public static func day(nowMs: Double, back: Int, calendar: Calendar) -> PeriodDay {
+        let today = calendar.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000))
+        let first = calendar.date(byAdding: .day, value: -max(0, back), to: today) ?? today
+        return days(from: first, count: 1, calendar: calendar)[0]
     }
 
     /// Every day of `month`, or nil for a month that has not begun.
@@ -220,6 +229,20 @@ public struct HistoryPeriod: Hashable, Sendable {
 public struct MonthSteps: Equatable, Sendable {
     public var back: Bool
     public var forward: Bool
+
+    /// How far back a day or a week may step at most: the two years the
+    /// box keeps its hourly record.
+    public static let reachDays = 730
+
+    /// The same for a day or a week `back` days before today: back while
+    /// the day before it is in a month the box can serve and within its
+    /// two years, on until today.
+    public static func of(daysBack back: Int, step: Int, nowMs: Double, earliest: MonthKey?, calendar: Calendar) -> MonthSteps {
+        let before = HistoryPeriod.day(nowMs: nowMs, back: back + step, calendar: calendar)
+        let inReach = back + step <= reachDays
+        let served = earliest.map { MonthKey.of(before.startMs, calendar: calendar) >= $0 } ?? true
+        return MonthSteps(back: inReach && served, forward: back > 0)
+    }
 
     public static func of(_ month: MonthKey, current: MonthKey, earliest: MonthKey?) -> MonthSteps {
         MonthSteps(back: earliest.map { month > $0 } ?? true, forward: month < current)

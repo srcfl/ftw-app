@@ -5,9 +5,9 @@ import Testing
 import FTWDemo
 import FTWShared
 
-/// The days behind today: their own window, their own read, and how
-/// History's price row reads one of them. The box is the record — a day it
-/// has nothing for stays a hole.
+/// The days behind today: their own window and their own read, for the
+/// price view. The box is the record — a day it has nothing for stays a
+/// hole.
 @MainActor
 @Suite struct PriceHistoryTests {
     let scheduler = ManualScheduler(nowMs: CarTextTests.t)
@@ -46,9 +46,8 @@ import FTWShared
         #expect(window.value.fromMs == midnight)
         #expect(prices.past == nil)
         #expect(prices.slots(fromMs: midnight - 86_400_000, toMs: midnight).isEmpty)
-        #expect(!prices.day(fromMs: midnight - 86_400_000, toMs: midnight, clock: clock).known)
-        // Today is in the window ahead, so History's row has it at once.
-        #expect(prices.day(fromMs: midnight, toMs: midnight + 86_400_000, clock: clock).known)
+        // Today is in the window ahead, so the price view has it at once.
+        #expect(prices.slots(fromMs: midnight, toMs: midnight + 86_400_000).count == 96)
 
         // The widgets' record is untouched by any of this: today forward.
         let record = try #require(CacheReader(sources: [shared]).read(PriceEntry.self, siteId: "home"))
@@ -81,13 +80,10 @@ import FTWShared
             #expect(slots[i - 1].startMs + slots[i - 1].durationMs == slots[i].startMs)
         }
 
-        // The row reads each day behind on its own.
+        // Each day behind is whole on its own.
         for back in 1...2 {
-            let day = prices.day(fromMs: midnight - Double(back) * 86_400_000, toMs: midnight - Double(back - 1) * 86_400_000, clock: clock)
-            #expect(day.known, "day \(back) back")
-            #expect(day.covered == 1)
-            #expect(day.bars.count == 96)
-            #expect(day.note == nil)
+            let day = prices.slots(fromMs: midnight - Double(back) * 86_400_000, toMs: midnight - Double(back - 1) * 86_400_000)
+            #expect(day.count == 96, "day \(back) back")
         }
     }
 
@@ -150,8 +146,8 @@ import FTWShared
         #expect(prices.pastProblem == nil)
     }
 
-    /// The days behind are kept on this phone, in their own file, so
-    /// History's price row paints in frame one after a kill.
+    /// The days behind are kept on this phone, in their own file, so the
+    /// price view paints them in frame one after a kill.
     @Test func theDaysBehindArePaintedFromThePhoneOnTheNextLaunch() async throws {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-price-past-\(UUID().uuidString)")
         let files = SealedFiles(directory: directory, store: store)
@@ -170,6 +166,6 @@ import FTWShared
         let kept = try #require(opened.past)
         #expect(kept.origin == .cache)
         #expect(kept.value.fromMs == midnight - PriceModel.pastMs)
-        #expect(opened.day(fromMs: midnight - 86_400_000, toMs: midnight, clock: clock).known)
+        #expect(opened.slots(fromMs: midnight - 86_400_000, toMs: midnight).count == 96)
     }
 }
