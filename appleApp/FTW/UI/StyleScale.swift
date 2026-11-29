@@ -13,6 +13,11 @@ import SwiftUI
 /// VoiceOver steps it a style at a time, reading the name and the help,
 /// and each step goes to the box. With Reduce Motion the thumb jumps.
 ///
+/// The style is how far the plan trusts the sun's forecast, so the scale
+/// is the sun's gold (HannesB, 29 Nov 2026): a groove from faint to bright,
+/// lit from the careful end to the thumb, a dim sun at the careful end and
+/// a bright one at the bold, and the scale's name between them.
+///
 /// Two shapes share the logic: a straight scale, used, and a short arc in
 /// the dial's ticks (`-FTWStyleControl arc`), kept to compare the two.
 struct StyleScale: View {
@@ -115,17 +120,42 @@ struct StyleScale: View {
         #endif
     }
 
-    /// "CAREFUL" at one end and "BOLD" at the other, in the kickers' mono.
+    /// "CAREFUL" at one end and "BOLD" at the other, each by its sun, and
+    /// the scale's name between them where it fits, in the kickers' mono.
     private var ends: some View {
-        HStack {
-            Text(verbatim: "← \(L("Careful").uppercased())")
+        HStack(spacing: 6) {
+            Self.sun(bright: false)
+            Text(verbatim: L("Careful").uppercased())
             Spacer(minLength: 8)
-            Text(verbatim: "\(L("Bold").uppercased()) →")
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: L("Planning style").uppercased()).foregroundStyle(Theme.ink3.opacity(0.7))
+                Color.clear.frame(width: 0, height: 0)
+            }
+            Spacer(minLength: 8)
+            Text(verbatim: L("Bold").uppercased())
+            Self.sun(bright: true)
         }
         .font(.system(size: min(kicker, 15), weight: .medium, design: .monospaced))
         .tracking(0.5)
-        .foregroundStyle(Theme.ink3)
+        .foregroundStyle(Theme.ink2)
         .lineLimit(1)
+    }
+
+    /// A small sun: dim at the careful end, bright with its glow at the
+    /// bold. Never moves.
+    private static func sun(bright: Bool) -> some View {
+        ZStack {
+            if bright {
+                Circle()
+                    .fill(RadialGradient(colors: [Theme.solar.opacity(0.6), Theme.solar.opacity(0)], center: .center, startRadius: 0, endRadius: 7))
+                    .frame(width: 14, height: 14)
+            }
+            Circle()
+                .fill(Theme.solar.opacity(bright ? 1 : 0.45))
+                .frame(width: bright ? 6 : 5, height: bright ? 6 : 5)
+        }
+        .frame(width: 14, height: 14)
+        .accessibilityHidden(true)
     }
 
     private var track: some View {
@@ -158,10 +188,20 @@ struct StyleScale: View {
             groove.move(to: point(0, in: size))
             for i in 1...40 { groove.addLine(to: point(Double(i) / 40, in: size)) }
         }
-        context.stroke(groove, with: .color(Theme.ink3.opacity(0.35)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+        let start = point(0, in: size), end = point(1, in: size)
+        context.stroke(groove, with: .linearGradient(Gradient(colors: [Theme.solar.opacity(0.12), Theme.solar.opacity(0.4)]), startPoint: start, endPoint: end),
+                       style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+        // Lit from the careful end to the thumb.
+        if let stop, look == .line {
+            var lit = Path()
+            lit.move(to: start)
+            lit.addLine(to: point(ModeModel.fraction(of: stop), in: size))
+            context.stroke(lit, with: .linearGradient(Gradient(colors: [Theme.solar.opacity(0.35), Theme.solar]), startPoint: start, endPoint: end),
+                           style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+        }
         for i in 0..<n {
             let f = ModeModel.fraction(of: i)
-            let colour = i == stop ? Theme.ink : Theme.ink3
+            let colour = i == stop ? Theme.ink : Theme.solar.opacity(0.35 + 0.65 * f)
             switch look {
             case .line:
                 let p = point(f, in: size)

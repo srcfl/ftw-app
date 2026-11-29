@@ -114,6 +114,37 @@ import Testing
         #expect(stores.figures(levelNow: 12) == stores.figures)
     }
 
+    /// Under the dial each bar takes the band's strength: the battery's
+    /// power against the most it moves in the twelve hours, and nothing
+    /// while it waits (HannesB, 29 Nov 2026).
+    @Test func eachQuarterKnowsItsPower() {
+        let s = strip(at: at(12, 20, 5))
+        #expect(s.reach.count == s.battery.count)
+        #expect(s.reach[0] == 1_800.0 / 3_000)
+        #expect(s.reach[8] == 1)
+        #expect(s.reach[6] == nil)
+        #expect(s.reach.indices.allSatisfy { (s.reach[$0] == nil) == (s.battery[$0] == nil) })
+    }
+
+    /// The level bar under the dial: where a run takes the level, from the
+    /// plan's level before it, or from the battery's reading for a run
+    /// under way; nothing for a car.
+    @Test func aPassKnowsTheLevelsItRunsBetween() throws {
+        var entry = glance.night()
+        for i in entry.battery!.indices { entry.battery![i].levelPct = 60 - Double(i) }
+        let s = PlanStrip.build(entry, moment: PlanGlance.live(entry, nowMs: at(12, 20, 5), calendar: calendar), hasCar: true)
+        let gives = s.passes[0], stores = s.passes[1], car = s.passes[2]
+        let end = try #require(entry.battery!.last { $0.startMs < at(12, 21, 15) }?.levelPct)
+        #expect(gives.levels(levelNow: nil) == nil)
+        let now = try #require(gives.levels(levelNow: 58.4))
+        #expect(now.from == 58.4 && now.to == end)
+        // 22:00–23:30: from the level of the quarter that ends at 22:00 to
+        // the level at its last quarter's end, whatever the battery reads.
+        let later = try #require(stores.levels(levelNow: 12))
+        #expect(later.from == 53 && later.to == 47)
+        #expect(car.levels(levelNow: 50) == nil)
+    }
+
     /// The home sells what the battery gives beyond its own use, and no
     /// more than the battery gives: the sun covers the home first.
     @Test func theBatterySellsWhatLeavesTheHome() {

@@ -456,7 +456,10 @@ The rules below put these into practice.
   (Discord, 29 Nov 2026; Fredrik chose this over gold for discharging).
 - **Space, not boxes.** No cards and no borders: 24 to 32 pt between
   groups, and a hairline only where two lists meet. `Card` keeps its
-  spacing and draws nothing.
+  spacing and draws nothing. One exception: under the plan's dial the
+  pass, the price, the car and the mode stand in cards on the raised
+  ground with a hairline round them (HannesB's lower part; Fredrik,
+  29 Nov 2026).
 - **Type.** Figures are SF Pro with even digits (`Theme.figure`), never
   mono. `Theme.mono` (SF Mono) is the terminal layer alone: the status
   line, kickers, axis labels, footers, receipts and the scrub tag. Sizes
@@ -583,12 +586,11 @@ the disc, the two lines in the middle and the figures outside the rim):
 5. The price is a thin ring outside the band in three inks by the thirds
    of the turn's prices, the dearer the stronger, as the strip under the
    dial reads the same twelve hours (Fredrik, 29 Nov 2026: grey, not the
-   battery's colours). Its figures stand on zero in Now's strip under the
-   dial, with the passes and their figures; a tap on a pass lights its run
-   on the band at full strength.
+   battery's colours). Its figures stand on zero in the strip under the
+   dial, whose bars take the band's colours.
 6. The sun's arc comes from the box's own solar forecast, never from
    astronomy or the phone's location, from now on. No forecast, no arc and
-   no orb. While the plan has sun, the legend under the strip names it.
+   no orb. While the plan has sun, the legend under the dial names it.
 7. The middle sits on a dark, matte disc that hides the orb's inner half;
    no glass. It holds the price in mono over the time, and two lines under
    it: with no finger down, what the battery does now and what it does
@@ -618,11 +620,20 @@ from now, as on Now. Under the dial the strip has Now's height and Now's
 place on the screen (`StripPlace`, from the page and the home's shape, so
 either tab may open first), and a switch between the two tabs leaves it
 where it was (Hannes, 21 Nov 2026). The dial takes the room over it, up to
-340 pt; the legend, the lines, the price and the levers follow under the
-fold. The lanes, the accessibility sizes and a window wider than high
-scroll from the top as before. The cheapest line under the dial names the cheapest
-two hours of the whole plan ahead, the ones Now's and the lanes' sentence
-name, marked on the face of the turn that holds them. A drag round the
+340 pt, with its legend right under it in one centred row or two.
+HannesB drew the rest to match the clock on 29 Nov 2026, and Fredrik
+took all of it: under the dial the strip has no lanes and no passes to
+tap; each bar the battery acts in takes the band's colour at the band's
+strength (`PlanStrip.reach`), the rest ink by third; "NOW" opens its
+hours; and the cheapest line stands right under it, after a pill in the
+cheap third's ink, naming the cheapest two hours of the whole plan ahead,
+the ones Now's and the lanes' sentence name, marked on the face of the
+turn that holds them. Under the fold come cards: the pass the strip opens
+on, its three figures between hairlines with a bar for the level it
+moves, and at its foot when the box planned and what the plan is worth;
+the price; the car; and the mode, "Plan · Careful", with the planning
+style's scale in the sun's gold. The lanes, the accessibility sizes and
+a window wider than high scroll from the top as before. A drag round the
 ring costs one lookup per event, and only a change of quarter redraws,
 and then only the hand, the orb and the middle; the face redraws when the finger
 crosses the seam. Now keeps its straight
