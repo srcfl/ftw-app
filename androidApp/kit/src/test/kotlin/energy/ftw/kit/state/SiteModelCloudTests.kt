@@ -49,7 +49,7 @@ import kotlin.test.assertTrue
  * without FTW Cloud, then a snapshot of readings.
  */
 class ScriptedBox : Carrier {
-    override val kind: CarrierKind = CarrierKind.RELAY
+    override val kind: CarrierKind = CarrierKind.TUNNEL
     override var status: CarrierStatus = CarrierStatus.Connecting
         private set
     private var onFrame: (ByteArray) -> Unit = {}
@@ -199,7 +199,7 @@ class CloudSite(private val test: TestScope, noClock: Boolean = false) {
     val box = FakeCloudBox(1)
     val identity: CloudIdentity
     lateinit var site: SiteModel
-    val relay = ScriptedBox()
+    val boxSession = ScriptedBox()
 
     init {
         box.start = scheduler.nowMs.toLong() - 60_000
@@ -339,9 +339,9 @@ class SiteModelCloudTests {
         val w = CloudSite(this, noClock = true)
         w.open()
         w.connectCloud()
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs = w.uptime, cloud = w.identity)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs = w.uptime, cloud = w.identity)
         w.service.held = listOf(w.live(gridW = 1000))
         w.run(60.0)
         assertEquals(CarrierKind.CLOUD, w.site.carrier)
@@ -359,19 +359,19 @@ class SiteModelCloudTests {
         val w = CloudSite(this)
         w.open()
         w.connectCloud()
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs = w.uptime, cloud = w.identity)
-        w.relay.snap(uptimeMs = w.uptime, gridW = 700)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs = w.uptime, cloud = w.identity)
+        w.boxSession.snap(uptimeMs = w.uptime, gridW = 700)
         w.service.held = listOf(w.live(gridW = 1000))
         w.run(60.0)
-        assertEquals(CarrierKind.RELAY, w.site.carrier)
+        assertEquals(CarrierKind.TUNNEL, w.site.carrier)
         assertEquals(700.0, w.site.session.fields[Contract.FID.GRID_W])
 
         w.service.close(code = 1006)
         w.run(20.0)
-        assertEquals(CarrierKind.RELAY, w.site.carrier)
-        assertEquals("Live via encrypted relay", AppWords.withLanguage(Language.EN) { w.site.freshness(noCarrier = false).message })
+        assertEquals(CarrierKind.TUNNEL, w.site.carrier)
+        assertEquals("Live, encrypted via FTW Cloud", AppWords.withLanguage(Language.EN) { w.site.freshness(noCarrier = false).message })
     }
 
     /**
@@ -383,15 +383,15 @@ class SiteModelCloudTests {
         val w = CloudSite(this)
         w.open()
         w.connectCloud()
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs = w.uptime, cloud = w.identity)
-        w.relay.snap(uptimeMs = w.uptime, gridW = 700)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs = w.uptime, cloud = w.identity)
+        w.boxSession.snap(uptimeMs = w.uptime, gridW = 700)
         w.service.held = listOf(w.live(gridW = 1000))
         w.run(60.0)
-        assertEquals(CarrierKind.RELAY, w.site.carrier)
+        assertEquals(CarrierKind.TUNNEL, w.site.carrier)
 
-        w.relay.drop()
+        w.boxSession.drop()
         w.service.push(w.live(gridW = 1000))
         w.run(20.0)
         assertEquals(CarrierKind.CLOUD, w.site.carrier)
@@ -407,14 +407,14 @@ class SiteModelCloudTests {
         val w = CloudSite(this)
         w.open()
         w.connectCloud()
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs = w.uptime, cloud = w.identity)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs = w.uptime, cloud = w.identity)
         val old = w.live(gridW = 900, age = 120_000)
         w.service.held = listOf(old)
-        w.relay.snap(uptimeMs = w.uptime, gridW = 700)
+        w.boxSession.snap(uptimeMs = w.uptime, gridW = 700)
         w.run(60.0)
-        assertEquals(CarrierKind.RELAY, w.site.carrier)
+        assertEquals(CarrierKind.TUNNEL, w.site.carrier)
         assertEquals(700.0, w.site.session.fields[Contract.FID.GRID_W])
     }
 
@@ -428,9 +428,9 @@ class SiteModelCloudTests {
         w.connectCloud()
         w.run(60.0)
         assertTrue(w.site.cloudOn)
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs = w.uptime, cloud = null)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs = w.uptime, cloud = null)
         w.run(30.0)
         assertFalse(w.site.cloudOn)
         assertNotEquals(CarrierKind.CLOUD, w.site.carrier)
@@ -447,9 +447,9 @@ class SiteModelCloudTests {
         w.connectCloud()
         w.run(60.0)
         assertTrue(w.service.dialled.isEmpty())
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs = w.uptime, cloud = w.identity)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs = w.uptime, cloud = w.identity)
         w.run(60.0)
         assertEquals(1, w.service.dialled.size)
         assertEquals(CarrierKind.CLOUD, w.site.carrier)
@@ -549,7 +549,7 @@ class SiteModelCloudTests {
         // with the car at 43 % and plugged in.
     }
 
-    /** The background closes the session, as it closes the relay's. */
+    /** The background closes the session, as it closes the box's. */
     @Test
     fun theBackgroundClosesTheCloud() = runTest {
         val w = CloudSite(this)

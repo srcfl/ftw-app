@@ -30,37 +30,37 @@ class NodeLiveTests {
     @Test
     fun theFooterNamesTheDeviceAndGivesTheAgeOnlyWhenThisNodeAloneIsNotLive() {
         AppWords.withLanguage(Language.EN) {
-            val live = NodeFreshness(CarrierKind.RELAY, SourceState.LIVE, 400.0, "sungrow")
-            assertEquals("VIA RELAY · SUNGROW · READS EVERY 1 S", NodeLive.footer(EnergyNode.BATTERY, live, CarrierKind.RELAY, 1_000.0, titleSaysAge = false, nowMs = 50_000_000.0, zone = utc))
-            assertEquals("VIA RELAY · CALCULATED · READS EVERY 1 S", NodeLive.footer(EnergyNode.HOME, live, CarrierKind.RELAY, 1_000.0, titleSaysAge = false, nowMs = 50_000_000.0, zone = utc))
+            val live = NodeFreshness(CarrierKind.TUNNEL, SourceState.LIVE, 400.0, "sungrow")
+            assertEquals("ENCRYPTED VIA FTW CLOUD · SUNGROW · READS EVERY 1 S", NodeLive.footer(EnergyNode.BATTERY, live, CarrierKind.TUNNEL, 1_000.0, titleSaysAge = false, nowMs = 50_000_000.0, zone = utc))
+            assertEquals("ENCRYPTED VIA FTW CLOUD · CALCULATED · READS EVERY 1 S", NodeLive.footer(EnergyNode.HOME, live, CarrierKind.TUNNEL, 1_000.0, titleSaysAge = false, nowMs = 50_000_000.0, zone = utc))
             // 13:53:20 less five minutes, while the rest of the home is live.
-            val old = NodeFreshness(CarrierKind.RELAY, SourceState.STALE, 300_000.0, "sungrow")
-            val alone = NodeLive.footer(EnergyNode.BATTERY, old, CarrierKind.RELAY, 1_000.0, titleSaysAge = false, nowMs = 50_000_000.0, zone = utc)
-            assertEquals("○ AS OF 13:48 · VIA RELAY · SUNGROW", alone)
+            val old = NodeFreshness(CarrierKind.TUNNEL, SourceState.STALE, 300_000.0, "sungrow")
+            val alone = NodeLive.footer(EnergyNode.BATTERY, old, CarrierKind.TUNNEL, 1_000.0, titleSaysAge = false, nowMs = 50_000_000.0, zone = utc)
+            assertEquals("○ AS OF 13:48 · ENCRYPTED VIA FTW CLOUD · SUNGROW", alone)
             assertFalse(alone.contains(" s") || alone.contains("●"))
             // The whole home quiet: the title says so, the footer does not.
             assertEquals("SAVED ON THIS PHONE · SUNGROW", NodeLive.footer(EnergyNode.BATTERY, old, CarrierKind.CACHE, null, titleSaysAge = true, nowMs = 50_000_000.0, zone = utc))
-            val never = NodeFreshness(CarrierKind.RELAY, SourceState.NEVER, null, null)
-            assertEquals("○ NO READING YET · VIA RELAY", NodeLive.footer(EnergyNode.SOLAR, never, CarrierKind.RELAY, null, titleSaysAge = false, nowMs = 0.0, zone = utc))
+            val never = NodeFreshness(CarrierKind.TUNNEL, SourceState.NEVER, null, null)
+            assertEquals("○ NO READING YET · ENCRYPTED VIA FTW CLOUD", NodeLive.footer(EnergyNode.SOLAR, never, CarrierKind.TUNNEL, null, titleSaysAge = false, nowMs = 0.0, zone = utc))
         }
         AppWords.withLanguage(Language.SV) {
-            val old = NodeFreshness(CarrierKind.RELAY, SourceState.STALE, 300_000.0, "sungrow")
-            assertEquals("○ PER 13:48 · VIA RELÄ · SUNGROW", NodeLive.footer(EnergyNode.BATTERY, old, CarrierKind.RELAY, 1_000.0, titleSaysAge = false, nowMs = 50_000_000.0, zone = utc))
+            val old = NodeFreshness(CarrierKind.TUNNEL, SourceState.STALE, 300_000.0, "sungrow")
+            assertEquals("○ PER 13:48 · KRYPTERAT VIA FTW CLOUD · SUNGROW", NodeLive.footer(EnergyNode.BATTERY, old, CarrierKind.TUNNEL, 1_000.0, titleSaysAge = false, nowMs = 50_000_000.0, zone = utc))
         }
     }
 
-    /** A switch between the relay and FTW Cloud changes the footer's first word and nothing else. */
+    /** A switch between the box's session and FTW Cloud's copy changes the footer's first word and nothing else. */
     @Test
     fun aSwitchOfPathChangesOnlyTheFootersFirstWord() {
-        val f = NodeFreshness(CarrierKind.RELAY, SourceState.LIVE, 400.0, "sungrow")
+        val f = NodeFreshness(CarrierKind.TUNNEL, SourceState.LIVE, 400.0, "sungrow")
         fun footer(carrier: CarrierKind, periodMs: Double?) = NodeLive.footer(EnergyNode.BATTERY, f, carrier, periodMs, titleSaysAge = false, nowMs = 0.0, zone = utc)
         AppWords.withLanguage(Language.EN) {
-            val relay = footer(CarrierKind.RELAY, 1_000.0)
+            val box = footer(CarrierKind.TUNNEL, 1_000.0)
             val cloud = footer(CarrierKind.CLOUD, 1_000.0)
-            assertEquals("VIA RELAY · SUNGROW · READS EVERY 1 S", relay)
+            assertEquals("ENCRYPTED VIA FTW CLOUD · SUNGROW · READS EVERY 1 S", box)
             assertEquals("VIA FTW CLOUD · SUNGROW · READS EVERY 1 S", cloud)
-            assertEquals(cloud.split("·").drop(1), relay.split("·").drop(1))
-            assertEquals("VIA RELAY · SUNGROW · READS EVERY 5 S", footer(CarrierKind.RELAY, 5_200.0))
+            assertEquals(cloud.split("·").drop(1), box.split("·").drop(1))
+            assertEquals("ENCRYPTED VIA FTW CLOUD · SUNGROW · READS EVERY 5 S", footer(CarrierKind.TUNNEL, 5_200.0))
             assertEquals("SAVED ON THIS PHONE · SUNGROW", footer(CarrierKind.CACHE, 1_000.0))
         }
         AppWords.withLanguage(Language.SV) {
@@ -182,7 +182,7 @@ class NodeLiveTests {
 
     @Test
     fun everyNewWordHasSwedish() {
-        for (key in listOf("LIVE", "CALCULATED", "NO READING YET", "AS OF %@", "VIA RELAY", "VIA FTW CLOUD", "READS EVERY %@ S", "LIVE · LAST 5 MIN", "5 min: made %@", "earns ≈ %@", "%@ of forecast")) {
+        for (key in listOf("LIVE", "CALCULATED", "NO READING YET", "AS OF %@", "ENCRYPTED VIA FTW CLOUD", "VIA FTW CLOUD", "READS EVERY %@ S", "LIVE · LAST 5 MIN", "5 min: made %@", "earns ≈ %@", "%@ of forecast")) {
             assertTrue(NodeWords.sv[key] != null, key)
         }
     }

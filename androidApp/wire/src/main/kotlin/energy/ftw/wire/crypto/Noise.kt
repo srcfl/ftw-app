@@ -8,8 +8,8 @@ import energy.ftw.wire.support.wipe
  *
  * IK because the initiator already knows the responder's static key: the
  * app reads it off the box's QR code, so the trust anchor never travels
- * through Sourceful's cloud. A hostile relay can drop frames but cannot
- * present itself as a box.
+ * through Sourceful's cloud. A hostile carrier, FTW Cloud included, can
+ * drop frames but cannot present itself as a box.
  *
  * ```
  * IK:
@@ -259,7 +259,7 @@ public class HandshakeState private constructor(
     init {
         sym.mixHash(prologue)
         // IK's pre-message `<- s`: both ends hash the responder's static key
-        // before a byte moves, so a relay substituting its own key fails at
+        // before a byte moves, so a carrier substituting its own key fails at
         // the first decryption.
         sym.mixHash(rs ?: s.publicBytes)
     }
@@ -351,8 +351,8 @@ public class HandshakeState private constructor(
             throw Noise.NoiseException("E_NOISE_MESSAGE", "handshake message 2 is ${message.size} bytes")
         }
         // Mixing runs against a copy that becomes the state only once the tag
-        // verifies. Two phones connecting at once read each other's 48-byte
-        // replies on a shared relay room; mixing a stray one would poison the
+        // verifies. Mixing a stray 48-byte reply, as two phones in one room
+        // of the retired relay once read each other's, would poison the
         // state and the genuine reply could never authenticate.
         val sym = this.sym.copy()
         val re = message.copyOfRange(0, Noise.DH_BYTES)

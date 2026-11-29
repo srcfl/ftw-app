@@ -171,7 +171,7 @@ public class PlanModel(private val site: SiteModel, private val scope: Coroutine
 
     private fun take(p: Plan) {
         val previous = plan
-        Stamped.taking(Stamped(p, site.nowMs, StampOrigin.RELAY), stamped)?.let { stamped = it }
+        Stamped.taking(Stamped(p, site.nowMs, StampOrigin.BOX), stamped)?.let { stamped = it }
         if (previous == null || p.rev == previous.rev) return
         // The plan a change of the person's own brought is set beside the
         // one before it. Plans that follow within a couple of minutes are
@@ -259,7 +259,7 @@ public class PlanModel(private val site: SiteModel, private val scope: Coroutine
 
     internal suspend fun loadForecast() {
         val wire = site.callBox(ApiMethod.GET, "/api/mpc/plan")
-        val next = Stamped(forecast(wire?.get("plan")?.get("actions")?.array ?: emptyList()), site.nowMs, StampOrigin.RELAY)
+        val next = Stamped(forecast(wire?.get("plan")?.get("actions")?.array ?: emptyList()), site.nowMs, StampOrigin.BOX)
         val worth = saving(wire?.get("plan"))
         if (worth != saving) saving = worth
         Stamped.taking(next, forecastStamp)?.let { forecastStamp = it }

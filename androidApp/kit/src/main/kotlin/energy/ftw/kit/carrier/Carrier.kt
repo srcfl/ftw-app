@@ -15,7 +15,15 @@ public sealed interface CarrierStatus {
     public val isOpen: Boolean get() = this is Open
 
     /** A carrier refused this session because it was full. */
-    public val isBusy: Boolean get() = this is Closed && reason == "relay is busy"
+    public val isBusy: Boolean get() = this is Closed && reason == BUSY_REASON
+
+    public companion object {
+        /**
+         * Why a carrier closed when the home already has as many sessions
+         * as the service allows: FTW Cloud's 4429.
+         */
+        public const val BUSY_REASON: String = "home is full"
+    }
 }
 
 /**

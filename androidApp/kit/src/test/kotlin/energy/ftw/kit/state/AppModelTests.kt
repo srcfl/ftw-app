@@ -76,7 +76,7 @@ class DemoHomeTests {
 
     /**
      * The demo: every screen's model against the simulated box, with no
-     * passkey, no relay and nothing written.
+     * passkey, no FTW Cloud and nothing written.
      */
     private fun TestScope.demo(): Demo {
         val scheduler = ManualScheduler()
@@ -106,7 +106,7 @@ class DemoHomeTests {
         assertTrue(d.app.isDemo)
         assertEquals(SessionPhase.STREAMING, d.home.site.session.phase)
         run(d.scheduler, 2_000.0)
-        assertEquals(CarrierKind.RELAY, d.home.site.carrier)
+        assertEquals(CarrierKind.TUNNEL, d.home.site.carrier)
         assertTrue(d.home.site.isLive)
         assertNotEquals(Explanation.Situation.NO_DATA, d.home.site.explanation.situation)
         assertTrue(d.home.nodes.live.points(Contract.FID.GRID_W, sinceMs = 0.0).size >= 2)
@@ -635,8 +635,8 @@ class ShellTests {
 
     /**
      * The system freezes a backgrounded app within seconds. The session
-     * closes first, freeing one of the relay's four streams, and a new one
-     * opens on return without a passkey.
+     * closes first, freeing one of the sessions FTW Cloud allows the home,
+     * and a new one opens on return without a passkey.
      */
     @Test
     fun theBackgroundClosesTheSessionAndTheForegroundReopensIt() = runTest {

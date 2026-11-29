@@ -25,18 +25,18 @@ public object NodeLive {
 
     /**
      * The foot of a node's view: how the reading reaches the phone, the
-     * device behind it, and how often that device reads, as in "VIA RELAY
-     * · SUNGROW · READS EVERY 1 S". The home has no device of its own: the
-     * box calculates it. The status line under the title speaks for the
-     * whole home; while it gives the home's age ([titleSaysAge]) the footer
-     * does not repeat it. Otherwise a node that is not live starts with its
-     * own: "○ AS OF 14:05 · VIA RELAY · SUNGROW", a clock time, never a
-     * count of seconds. A switch between the relay and FTW Cloud changes the
-     * path's word and nothing else.
+     * device behind it, and how often that device reads, as in "ENCRYPTED
+     * VIA FTW CLOUD · SUNGROW · READS EVERY 1 S". The home has no device of
+     * its own: the box calculates it. The status line under the title
+     * speaks for the whole home; while it gives the home's age
+     * ([titleSaysAge]) the footer does not repeat it. Otherwise a node that
+     * is not live starts with its own: "○ AS OF 14:05 · VIA FTW CLOUD ·
+     * SUNGROW", a clock time, never a count of seconds. A switch between the
+     * box's session and FTW Cloud's copy changes the path's word and nothing
+     * else.
      */
     public fun footer(node: EnergyNode, f: NodeFreshness, carrier: CarrierKind, periodMs: Double?, titleSaysAge: Boolean, nowMs: Double, zone: ZoneId): String {
         val via = when (carrier) {
-            CarrierKind.RELAY -> NodeWords.text("VIA RELAY")
             CarrierKind.TUNNEL -> NodeWords.text("ENCRYPTED VIA FTW CLOUD")
             CarrierKind.WEBRTC -> NodeWords.text("VIA DIRECT LINK")
             CarrierKind.CLOUD -> NodeWords.text("VIA FTW CLOUD")

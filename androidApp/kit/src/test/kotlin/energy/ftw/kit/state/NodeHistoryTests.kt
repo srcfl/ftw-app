@@ -310,7 +310,7 @@ class OpenStepTests {
 
 class HistoryWireTests {
     /**
-     * Over the whole stack (relay, Noise, frames, session) to the simulated
+     * Over the whole stack (a socket, Noise, frames, session) to the simulated
      * box: tiles arrive, and a second ask with the closed tiles in `have`
      * gets only the one still filling.
      */

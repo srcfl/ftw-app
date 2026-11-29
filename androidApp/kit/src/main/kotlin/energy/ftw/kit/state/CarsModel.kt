@@ -263,7 +263,7 @@ public class CarsModel(
         }
         if (mine != token) return
         val list = (wire?.get("cars")?.array ?: emptyList()).mapNotNull(Car::fromJson)
-        takeList(Stamped(list, site.scheduler.nowMs, StampOrigin.RELAY))
+        takeList(Stamped(list, site.scheduler.nowMs, StampOrigin.BOX))
         if (!loaded) loaded = true
         if (error != null) error = null
     }
@@ -669,7 +669,7 @@ public class CarsModel(
                 goal = brief.goal, surplusOnly = brief.surplusOnly,
             )
         }
-        stamp = Stamped(value, now, StampOrigin.RELAY)
+        stamp = Stamped(value, now, StampOrigin.BOX)
     }
 
     // The goal

@@ -58,7 +58,7 @@ class CloudHistoryTests {
         val asked = assertNotNull(w.service.received.firstOrNull { it.t == CloudTiles.MSG_TILES_GET })
         assertEquals(true, decodeCbor(asked.b)["have"]?.entries?.isEmpty())
         assertTrue(history.fromCloud)
-        assertTrue(w.relay.sent.isEmpty(), "nothing went to a box that is not there")
+        assertTrue(w.boxSession.sent.isEmpty(), "nothing went to a box that is not there")
 
         // Yesterday's tile and the six buckets appended to today's.
         val grid = history.samples(EnergyNode.GRID, fromMs = (start - SPAN).toDouble())
@@ -121,14 +121,14 @@ class CloudHistoryTests {
     }
 
     private fun CloudSite.boxAnswers(start: Long) {
-        relay.history = listOf(
+        boxSession.history = listOf(
             boxTile(start = start - SPAN, filled = 144, closed = true, base = 500),
             boxTile(start = start, filled = 37, closed = false, base = 500),
         )
-        site.connect(relay)
-        relay.open(scheduler.nowMs)
-        relay.helloOk(uptimeMs = uptime, cloud = identity, caps = listOf(Contract.CAP_CLOUD_LINK, Contract.CAP_API_PASSTHROUGH, Contract.CAP_HISTORY_5M))
-        relay.snap(uptimeMs = uptime, gridW = 900)
+        site.connect(boxSession)
+        boxSession.open(scheduler.nowMs)
+        boxSession.helloOk(uptimeMs = uptime, cloud = identity, caps = listOf(Contract.CAP_CLOUD_LINK, Contract.CAP_API_PASSTHROUGH, Contract.CAP_HISTORY_5M))
+        boxSession.snap(uptimeMs = uptime, gridW = 900)
     }
 
     /** The box answered, then went away again: a closed tile from the copy with other values does not replace the box's own. */
@@ -140,7 +140,7 @@ class CloudHistoryTests {
         w.run(200.0)
         assertEquals(500.0, history.samples(EnergyNode.GRID, fromMs = (start - SPAN).toDouble()).first().watts)
 
-        w.relay.drop()
+        w.boxSession.drop()
         w.run(50.0)
         w.service.push(tile(w, start = start - SPAN, closed = true, base = 700))
         w.run(50.0)
@@ -183,7 +183,7 @@ class CloudHistoryTests {
         // The box comes back and answers for itself.
         w.boxAnswers(start)
         w.run(200.0)
-        assertTrue("hist.query" in w.relay.sent)
+        assertTrue("hist.query" in w.boxSession.sent)
         assertFalse(history.fromCloud)
         assertNull(history.cloudUpToMs)
         assertNull(history.cloudNote(nowMs = w.scheduler.nowMs))

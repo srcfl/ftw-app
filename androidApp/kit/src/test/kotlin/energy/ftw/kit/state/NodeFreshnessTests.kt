@@ -34,7 +34,7 @@ class NodeFreshnessTests {
 
     @Test
     fun liveIsTheCarrierAndTheSourceAtOnce() {
-        val f = NodeFreshness.of(Contract.FID.PV_W, session(), CarrierKind.RELAY, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LIVE)
+        val f = NodeFreshness.of(Contract.FID.PV_W, session(), CarrierKind.TUNNEL, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LIVE)
         assertTrue(f.live)
         assertEquals(SourceState.LIVE, f.srcState)
         assertEquals(400.0, f.ageMs)
@@ -48,21 +48,21 @@ class NodeFreshnessTests {
     @Test
     fun aQuietDeviceIsNotLiveWhileItsNeighbourIs() {
         val s = session(state = SourceState.STALE, lastOkAgo = 40_000.0)
-        val pv = NodeFreshness.of(Contract.FID.PV_W, s, CarrierKind.RELAY, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LIVE)
-        val grid = NodeFreshness.of(Contract.FID.GRID_W, s, CarrierKind.RELAY, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LIVE)
+        val pv = NodeFreshness.of(Contract.FID.PV_W, s, CarrierKind.TUNNEL, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LIVE)
+        val grid = NodeFreshness.of(Contract.FID.GRID_W, s, CarrierKind.TUNNEL, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LIVE)
         assertFalse(pv.live)
         assertEquals(SourceState.STALE, pv.srcState)
         assertEquals(40_000.0, pv.ageMs)
         assertTrue(grid.live)
         val down = NodeFreshness.of(
-            Contract.FID.PV_W, session(state = SourceState.DOWN), CarrierKind.RELAY, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LIVE,
+            Contract.FID.PV_W, session(state = SourceState.DOWN), CarrierKind.TUNNEL, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LIVE,
         )
         assertEquals(SourceState.DOWN, down.srcState)
     }
 
     @Test
     fun aQuietStreamLagsAndACacheIsStale() {
-        val lagging = NodeFreshness.of(Contract.FID.PV_W, session(), CarrierKind.RELAY, streamQuietMs = 5_000.0, shelfMs = null, fallback = SourceState.LIVE)
+        val lagging = NodeFreshness.of(Contract.FID.PV_W, session(), CarrierKind.TUNNEL, streamQuietMs = 5_000.0, shelfMs = null, fallback = SourceState.LIVE)
         assertEquals(SourceState.LAGGING, lagging.srcState)
         assertFalse(lagging.live)
         assertEquals(5_400.0, lagging.ageMs)
@@ -75,23 +75,23 @@ class NodeFreshnessTests {
 
     @Test
     fun noFieldIsNeverAndNoSourceTakesTheHomes() {
-        val never = NodeFreshness.of(Contract.FID.BATTERY_W, session(), CarrierKind.RELAY, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LIVE)
+        val never = NodeFreshness.of(Contract.FID.BATTERY_W, session(), CarrierKind.TUNNEL, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LIVE)
         assertEquals(SourceState.NEVER, never.srcState)
         assertFalse(never.live)
         // A field the box computes itself names no source.
         val computed = NodeFreshness.of(
-            Contract.FID.PV_W, session(srcId = null), CarrierKind.RELAY, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LAGGING,
+            Contract.FID.PV_W, session(srcId = null), CarrierKind.TUNNEL, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LAGGING,
         )
         assertEquals(SourceState.LAGGING, computed.srcState)
     }
 
     /**
      * 0.3.0 said "Not live, just now" on every node read through FTW Cloud,
-     * and Now's flow stood still: the rule knew only the relay.
+     * and Now's flow stood still: the rule knew only the retired relay.
      */
     @Test
     fun aLiveReadingThroughFTWCloudIsLive() {
-        for (carrier in listOf(CarrierKind.RELAY, CarrierKind.WEBRTC, CarrierKind.CLOUD)) {
+        for (carrier in listOf(CarrierKind.TUNNEL, CarrierKind.WEBRTC, CarrierKind.CLOUD)) {
             assertTrue(NodeFreshness(carrier, SourceState.LIVE, 0.0, null).live, "$carrier")
             assertFalse(NodeFreshness(carrier, SourceState.STALE, 0.0, null).live, "$carrier")
         }
@@ -106,7 +106,7 @@ class NodeFreshnessTests {
         val readings = AppWords.withLanguage(Language.EN) {
             NowFlow.readings(
                 fields = s.fields,
-                freshness = { NodeFreshness.of(it, s, CarrierKind.RELAY, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LIVE) },
+                freshness = { NodeFreshness.of(it, s, CarrierKind.TUNNEL, streamQuietMs = 0.0, shelfMs = null, fallback = SourceState.LIVE) },
             )
         }
         val solar = readings.first { it.node == EnergyNode.SOLAR }

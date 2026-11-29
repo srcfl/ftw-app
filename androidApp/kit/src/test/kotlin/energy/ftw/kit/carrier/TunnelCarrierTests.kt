@@ -8,6 +8,7 @@ import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.identity.Enrollment
 import energy.ftw.kit.state.AppModel
 import energy.ftw.kit.state.PairModel
+import energy.ftw.kit.state.StatusLine
 import energy.ftw.kit.store.MemoryDefaults
 import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SealedFiles
@@ -15,6 +16,7 @@ import energy.ftw.kit.support.ManualScheduler
 import energy.ftw.kit.task
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.DebugBuildOnly
+import energy.ftw.shared.Freshness
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.Words.Language
 import energy.ftw.wire.carrier.CloudWire
@@ -372,7 +374,7 @@ class TunnelCarrierTests {
         assertTrue(tunnel.status.isOpen)
     }
 
-    /** A wake after sleep dials the app session afresh, as the relay does: a socket that looks open may be dead. */
+    /** A wake after sleep dials the app session afresh: a socket that looks open may be dead. */
     @Test
     fun aWakeDialsAfresh() = runTest {
         val rig = TunnelRig(this)
@@ -416,10 +418,32 @@ class TunnelCarrierTests {
     }
 
     /**
+     * FTW Cloud closes with 4429 when the home has as many sessions as it
+     * serves. The box session says busy, not lost, and the app session
+     * dials again after its usual backoff.
+     */
+    @Test
+    fun aFullHomeClosesTheBoxSessionAsBusy() = runTest {
+        val rig = TunnelRig(this)
+        rig.cloud.start()
+        val noise = rig.session()
+        rig.run(40.0)
+        assertTrue(noise.status.isOpen)
+        rig.service.close(CloudWire.CLOSE_BUSY)
+        rig.run(5.0)
+        assertEquals(CarrierStatus.Closed(CarrierStatus.BUSY_REASON, retryable = true), noise.status)
+        assertTrue(noise.status.isBusy)
+        assertTrue(rig.statuses.last().isBusy)
+        rig.run(CloudCarrier.BACKOFF_BASE_MS + 100)
+        assertEquals(2, rig.service.dialled.size)
+        assertTrue(noise.status.isOpen)
+        assertFalse(noise.status.isBusy)
+    }
+
+    /**
      * A new phone is in no roster. It proves the code it scanned by its
      * hash, the service admits it once, and the box pairs it inside the
-     * session as over the relay: the code itself never leaves the Noise
-     * session to the box.
+     * session: the code itself never leaves the Noise session to the box.
      */
     @Test
     fun aNewPhonePairsThroughTheService() = runTest {
@@ -442,8 +466,8 @@ class TunnelCarrierTests {
 
 /**
  * The shell through FTW Cloud's one door: pairing, the stream, a return
- * from the background, and what happens when the door will not open. The
- * relay's address answers nothing, so a dial there would show.
+ * from the background, and what happens when the door will not open. No
+ * other address answers, and a dial to one would show.
  */
 class OneDoorShellTests {
     class World(private val test: TestScope) {
@@ -457,7 +481,8 @@ class OneDoorShellTests {
         /** The box behind FTW Cloud, when the tunnel world has one. */
         val tunnelBox: FakeTunnelBox? = FakeTunnelBox(simulated)
         val boxKey: ByteArray
-        val relayDials = mutableListOf<URI>()
+        /** Sockets dialled anywhere but FTW Cloud. */
+        val otherDials = mutableListOf<URI>()
         val code: ByteArray = randomBytes(16)
 
         init {
@@ -472,8 +497,8 @@ class OneDoorShellTests {
 
         val sockets: WebSocketFactory = WebSocketFactory { url, events ->
             if (url.host == "cloud.test") return@WebSocketFactory service.factory.open(url, events)
-            relayDials += url
-            // Nothing answers at the relay's address.
+            otherDials += url
+            // Nothing answers anywhere else.
             scheduler.after(10.0) { events.onClose(1006, "") }
             DeadSocket()
         }
@@ -512,7 +537,7 @@ class OneDoorShellTests {
      * pairs it inside the session, and the band says the tunnel carries.
      */
     @Test
-    fun aV3CodePairsAndStreamsThroughFTWCloudWithTheRelayUnreachable() = runTest {
+    fun aV3CodePairsAndStreamsThroughFTWCloud() = runTest {
         AppWords.withLanguage(Language.EN) {
             val world = World(this)
             world.simulated.moreCaps = listOf(Contract.CAP_CLOUD_TUN)
@@ -524,7 +549,7 @@ class OneDoorShellTests {
             assertEquals(SessionPhase.STREAMING, site.session.phase)
             assertEquals(CarrierKind.TUNNEL, site.carrier)
             assertEquals("Live, encrypted via FTW Cloud", site.freshness(noCarrier = false).message)
-            assertTrue(world.relayDials.isEmpty())
+            assertTrue(world.otherDials.isEmpty())
             assertTrue(world.service.pending.isEmpty())
             assertEquals(1, world.tunnelBox?.paired?.size)
             assertEquals(World.HOME, app.sites.get(assertNotNull(site.siteId))?.cloudHome)
@@ -539,7 +564,7 @@ class OneDoorShellTests {
             world.run(500.0)
             assertEquals(SessionPhase.STREAMING, site.session.phase)
             assertEquals(CarrierKind.TUNNEL, site.carrier)
-            assertTrue(world.relayDials.isEmpty())
+            assertTrue(world.otherDials.isEmpty())
             // The proof rides along while the phone holds a code; the service
             // admits a phone the roster lists by its key.
             assertEquals(2, world.service.nowBodies.size)
@@ -555,11 +580,11 @@ class OneDoorShellTests {
         assertNull(app.home)
         assertEquals(0, world.passkeys.registrations)
         assertTrue(world.service.dialled.isEmpty())
-        assertTrue(world.relayDials.isEmpty())
+        assertTrue(world.otherDials.isEmpty())
     }
 
     @Test
-    fun aRefusingCloudNeverDialsTheRelay() = runTest {
+    fun aRefusingCloudDialsNothingElse() = runTest {
         val world = World(this)
         world.simulated.moreCaps = listOf(Contract.CAP_CLOUD_TUN)
         val app = world.app()
@@ -575,8 +600,63 @@ class OneDoorShellTests {
         assertNotEquals(SessionPhase.STREAMING, site.session.phase)
         assertFalse(site.isLive)
         assertNotNull(site.session.fields[Contract.FID.GRID_W])
-        assertTrue(world.relayDials.isEmpty())
+        assertTrue(world.otherDials.isEmpty())
         assertTrue(world.service.dialled.size >= 2)
+    }
+
+    /**
+     * The same 4429 through the whole app: the session is busy, and the
+     * band and the status line say FTW is busy, as they always have, not
+     * that the box cannot be reached. It stays busy while the redial opens,
+     * since the service can turn the phone away again until the box
+     * answers; the box's answer to hello clears it.
+     */
+    @Test
+    fun aFullHomeSaysFTWIsBusy() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val world = World(this)
+            world.simulated.moreCaps = listOf(Contract.CAP_CLOUD_TUN)
+            val app = world.app()
+            val pair = task { PairModel(app, MemoryDefaults()).pair(world.qr(home = World.HOME)) }
+            world.run(500.0)
+            pair.value
+            val site = assertNotNull(app.site)
+            val mode = assertNotNull(app.home).nodes.mode
+            assertEquals(SessionPhase.STREAMING, site.session.phase)
+            // The box's next roster lists the phone, so the service admits it again.
+            world.service.roster = assertNotNull(world.tunnelBox?.paired)
+
+            world.service.close(CloudWire.CLOSE_BUSY)
+            world.run(20.0)
+            assertTrue(site.session.busy)
+            assertTrue(site.busy)
+            val band = site.freshness(noCarrier = false)
+            assertEquals(Freshness.Tone.BUSY, band.tone)
+            assertEquals("FTW is busy", band.message)
+            fun line() = StatusLine.make(StatusLine.facts(site, mode, demo = false, online = true, noCarrier = false, receipt = null))
+            assertTrue(line().text.endsWith("FTW BUSY"), line().text)
+
+            // A slow service, so the box session's redial is open well before
+            // the box answers hello.
+            world.service.latencyMs = 200.0
+            var waited = 0
+            while (site.session.phase != SessionPhase.HANDSHAKING && waited < 5_000) {
+                world.run(5.0, step = 5.0)
+                waited += 5
+            }
+            assertEquals(SessionPhase.HANDSHAKING, site.session.phase)
+            assertEquals(CarrierKind.TUNNEL, site.session.carrier)
+            assertTrue(site.busy)
+            assertEquals("FTW is busy", site.freshness(noCarrier = false).message)
+            assertTrue(line().text.endsWith("FTW BUSY"), line().text)
+
+            // Hello's answer clears it.
+            world.run(3_000.0, step = 50.0)
+            assertEquals(SessionPhase.STREAMING, site.session.phase)
+            assertTrue(site.session.heardFromBox)
+            assertFalse(site.busy)
+            assertTrue(world.otherDials.isEmpty())
+        }
     }
 
     @Test
@@ -594,7 +674,7 @@ class OneDoorShellTests {
         world.run(500.0)
         assertNotNull(app.connectHelp)
         assertEquals(dials, world.service.dialled.size)
-        assertTrue(world.relayDials.isEmpty())
+        assertTrue(world.otherDials.isEmpty())
         assertTrue(world.passkeys.assertions.isEmpty())
         val replacement = world.qr(home = World.HOME)
         app.offer(replacement)

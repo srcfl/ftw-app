@@ -560,7 +560,7 @@ class ModeSiteTests {
             fresh.mode.activate()
             fresh.stream()
             fresh.run(100.0)
-            assertEquals(StampOrigin.RELAY, fresh.mode.prefsStamp?.origin)
+            assertEquals(StampOrigin.BOX, fresh.mode.prefsStamp?.origin)
             assertEquals("Plan · Careful", fresh.mode.label)
             // Written in turn after the stream's own snapshot write, which
             // left without the style; a write that waits could land first
@@ -572,7 +572,7 @@ class ModeSiteTests {
 
             val kept = assertNotNull(files.readJson("home-s1")?.get("prefs") as? JsonObject)
             assertEquals(setOf("value", "asOfMs", "origin"), kept.keys)
-            assertEquals("relay", kept["origin"]?.string)
+            assertEquals("box", kept["origin"]?.string)
             assertEquals(setOf("safetyK", "batteryExport", "mappedMode"), (kept["value"] as JsonObject).keys)
 
             val cold = ModeHome(this, files)
@@ -588,7 +588,7 @@ class ModeSiteTests {
             cold.stream()
             cold.run(100.0)
             assertTrue(cold.mode.canControl)
-            assertEquals(StampOrigin.RELAY, cold.mode.prefsStamp?.origin)
+            assertEquals(StampOrigin.BOX, cold.mode.prefsStamp?.origin)
             assertEquals("Plan · Careful", cold.mode.label)
         }
     }
@@ -889,7 +889,7 @@ class SourcesSiteTests {
         home.stream()
         val meter = home.site.deviceFreshness("p1meter")
         assertEquals(SourceState.LIVE, meter.srcState)
-        assertEquals(CarrierKind.RELAY, meter.carrier)
+        assertEquals(CarrierKind.TUNNEL, meter.carrier)
         assertEquals(200.0, meter.ageMs)
         assertEquals(SourceState.DOWN, home.site.deviceFreshness("inv").srcState)
         val unknown = home.site.deviceFreshness("gone")

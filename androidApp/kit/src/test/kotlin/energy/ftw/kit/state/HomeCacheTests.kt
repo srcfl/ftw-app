@@ -66,23 +66,23 @@ import kotlin.test.assertTrue
 class StampedTests {
     @Test
     fun theSameValueAgainChangesNothing() {
-        val shown = Stamped(42, asOfMs = 1_000.0, origin = StampOrigin.RELAY)
-        assertNull(shown.taking(Stamped(42, asOfMs = 2_000.0, origin = StampOrigin.RELAY)))
+        val shown = Stamped(42, asOfMs = 1_000.0, origin = StampOrigin.BOX)
+        assertNull(shown.taking(Stamped(42, asOfMs = 2_000.0, origin = StampOrigin.BOX)))
         assertNull(shown.taking(Stamped(42, asOfMs = 2_000.0, origin = StampOrigin.CLOUD)))
         // The box confirming what the cache said moves its origin and age.
         val kept = Stamped(42, asOfMs = 1_000.0, origin = StampOrigin.CACHE)
-        assertEquals(Stamped(42, asOfMs = 2_000.0, origin = StampOrigin.RELAY), kept.taking(Stamped(42, asOfMs = 2_000.0, origin = StampOrigin.RELAY)))
+        assertEquals(Stamped(42, asOfMs = 2_000.0, origin = StampOrigin.BOX), kept.taking(Stamped(42, asOfMs = 2_000.0, origin = StampOrigin.BOX)))
     }
 
     @Test
     fun anOlderCopyNeverReplacesWhatTheBoxSaid() {
-        val shown = Stamped(42, asOfMs = 2_000.0, origin = StampOrigin.RELAY)
+        val shown = Stamped(42, asOfMs = 2_000.0, origin = StampOrigin.BOX)
         assertNull(shown.taking(Stamped(41, asOfMs = 1_000.0, origin = StampOrigin.CLOUD)))
         assertEquals(Stamped(43, asOfMs = 3_000.0, origin = StampOrigin.CLOUD), shown.taking(Stamped(43, asOfMs = 3_000.0, origin = StampOrigin.CLOUD)))
         // Anything the box says replaces the cache, however old the cache.
         val kept = Stamped(42, asOfMs = 5_000.0, origin = StampOrigin.CACHE)
-        assertEquals(40, kept.taking(Stamped(40, asOfMs = 1_000.0, origin = StampOrigin.RELAY))?.value)
-        assertEquals(1, Stamped.taking(Stamped(1, asOfMs = 0.0, origin = StampOrigin.RELAY), over = null)?.value)
+        assertEquals(40, kept.taking(Stamped(40, asOfMs = 1_000.0, origin = StampOrigin.BOX))?.value)
+        assertEquals(1, Stamped.taking(Stamped(1, asOfMs = 0.0, origin = StampOrigin.BOX), over = null)?.value)
     }
 
     @Test
@@ -93,6 +93,21 @@ class StampedTests {
         assertEquals(s, back)
         assertEquals(StampOrigin.CACHE, back.cached.origin)
         assertEquals(7.0, back.cached.asOfMs)
+    }
+
+    /**
+     * A home file from a build before the relay was retired names the box's
+     * own session "relay". It reads as the box's, and is written back as
+     * "box".
+     */
+    @Test
+    fun anOldRelayStampReadsAsTheBoxs() {
+        val old = """{"asOfMs":7,"origin":"relay","value":42}"""
+        val back = Stamped.decode(checkNotNull(parseJson(old))) { checkNotNull((it as? JsonPrimitive)?.content?.toInt()) }
+        assertEquals(Stamped(42, asOfMs = 7.0, origin = StampOrigin.BOX), back)
+        assertEquals(JsonPrimitive("box"), (back.json { JsonPrimitive(it) } as JsonObject)["origin"])
+        assertEquals(StampOrigin.BOX, StampOrigin.of("box"))
+        assertNull(StampOrigin.of("tunnel"))
     }
 }
 
@@ -156,7 +171,7 @@ class KeptHome(private val test: TestScope) {
         look(home)
         run(3_000.0)
         assertTrue(home.site.heardFromBox)
-        assertEquals(StampOrigin.RELAY, home.nodes.plan.stamped?.origin)
+        assertEquals(StampOrigin.BOX, home.nodes.plan.stamped?.origin)
         val readings = NowFlow.readings(home.site, home.loadpoints)
         val car = assertNotNull(readings.firstOrNull { it.node == EnergyNode.CAR })
         drain()
@@ -303,9 +318,9 @@ class HomeCacheTests {
         home.site.connect(SimulatedBox.loopback(w.scheduler))
         w.look(home)
         w.run(3_000.0)
-        assertEquals(StampOrigin.RELAY, home.nodes.plan.stamped?.origin)
-        assertEquals(StampOrigin.RELAY, home.prices.window?.origin)
-        assertEquals(StampOrigin.RELAY, home.nodes.mode.prefsStamp?.origin)
+        assertEquals(StampOrigin.BOX, home.nodes.plan.stamped?.origin)
+        assertEquals(StampOrigin.BOX, home.prices.window?.origin)
+        assertEquals(StampOrigin.BOX, home.nodes.mode.prefsStamp?.origin)
 
         val confirmed = home.nodes.plan.receivedAtMs
         // What a screen reading these would be redrawn by.
@@ -491,13 +506,13 @@ class StoredFormTests {
                 role = Contract.ROLE_OWNER,
                 scopes = listOf("ftw.live.read", "ftw.setup.write"),
             ),
-            prefs = Stamped(ModeModel.Prefs(0.3, "not_allowed", "planner_passive_arbitrage"), asOfMs = t - 100_000, origin = StampOrigin.RELAY),
+            prefs = Stamped(ModeModel.Prefs(0.3, "not_allowed", "planner_passive_arbitrage"), asOfMs = t - 100_000, origin = StampOrigin.BOX),
             prices = Stamped(
                 PriceEntry(t - 36_000_000, Prices("SE3", "SEK", listOf(PriceSlot(t - 36_000_000, 900_000.0, 42.0, 118.5)), stale = false, vatPermille = 250), "Europe/Stockholm"),
                 asOfMs = t - 50_000,
                 origin = StampOrigin.CLOUD,
             ),
-            chargers = Stamped(LoadpointsModel.Chargers(listOf(lp), mapOf("garage" to lp.planWindows)), asOfMs = t, origin = StampOrigin.RELAY),
+            chargers = Stamped(LoadpointsModel.Chargers(listOf(lp), mapOf("garage" to lp.planWindows)), asOfMs = t, origin = StampOrigin.BOX),
             nodes = listOf(EnergyNode.GRID, EnergyNode.SOLAR, EnergyNode.BATTERY, EnergyNode.HOME, EnergyNode.CAR),
         )
         val window = """{"energyWh":7400,"fromMs":1791802800000,"toMs":1791806400000}"""
@@ -510,12 +525,12 @@ class StoredFormTests {
             """"sessionWh":0,"socPct":55,"socRetention":"","socSource":"vehicle","surplusOnly":false,"vehicleDriver":"","vehicleStale":false""" +
             "}"
         val swift = "{" +
-            """"chargers":{"asOfMs":1791799200000,"origin":"relay","value":{"points":[$charger],"windows":{"garage":[$window]}}},""" +
+            """"chargers":{"asOfMs":1791799200000,"origin":"box","value":{"points":[$charger],"windows":{"garage":[$window]}}},""" +
             """"hello":{"box":{"build":"0.160.0","id":"box-1","tz":"Europe/Stockholm"},"caps":["api.passthrough","plan.dispatch"],""" +
             """"modes":[{"key":"planner_passive_arbitrage","label":"Passive arbitrage","tier":"primary","tooltip":"Charge cheap."}],""" +
             """"role":"owner","scopes":["ftw.live.read","ftw.setup.write"]},""" +
             """"nodes":["grid","solar","battery","home","car"],""" +
-            """"prefs":{"asOfMs":1791799100000,"origin":"relay","value":{"batteryExport":"not_allowed","mappedMode":"planner_passive_arbitrage","safetyK":0.3}},""" +
+            """"prefs":{"asOfMs":1791799100000,"origin":"box","value":{"batteryExport":"not_allowed","mappedMode":"planner_passive_arbitrage","safetyK":0.3}},""" +
             """"prices":{"asOfMs":1791799150000,"origin":"cloud","value":{"fromMs":1791763200000,""" +
             """"prices":{"currency":"SEK","slots":[{"durationMs":900000,"spotMinor":42,"startMs":1791763200000,"totalMinor":118.5}],""" +
             """"stale":false,"vatPermille":250,"zone":"SE3"},"timeZone":"Europe/Stockholm"}},""" +
@@ -549,9 +564,9 @@ class StoredFormTests {
             surplusOnly = true, identifiers = listOf("tag:1"), sources = listOf("tesla-ha"),
         )
         val zoe = Car(id = "0a1b2c3d4e5f60718293a4b5c6d7e8f9", name = "Zoe")
-        val home = HomeCache("home", cars = Stamped(listOf(tesla, zoe), asOfMs = t, origin = StampOrigin.RELAY))
+        val home = HomeCache("home", cars = Stamped(listOf(tesla, zoe), asOfMs = t, origin = StampOrigin.BOX))
         val swift = "{" +
-            """"cars":{"asOfMs":1791799200000,"origin":"relay","value":[""" +
+            """"cars":{"asOfMs":1791799200000,"origin":"box","value":[""" +
             """{"boxMinted":true,"capacityWh":76000,"chargeLimitPermille":800,"energySinceWh":0,""" +
             """"goal":{"days":127,"finishAtLimit":false,"readyByMin":420,"targetPermille":800},"id":"6f1d2a3b4c5d6e7f8091a2b3c4d5e6f7",""" +
             """"identifiers":["tag:1"],"make":"Tesla","maxW":11000,"name":"Model Y","phases":3,"socAgeS":4067,"socEstimate":false,""" +

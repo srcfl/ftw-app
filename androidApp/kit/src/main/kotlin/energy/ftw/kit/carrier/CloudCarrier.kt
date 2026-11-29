@@ -176,8 +176,8 @@ public class CloudCarrier(
 
     /**
      * The box session woke with the app or the network: a socket that
-     * looks open may be dead, so dial afresh, as the relay does. A dial
-     * started within the last second is kept.
+     * looks open may be dead, so dial afresh. A dial started within the
+     * last second is kept.
      */
     internal fun redial() {
         if (shutdown) return
@@ -374,7 +374,7 @@ public class CloudCarrier(
         if (retrying) schedule(backoff())
     }
 
-    /** Full jitter, as the relay carrier and the box's uplink do. */
+    /** Full jitter, as the box's uplink does. */
     private fun backoff(): Double {
         val ceiling = min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2.0.pow(attempt))
         attempt = min(attempt + 1, 16)

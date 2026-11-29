@@ -52,7 +52,7 @@ class GridGlanceTests {
     }
 
     private fun read(e: GridTodayEntry, readAtMs: Double): CacheRead<GridTodayEntry> =
-        CacheRead(CacheRecord(siteId = "home", carrier = CarrierKind.RELAY, srcState = SourceState.LIVE, readAtMs = readAtMs, value = e), CacheOrigin.APP)
+        CacheRead(CacheRecord(siteId = "home", carrier = CarrierKind.TUNNEL, srcState = SourceState.LIVE, readAtMs = readAtMs, value = e), CacheOrigin.APP)
 
     private fun moment(e: GridTodayEntry, language: GridLanguage, readAtMs: Double? = null, t: Double? = null): GridGlance.Moment {
         val read = read(e, readAtMs ?: at(13, 16, 55))
@@ -375,12 +375,12 @@ class GridGlanceTests {
     @Test
     fun theSnapshotComesBackAsItWasWrittenAndAsTheCache() {
         val e = entry(costMinor = null, coverage = 0.4)
-        val back = CacheRead(CacheRecord(siteId = "home", carrier = CarrierKind.RELAY, srcState = SourceState.LAGGING, readAtMs = at(13, 16, 55), value = e), CacheOrigin.APP)
+        val back = CacheRead(CacheRecord(siteId = "home", carrier = CarrierKind.TUNNEL, srcState = SourceState.LAGGING, readAtMs = at(13, 16, 55), value = e), CacheOrigin.APP)
         assertEquals(e, back.value)
         // The hole and the missing cost survive the trip as holes.
         assertNull(back.value.quarters[40].importW)
         assertNull(back.value.costMinor)
-        assertEquals(CarrierKind.RELAY, back.record.carrier)
+        assertEquals(CarrierKind.TUNNEL, back.record.carrier)
         assertEquals(CarrierKind.CACHE, back.carrier)
         assertEquals(SourceState.LAGGING, back.srcState)
         assertEquals(at(13, 16, 55), back.record.readAtMs)

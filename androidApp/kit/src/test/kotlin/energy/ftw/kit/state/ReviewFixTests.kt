@@ -79,15 +79,15 @@ class ReviewFixTests {
         val scheduler = ManualScheduler()
         val site = SiteModel("s1", "t", "t", scheduler, backgroundScope, files = null)
         site.start()
-        val relay = ScriptedBox()
-        site.connect(relay)
+        val boxSession = ScriptedBox()
+        site.connect(boxSession)
         val started = scheduler.nowMs
         val e = assertFailsWith<CommandError> {
             site.command(Contract.OP_SET_MODE, listOf("mode" to Cbor.Text("self_consumption")))
         }
         assertEquals("E_NO_ACK", e.code)
         assertTrue(scheduler.nowMs - started < 100)
-        assertTrue(relay.sent.isEmpty())
+        assertTrue(boxSession.sent.isEmpty())
     }
 
     /**
@@ -144,17 +144,17 @@ class ReviewFixTests {
         val scheduler = ManualScheduler()
         val site = SiteModel("s1", "t", "t", scheduler, backgroundScope, files = null)
         site.start()
-        val relay = ScriptedBox()
-        site.connect(relay)
-        relay.open(scheduler.nowMs)
-        relay.helloOk(uptimeMs = 60_000, cloud = null)
-        relay.snap(uptimeMs = 60_000, gridW = 500)
+        val boxSession = ScriptedBox()
+        site.connect(boxSession)
+        boxSession.open(scheduler.nowMs)
+        boxSession.helloOk(uptimeMs = 60_000, cloud = null)
+        boxSession.snap(uptimeMs = 60_000, gridW = 500)
         scheduler.advance(20.0)
         var changes = 0
         site.observe { changes += 1 }
         for (i in 1..10) {
             scheduler.advance(1_000.0)
-            relay.say("delta", Cbor.map("seq" to Cbor.int(i), "uptimeMs" to Cbor.int(60_000 + i * 1_000), "fields" to Cbor.map("2" to Cbor.int(500 + i))))
+            boxSession.say("delta", Cbor.map("seq" to Cbor.int(i), "uptimeMs" to Cbor.int(60_000 + i * 1_000), "fields" to Cbor.map("2" to Cbor.int(500 + i))))
         }
         scheduler.advance(20.0)
         assertTrue(site.isLive)
@@ -168,24 +168,24 @@ class ReviewFixTests {
 
     /**
      * Found in the simulator: while a burst waited for its frame, the band
-     * read the newest relay state and said "Live via encrypted relay" as
-     * the card still said "Not live right now". Both read one snapshot now.
+     * read the box session's newest state and said live as the card still
+     * said "Not live right now". Both read one snapshot now.
      */
     @Test
     fun theBandAndTheCardsNeverDisagree() = runTest {
         val scheduler = ManualScheduler()
         val site = SiteModel("s1", "t", "t", scheduler, backgroundScope, files = null)
         site.start()
-        val relay = ScriptedBox()
-        site.connect(relay)
-        relay.open(scheduler.nowMs)
-        relay.helloOk(uptimeMs = 60_000, cloud = null)
-        relay.snap(uptimeMs = 60_000, gridW = 500)
+        val boxSession = ScriptedBox()
+        site.connect(boxSession)
+        boxSession.open(scheduler.nowMs)
+        boxSession.helloOk(uptimeMs = 60_000, cloud = null)
+        boxSession.snap(uptimeMs = 60_000, gridW = 500)
         // Within the frame: whatever is shown agrees with itself.
-        assertEquals(site.session.phase == SessionPhase.STREAMING, site.carrier == CarrierKind.RELAY)
-        assertTrue(!site.isLive || site.carrier == CarrierKind.RELAY)
+        assertEquals(site.session.phase == SessionPhase.STREAMING, site.carrier == CarrierKind.TUNNEL)
+        assertTrue(!site.isLive || site.carrier == CarrierKind.TUNNEL)
         scheduler.advance(20.0)
-        assertTrue(site.carrier == CarrierKind.RELAY && site.session.phase == SessionPhase.STREAMING && site.isLive)
+        assertTrue(site.carrier == CarrierKind.TUNNEL && site.session.phase == SessionPhase.STREAMING && site.isLive)
     }
 
     /** The same home is not written twice, and the background writes once. */
@@ -193,10 +193,10 @@ class ReviewFixTests {
     fun theSameSnapshotIsNotWrittenTwice() = runTest {
         val w = CloudSite(this)
         w.open()
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs = w.uptime, cloud = null)
-        w.relay.snap(uptimeMs = w.uptime, gridW = 700)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs = w.uptime, cloud = null)
+        w.boxSession.snap(uptimeMs = w.uptime, gridW = 700)
         w.run(40.0)
         // The snapshot timer's write runs off this thread; let it land.
         landed { w.files.read("snapshot-s1") != null }

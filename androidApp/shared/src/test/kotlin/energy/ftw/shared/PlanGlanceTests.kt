@@ -63,7 +63,7 @@ class PlanGlanceTests {
     }
 
     fun read(entry: PlanEntry, readAtMs: Double, srcState: SourceState = SourceState.LIVE): CacheRead<PlanEntry> =
-        CacheRead(CacheRecord(siteId = "home", carrier = CarrierKind.RELAY, srcState = srcState, readAtMs = readAtMs, value = entry), CacheOrigin.APP)
+        CacheRead(CacheRecord(siteId = "home", carrier = CarrierKind.TUNNEL, srcState = srcState, readAtMs = readAtMs, value = entry), CacheOrigin.APP)
 
     @Test
     fun runsOfTheBatteryTheCarAndTheCheapHours() {

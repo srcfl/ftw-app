@@ -109,13 +109,9 @@ public object Words {
     internal val sv: Map<String, String> = mapOf(
         // Freshness band
         "Live at home" to "Live hemma",
-        "Live via encrypted relay" to "Live via krypterat relä",
         "Home link connected · no reading yet" to "Hemlänk ansluten · inget mätvärde än",
         "Home link connected · a device stopped responding" to "Hemlänk ansluten · en enhet svarar inte",
         "Home link connected · readings" to "Hemlänk ansluten · mätvärden",
-        "Encrypted relay connected · no reading yet" to "Krypterat relä anslutet · inget mätvärde än",
-        "Encrypted relay connected · a device stopped responding" to "Krypterat relä anslutet · en enhet svarar inte",
-        "Encrypted relay connected · readings" to "Krypterat relä anslutet · mätvärden",
         "Live via FTW Cloud" to "Live via FTW Cloud",
         "FTW Cloud connected · no reading yet" to "FTW Cloud anslutet · inget mätvärde än",
         "FTW Cloud connected · a device stopped responding" to "FTW Cloud anslutet · en enhet svarar inte",
@@ -130,7 +126,6 @@ public object Words {
         "Your box is starting" to "Din box startar",
         "Reconnecting to your box" to "Ansluter till din box igen",
         "Waiting for live readings" to "Väntar på mätvärden",
-        "Securing encrypted relay" to "Krypterar anslutningen",
         "Securing link via FTW Cloud" to "Krypterar anslutningen via FTW Cloud",
         "Securing home link" to "Krypterar hemlänken",
         "Connecting to your box" to "Ansluter till din box",

@@ -224,6 +224,7 @@ public class TunnelCarrier(
         internal fun reason(code: Int): String = when (code) {
             CloudWire.CLOSE_DENIED -> "FTW Cloud refused the session"
             CloudWire.CLOSE_REPLACED -> "another session took over"
+            CloudWire.CLOSE_BUSY -> CarrierStatus.BUSY_REASON
             CloudCarrier.CLOSE_NORMAL -> "FTW Cloud session closed"
             else -> "FTW Cloud connection lost"
         }

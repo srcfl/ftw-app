@@ -17,9 +17,10 @@ package energy.ftw.wire.protocol
  * ```
  *
  * The padding is a privacy control. A 1 Hz power stream whose frame length
- * varied with what happened in the house would hand the relay operator the
- * household's load pattern through perfect encryption, so lane 0 frames are
- * always exactly one bucket and never fragment.
+ * varied with what happened in the house would hand whoever carries it,
+ * FTW Cloud included, the household's load pattern through perfect
+ * encryption, so lane 0 frames are always exactly one bucket and never
+ * fragment.
  */
 public object Frame {
     public const val VERSION: Int = 1

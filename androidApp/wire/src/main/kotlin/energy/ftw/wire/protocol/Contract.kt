@@ -128,13 +128,16 @@ public object Contract {
 
     /**
      * The box can run the FTW Cloud uplink. Absent, the app offers no FTW
-     * Cloud and reads through the relay alone.
+     * Cloud. It says nothing about whether the owner turned FTW Cloud on;
+     * the box's grant decides that.
      */
     public const val CAP_CLOUD_LINK: String = "cloud.link"
 
     /**
      * The box takes its app session through FTW Cloud's tunnel. Absent,
-     * the phone reaches it through the relay, home id or not.
+     * the box takes no phone session, so no app reaches it: a build from
+     * before the tunnel, a build that names no service, FTW Cloud turned
+     * off, or a grant for statistics only.
      */
     public const val CAP_CLOUD_TUN: String = "cloud.tun"
 
@@ -388,7 +391,7 @@ public object Contract {
     public fun isRetryable(code: String): Boolean = RETRYABLE[code] ?: false
 
     public val SOURCE_STATES: List<String> = listOf("live", "lagging", "stale", "down", "never")
-    public val CARRIER_STATES: List<String> = listOf("webrtc", "relay", "tunnel", "cloud", "cache", "none")
+    public val CARRIER_STATES: List<String> = listOf("webrtc", "tunnel", "cloud", "cache", "none")
 
     /** How the session with FTW Cloud travels, under `tunnel` and `cloud`. */
     public val CLOUD_TRANSPORTS: List<String> = listOf("quic", "websocket")

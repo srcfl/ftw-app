@@ -16,7 +16,6 @@ public enum class CarrierKind(
     public val raw: String,
 ) {
     WEBRTC("webrtc"),
-    RELAY("relay"),
 
     /** The box's own session, carried end to end by FTW Cloud, which cannot read it. */
     TUNNEL("tunnel"),
@@ -30,13 +29,20 @@ public enum class CarrierKind(
     /** Readings arrive now, from the box's session or FTW Cloud's copy. */
     public val connected: Boolean
         get() = when (this) {
-            WEBRTC, RELAY, TUNNEL, CLOUD -> true
+            WEBRTC, TUNNEL, CLOUD -> true
             CACHE, NONE -> false
         }
 
     public companion object {
-        /** The carrier the registry names [raw], or null. */
-        public fun of(raw: String): CarrierKind? = entries.firstOrNull { it.raw == raw }
+        /**
+         * The carrier the registry names [raw], or null. "relay", which
+         * builds before the relay was retired wrote for the box's own
+         * session, reads as [TUNNEL], the way that session goes now.
+         */
+        public fun of(raw: String): CarrierKind? = if (raw == RETIRED_RELAY) TUNNEL else entries.firstOrNull { it.raw == raw }
+
+        /** What older builds wrote for the box's own session. */
+        private const val RETIRED_RELAY = "relay"
     }
 }
 

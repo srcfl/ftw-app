@@ -428,7 +428,7 @@ public class PriceModel(
             throw e
         }
         if (mine != generation) return
-        take(Stamped(PriceEntry(fromMs = from, prices = wire, timeZone = site.session.box?.tz), asOfMs = site.nowMs, origin = StampOrigin.RELAY))
+        take(Stamped(PriceEntry(fromMs = from, prices = wire, timeZone = site.session.box?.tz), asOfMs = site.nowMs, origin = StampOrigin.BOX))
     }
 
     /**
@@ -453,7 +453,7 @@ public class PriceModel(
             throw e
         }
         if (mine != pastGeneration) return
-        val next = Stamped(PriceEntry(fromMs = from, prices = wire, timeZone = site.session.box?.tz), asOfMs = site.nowMs, origin = StampOrigin.RELAY)
+        val next = Stamped(PriceEntry(fromMs = from, prices = wire, timeZone = site.session.box?.tz), asOfMs = site.nowMs, origin = StampOrigin.BOX)
         Stamped.taking(next, over = past)?.let { past = it }
         pastProblem = null
     }
