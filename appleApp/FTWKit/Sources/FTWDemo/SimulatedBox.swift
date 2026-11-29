@@ -84,6 +84,9 @@ public final class SimulatedBox {
     /// A box from before Core 0.164, which reads no `?month=` and answers
     /// its last seven days.
     public var readsMonths = true
+    /// Today's savings row carries the box's forecast to midnight, as Core
+    /// does from srcfl/ftw#2135. False for an older box.
+    public var forecastsToday = true
     /// How many days back the demo home's FTW came in: before that the box
     /// holds nothing. A test sets a longer record to hold a year against
     /// the year before.

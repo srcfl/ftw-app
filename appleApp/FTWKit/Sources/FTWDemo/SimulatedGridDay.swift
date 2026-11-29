@@ -69,9 +69,22 @@ extension SimulatedBox {
         let l = house.ledger(dayOffset: dayOffset, nowMs: nowMs)
         let expected = g.expectedMs.rounded()
         let actual = (g.importCostOre - g.exportRevenueOre).rounded()
-        let saved = ((1_400 + 900 * house.wobble(Double(dayOffset) * 1e6, 5)) * min(1, g.expectedMs / 86_400_000)).rounded()
+        let whole = 1_400 + 900 * house.wobble(Double(dayOffset) * 1e6, 5)
+        let saved = (whole * min(1, g.expectedMs / 86_400_000)).rounded()
+        // Today while it runs: the plan's part to midnight and the energy
+        // the battery carries over it, at the demo's mean price.
+        let forecast: JSON = dayOffset == 0 && forecastsToday ? {
+            let plan = (whole - saved).rounded()
+            let storedWh = 1_500.0, storedOre = (storedWh / 1_000 * 95).rounded()
+            return [
+                "saved_ore": .number(saved + plan + storedOre), "closing_saved_ore": .number(saved + plan), "plan_saved_ore": .number(plan),
+                "stored_wh": .number(storedWh), "stored_ore": .number(storedOre), "stored_value_ore_kwh": 95,
+                "generated_at_ms": .number(nowMs.rounded()), "basis": "plan_to_midnight",
+            ]
+        }() : .null
         return [
             "day": .string(day),
+            "forecast": forecast,
             "import_wh": .number(g.importWh.rounded()),
             "export_wh": .number(g.exportWh.rounded()),
             "load_wh": .number(l.load.rounded()),

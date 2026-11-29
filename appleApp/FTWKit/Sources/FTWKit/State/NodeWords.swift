@@ -197,6 +197,8 @@ public enum NodeWords {
         // History's Day and Week, stepped back (HannesB, 29 Nov 2026).
         "Day": "Dag",
         "Previous day": "Föregående dag",
+        "Yesterday %@": "I går %@",
+        "Yesterday cost %@ more": "I går kostade %@ mer",
         "Next day": "Nästa dag",
         "Previous week": "Föregående vecka",
         "Next week": "Nästa vecka",
