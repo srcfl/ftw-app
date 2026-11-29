@@ -17,10 +17,22 @@
       "layers" : [
         {
           "glass" : true,
-          "image-name" : "bolt.svg",
-          "name" : "bolt",
+          "image-name" : "word.svg",
+          "name" : "word",
           "position" : {
-            "scale" : 1.1,
+            "scale" : 1,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "glass" : true,
+          "image-name" : "band.svg",
+          "name" : "band",
+          "position" : {
+            "scale" : 1,
             "translation-in-points" : [
               0,
               0

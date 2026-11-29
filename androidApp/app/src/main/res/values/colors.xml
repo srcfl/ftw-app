@@ -3,6 +3,10 @@
     <!-- The dark ground, ftw.ground in Theme.xcassets. The window shows it
          before Compose draws its first frame, so no light flash shows. -->
     <color name="ground">#05080F</color>
-    <!-- The bolt in the app icon, as in the iPhone icon's bolt.svg. -->
-    <color name="mark">#FFB000</color>
+    <!-- FTW's mark, Planbandet, as in the iPhone icon's word.svg and
+         band.svg. It keeps these in both looks. -->
+    <color name="mark_ground">#05080F</color>
+    <color name="mark_word">#EEF3FF</color>
+    <color name="mark_gives">#FFB000</color>
+    <color name="mark_stores">#18D9FF</color>
 </resources>

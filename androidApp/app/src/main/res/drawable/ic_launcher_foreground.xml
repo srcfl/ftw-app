@@ -1,13 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The iPhone app icon's bolt (AppIcon.icon/Assets/bolt.svg at the icon's
-     1.1 scale), placed in the 72 dp the launcher shows of this 108 dp
-     layer. It sits inside the 66 dp safe circle. -->
+<!-- FTW's mark, Planbandet, drawn by brand/make.py in srcfl/ftw-web. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M58.640625,29.25L41.625,56.475h11.446875L49.359375,78.75l17.015625,-27.225H54.928125Z"
-        android:fillColor="@color/mark" />
+        android:pathData="M32.91,43.17H42.19V45.98H36V48.94H41.06V51.75H36V57.23H32.91ZM43.59,43.17H54.56V45.98H50.62V57.23H47.53V45.98H43.59ZM55.41,43.17H58.64L61.14,51.7L63.63,43.17H66.87L69.36,51.7L71.86,43.17H75.09L70.98,57.23H67.75L65.25,48.7L62.75,57.23H59.52Z"
+        android:fillColor="@color/mark_word" />
+    <path
+        android:pathData="M34.65,62.02H46.1A1.41,1.41 0 0,1 46.1,64.83H34.65A1.41,1.41 0 0,1 34.65,62.02Z"
+        android:fillColor="@color/mark_gives" />
+    <path
+        android:pathData="M48.64,63.42a1.41,1.41 0 1,0 2.81,0a1.41,1.41 0 1,0 -2.81,0Z"
+        android:fillColor="@color/mark_gives" />
+    <path
+        android:pathData="M59.19,63.42a1.41,1.41 0 1,0 2.81,0a1.41,1.41 0 1,0 -2.81,0Z"
+        android:fillColor="@color/mark_stores" />
+    <path
+        android:pathData="M65.41,62.02H73.35A1.41,1.41 0 0,1 73.35,64.83H65.41A1.41,1.41 0 0,1 65.41,62.02Z"
+        android:fillColor="@color/mark_stores" />
 </vector>
