@@ -270,6 +270,7 @@ public enum NodeWords {
         "Dial": "Tavla",
         "battery level": "batteriets nivå",
         "sun forecast": "solprognos",
+        "price low · normal · high": "pris låg · normal · hög",
         "%@ with the forecast": "%@ med prognosen",
         "Lanes": "Banor",
         "Show the plan as": "Visa planen som",

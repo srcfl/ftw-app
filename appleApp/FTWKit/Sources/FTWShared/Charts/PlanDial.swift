@@ -9,11 +9,14 @@ import Foundation
 /// at once as far as the plan reaches, and back across the seam to these
 /// (Fredrik, 4 Nov 2026: a face that stopped at noon and a sideways swipe
 /// both felt wrong, and a face wound on a quarter at a time left the rest
-/// of the turn behind). Each quarter hour is one tick. Its length is the battery's
-/// planned power, its colour what the battery does then, and a dotted arc
-/// inside marks the car's charging. The price has its own chart under the
-/// dial. The sun is an area in from the rim, from the box's own forecast,
-/// never from astronomy.
+/// of the turn behind).
+///
+/// The face is HannesB's planning clock (G, Fredrik, 29 Nov 2026), from
+/// the outside in: the scale and the hours, the price as a thin ring in
+/// three inks by its turn's thirds, the battery's runs as one band whose
+/// colour grows stronger with the planned power, the car's dotted arc, and
+/// the sun as a thin arc that brightens with the box's own forecast, never
+/// astronomy, with an orb where it is strongest.
 ///
 /// Each quarter still carries its price, in eight steps from zero
 /// (`PriceScale`), for the watch's strip and a finger's readout.
@@ -72,6 +75,26 @@ public struct PlanDial: Equatable, Sendable {
         public let label: String
     }
 
+    /// A mark on the scale outside the rim, at a quarter's edge: longer on
+    /// the hour.
+    public struct Mark: Equatable, Sendable {
+        public let angle: Double
+        public let hour: Bool
+    }
+
+    /// What colours a line in the middle: the kind it names.
+    public enum Tint: Equatable, Sendable {
+        case stores, gives, sells, car, solar, ink, faint
+    }
+
+    /// A line in the middle: a faint label and what it says, "NEXT ·
+    /// CHARGES 22:00".
+    public struct Row: Equatable, Sendable {
+        public let label: String
+        public let text: String
+        public let tint: Tint
+    }
+
     public let grid: SlotGrid
     /// From the quarter holding now: twelve hours, or to `untilMs`.
     public let quarters: [Quarter]
@@ -90,6 +113,20 @@ public struct PlanDial: Equatable, Sendable {
     /// Each whole hour on the face, by the household's clock, except the
     /// ones too close to the hand or the seam to read.
     public private(set) var hours: [Hour]
+    /// The hours that carry a figure: the ones at the top, the right, the
+    /// foot and the left, as 12, 15, 18 and 21, clear of the words at the
+    /// seam.
+    public private(set) var figures: [Hour]
+    /// The scale: a mark at each quarter's edge on the face, none in the
+    /// seam's gap.
+    public private(set) var scale: [Mark]
+    /// "NOW" just past the seam, or on a face wound on, "+12 H".
+    public private(set) var startWord: String
+    /// "+12 H" just behind the seam, where the twelve hours end.
+    public private(set) var endWord: String
+    /// Where the two words sit.
+    public private(set) var startWordAngle: Double
+    public private(set) var endWordAngle: Double
     public let nowMs: Double
     public let currency: String
     public let zone: TimeZone
@@ -115,7 +152,16 @@ public struct PlanDial: Equatable, Sendable {
     /// there is none.
     public let tomorrowFrom: Int
     public let prices: [String]
-    public let doing: [String]
+    /// Per quarter, which third of its turn's prices it falls in: the
+    /// price ring's ink. Nil before the market has priced it.
+    public let thirds: [PriceChart.Third?]
+    /// The middle with no finger down: what the battery does now, and
+    /// what it does next and from when.
+    public let rest: [Row]
+    /// The middle under a finger, per quarter: what the plan does with the
+    /// battery, and the car's charging or the sun the forecast expects.
+    /// Made once, so a drag costs a subscript.
+    public let under: [[Row]]
 
     /// The dial at `nowMs`. Prices come from the price record where it has
     /// them, else from the plan's own. `untilMs` runs the quarters on past
@@ -230,24 +276,63 @@ public struct PlanDial: Equatable, Sendable {
         times = (0..<count).map { i in clock.label(i == 0 ? nowMs : grid.startMs(i)) }
         tomorrowFrom = (0..<count).first { grid.startMs($0) >= midnight } ?? count
         self.prices = minors.map { m in m.map { figure($0) + " " + perKwh } ?? DialWord.noPrice.text }
-        doing = quarters.map { q in
-            var parts = [String]()
-            switch (q.battery, q.batteryW) {
-            case (_, nil): parts.append(DialWord.noPlan.text)
-            case (.stores, let w?): parts.append(DialWord.stores.format(Words.decimal(PowerFormat.text(w)).uppercased()))
-            case (.gives, _) where q.soldW > 0: parts.append(DialWord.givesSells.format(Words.decimal(PowerFormat.text(q.soldW)).uppercased()))
-            case (.gives, let w?): parts.append(DialWord.gives.format(Words.decimal(PowerFormat.text(w)).uppercased()))
-            case (.waits, _): parts.append(DialWord.waits.text)
-            }
-            if let level = q.levelPct { parts.append(PlanGlance.percent(level)) }
-            if let goal = q.carGoalPct {
-                parts.append(DialWord.carTo.format(PlanGlance.percent(goal)))
-            } else if q.car {
-                parts.append(DialWord.car.text)
-            }
-            return parts.joined(separator: " · ")
+        // Each turn's prices by thirds of its own range, as the strip under
+        // the dial reads the same twelve hours.
+        thirds = (0..<count).map { i in
+            guard let m = minors[i] else { return nil }
+            let turn = minors[(i / Self.count * Self.count)..<min(count, (i / Self.count + 1) * Self.count)].compactMap { $0 }
+            return PlanStrip.third(m, lo: turn.min() ?? m, hi: turn.max() ?? m)
         }
-        hours = faceHours()
+        let kw = { (w: Double) in Words.decimal(PowerFormat.text(w)).uppercased() }
+        let hasPlan = !battery.isEmpty
+        let nextFrom = (1..<count).first { quarters[$0].batteryW != nil && quarters[$0].battery != quarters[0].battery }
+        let next = hasPlan ? nextFrom.map { j in
+            let (word, tint) = Self.act(quarters[j])
+            return Row(label: DialWord.next.text, text: word + " " + clock.label(grid.startMs(j)), tint: tint)
+        } : nil
+        let (nowWord, nowTint) = hasPlan ? Self.act(quarters[0]) : (DialWord.noPlan.text, Tint.faint)
+        rest = [
+            Row(label: DialWord.now.text, text: nowWord, tint: nowTint),
+            next ?? Row(label: DialWord.next.text, text: "–", tint: .faint),
+        ]
+        under = quarters.map { q in
+            var plan: String
+            switch (q.battery, q.batteryW) {
+            case (_, nil): plan = DialWord.noPlan.text
+            case (.stores, let w?): plan = DialWord.stores.format(kw(w))
+            case (.gives, _) where q.soldW > 0: plan = DialWord.givesSells.format(kw(q.soldW))
+            case (.gives, let w?): plan = DialWord.gives.format(kw(w))
+            case (.waits, _): plan = DialWord.waits.text
+            }
+            if let level = q.levelPct { plan += " · " + PlanGlance.percent(level) }
+            let second: Row
+            if q.car {
+                second = Row(label: DialWord.car.text, text: q.carGoalPct.map { DialWord.to.format(PlanGlance.percent($0)) } ?? DialWord.charges.text, tint: .car)
+            } else if let w = q.sunW, w >= Self.sunW {
+                second = Row(label: DialWord.sun.text, text: "~" + kw(w), tint: .solar)
+            } else {
+                second = Row(label: DialWord.sun.text, text: "–", tint: .faint)
+            }
+            return [Row(label: DialWord.plan.text, text: plan, tint: q.batteryW == nil ? .faint : Self.act(q).1), second]
+        }
+        figures = []
+        self.scale = []
+        startWord = ""
+        endWord = ""
+        startWordAngle = 0
+        endWordAngle = 0
+        placeFace()
+    }
+
+    /// What the battery does in a quarter, in a word, and its colour.
+    static func act(_ q: Quarter) -> (String, Tint) {
+        switch (q.battery, q.batteryW) {
+        case (_, nil): return (DialWord.noPlan.text, .faint)
+        case (.stores, _): return (DialWord.charges.text, .stores)
+        case (.gives, _) where q.soldW > 0: return (DialWord.dischargesSells.text, .sells)
+        case (.gives, _): return (DialWord.discharges.text, .gives)
+        case (.waits, _): return (DialWord.waits.text, .ink)
+        }
     }
 
     // MARK: Turning on
@@ -259,7 +344,7 @@ public struct PlanDial: Equatable, Sendable {
         guard o != offset else { return self }
         var d = self
         d.offset = o
-        d.hours = d.faceHours()
+        d.placeFace()
         return d
     }
 
@@ -276,20 +361,54 @@ public struct PlanDial: Equatable, Sendable {
     /// last.
     public var window: Range<Int> { offset..<min(quarters.count, offset + Self.count) }
 
-    /// The whole hours on the face, none on the hand at now or the seam.
-    private func faceHours() -> [Hour] {
+    /// How far either side of the seam the scale, the rim and the price
+    /// ring stop, so the hand's knob sits in a gap: about ten minutes.
+    public static let rimGapMs: Double = 576_000
+    /// The same gap as an angle.
+    public static var rimGap: Double { rimGapMs / 43_200_000 * 2 * .pi }
+    /// Where "NOW" and "+12 H" sit from the seam: just past it, and an hour
+    /// short of it, clear of the knob.
+    static let startWordMs: Double = 12 * 60_000
+    static let endWordMs: Double = 54 * 60_000
+    /// How near a figure may come to either word.
+    static let startWordClearMs: Double = 14 * 60_000
+    static let endWordClearMs: Double = 20 * 60_000
+
+    /// The hours, the figures, the scale and the words at the seam of the
+    /// face now shown.
+    private mutating func placeFace() {
         let clock = ZoneClock.of(zone)
         let hourMs = 3_600_000.0
         let start = offset == 0 ? nowMs : grid.startMs(offset), end = grid.startMs(offset) + Double(Self.count) * Self.quarterMs
-        var out = [Hour]()
+        var hours = [Hour](), figures = [Hour]()
         var t = clock.alignDown(start, stepMs: hourMs) + hourMs
         while t < end {
             if t - start >= Self.hourClearMs, end - t >= Self.hourClearMs, clock.minuteOfDay(t) % 60 == 0 {
-                out.append(Hour(angle: Self.clockAngle(t, clock: clock), label: String(clock.label(t).prefix(2))))
+                let hour = Hour(angle: Self.clockAngle(t, clock: clock), label: String(clock.label(t).prefix(2)))
+                hours.append(hour)
+                if clock.minuteOfDay(t) % 180 == 0,
+                   abs(t - (start + Self.startWordMs)) >= Self.startWordClearMs,
+                   abs(t - (end - Self.endWordMs)) >= Self.endWordClearMs {
+                    figures.append(hour)
+                }
             }
             t += hourMs
         }
-        return out
+        var scale = [Mark]()
+        t = clock.alignDown(start, stepMs: Self.quarterMs) + Self.quarterMs
+        while t < end {
+            if t - start >= Self.rimGapMs, end - t >= Self.rimGapMs {
+                scale.append(Mark(angle: Self.clockAngle(t, clock: clock), hour: clock.minuteOfDay(t) % 60 == 0))
+            }
+            t += Self.quarterMs
+        }
+        self.hours = hours
+        self.figures = figures
+        self.scale = scale
+        startWord = offset == 0 ? DialWord.now.text : DialWord.hoursOn.format(String(offset / 4))
+        endWord = DialWord.hoursOn.format(String((offset + Self.count) / 4))
+        startWordAngle = Self.clockAngle(start + Self.startWordMs, clock: clock)
+        endWordAngle = Self.clockAngle(end - Self.endWordMs, clock: clock)
     }
 
     /// The index of the last element starting at or before `t`, by one
@@ -346,6 +465,51 @@ public struct PlanDial: Equatable, Sendable {
         quarters[i].sunW.map { min(1, $0 / sunFullW) }
     }
 
+    /// Stretches of the face's quarters that share a value; nil breaks a
+    /// stretch. Indices count from the plan's first quarter.
+    public func runs<Value: Equatable & Sendable>(_ value: (Int) -> Value?) -> [PlanStrip.Run<Value>] {
+        PlanStrip.runs(window.map(value)).map { PlanStrip.Run(first: $0.first + window.lowerBound, count: $0.count, value: $0.value) }
+    }
+
+    /// The battery's runs on the face: the band.
+    public var batteryRuns: [PlanStrip.Run<Battery>] {
+        runs { i in reach(i) == nil ? nil : quarters[i].battery }
+    }
+
+    /// The price's runs by third: the thin ring.
+    public var priceRuns: [PlanStrip.Run<PriceChart.Third>] { runs { thirds[$0] } }
+
+    /// The sun's runs: the inner arc.
+    public var sunRuns: [PlanStrip.Run<Bool>] { runs { sunReach($0) == nil ? nil : true } }
+
+    /// Where quarters `first` to `last` begin and end on the face, as
+    /// distances round the turn from the seam: from now in the quarter
+    /// running now, and never a whole turn on.
+    public func span(_ first: Int, _ last: Int) -> ClosedRange<Double> {
+        let a = along(max(grid.startMs(first), offset == 0 ? nowMs : grid.startMs(offset)))
+        var b = along(grid.endMs(last))
+        if b <= a { b = 2 * .pi }
+        return a...b
+    }
+
+    /// The quarter on the face where the forecast expects the most sun,
+    /// the middle of it if it holds there a while: where the orb rests.
+    /// Nil without sun on the face.
+    public var sunPeak: Int? {
+        let lit = window.filter { sunReach($0) != nil }
+        guard let most = lit.compactMap({ quarters[$0].sunW }).max(), let first = lit.first(where: { quarters[$0].sunW == most }) else { return nil }
+        var last = first
+        while last + 1 < window.upperBound, quarters[last + 1].sunW == most { last += 1 }
+        return (first + last) / 2
+    }
+
+    /// Where the orb sits with a finger on quarter `i`: on it while the
+    /// forecast expects sun then, else where the sun is strongest.
+    public func orb(selected i: Int?) -> Int? {
+        if let i, window.contains(i), sunReach(i) != nil { return i }
+        return sunPeak
+    }
+
     /// Where the middle of quarter `i` sits.
     public func angle(quarter i: Int) -> Double { angle(grid.startMs(i) + Self.quarterMs / 2) }
 
@@ -372,9 +536,11 @@ public struct PlanDial: Equatable, Sendable {
         let halfHour = 1_800_000.0
         // Half past, never on the hour, where a figure stands.
         var at = clock.alignDown(middle, stepMs: 2 * halfHour) + halfHour
-        let end = grid.startMs(offset) + Double(Self.count) * Self.quarterMs
-        if end - at < 2 * halfHour { at -= 2 * halfHour }
-        guard at >= grid.startMs(offset) else { return nil }
+        // Clear of the words at the seam: "+12 H" an hour short of its end,
+        // and "NOW" just past its start.
+        let start = offset == 0 ? nowMs : grid.startMs(offset), end = grid.startMs(offset) + Double(Self.count) * Self.quarterMs
+        while end - at < 3 * halfHour { at -= 2 * halfHour }
+        guard at - start >= Self.startWordMs + 2 * Self.startWordClearMs else { return nil }
         return angle(at)
     }
 
@@ -481,10 +647,18 @@ enum DialWord: String, CaseIterable {
     case stores = "CHARGES · %@"
     case gives = "DISCHARGES · %@"
     case givesSells = "DISCHARGES · SELLS %@"
+    case charges = "CHARGES"
+    case discharges = "DISCHARGES"
+    case dischargesSells = "DISCHARGES · SELLS"
     case waits = "WAITS"
     case noPlan = "NO PLAN"
     case car = "CAR"
-    case carTo = "CAR TO %@"
+    case to = "TO %@"
+    case now = "NOW"
+    case next = "NEXT"
+    case plan = "PLAN"
+    case sun = "SUN"
+    case hoursOn = "+%@ H"
     case noPrice = "NO PRICE YET"
     case planned = "PLANNED %@"
     case plannedOld = "PLAN FROM %@ · OLD"

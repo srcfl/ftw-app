@@ -9,7 +9,7 @@ private let signposts = OSSignposter(subsystem: "energy.ftw.app", category: .poi
 /// The plan dial at the top of the plan view: the next twelve hours as one
 /// turn of a clock, the time and the price in the middle. A finger dragged
 /// round the ring reads the plan a quarter at a time: the hand follows,
-/// brackets close on its tick, the middle shows that quarter, `.selection`
+/// an arc marks its quarter, the middle shows that quarter, `.selection`
 /// ticks per quarter and a light impact marks now, the cheapest hours'
 /// edges and the car's goal. A finger that runs on past the twelve hours
 /// turns the face to the next twelve, the one melting into the other, and
@@ -321,10 +321,12 @@ private struct DialHand: View {
     }
 }
 
-/// The middle: the time at 40 pt, the price in mono, and a third line kept
-/// for what the plan does in the quarter under the finger. Over the time, a
-/// line kept for the day, so tomorrow's "04:15" is never cut to fit beside
-/// it.
+/// The middle, on the dark disc (HannesB's G, 29 Nov 2026): the price in
+/// mono over the time at 40 pt, and two lines under it. With no finger
+/// down they say what the battery does now and what it does next, and
+/// from when; under a finger, what the plan does then, and the car's
+/// charging or the sun the forecast expects. Over the price, a line kept
+/// for the day, so tomorrow's "04:15" is never cut to fit beside it.
 private struct DialCentre: View {
     let dial: PlanDial
     let model: ScrubModel
@@ -332,34 +334,54 @@ private struct DialCentre: View {
 
     var body: some View {
         let i = model.index ?? spoken ?? 0
+        let rows = model.index == nil && spoken == nil ? dial.rest : dial.under[i]
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
+            let small = max(9, side * 0.028)
             VStack(spacing: side * 0.008) {
                 // Kept whether or not the time is tomorrow's, so nothing moves.
                 Text(dial.day(i) ?? " ")
-                    .font(.system(size: max(9, side * 0.031), weight: .medium, design: .monospaced))
-                    .tracking(0.5)
+                    .font(.system(size: small, weight: .medium, design: .monospaced))
+                    .tracking(1.2)
+                    .foregroundStyle(Theme.ink2)
+                Text(dial.prices[i])
+                    .font(.system(size: small, weight: .medium, design: .monospaced))
+                    .tracking(1.2)
                     .foregroundStyle(Theme.ink2)
                 Text(dial.time(i))
-                    .font(Theme.figure(side * 0.118))
-                    .tracking(-1)
+                    .font(Theme.figure(side * 0.112))
+                    .tracking(-0.5)
                     .foregroundStyle(Theme.ink)
-                Text(dial.prices[i])
-                    .font(.system(size: max(9, side * 0.031), weight: .medium, design: .monospaced))
-                    .tracking(0.5)
-                    .foregroundStyle(Theme.ink2)
-                // Kept whether or not a finger is down, so nothing moves.
-                Text(model.index == nil ? " " : dial.doing[i])
-                    .font(.system(size: max(9, side * 0.031), weight: .semibold, design: .monospaced))
-                    .tracking(0.5)
-                    .foregroundStyle(Theme.ink)
+                    .padding(.vertical, side * 0.006)
+                ForEach(rows.indices, id: \.self) { k in
+                    HStack(spacing: small * 0.5) {
+                        Text(rows[k].label).foregroundStyle(Theme.ink3)
+                        Text(rows[k].text).foregroundStyle(Self.color(rows[k].tint))
+                    }
+                    .font(.system(size: small * 0.92, weight: .semibold, design: .monospaced))
+                    .tracking(0.4)
+                }
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .frame(width: side * 0.5)
+            .minimumScaleFactor(0.6)
+            .frame(width: side * 0.4)
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
         .accessibilityHidden(true)
+    }
+
+    /// A line's words in the colour of the kind they name; a plan with
+    /// nothing to say in ink2.
+    static func color(_ tint: PlanDial.Tint) -> Color {
+        switch tint {
+        case .stores: return Theme.stores
+        case .gives: return Theme.gives
+        case .sells: return Theme.grid
+        case .car: return Theme.car
+        case .solar: return Theme.solar
+        case .ink: return Theme.ink
+        case .faint: return Theme.ink2
+        }
     }
 }
 
