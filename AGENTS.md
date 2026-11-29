@@ -372,9 +372,10 @@ The rules below put these into practice.
   `srcState` live. The cache, the past, the plan and a quiet stream are
   ink and hold still. Light mode has no glow; motion and full colour alone
   say live. Every glow call takes `isLive`, and a test proves that a cache
-  never glows. One forecast is warm: the sun's area on the dial has a
-  still blur of its own colour in the dark (Fredrik, 3 Nov 2026), never
-  motion, ignite or decay, so it never reads as live.
+  never glows. One forecast is warm: the sun's orb on the dial is a still
+  halo of its own colour in the dark (Fredrik, 3 Nov 2026, for the sun's
+  area; the orb since 29 Nov), never ignite or decay, and it moves only
+  with a finger, so it never reads as live.
 - **Three tenses, one grammar.** A glowing line is now. A solid line with a
   filled body is what the box measured. A ghost (low fill, thin cap, dashed
   line) is what it plans or forecasts. A hatch means "on its way"; a dotted
@@ -390,9 +391,10 @@ The rules below put these into practice.
   home's own use, another colour for selling the surplus), from the box's
   expected watts at the meter (`PlanEntry.Slot.soldW`): the sun covers
   the home first, so the battery sells what the home exports, up to what
-  it gives. The dial's tick ends in magenta as far as that goes; on the
-  strip and the lanes a quarter is magenta when most of the battery's
-  power leaves the home, and the legend names it while the plan sells.
+  it gives. The dial's band has its outer edge in magenta as far as that
+  goes; on the strip and the lanes a quarter is magenta when most of the
+  battery's power leaves the home, and the legend names it while the plan
+  sells.
   The plan widget's lanes and the watch's plan complication follow the
   same rule (`PlanGlance.Moment.sold`, `PlanDial.soldShare`), and the
   complication gives in gold, as the dial does.
@@ -447,8 +449,8 @@ The rules below put these into practice.
   magenta both ways: the side of zero and the word say which way it goes.
   Gold keeps the battery on Now's ring and strip, the plan's lanes and the
   widgets, where no sun curve is drawn beside it, and on the dial, where
-  the sun is an area from the rim and the battery gives power mostly once
-  the sun is gone (round 3, 1 Nov 2026). In History's rows the way under
+  the sun is a thin arc inside the band and the battery gives power mostly
+  once the sun is gone (round 3, 1 Nov 2026). In History's rows the way under
   the line, the battery's discharging and the grid's selling, stands in the
   same colour at half strength, so the two ways read apart at a glance
   (Discord, 29 Nov 2026; Fredrik chose this over gold for discharging).
@@ -466,7 +468,7 @@ The rules below put these into practice.
   | Detail | Where | The reading it carries |
   |---|---|---|
   | Mono status line, `● LIVE · FTW IN CONTROL` | Under every title | Whether this is now, and who controls the home |
-  | 8-step block price bars (▁▂▃▄▅▆▇█), from zero | Dial ticks, lock-screen widget, watch | Price per slot at a glance |
+  | 8-step block price bars (▁▂▃▄▅▆▇█), from zero | Lock-screen widget, watch | Price per slot at a glance |
   | Lock-on: corner brackets and an inverse-video tag | Under a finger, on a pressed node | What the finger is on, and its value |
   | 10-cell meter | A grid phase against its fuse | Share in tenths, readable at 4 pt |
   | Receipt log `SENT ▸ ACCEPTED ▸ MEASURED ▸ CONFIRMED` | Car commands | How far the box has confirmed a command |
@@ -530,55 +532,79 @@ never their graphics or brands.
 FTW's own form, from Fredrik's film (srcfl/sourceful-films,
 `product/ftw-confirmed`). His rules of 2026-10-13, as round 3 of the
 design canvas changed them on 1 Nov 2026 (Erik: "18 is not straight down
-as on a normal clock, so you lose the feel for when things happen"):
+as on a normal clock, so you lose the feel for when things happen"), and
+as HannesB's planning clock changed them on 29 Nov 2026 (G, "Polerad";
+Fredrik chose its band, a grey price ring, the sun's arc with its orb,
+the disc, the two lines in the middle and the figures outside the rim):
 
 1. A clock. One turn is twelve hours, 12 at the top and 6 at the bottom,
-   so 18:00 sits straight down. It opens on the twelve hours from now,
-   their whole hours round the rim as the household's clock reads them;
-   none on the hand or the seam. A finger that runs on past the seam turns
+   so 18:00 sits straight down. It opens on the twelve hours from now.
+   Outside the rim a scale marks each quarter and, longer, each hour, and
+   figures stand where a clock has them, at the top, the right, the foot
+   and the left (12, 15, 18 and 21, or 00, 03, 06 and 09), in mono, as
+   the household's clock reads them. "NOW" stands just past the hand and
+   "+12 H" just behind it, where the twelve hours end; a figure that would
+   touch either, or stand within half an hour behind the hand, gives way.
+   A finger that runs on past the seam turns
    the face to the next twelve hours, drawn whole at once as far as the
    plan reaches (to the end of tomorrow at most), the one face melting
    into the other (`.blurReplace` on the one spring; a plain fade under
    Reduce Motion), and back across the seam the same way; on lift the
-   face returns to now. The Crown does the same on the watch. Fredrik,
+   face returns to now. A face wound on says "+12 H" and "+24 H" at its
+   seam. The Crown does the same on the watch. Fredrik,
    4 Nov 2026: faces of half a day that stopped at noon, and a sideways
    swipe between them (0.6.7, after xorath's note of 3 Nov), both felt
    wrong; every face holds twelve hours, and a face wound on a quarter at
    a time left the rest of the turn behind. Small, smooth transitions
    matter.
-2. One tick per quarter hour, as long as the battery's planned power
-   against the most it moves in the turn (at least 1 kW). Its colour is
-   what the plan does with the battery: `Theme.stores` stores,
-   `Theme.gives` gives power, as on the strip under the dial, with its
-   outer end in `Theme.grid` as far as the home sells it. A quarter in
-   which it waits, or the plan says nothing, is a faint stub. The sun is
-   an area, never a tick: a ghost hanging in from the rim, as deep as the
-   watts the box's forecast expects against the most it expects (half the
-   ticks' room at most), with a dashed edge (Fredrik, 3 Nov 2026: the
-   forecast is an area, as the rest is). A widget too small for it keeps a
-   thin dashed arc.
-3. A dotted arc in `Theme.car` marks when the car charges, with its goal
-   at the end.
-4. A hand marks now. A 2° gap in the rim marks the seam where the twelve
-   hours end and begin, at now's place on the ring on every turn.
-5. The price is not on the dial. It stands on zero in Now's strip under
-   it, with the passes and their figures; a tap on a pass lights its ticks
-   at full strength.
-6. The sun's arc on the rim comes from the box's own solar forecast, never
-   from astronomy or the phone's location, from now on. No forecast, no
-   arc. While the plan has sun, the legend under the strip names it.
-7. The middle holds the time and the price, and a third line kept for
-   what the plan does under a finger. Over the time, a line kept for the
-   day: a time tomorrow says so there, never cut to fit beside it (Hannes,
-   2 Nov 2026). No battery ring and no glass disc in
-   the app; the widget keeps a dark ground so it reads on any wallpaper.
+2. The battery's runs are one band over a faint track round the turn.
+   Its colour is what the plan does with the battery: `Theme.stores` where
+   it charges, `Theme.gives` where it discharges, as on the strip under
+   the dial. The colour grows stronger quarter by quarter with the planned
+   power against the most the battery moves in the turn (at least 1 kW),
+   from four tenths to whole, and each run's round ends stay inside its
+   time. Along its outer edge `Theme.grid` runs as wide as the share the
+   home sells. A plan is intent, so the band never glows. In dark it is
+   a ghost at `Theme.plan`, as every plan mark; on a light ground, where a
+   ghost reads pastel, it takes its whole hue from three quarters up
+   (Fredrik, 29 Nov 2026: "mer färg"). The sun is a
+   thin arc inside the band on a track of its own, brighter where the
+   box's forecast expects more, with an orb where it expects the most; a
+   finger on a quarter with sun carries the orb there. In the dark the orb
+   is a still warm halo, in light a plain disc.
+3. A dotted arc in `Theme.car` between the band and the sun marks when
+   the car charges, with its goal just past its end.
+4. A hand marks now, from the disc to the price ring, with a knob where
+   it meets the rim. The scale, the rim and the price ring stop about ten
+   minutes either side of the seam, so the knob sits in a gap; the band
+   and the sun stop 1° either side of it. The seam is at now's place on
+   the ring on every turn. A finger's quarter has a short arc in ink just
+   outside the band.
+5. The price is a thin ring outside the band in three inks by the thirds
+   of the turn's prices, the dearer the stronger, as the strip under the
+   dial reads the same twelve hours (Fredrik, 29 Nov 2026: grey, not the
+   battery's colours). Its figures stand on zero in Now's strip under the
+   dial, with the passes and their figures; a tap on a pass lights its run
+   on the band at full strength.
+6. The sun's arc comes from the box's own solar forecast, never from
+   astronomy or the phone's location, from now on. No forecast, no arc and
+   no orb. While the plan has sun, the legend under the strip names it.
+7. The middle sits on a dark, matte disc that hides the orb's inner half;
+   no glass. It holds the price in mono over the time, and two lines under
+   it: with no finger down, what the battery does now and what it does
+   next and from when ("NOW CHARGES", "NEXT WAITS 15:15"); under a finger,
+   what the plan does then with the battery's level, and the car's
+   charging or the sun the forecast expects. Over the price, a line kept
+   for the day: a time tomorrow says so there, never cut to fit beside it
+   (Hannes, 2 Nov 2026). No battery ring; the widget keeps a dark ground
+   so it reads on any wallpaper.
 
 8. The end of the twelve hours sits just behind the hand, where the eye
    looks for what has just been (xorath, 6 Nov 2026: at 23:30 tomorrow's
-   sun read as sun that had just set). So the plan and the sun fade over
-   the turn's last three hours, sharp at the hand, a pass someone chose
-   excepted, and tomorrow's sun says so on the rim, between two hours. The
-   widgets keep their marks whole.
+   sun read as sun that had just set). So the plan, the price and the sun
+   fade over the turn's last three hours, sharp at the hand, a pass
+   someone chose excepted, and tomorrow's sun says so on the rim, between
+   two hours and clear of "+12 H". The widgets keep their marks whole.
 
 `FTWShared/Charts/PlanDial.swift` holds the quarters, the sun, the words
 and the rule for a finger; `FTWCharts/PlanDialFace.swift` draws. The
@@ -598,7 +624,7 @@ scroll from the top as before. The cheapest line under the dial names the cheape
 two hours of the whole plan ahead, the ones Now's and the lanes' sentence
 name, marked on the face of the turn that holds them. A drag round the
 ring costs one lookup per event, and only a change of quarter redraws,
-and then only the hand and the middle; the face redraws when the finger
+and then only the hand, the orb and the middle; the face redraws when the finger
 crosses the seam. Now keeps its straight
 strip, with gold for the battery giving power. Each battery run and car
 window on it is a pass (`PlanPass`, proposal 5, picked by Fredrik on

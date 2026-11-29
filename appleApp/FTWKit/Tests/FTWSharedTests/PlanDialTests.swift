@@ -42,9 +42,10 @@ import Testing
         #expect(dial(at: at(14, 12), daylight: day).sunTomorrowAngle == nil)
         // Past midnight it is today's again.
         #expect(dial(at: at(15, 1), daylight: day).sunTomorrowAngle == nil)
-        // A run at the very end of the turn: the word stays clear of the hand.
+        // A run at the very end of the turn: the word stays clear of the hand
+        // and of "+12 H", which stands at 06:36.
         let late = dial(at: at(14, 19, 30), daylight: day)
-        #expect(near(try #require(late.sunTomorrowAngle), late.angle(at(15, 6, 30))))
+        #expect(near(try #require(late.sunTomorrowAngle), late.angle(at(15, 5, 30))))
         // No forecast of the sun's power, no area and no word.
         let plain = PlanEntry.Daylight(covered: day.covered, sun: day.sun)
         #expect(dial(at: at(14, 23, 20), daylight: plain).sunTomorrowAngle == nil)
@@ -228,15 +229,17 @@ import Testing
         #expect(d.day(six) == nil && d.day(d.tomorrowFrom - 1) == nil)
         #expect(d.times[d.tomorrowFrom] == "00:00")
         #expect(d.prices[six] == "160 ÖRE/KWH")
-        #expect(d.doing[six] == "DISCHARGES · 2.0 KW")
-        #expect(d.doing[ten] == "CHARGES · 3.0 KW")
-        #expect(d.doing[goal] == "WAITS · CAR TO 80\u{00A0}%")
-        #expect(d.doing[d.grid.index(atMs: at(15, 2))!] == "WAITS · CAR")
+        #expect(d.under[six][0] == .init(label: "PLAN", text: "DISCHARGES · 2.0 KW", tint: .gives))
+        #expect(d.under[ten][0] == .init(label: "PLAN", text: "CHARGES · 3.0 KW", tint: .stores))
+        #expect(d.under[goal] == [.init(label: "PLAN", text: "WAITS", tint: .ink), .init(label: "CAR", text: "TO 80\u{00A0}%", tint: .car)])
+        #expect(d.under[d.grid.index(atMs: at(15, 2))!][1] == .init(label: "CAR", text: "CHARGES", tint: .car))
+        // With no car and no sun, the second line says there is none.
+        #expect(d.under[six][1] == .init(label: "SUN", text: "–", tint: .faint))
         #expect(d.figure(six) == "160")
         #expect(d.cheapestText == "CHEAPEST 02:00–04:00 · 30.0 ÖRE")
         // Without a plan, nothing is claimed about the battery.
         let bare = PlanDial(plan: nil, prices: watch.prices(), nowMs: at(14, 12))
-        #expect(bare.doing[0] == "NO PLAN")
+        #expect(bare.under[0][0].text == "NO PLAN" && bare.rest == [.init(label: "NOW", text: "NO PLAN", tint: .faint), .init(label: "NEXT", text: "–", tint: .faint)])
         // Before the market prices a quarter, the middle says so.
         let short = PlanDial(plan: watch.plan(), prices: watch.prices(days: 1), nowMs: at(14, 17))
         #expect(short.prices[short.grid.index(atMs: at(15, 3))!] == "NO PRICE YET")
@@ -253,7 +256,7 @@ import Testing
             + (plan.battery ?? []).filter { $0.startMs >= at(14, 17, 15) }
         let d = PlanDial(plan: plan, prices: watch.prices(), nowMs: at(14, 17, 8))
         #expect(d.quarters[0].battery == .gives)
-        #expect(d.doing[0] == "DISCHARGES · 2.0 KW")
+        #expect(d.under[0][0].text == "DISCHARGES · 2.0 KW")
         #expect(d.quarters[0].minor == 160)
     }
 
@@ -268,7 +271,7 @@ import Testing
         let d = PlanDial(plan: plan, prices: watch.prices(), nowMs: at(14, 12, 7))
         let ten = d.grid.index(atMs: at(14, 22))!
         #expect(d.quarters[ten].levelPct == 50 + Double(ten % 40))
-        #expect(d.doing[ten] == "CHARGES · 3.0 KW · \(50 + ten % 40)\u{00A0}%")
+        #expect(d.under[ten][0].text == "CHARGES · 3.0 KW · \(50 + ten % 40)\u{00A0}%")
         #expect(d.what(ten) == "Battery charges 3.0 kW · \(50 + ten % 40)\u{00A0}%")
     }
 
@@ -317,8 +320,8 @@ import Testing
         let d = PlanDial(plan: plan, prices: watch.prices(), nowMs: at(14, 17, 7))
         let step = d.grid.index(atMs: at(14, 17, 15))!, goal = d.grid.index(atMs: at(15, 4, 30))!
         #expect(d.quarters.indices.filter { d.quarters[$0].carGoalPct != nil } == [goal])
-        #expect(d.quarters[step].car && d.doing[step].hasSuffix(" · CAR"))
-        #expect(d.doing[goal] == "WAITS · CAR TO 80\u{00A0}%")
+        #expect(d.quarters[step].car && d.under[step][1] == .init(label: "CAR", text: "CHARGES", tint: .car))
+        #expect(d.under[goal][1].text == "TO 80\u{00A0}%")
         #expect(d.landmarks.contains(goal) && !d.landmarks.contains(step))
     }
 
@@ -340,12 +343,93 @@ import Testing
         #expect(d.soldShare(ten) == 0 && d.soldShare(d.grid.index(atMs: at(14, 13))!) == 0)
         // The tick keeps its length: the battery's whole power.
         #expect(abs(d.reach(five)! - 2.0 / 3) < 1e-9)
-        #expect(d.doing[five] == "DISCHARGES · SELLS 1.5 KW")
-        #expect(d.doing[six] == "DISCHARGES · SELLS 500 W")
+        #expect(d.under[five][0] == .init(label: "PLAN", text: "DISCHARGES · SELLS 1.5 KW", tint: .sells))
+        #expect(d.under[six][0].text == "DISCHARGES · SELLS 500 W")
         #expect(d.what(five).hasPrefix("Battery discharges 2.0 kW, selling 1.5 kW"))
         // The plan without the meter's watts sells nothing.
         let bare = dial()
-        #expect(bare.soldShare(five) == 0 && bare.doing[five] == "DISCHARGES · 2.0 KW")
+        #expect(bare.soldShare(five) == 0 && bare.under[five][0].text == "DISCHARGES · 2.0 KW")
+    }
+
+    /// With no finger down the middle says what the battery does now and
+    /// what it does next, from when (HannesB's G, 29 Nov 2026).
+    @Test func theMiddleSaysNowAndNext() {
+        #expect(dial(at: at(14, 12, 7)).rest == [
+            .init(label: "NOW", text: "WAITS", tint: .ink),
+            .init(label: "NEXT", text: "DISCHARGES 17:00", tint: .gives),
+        ])
+        #expect(dial(at: at(14, 17, 30)).rest == [
+            .init(label: "NOW", text: "DISCHARGES", tint: .gives),
+            .init(label: "NEXT", text: "WAITS 19:00", tint: .ink),
+        ])
+        #expect(dial(at: at(14, 22, 10)).rest[1] == .init(label: "NEXT", text: "WAITS 23:30", tint: .ink))
+        #expect(dial(at: at(14, 22, 10)).rest[0] == .init(label: "NOW", text: "CHARGES", tint: .stores))
+    }
+
+    /// The price ring reads each turn's prices by the thirds of its own
+    /// range, as the strip under the dial reads the same twelve hours.
+    @Test func thePriceRingTakesTheTurnsThirds() {
+        let d = dial(at: at(14, 12, 7), untilMs: at(15, 12))
+        #expect(d.thirds[0] == .cheap && d.thirds[d.grid.index(atMs: at(14, 17))!] == .dear)
+        // The next turn holds 30 and 70 öre: there 70 is the dear end.
+        #expect(d.thirds[d.grid.index(atMs: at(15, 1))!] == .dear)
+        #expect(d.thirds[d.grid.index(atMs: at(15, 3))!] == .cheap)
+        #expect(d.priceRuns.map { [$0.first, $0.count] } == [[0, 20], [20, 16], [36, 12]])
+        #expect(d.priceRuns.map(\.value) == [.cheap, .dear, .cheap])
+    }
+
+    /// The band is the battery's runs: discharging 17–19, charging
+    /// 22:00–23:30.
+    @Test func theBandIsTheBatterysRuns() {
+        let d = dial(at: at(14, 12, 7))
+        #expect(d.batteryRuns.map { [$0.first, $0.count] } == [[20, 8], [40, 6]])
+        #expect(d.batteryRuns.map(\.value) == [.gives, .stores])
+        // A run under way at now starts at now, not at its quarter's start.
+        let late = dial(at: at(14, 17, 40))
+        #expect(late.span(0, 0).lowerBound == late.along(at(14, 17, 40)))
+    }
+
+    /// Figures at the top, the right, the foot and the left, none on the
+    /// words at the seam; a mark on the scale at each quarter's edge, none
+    /// in the knob's gap.
+    @Test func theFaceHasFourFiguresAndAScale() {
+        let d = dial(at: at(14, 12, 7))
+        #expect(d.figures.map(\.label) == ["15", "18", "21"])
+        #expect(d.startWord == "NOW" && d.endWord == "+12 H")
+        // 12:15 sits in the gap at now; 23:45 does not.
+        #expect(d.scale.count == 46 && d.scale.filter(\.hour).count == 11)
+        #expect(dial(at: at(14, 20, 7)).figures.map(\.label) == ["21", "00", "03", "06"])
+        // At 12:16 the turn ends at 00:15: 00 would stand just behind the
+        // hand and read as now's hour, so it gives way.
+        #expect(dial(at: at(14, 12, 16)).figures.map(\.label) == ["15", "18", "21"])
+        // From 07:05 the turn ends at 19:00; "+12 H" sits at 18:06, so 18
+        // gives way.
+        #expect(dial(at: at(15, 7, 5)).figures.map(\.label) == ["09", "12", "15"])
+        let next = dial(at: at(14, 12, 7), untilMs: at(15, 12)).wound(to: 48)
+        #expect(next.startWord == "+12 H" && next.endWord == "+24 H")
+    }
+
+    /// The sun is an arc where the forecast expects it, and its orb rests
+    /// where it expects the most, or on a finger's quarter while that has
+    /// sun.
+    @Test func theOrbRestsWhereTheSunIsStrongest() {
+        let steps = (0..<96).compactMap { i -> PlanEntry.Daylight.Step? in
+            let t = at(14, 0) + Double(i) * WatchTests.quarter
+            let h = Double(i) / 4
+            guard h >= 8, h < 16 else { return nil }
+            return .init(fromMs: t, toMs: t + WatchTests.quarter, w: h < 10 ? 1_000 : 4_000)
+        }
+        let day = PlanEntry.Daylight(covered: .init(fromMs: at(14, 0), toMs: at(15, 0)), sun: [.init(fromMs: at(14, 8), toMs: at(14, 16))], power: steps)
+        let d = dial(at: at(14, 7, 10), daylight: day)
+        #expect(d.sunRuns.map { [$0.first, $0.count] } == [[4, 32]])
+        // 10:00 to 16:00 at the most: the orb rests at its middle, 12:45.
+        #expect(d.sunPeak == d.grid.index(atMs: at(14, 12, 45)))
+        #expect(d.orb(selected: nil) == d.sunPeak)
+        #expect(d.orb(selected: d.grid.index(atMs: at(14, 9))) == d.grid.index(atMs: at(14, 9)))
+        #expect(d.orb(selected: d.grid.index(atMs: at(14, 17))) == d.sunPeak)
+        // The middle names the forecast under a finger.
+        #expect(d.under[d.grid.index(atMs: at(14, 11))!][1] == .init(label: "SUN", text: "~4.0 KW", tint: .solar))
+        #expect(dial(at: at(14, 7, 10)).sunPeak == nil)
     }
 
     /// Every word has Swedish, with as many blanks as the English.

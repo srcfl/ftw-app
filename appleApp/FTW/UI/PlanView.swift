@@ -256,7 +256,8 @@ private struct PlanBody: View {
         VStack(alignment: .leading, spacing: 10) {
             Legend(sun: dial.map { !$0.sun.isEmpty } ?? false,
                    sells: dial?.quarters.contains { $0.soldW > 0 } == true || strip.battery.contains(.sells),
-                   level: style == .lanes && strip.levelPct.contains { $0 != nil })
+                   level: style == .lanes && strip.levelPct.contains { $0 != nil },
+                   price: style == .dial && dial?.thirds.contains { $0 != nil } == true)
             MovedLine(text: models.planShare.moved)
             // Mono stops growing at accessibility1.
             Group {
@@ -424,14 +425,16 @@ private final class StripMemo {
 }
 
 /// What each colour means, in short words: the figures under the strip
-/// say the rest. The dial's ticks are as long as the battery's power; its
-/// dashed gold rim is the box's sun forecast (xorath, 3 Nov 2026, found
-/// nothing that said so). Magenta, the grid's colour, is what the battery
-/// gives that the home sells, named while the plan sells.
+/// say the rest. On the dial the band is stronger the more power the plan
+/// moves; its thin gold arc with the orb is the box's sun forecast (xorath,
+/// 3 Nov 2026, found nothing that said so), and its grey ring the price by
+/// thirds. Magenta, the grid's colour, is what the battery gives that the
+/// home sells, named while the plan sells.
 private struct Legend: View {
     var sun = false
     var sells = false
     var level = false
+    var price = false
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
@@ -449,18 +452,27 @@ private struct Legend: View {
         item(Theme.stores, L("charging"))
         item(Theme.car, L("Car"))
         if sun {
-            // The dial's sun in small: a ghost area under a dashed edge.
+            // The dial's sun in small: a thin arc brightest at its middle,
+            // with the orb.
             HStack(spacing: 4) {
-                ZStack(alignment: .top) {
-                    RoundedRectangle(cornerRadius: 2).fill(Theme.solar.opacity(0.2 * Theme.planSun(contrast)))
-                    Path { p in
-                        p.move(to: CGPoint(x: 0, y: 0.75))
-                        p.addLine(to: CGPoint(x: 14, y: 0.75))
-                    }
-                    .stroke(Theme.solar.opacity(Theme.planSun(contrast)), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                ZStack {
+                    Capsule()
+                        .fill(LinearGradient(colors: [Theme.solar.opacity(0.15), Theme.solar.opacity(Theme.planSun(contrast)), Theme.solar.opacity(0.15)], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: 16, height: 2)
+                    Circle().fill(Theme.solar).frame(width: 5, height: 5)
                 }
-                .frame(width: 14, height: 6)
+                .frame(width: 16, height: 6)
                 Text(L("sun forecast")).lineLimit(1)
+            }
+        }
+        if price {
+            HStack(spacing: 4) {
+                HStack(spacing: 2) {
+                    ForEach([PriceChart.Third.cheap, .middle, .dear], id: \.self) { t in
+                        Capsule().fill(Theme.ink.opacity(PlanDialFace.priceInk(t))).frame(width: 6, height: 3)
+                    }
+                }
+                Text(L("price low · normal · high")).lineLimit(1)
             }
         }
         if level {
