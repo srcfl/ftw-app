@@ -262,12 +262,13 @@ import FTWShared
             PeakRows.make(span: .year, period: period, nowMs: now, calendar: Self.calendar) { months[$0.description] }
         }
         #expect(row.bars.map(\.kw).prefix(3) == [9.8, 8.6, 7.1])
-        #expect(row.bars.map(\.kind).prefix(4) == [.measured, .measured, .soFar, .ahead])
+        #expect(row.bars.map(\.kind).prefix(4) == [.top, .top, .soFar, .ahead])
         #expect(row.line == "Highest basis 9.8\u{00A0}kW · January")
         let fee = try #require(row.fee)
         #expect(fee.head == "PEAK FEE · 2026")
         #expect(fee.value == "8.5\u{00A0}kW")
-        #expect(fee.chips == ["HIGHEST JAN · 9.8\u{00A0}KW", "LOWEST MAR · 7.1\u{00A0}KW", "MAR SO FAR · 7.1\u{00A0}KW"])
+        // March so far is the lowest already: no third chip for it.
+        #expect(fee.chips == ["HIGHEST JAN · 9.8\u{00A0}KW", "LOWEST MAR · 7.1\u{00A0}KW"])
         #expect(abs((row.basisKW ?? 0) - 8.5) < 0.001)
         #expect(AppWords.$language.withValue(.en) { PeakRows.fee(months["2026-03"]!, open: true, now: MonthKey(year: 2026, month: 3), calendar: Self.calendar)?.rule }
             == "mean of the 3 highest hours, on different days · nights count 50\u{00A0}%")

@@ -994,16 +994,15 @@ private struct FeeLines: View {
                 .tracking(0.5)
                 .foregroundStyle(Theme.ink3)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(fee.value)
-                    .font(Theme.figure(22))
-                    .foregroundStyle(Theme.ink)
-                    .contentTransition(.numericText())
-                Text(fee.rule)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(fee.value)
+                .font(Theme.figure(22))
+                .foregroundStyle(Theme.ink)
+                .contentTransition(.numericText())
+            Text(fee.rule)
+                .font(.footnote)
+                .foregroundStyle(Theme.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 2)
             ForEach(fee.chips, id: \.self) { chip in
                 HStack(spacing: 6) {
                     Circle().fill(Theme.grid).frame(width: 6, height: 6)

@@ -217,7 +217,8 @@ public enum PeakRows {
                 continue
             }
             known.append((m, value))
-            bars.append(.init(kw: value, kind: i == period.todayIndex ? .soFar : .measured))
+            // A month's basis is what the grid company charges on: full colour.
+            bars.append(.init(kw: value, kind: i == period.todayIndex ? .soFar : p.tariff ? .top : .measured))
         }
         guard !waitingAny else { return waiting(bars: bars) }
         let line: String
@@ -234,7 +235,11 @@ public enum PeakRows {
             var chips = [String]()
             if let hi = known.max(by: { $0.1 < $1.1 }) { chips.append(NodeWords.format("HIGHEST %@ · %@", monthShort(hi.0), kwText(hi.1))) }
             if known.count > 1, let lo = known.min(by: { $0.1 < $1.1 }) { chips.append(NodeWords.format("LOWEST %@ · %@", monthShort(lo.0), kwText(lo.1))) }
-            if y == now.year, let open = known.first(where: { $0.0 == now }) { chips.append(NodeWords.format("%@ SO FAR · %@", monthShort(open.0), kwText(open.1))) }
+            // This month so far, unless it is the highest or the lowest already.
+            if y == now.year, let open = known.first(where: { $0.0 == now }), known.count > 2,
+               open.1 != known.map(\.1).max(), open.1 != known.map(\.1).min() {
+                chips.append(NodeWords.format("%@ SO FAR · %@", monthShort(open.0), kwText(open.1)))
+            }
             fee = PeakRow.Fee(head: (NodeWords.text("PEAK FEE") + " · " + String(y)).uppercased(), value: kwText(mean),
                               rule: NodeWords.text("mean of the months' bases"), chips: chips.map { $0.uppercased() }, note: nil)
         }
