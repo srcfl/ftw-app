@@ -93,9 +93,45 @@ extension SimulatedBox {
         ]
     }
 
+    /// A calendar month by name, as Core answers `?month=`: its days up to
+    /// today, the box's totals, and the month named back. Before the demo
+    /// home's FTW came in, the box had no prices to count with.
+    func savingsMonth(_ raw: String, nowMs: Double) -> (Int, JSON) {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = house.timeZone
+        let today = cal.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000))
+        guard let m = MonthKey(raw), let first = cal.date(from: DateComponents(year: m.year, month: m.month, day: 1)) else {
+            return (400, ["error": "month must be YYYY-MM"])
+        }
+        guard first <= today else { return (400, ["error": "month cannot be in the future"]) }
+        let next = cal.date(byAdding: .month, value: 1, to: first) ?? first
+        let last = min(today, cal.date(byAdding: .day, value: -1, to: next) ?? today)
+        let newest = cal.dateComponents([.day], from: last, to: today).day ?? 0
+        let oldest = cal.dateComponents([.day], from: first, to: today).day ?? 0
+        let answer = savingsAnswer(offsets: Array((newest...oldest).reversed()), nowMs: nowMs)
+        return (200, answer.setting("month", .string(m.description)))
+    }
+
+    /// A day before the demo home's FTW came in: nothing recorded, no
+    /// prices to count with.
+    func unpricedRow(dayOffset: Int, nowMs: Double) -> JSON {
+        [
+            "day": .string(house.localDay(nowMs - Double(dayOffset) * 86_400_000)),
+            "import_wh": 0, "export_wh": 0, "load_wh": 0, "pv_wh": 0, "ev_wh": 0,
+            "import_cost_ore": 0, "export_revenue_ore": 0, "actual_cost_ore": 0, "baseline_cost_ore": 0, "saved_ore": 0,
+            "expected_ms": 86_400_000, "history_covered_ms": 0, "priced_covered_ms": 0,
+            "history_coverage_pct": 0, "priced_coverage_pct": 0, "resolution": "no_prices",
+        ]
+    }
+
     /// The whole answer for `days` days, today last, with the box's totals.
     func savingsAnswer(days: Int, nowMs: Double) -> JSON {
-        let rows: [JSON] = (0..<days).reversed().map { savingsRow(dayOffset: $0, nowMs: nowMs) }
+        savingsAnswer(offsets: Array((0..<days).reversed()), nowMs: nowMs)
+    }
+
+    /// The days `offsets` back from today, oldest first, with the totals.
+    func savingsAnswer(offsets: [Int], nowMs: Double) -> JSON {
+        let rows: [JSON] = offsets.map { $0 > Self.recordedDays ? unpricedRow(dayOffset: $0, nowMs: nowMs) : savingsRow(dayOffset: $0, nowMs: nowMs) }
         func sum(_ key: String) -> JSON { .number(rows.reduce(0) { $0 + ($1[key]?.number ?? 0) }) }
         let expected = rows.reduce(0) { $0 + ($1["expected_ms"]?.number ?? 0) }
         let priced = rows.reduce(0) { $0 + ($1["priced_covered_ms"]?.number ?? 0) }

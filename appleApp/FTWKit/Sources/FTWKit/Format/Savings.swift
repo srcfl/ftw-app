@@ -47,6 +47,20 @@ public enum Savings {
         public var pricedCoverage: Double
 
         public var partial: Bool { priced && pricedCoverage < Savings.wholeCoverage }
+
+        /// Spans of the box's own figures as one: its money and energy
+        /// summed, the share priced weighted by `weights` (their days).
+        public static func summed(_ list: [Figures], weights: [Double]) -> Figures {
+            func sum(_ key: KeyPath<Figures, Double>) -> Double { list.reduce(0) { $0 + $1[keyPath: key] } }
+            func maybe(_ key: KeyPath<Figures, Double?>) -> Double? {
+                list.allSatisfy { $0[keyPath: key] != nil } ? list.reduce(0) { $0 + ($1[keyPath: key] ?? 0) } : nil
+            }
+            let w = weights.reduce(0, +)
+            let coverage = w > 0 ? zip(list, weights).reduce(0) { $0 + $1.0.pricedCoverage * $1.1 } / w : 0
+            return Figures(day: "", priced: list.contains(where: \.priced), savedMinor: sum(\.savedMinor), actualMinor: sum(\.actualMinor),
+                           baselineMinor: sum(\.baselineMinor), boughtMinor: maybe(\.boughtMinor), soldMinor: maybe(\.soldMinor),
+                           importWh: sum(\.importWh), exportWh: sum(\.exportWh), pricedCoverage: coverage)
+        }
     }
 
     /// One answer: the days oldest first, and the box's totals for them.
@@ -55,11 +69,15 @@ public enum Savings {
         public var totals: Figures?
         /// The box's zone, which names its days.
         public var tz: String?
+        /// The calendar month asked for by name, as the box named it back.
+        /// A box that cannot read a month names none.
+        public var month: String?
 
-        public init(days: [Figures], totals: Figures?, tz: String?) {
+        public init(days: [Figures], totals: Figures?, tz: String?, month: String? = nil) {
             self.days = days
             self.totals = totals
             self.tz = tz
+            self.month = month
         }
     }
 
@@ -71,7 +89,7 @@ public enum Savings {
         }
         .sorted { $0.day < $1.day }
         let totals = wire?["totals"].flatMap { $0.object == nil ? nil : figures($0, day: "", priced: days.contains(where: \.priced)) }
-        return Answer(days: days, totals: days.isEmpty ? nil : totals, tz: wire?["tz"]?.string)
+        return Answer(days: days, totals: days.isEmpty ? nil : totals, tz: wire?["tz"]?.string, month: wire?["month"]?.string)
     }
 
     static func figures(_ row: JSON, day: String, priced: Bool) -> Figures {
@@ -139,6 +157,8 @@ public struct SavingsGlance: Equatable, Sendable {
     public var footer: String
     /// Nothing from the box yet: the shape of the screen, redacted.
     public var placeholder: Bool
+    /// "12 % MORE THAN 15–21 NOV", mono, under History's hero.
+    public var compare: String? = nil
 
     /// The period from the answer that holds it: the day and the week from
     /// the last seven days, the month from the month so far.
@@ -293,15 +313,96 @@ public struct SavingsGlance: Equatable, Sendable {
 
     /// History's savings line for the span shown: yesterday under Today,
     /// the last seven days under Week, the month so far under Month.
-    public static func history(_ span: HistorySpan, month: MonthKey, current: MonthKey, week: Stamped<Savings.Answer>?, monthSoFar: Stamped<Savings.Answer>?,
+    public static func history(_ span: HistorySpan, month: MonthKey, current: MonthKey, year: Int? = nil, week: Stamped<Savings.Answer>?, monthSoFar: Stamped<Savings.Answer>?,
+                               months: [String: Stamped<Savings.Answer>] = [:], fortnight: Stamped<Savings.Answer>? = nil, monthsUnread: Bool = false,
                                problem: String?, nowMs: Double, currency: String) -> SavingsGlance {
+        let money = SavingsMoney(currency: currency)
         switch span {
         case .today: return make(period: .day, answer: week, problem: problem, nowMs: nowMs, currency: currency)
-        case .week: return make(period: .week, answer: week, problem: problem, nowMs: nowMs, currency: currency)
+        case .week:
+            var g = make(period: .week, answer: week, problem: problem, nowMs: nowMs, currency: currency)
+            g.compare = weekCompare(fortnight, money: money)
+            return g
         case .month:
-            guard month == current else { return pastMonth(month, now: current, currency: currency) }
-            return make(period: .month, answer: monthSoFar, problem: problem, nowMs: nowMs, currency: currency)
+            let before = months[month.adding(-1).description]?.value
+            guard month == current else {
+                guard let shown = months[month.description], shown.value.month == month.description else {
+                    return monthsUnread ? pastMonth(month, now: current, currency: currency) : waiting(.month, problem: problem, currency: currency)
+                }
+                var g = make(period: .month, answer: shown, problem: problem, nowMs: nowMs, currency: currency)
+                g.compare = compare(shown.value.totals, before.flatMap { $0.month == nil ? nil : $0.totals }, against: month.adding(-1).title(now: current), money: money)
+                return g
+            }
+            var g = make(period: .month, answer: monthSoFar, problem: problem, nowMs: nowMs, currency: currency)
+            g.compare = monthCompare(monthSoFar?.value, before: before, month: month, now: current, money: money)
+            return g
+        case .year:
+            return yearGlance(year ?? current.year, current: current, months: months, monthsUnread: monthsUnread, problem: problem, nowMs: nowMs, currency: currency)
         }
+    }
+
+    /// A year as the sum of the box's months, each its own answer for the
+    /// month by name. Until every month begun has come, its shape.
+    static func yearGlance(_ year: Int, current: MonthKey, months: [String: Stamped<Savings.Answer>], monthsUnread: Bool, problem: String?, nowMs: Double, currency: String) -> SavingsGlance {
+        let money = SavingsMoney(currency: currency)
+        let last = year == current.year ? current.month : 12
+        let keys = (1...max(1, last)).map { MonthKey(year: year, month: $0).description }
+        let answers = keys.compactMap { months[$0] }.filter { $0.value.month != nil }
+        guard answers.count == keys.count else {
+            if monthsUnread {
+                let reading = Reading(figure: "—", unit: money.unit, word: NodeWords.format("Saved in %@", String(year)), kicker: nil, known: false,
+                                      lines: [NodeWords.text("Update FTW on your box to see the year.")])
+                return SavingsGlance(period: .month, reading: reading, chart: .empty, footer: " ", placeholder: false)
+            }
+            return waiting(.month, problem: problem, currency: currency)
+        }
+        let withTotals = answers.compactMap { a in a.value.totals.map { ($0, Double(a.value.days.count)) } }
+        let footer = answers.last.map { footer($0, nowMs: nowMs, zone: EVText.householdZone(boxTZ: $0.value.tz)) } ?? " "
+        guard !withTotals.isEmpty else {
+            let reading = Reading(figure: "—", unit: money.unit, word: NodeWords.format("Saved in %@", String(year)), kicker: nil, known: false,
+                                  lines: [AppWords.text("Your box counts savings once it knows your price area.")])
+            return SavingsGlance(period: .month, reading: reading, chart: .empty, footer: footer, placeholder: false)
+        }
+        let total = Savings.Figures.summed(withTotals.map(\.0), weights: withTotals.map(\.1))
+        let reading = Self.reading(total, when: Phrase(text: String(year)), money: money)
+        let priced = withTotals.map(\.0).filter(\.priced)
+        let mean = priced.isEmpty ? nil : priced.reduce(0) { $0 + $1.savedMinor } / Double(priced.count)
+        let line = mean.map { NodeWords.format("Mean %@ a month", money.text($0)).uppercased() }
+        return SavingsGlance(period: .month, reading: reading, chart: .empty, footer: footer, placeholder: false, compare: line)
+    }
+
+    /// The last seven days against the seven before them, from one answer
+    /// for fourteen days: each half the box's own days.
+    static func weekCompare(_ fortnight: Stamped<Savings.Answer>?, money: SavingsMoney) -> String? {
+        guard let days = fortnight?.value.days, days.count == 14, let calendar = fortnight.map({ EVText.calendar(EVText.householdZone(boxTZ: $0.value.tz)) }) else { return nil }
+        let before = Array(days.prefix(7)), now = Array(days.suffix(7))
+        let a = Savings.Figures.summed(now, weights: now.map { _ in 1 }), b = Savings.Figures.summed(before, weights: before.map { _ in 1 })
+        return compare(a, b, against: range(before[0].day, before[6].day, calendar: calendar).text, money: money)
+    }
+
+    /// The month so far against the same days of the month before.
+    static func monthCompare(_ soFar: Savings.Answer?, before: Savings.Answer?, month: MonthKey, now: MonthKey, money: SavingsMoney) -> String? {
+        guard let soFar, let totals = soFar.totals, let before, before.month != nil,
+              let lastDay = soFar.days.last.flatMap({ Savings.dayParts($0.day)?.day }) else { return nil }
+        let same = before.days.filter { (Savings.dayParts($0.day)?.day ?? 99) <= lastDay }
+        guard let first = same.first, let last = same.last else { return nil }
+        let calendar = EVText.calendar(EVText.householdZone(boxTZ: before.tz))
+        return compare(totals, Savings.Figures.summed(same, weights: same.map { _ in 1 }), against: range(first.day, last.day, calendar: calendar).text, money: money)
+    }
+
+    /// "12 % MORE THAN 15–21 NOV": the saving against one before it, said
+    /// only when both are priced in whole and the one before saved at
+    /// least one unit.
+    static func compare(_ now: Savings.Figures?, _ before: Savings.Figures?, against: String, money: SavingsMoney) -> String? {
+        guard let now, let before, now.priced, before.priced, !now.partial, !before.partial, before.savedMinor >= 100 else { return nil }
+        let change = (now.savedMinor - before.savedMinor) / before.savedMinor * 100
+        let text: String
+        if abs(change) < 0.5 {
+            text = NodeWords.format("Same as %@", against)
+        } else {
+            text = NodeWords.format(change > 0 ? "%@ more than %@" : "%@ less than %@", AppWords.percent(abs(change)), against)
+        }
+        return text.uppercased()
     }
 
     /// The home node's row: "18,40 kr yesterday", or nil when the box has

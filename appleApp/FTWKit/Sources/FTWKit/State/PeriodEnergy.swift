@@ -75,6 +75,18 @@ public struct DayEnergy: Codable, Equatable, Sendable {
     public var empty: Bool {
         [importWh, exportWh, pvWh, chargedWh, dischargedWh, loadWh].allSatisfy { $0 == nil }
     }
+
+    /// A month of the box's days as one: each flow the sum of the days
+    /// that have it, unknown only when none has; the recorded time and the
+    /// time so far summed, so a month the box recorded in part has gaps.
+    public static func summed(_ name: String, _ days: [DayEnergy]) -> DayEnergy {
+        func sum(_ key: KeyPath<DayEnergy, Double?>) -> Double? {
+            let known = days.compactMap { $0[keyPath: key] }
+            return known.isEmpty ? nil : known.reduce(0, +)
+        }
+        return DayEnergy(day: name, importWh: sum(\.importWh), exportWh: sum(\.exportWh), pvWh: sum(\.pvWh), chargedWh: sum(\.chargedWh),
+                         dischargedWh: sum(\.dischargedWh), loadWh: sum(\.loadWh), coverageMs: sum(\.coverageMs), periodMs: sum(\.periodMs))
+    }
 }
 
 /// A value the box gave, and when, by the phone's clock. A day the box
@@ -94,8 +106,8 @@ public struct Held<Value: Codable & Equatable & Sendable>: Codable, Equatable, S
     public func closed(_ day: PeriodDay) -> Bool { atMs >= day.endMs + PeriodEnergyModel.closeMarginMs }
 }
 
-/// One node's row under Week or Month: its energy over the period in
-/// Today's words and order, and a bar per day.
+/// One node's row under Week, Month or Year: its energy over the period in
+/// Today's words and order, and a bar per day, or per month in a year.
 public struct PeriodRow: Equatable, Sendable {
     public struct Bar: Equatable, Sendable {
         public enum Kind: Equatable, Sendable {
@@ -116,6 +128,12 @@ public struct PeriodRow: Equatable, Sendable {
         public var inWh: Double
         public var outWh: Double
         public var kind: Kind
+
+        public init(inWh: Double, outWh: Double, kind: Kind) {
+            self.inWh = inWh
+            self.outWh = outWh
+            self.kind = kind
+        }
     }
 
     public var node: EnergyNode
@@ -187,9 +205,10 @@ public enum PeriodRows {
         }
         let line = node == .car ? DayWords.car(wh: sumIn) : DayWords.line(node, EnergyToday(inWh: sumIn, outWh: sumOut, missingMs: 0))
         var notes = [String]()
-        if unrecorded > 0 { notes.append(NodeWords.format("%@ not recorded", days(unrecorded))) }
-        if gaps > 0 { notes.append(NodeWords.format("%@ with gaps", days(gaps))) }
-        if waiting > 0 { notes.append(NodeWords.format("%@ still to read", days(waiting))) }
+        let count = period.isYear ? months : days
+        if unrecorded > 0 { notes.append(NodeWords.format("%@ not recorded", count(unrecorded))) }
+        if gaps > 0 { notes.append(NodeWords.format("%@ with gaps", count(gaps))) }
+        if waiting > 0 { notes.append(NodeWords.format("%@ still to read", count(waiting))) }
         return PeriodRow(node: node, line: line, note: notes.isEmpty ? nil : notes.joined(separator: " · "), known: true, bars: bars, topWh: top)
     }
 
@@ -197,10 +216,16 @@ public enum PeriodRows {
     static func days(_ n: Int) -> String {
         n == 1 ? NodeWords.text("1 day") : NodeWords.format("%@ days", String(n))
     }
+
+    /// "1 month", "3 months".
+    static func months(_ n: Int) -> String {
+        n == 1 ? NodeWords.text("1 month") : NodeWords.format("%@ months", String(n))
+    }
 }
 
-/// Week and Month under History: the box's energy per day, from
-/// `GET /api/energy/daily`, and the car's from its energy ledger.
+/// Week, Month and Year under History: the box's energy per day, from
+/// `GET /api/energy/daily`, and the car's from its energy ledger. A year's
+/// month is the sum of its days, each asked for by its month.
 ///
 /// A day the box answered for once it was over never changes, so it is
 /// kept in `periods-<site>` and never asked for again: a week asks for
@@ -224,12 +249,15 @@ public final class PeriodEnergyModel {
         didSet {
             guard span != oldValue else { return }
             if span != .month { month = nil }
+            if span != .year { year = nil }
             ask?.evaluate()
         }
     }
 
     /// The month Month shows; nil is this month.
     public private(set) var month: MonthKey?
+    /// The year Year shows; nil is this year.
+    public private(set) var year: Int?
     /// The box's days, by name, and when it gave each.
     public private(set) var energy: [String: Held<DayEnergy>] = [:]
     /// What the car took each day, in Wh, from the box's ledger.
@@ -296,14 +324,26 @@ public final class PeriodEnergyModel {
     public var currentMonth: MonthKey { MonthKey.of(site.nowMs, calendar: calendar) }
     public var shownMonth: MonthKey { month ?? currentMonth }
 
-    /// What the header's arrows may do for the month shown.
-    public var steps: MonthSteps { MonthSteps.of(shownMonth, current: currentMonth, earliest: earliest) }
+    public var shownYear: Int { year ?? currentMonth.year }
 
-    /// One month back or on, within what the box can serve.
+    /// What the header's arrows may do for the month or the year shown.
+    public var steps: MonthSteps {
+        span == .year
+            ? MonthSteps.of(year: shownYear, current: currentMonth.year, earliest: earliest)
+            : MonthSteps.of(shownMonth, current: currentMonth, earliest: earliest)
+    }
+
+    /// One month, or under Year one year, back or on, within what the box
+    /// can serve.
     public func step(_ by: Int) {
-        let next = shownMonth.adding(by)
         guard by < 0 ? steps.back : steps.forward else { return }
-        month = next == currentMonth ? nil : next
+        if span == .year {
+            let next = shownYear + by
+            year = next == currentMonth.year ? nil : next
+        } else {
+            let next = shownMonth.adding(by)
+            month = next == currentMonth ? nil : next
+        }
         ask?.evaluate()
     }
 
@@ -313,7 +353,19 @@ public final class PeriodEnergyModel {
         case .today: return nil
         case .week: return .week(nowMs: nowMs, calendar: calendar)
         case .month: return .month(month ?? MonthKey.of(nowMs, calendar: calendar), nowMs: nowMs, calendar: calendar)
+        case .year: return .year(year ?? MonthKey.of(nowMs, calendar: calendar).year, nowMs: nowMs, calendar: calendar)
         }
+    }
+
+    /// The days `p` is made of that have begun: a year's are its months'.
+    public func days(_ p: HistoryPeriod, nowMs: Double) -> [PeriodDay] {
+        guard p.isYear else { return Array(p.begun) }
+        return p.months.flatMap { HistoryPeriod.month($0, nowMs: nowMs, calendar: calendar)?.begun ?? [] }
+    }
+
+    /// The begun days of the month a year's slot names.
+    private func monthDays(_ key: String, nowMs: Double) -> [PeriodDay] {
+        MonthKey(key).flatMap { HistoryPeriod.month($0, nowMs: nowMs, calendar: calendar) }.map { Array($0.begun) } ?? []
     }
 
     /// What happens now, for the period shown, while it lacks something.
@@ -325,15 +377,29 @@ public final class PeriodEnergyModel {
 
     /// One node's row for `period`.
     public func row(_ node: EnergyNode, period: HistoryPeriod, nowMs: Double) -> PeriodRow {
-        PeriodRows.make(node, period: period, energy: { self.energy[$0]?.value }, car: { self.car[$0]?.value }, problem: problem(nowMs: nowMs))
+        guard period.isYear else {
+            return PeriodRows.make(node, period: period, energy: { self.energy[$0]?.value }, car: { self.car[$0]?.value }, problem: problem(nowMs: nowMs))
+        }
+        // A month is known once every day of it begun is.
+        return PeriodRows.make(node, period: period, energy: { key in
+            let held = self.monthDays(key, nowMs: nowMs).map { self.energy[$0.key]?.value }
+            guard !held.isEmpty, !held.contains(where: { $0 == nil }) else { return nil }
+            return DayEnergy.summed(key, held.compactMap { $0 })
+        }, car: { key in
+            let held = self.monthDays(key, nowMs: nowMs).map { self.car[$0.key]?.value }
+            guard !held.isEmpty, !held.contains(where: { $0 == nil }) else { return nil }
+            return held.compactMap { $0 }.reduce(0, +)
+        }, problem: problem(nowMs: nowMs))
     }
 
     /// "AS OF 14:35" for the open day's figures; nothing for a period that
     /// is over, whose days never change.
     public func asOf(_ period: HistoryPeriod, nowMs: Double) -> String? {
-        guard let t = period.todayIndex, let at = energy[period.days[t].key]?.atMs else { return nil }
+        guard period.isOpen else { return nil }
+        let today = Savings.dayName(nowMs, calendar: calendar)
+        guard let at = energy[today]?.atMs else { return nil }
         let zone = calendar.timeZone
-        let clock = Savings.dayName(at, calendar: calendar) == period.days[t].key ? AppWords.clock(at, zone: zone) : AppWords.day(at, nowMs: nowMs, zone: zone)
+        let clock = Savings.dayName(at, calendar: calendar) == today ? AppWords.clock(at, zone: zone) : AppWords.day(at, nowMs: nowMs, zone: zone)
         let text = NodeWords.format("AS OF %@", clock)
         return (answered ? text : NodeWords.text("SAVED ON THIS PHONE") + " · " + text).uppercased()
     }
@@ -346,23 +412,29 @@ public final class PeriodEnergyModel {
     private func wanted() -> String? {
         guard active > 0, site.documentVisible, site.hasPassthrough, let p = period(nowMs: site.nowMs) else { return nil }
         if p.isOpen { return "period \(p.id) \(withCar) \(Int(site.nowMs / 900_000))" }
-        return unheld(p, energy) == nil && (!withCar || unheld(p, car) == nil) ? nil : "period \(p.id) \(withCar)"
+        let d = days(p, nowMs: site.nowMs)
+        return unheld(d, energy) == nil && (!withCar || unheld(d, car) == nil) ? nil : "period \(p.id) \(withCar)"
     }
 
-    /// The first begun day of `p` not held closed.
-    private func unheld<V: Codable & Equatable & Sendable>(_ p: HistoryPeriod, _ held: [String: Held<V>]) -> Int? {
-        p.begun.firstIndex { day in !(held[day.key]?.closed(day) ?? false) }
+    /// The first of `days` not held closed.
+    private func unheld<V: Codable & Equatable & Sendable>(_ days: [PeriodDay], _ held: [String: Held<V>]) -> Int? {
+        days.firstIndex { day in !(held[day.key]?.closed(day) ?? false) }
     }
 
     func load() async throws {
         guard let p = period(nowMs: site.nowMs) else { return }
+        let d = days(p, nowMs: site.nowMs)
         do {
-            if let from = unheld(p, energy) { try await loadEnergy(p, from: from) }
-            if withCar, let from = unheld(p, car) { try await loadCar(p, from: from) }
+            if p.isYear {
+                if unheld(d, energy) != nil { try await loadYear(p) }
+            } else if let from = unheld(d, energy) {
+                try await loadEnergy(p, from: from)
+            }
+            if withCar, let from = unheld(d, car) { try await loadCar(Array(d[from...]), keeping: d) }
             answered = true
             if failure?.period == p.id { failure = nil }
         } catch {
-            if failure?.period != p.id || !p.begun.contains(where: { energy[$0.key] != nil }) {
+            if failure?.period != p.id || !d.contains(where: { energy[$0.key] != nil }) {
                 failure = (p.id, (error as? HelpfulError)?.help ?? HistoryModel.failure(error, hadSome: false))
             }
             throw error
@@ -406,6 +478,25 @@ public final class PeriodEnergyModel {
         energy = Self.pruned(energy, keeping: Set(p.days.map(\.key)))
     }
 
+    /// A year by its months: each month with a day not held closed, by
+    /// name. A box that cannot name a month cannot tell a year.
+    private func loadYear(_ p: HistoryPeriod) async throws {
+        let now = site.nowMs
+        var keep = Set<String>()
+        for m in p.months {
+            let monthDays = HistoryPeriod.month(m, nowMs: now, calendar: calendar).map { Array($0.begun) } ?? []
+            keep.formUnion(monthDays.map(\.key))
+            guard unheld(monthDays, energy) != nil else { continue }
+            let rows = try await daily(["month": m.description])
+            guard Self.isMonth(rows, m) else {
+                throw BoxAPIError(code: "E_MONTH", help: NodeWords.text("Update FTW on your box to see the year."), status: nil)
+            }
+            for r in rows { energy[r.day] = Held(r, atMs: now) }
+            answered = true
+        }
+        energy = Self.pruned(energy, keeping: keep)
+    }
+
     private func daily(_ query: [String: String]) async throws -> [DayEnergy] {
         DayEnergy.rows(try await site.callBox(.get, "/api/energy/daily", query: query))
     }
@@ -421,8 +512,7 @@ public final class PeriodEnergyModel {
     /// The car per day from the box's ledger: one bucket per day, a read
     /// for each run of days of one length, so a day the clocks change keeps
     /// its own 23 or 25 hours.
-    private func loadCar(_ p: HistoryPeriod, from: Int) async throws {
-        let asked = Array(p.begun[from...])
+    private func loadCar(_ asked: [PeriodDay], keeping shown: [PeriodDay]) async throws {
         let now = site.nowMs.rounded(.down)
         var wh = [String: Double]()
         for run in Self.runs(asked) {
@@ -437,7 +527,7 @@ public final class PeriodEnergyModel {
         }
         // A day the ledger has no row for, the car took nothing.
         for d in asked { car[d.key] = Held(wh[d.key] ?? 0, atMs: site.nowMs) }
-        car = Self.pruned(car, keeping: Set(p.days.map(\.key)))
+        car = Self.pruned(car, keeping: Set(shown.map(\.key)))
     }
 
     /// Days in a row of the same length, in order.
