@@ -137,6 +137,10 @@ private struct PlanBody: View {
     @State private var strips = StripMemo()
     /// The pass a tap chose on the strip, lit on the dial too.
     @State private var chosenID: String?
+    /// The finger on the dial or on the strip under it: both read the
+    /// same quarter (Fredrik, 30 Nov 2026: a scrub on the strip left the
+    /// clock where it was).
+    @State private var scrub = ScrubModel()
     @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
     @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -179,6 +183,7 @@ private struct PlanBody: View {
             priceNow: priceNow(window, minute),
             unit: PriceUnits.unit(prices.prices?.currency).label.uppercased(),
             zoom: zoom,
+            sharedScrub: style == .dial ? scrub : nil,
             chosenID: $chosenID,
             opensPlan: false,
             sentenceFirst: offPlan,
@@ -199,7 +204,7 @@ private struct PlanBody: View {
             // HannesB's lower part (29 Nov 2026): the legend right under the
             // clock, the strip in the band's colours, then cards.
             PlanTop(column: page.height - StripPlace.foot, inset: PlanView.inset) {
-                PlanDialCard(dial: dial, grey: moment.isGrey, fade: DialFade.make(models.planShare.before, dial: dial, nowMs: minute), lit: chosen.map { $0.startMs...$0.endMs }, holds: $dialHolds, touch: dialTouch)
+                PlanDialCard(dial: dial, grey: moment.isGrey, fade: DialFade.make(models.planShare.before, dial: dial, nowMs: minute), lit: chosen.map { $0.startMs...$0.endMs }, holds: $dialHolds, touch: dialTouch, sharedScrub: scrub)
                 legend(dial: dial, strip: strip, centred: true)
                 NowShapeProbe(site: site, loadpoints: loadpoints)
                 stripView
@@ -210,7 +215,7 @@ private struct PlanBody: View {
             cards(strip: strip, chosen: chosen, moment: moment, entry: entry, minute: minute, offPlan: offPlan)
         } else if style == .dial {
             if let dial {
-                PlanDialCard(dial: dial, grey: moment.isGrey, fade: DialFade.make(models.planShare.before, dial: dial, nowMs: minute), lit: chosen.map { $0.startMs...$0.endMs }, holds: $dialHolds, touch: dialTouch)
+                PlanDialCard(dial: dial, grey: moment.isGrey, fade: DialFade.make(models.planShare.before, dial: dial, nowMs: minute), lit: chosen.map { $0.startMs...$0.endMs }, holds: $dialHolds, touch: dialTouch, sharedScrub: scrub)
                     .transition(.opacity)
                     .id(Self.topID)
                 legend(dial: dial, strip: strip, centred: true)
@@ -249,10 +254,14 @@ private struct PlanBody: View {
     }
 
     /// Under the dial's strip: the moved line, then the pass in a card with
-    /// when the box planned and what the plan is worth at its foot.
+    /// when the box planned and what the plan is worth at its foot. The
+    /// card keeps the pass when the batteries stray from the plan: the
+    /// block over it says what they do now, and the card flipped to the
+    /// sentence and back each time the check changed its mind (HannesB,
+    /// 30 Nov 2026).
     @ViewBuilder private func cards(strip: PlanStrip, chosen: PlanPass?, moment: PlanGlance.Moment, entry: PlanEntry, minute: Double, offPlan: Bool) -> some View {
         MovedLine(text: models.planShare.moved)
-        PassCard(pass: offPlan ? strip.passes.first { $0.id == chosenID } : chosen,
+        PassCard(pass: chosen,
                  sentence: offPlan ? ControlWords.format("The plan: %@", moment.nextText) : moment.nextText,
                  placeholder: moment.placeholder, grey: strip.grey,
                  planned: plannedLine(moment, zone: moment.timeZone), alarm: moment.state == .boxStale,
@@ -607,7 +616,7 @@ private struct PlanCard: ViewModifier {
 /// The pass the strip opens on, in a card under the dial's strip: what the
 /// battery does and when, the level it leaves with a bar for it, and the
 /// price it meets, between hairlines; at its foot when the box planned and
-/// what the plan is worth. With no pass, or off the plan, the sentence in
+/// what the plan is worth. With no pass, the sentence in
 /// its place. Only this reads the battery's level now, so a reading
 /// redraws the card and nothing round it.
 private struct PassCard: View {

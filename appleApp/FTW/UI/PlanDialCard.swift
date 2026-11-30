@@ -45,7 +45,11 @@ struct PlanDialCard: View {
     /// The page's touches, handed on.
     let touch: DialTouch
 
-    @State private var scrub = ScrubModel()
+    @State private var ownScrub = ScrubModel()
+    /// The finger the strip under the dial shares: a finger on either reads
+    /// the same quarter on both (Fredrik, 30 Nov 2026).
+    var sharedScrub: ScrubModel?
+    private var scrub: ScrubModel { sharedScrub ?? ownScrub }
     /// The quarter the finger was last on, so a step past the seam reads
     /// as the turn after, never the one before. Written on every drag event
     /// and read by nothing that draws.
@@ -169,6 +173,9 @@ struct PlanDialCard: View {
 
     private func end() {
         guard finger.startMs != nil else { return }
+        // Only a touch that read the dial lets go of the finger: one on
+        // the strip is the strip's to lift.
+        let mine = finger.decision == .scrub
         finger.hold?.cancel()
         finger.hold = nil
         finger.startAt = nil
@@ -176,8 +183,8 @@ struct PlanDialCard: View {
         finger.decision = nil
         finger.last = nil
         finger.previous = nil
-        if holds { holds = false }
-        if scrub.isDown { withAnimation(Theme.spring) { scrub.lift() } }
+        if mine, holds { holds = false }
+        if mine, scrub.isDown { withAnimation(Theme.spring) { scrub.lift() } }
     }
 
     private func follow(_ p: CGPoint) {

@@ -411,6 +411,9 @@ struct PlanStripOverlay: View {
     let strip: PlanStrip
     let model: ScrubModel
     var layout = PlanStripLayout()
+    /// Off under the dial, which shares the finger and plays its haptics:
+    /// one tick per quarter, never two.
+    var haptics = true
 
     var body: some View {
         let down = model.isDown
@@ -426,8 +429,8 @@ struct PlanStripOverlay: View {
         .opacity(down ? 1 : 0)
         .animation(.easeOut(duration: down ? 0.08 : 0.15), value: down)
         .allowsHitTesting(false)
-        .sensoryFeedback(.selection, trigger: model.ticks)
-        .sensoryFeedback(.impact(weight: .light), trigger: model.bumps)
+        .sensoryFeedback(.selection, trigger: haptics ? model.ticks : 0)
+        .sensoryFeedback(.impact(weight: .light), trigger: haptics ? model.bumps : 0)
     }
 
     private func draw(_ i: Int, in g: inout GraphicsContext, size: CGSize) {

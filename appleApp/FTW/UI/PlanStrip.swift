@@ -52,7 +52,11 @@ struct PlanStripView: View, Equatable {
     /// The zooms into the plan and the price grow out of this strip.
     let zoom: Namespace.ID
 
-    @State private var scrub = ScrubModel()
+    @State private var ownScrub = ScrubModel()
+    /// Under the dial, the dial's finger: a finger on either reads the
+    /// same quarter on both (Fredrik, 30 Nov 2026).
+    var sharedScrub: ScrubModel?
+    private var scrub: ScrubModel { sharedScrub ?? ownScrub }
     @State private var width: CGFloat = 0
     /// The pass a tap chose, by id, so it holds while the plan stands. The
     /// plan view shares it with its dial.
@@ -96,6 +100,7 @@ struct PlanStripView: View, Equatable {
             && a.priceNow == b.priceNow && a.unit == b.unit && a.fade == b.fade && a.zoom == b.zoom
             && a.chosenID == b.chosenID && a.opensPlan == b.opensPlan && a.sentenceFirst == b.sentenceFirst && a.levelHeight == b.levelHeight && a.leastPrice == b.leastPrice
             && a.priceLabel == b.priceLabel && a.touch === b.touch && a.site === b.site && a.clock == b.clock && a.cheapest == b.cheapest
+            && a.sharedScrub === b.sharedScrub
     }
 
     /// Mono stops growing at accessibility1.
@@ -159,7 +164,7 @@ struct PlanStripView: View, Equatable {
                     }
                     .id(fade.atMs)
                 }
-                PlanStripOverlay(strip: strip, model: scrub, layout: layout)
+                PlanStripOverlay(strip: strip, model: scrub, layout: layout, haptics: sharedScrub == nil)
             }
             // The price row takes the height Now gives the strip.
             .frame(minHeight: layout.height + max(0, leastPrice - PlanStripLayout.leastPrice), maxHeight: layout.tallest)
@@ -315,14 +320,17 @@ struct PlanStripView: View, Equatable {
 
     private func touchEnded() {
         guard finger.startMs != nil else { return }
+        // Only a touch that read the strip lets go of the finger: one on
+        // the dial is the dial's to lift.
+        let mine = finger.decision == .scrub
         finger.hold?.cancel()
         finger.hold = nil
         finger.startAt = nil
         finger.startMs = nil
         finger.decision = nil
         finger.last = nil
-        if holds?.wrappedValue == true { holds?.wrappedValue = false }
-        if scrub.isDown { scrub.lift() }
+        if mine, holds?.wrappedValue == true { holds?.wrappedValue = false }
+        if mine, scrub.isDown { scrub.lift() }
     }
 
     #if DEBUG
