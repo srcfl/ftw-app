@@ -44,6 +44,15 @@ public final class SimulatedBox {
     public var historyOnlyMissing = false
     public var historyUnavailable = false
     private var heldTile = false
+    /// How long the box takes to serve a history query. Core serves one at
+    /// a time per session, and a newer query ends the one it is serving
+    /// with E_UNAVAILABLE "superseded" (srcfl/ftw,
+    /// go/internal/appproto/history.go); with a wait, this box does the
+    /// same. 0 answers at once.
+    public var historyServeMs: Double = 0
+    private var serving: (id: UInt32?, timer: Cancellable)?
+    /// The history queries this box ended for a newer one.
+    public private(set) var superseded = 0
     /// The plan as last made, with the quarter and revision it was made
     /// for. Core plans each quarter and sends the same plan until the next.
     var madePlan: (quarter: Double, rev: UInt64, plan: Plan)?
@@ -187,6 +196,8 @@ public final class SimulatedBox {
     public func stop() {
         telemetry?.cancel()
         telemetry = nil
+        serving?.timer.cancel()
+        serving = nil
         send = nil
     }
 
@@ -222,6 +233,21 @@ public final class SimulatedBox {
             // tile by tile, then once more to say it is done.
             guard let q = HistQuery(cbor: body), !q.series.isEmpty, q.toMs > q.fromMs else {
                 refuse(env.id, "E_UNKNOWN_OP", [("t", .text("hist.query"))])
+                return
+            }
+            if historyServeMs > 0 {
+                if let s = serving {
+                    s.timer.cancel()
+                    superseded += 1
+                    refuse(s.id, "E_UNAVAILABLE", [("subsystem", .text("history")), ("reason", .text("superseded"))])
+                }
+                let id = env.id
+                serving = (id, scheduler.after(historyServeMs) { [weak self] in
+                    guard let self else { return }
+                    self.serving = nil
+                    for chunk in self.historyTiles(q) { self.sendBulk(Envelope(t: "hist.chunk", id: id, b: chunk.wire)) }
+                    self.sendBulk(Envelope(t: "hist.end", id: id, b: HistEnd(resActual: q.res, gaps: []).wire))
+                })
                 return
             }
             var chunks = historyTiles(q)
@@ -270,6 +296,9 @@ public final class SimulatedBox {
     }
 
     private func onHello(_ body: CBOR) {
+        // A new session: what the last one asked for ends with it, as in Core.
+        serving?.timer.cancel()
+        serving = nil
         let wantsSub = body["sub"]
         var pairs: [(String, CBOR)] = [
             ("proto", .int(Proto.max)),

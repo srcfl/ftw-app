@@ -146,6 +146,49 @@ import FTWShared
         #expect(past.samples(.solar, on: day).first?.startMs == day.startMs)
     }
 
+    /// Core serves one history query at a time per session and ends the
+    /// one it serves when a newer comes (Fredrik, 30 Nov 2026: every view
+    /// said "Waiting for history" for a while). The node's timeline and a
+    /// day before today, asked for together, both land at the first ask.
+    @Test func historyQueriesGoOneAtATime() async throws {
+        let w = ReturnRig()
+        w.box.historyServeMs = 2_000
+        w.dial()
+        // The timeline's first ask is on the wire when a node view asks
+        // for its own day.
+        await w.run(1_000)
+        let history = w.home.nodes.history
+        #expect(history.loading)
+        let past = w.home.nodes.pastDay
+        let day = HistoryPeriod.day(nowMs: w.scheduler.nowMs, back: 3, calendar: w.home.nodes.periods.calendar)
+        past.watch(day, as: UUID())
+        await w.run(10_000)
+        #expect(w.box.superseded == 0)
+        #expect(history.loaded)
+        #expect(history.problem == nil)
+        #expect(past.held[day.key] != nil)
+        #expect(past.problem(on: day) == nil)
+    }
+
+    /// A session that closes with one query on the wire and one waiting
+    /// leaves no turn behind: back from the background, both are asked
+    /// again and land.
+    @Test func aClosedSessionLeavesNoHistoryTurnBehind() async throws {
+        let w = ReturnRig()
+        w.box.historyServeMs = 2_000
+        w.dial()
+        await w.run(500)
+        let past = w.home.nodes.pastDay
+        let day = HistoryPeriod.day(nowMs: w.scheduler.nowMs, back: 3, calendar: w.home.nodes.periods.calendar)
+        past.watch(day, as: UUID())
+        await w.run(500)
+        await w.away(5_000)
+        await w.run(10_000)
+        #expect(w.box.superseded == 0)
+        #expect(w.home.nodes.history.loaded)
+        #expect(past.held[day.key] != nil)
+    }
+
     /// The figure is the sum of what the box recorded; under a finger each
     /// slot says its own, and a slot with no record says so.
     @Test func theGlanceSumsWhatWasRecorded() {
