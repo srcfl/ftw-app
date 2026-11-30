@@ -590,10 +590,17 @@ public final class PeriodEnergyModel {
         for m in p.months {
             let monthDays = HistoryPeriod.month(m, nowMs: now, calendar: calendar).map { Array($0.begun) } ?? []
             keep.formUnion(monthDays.map(\.key))
-            guard unheld(monthDays, energy) != nil else { continue }
-            let rows = try await daily(["month": m.description])
-            guard Self.isMonth(rows, m) else {
-                throw BoxAPIError(code: "E_MONTH", help: NodeWords.text("Update FTW on your box to see the year."), status: nil)
+            guard let from = unheld(monthDays, energy) else { continue }
+            let rows: [DayEnergy]
+            if m == MonthKey.of(now, calendar: calendar) {
+                // The month under way from its first day not held closed,
+                // as Month asks: by the quarter hour that is today alone.
+                rows = try await daily(["days": String(monthDays.count - from)])
+            } else {
+                rows = try await daily(["month": m.description])
+                guard Self.isMonth(rows, m) else {
+                    throw BoxAPIError(code: "E_MONTH", help: NodeWords.text("Update FTW on your box to see the year."), status: nil)
+                }
             }
             for r in rows { energy[r.day] = Held(r, atMs: now) }
             answered = true

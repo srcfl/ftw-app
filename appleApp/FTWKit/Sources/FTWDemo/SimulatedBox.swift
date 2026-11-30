@@ -106,6 +106,8 @@ public final class SimulatedBox {
     /// Every price window asked for, so a test can tell the days ahead
     /// from the days behind.
     public private(set) var priceWindows: [ClosedRange<Double>] = []
+    /// Every history window asked for, as from and to.
+    public private(set) var historyWindows: [ClosedRange<Double>] = []
     /// A box that hears a price window and never answers it, for the wait
     /// a phone out of reach sees.
     public var answersPrices = true
@@ -235,6 +237,7 @@ public final class SimulatedBox {
                 refuse(env.id, "E_UNKNOWN_OP", [("t", .text("hist.query"))])
                 return
             }
+            historyWindows.append(q.fromMs...q.toMs)
             if historyServeMs > 0 {
                 if let s = serving {
                     s.timer.cancel()

@@ -170,6 +170,37 @@ import FTWShared
         #expect(past.problem(on: day) == nil)
     }
 
+    /// A day before today asked for once is drawn at the next launch before
+    /// the box says anything, and is never asked for again (Fredrik,
+    /// 30 Nov 2026: History should never wait).
+    @Test func aPastDayIsKeptForTheNextLaunch() async throws {
+        let files = SealedFiles(directory: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-pastdays-\(UUID().uuidString)"), store: MemoryStore())
+        let first = ReturnRig(files: files)
+        first.dial()
+        await first.run(3_000)
+        let day = HistoryPeriod.day(nowMs: first.scheduler.nowMs, back: 3, calendar: first.home.nodes.periods.calendar)
+        first.home.nodes.pastDay.watch(day, as: UUID())
+        await first.run(3_000)
+        let drawn = first.home.nodes.pastDay.samples(.solar, on: day)
+        #expect(drawn.contains { $0.watts != nil })
+        let energy = first.home.nodes.pastDay.energy(.solar, on: day)
+        first.site.suspend()
+        first.site.destroy()
+
+        let second = ReturnRig(files: files, nowMs: first.scheduler.nowMs + 20 * 60_000)
+        let past = second.home.nodes.pastDay
+        #expect(past.samples(.solar, on: day) == drawn)
+        #expect(past.energy(.solar, on: day) == energy)
+        past.watch(day, as: UUID())
+        second.dial()
+        await second.run(3_000)
+        // The timeline's 48 hours are asked for; the kept day is not.
+        #expect(!second.box.historyWindows.isEmpty)
+        #expect(!second.box.historyWindows.contains { $0.lowerBound == day.startMs })
+        #expect(!second.box.receivedQueries.contains { $0.contains("/api/energy/history") && $0.contains(String(Int64(day.startMs))) })
+        #expect(past.problem(on: day) == nil)
+    }
+
     /// A session that closes with one query on the wire and one waiting
     /// leaves no turn behind: back from the background, both are asked
     /// again and land.
