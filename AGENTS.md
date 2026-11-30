@@ -660,7 +660,13 @@ on, its three figures between hairlines with a bar for the level it
 moves, and at its foot when the box planned and what the plan is worth;
 the price; the car; and the mode, "Plan · Careful", with the planning
 style's scale in the sun's gold. The lanes, the accessibility sizes and
-a window wider than high scroll from the top as before. A drag round the
+a window wider than high scroll from the top as before. The dial and the
+strip under it share one finger (Fredrik, 30 Nov 2026): a finger on
+either reads the same quarter on both, the hand, the middle and the
+strip's column and header together, with one set of haptics. The pass
+card keeps the pass while the batteries stray from the plan; the block
+over it says what they do now (HannesB, 30 Nov 2026: the card flipped
+to the sentence and back). A drag round the
 ring costs one lookup per event, and only a change of quarter redraws,
 and then only the hand, the orb and the middle; the face redraws when the finger
 crosses the seam. Now keeps its straight
