@@ -1,32 +1,21 @@
 import Foundation
 
-/// Where the plan's strip sits on Now, and so on Plan: one height and one
-/// place on both, so a switch of tab leaves the strip where it was (Hannes,
-/// 21 Nov 2026: the price chart the same size on Home and Plan, "so it stays
-/// in the exact same spot when switching between pages").
-///
-/// Now sets it. Its column runs from the bar to `foot` over the tab bar.
-/// The plan block (the car's row where the home has a car, then the strip)
-/// holds the column's foot at its least height plus what `NowLayout` grows
-/// the price row by, and the flow takes the room above. Plan works the same
-/// out from the same page and the same home, and puts the dial in the room
-/// over the strip (`dial`), so either tab may open first. A function of the
-/// page, the type sizes and the home's shape alone, so nothing moves when
-/// data arrives.
+/// Where the plan's strip sits on Now. Its column runs from the bar to
+/// `foot` over the tab bar. The plan block (the car's row where the home
+/// has a car, then the strip) holds the column's foot at its least height
+/// plus what `NowLayout` grows the price row by, and the flow takes the
+/// room above. A function of the page, the type sizes and the home's shape
+/// alone, so nothing moves when data arrives. Plan once put its own strip
+/// in the same place (Hannes, 21 Nov 2026); since 30 Nov 2026 the strip is
+/// Now's alone.
 public struct StripPlace: Equatable, Sendable {
     /// Under Now's plan, over the tab bar.
     public static let foot: CGFloat = 16
     /// Between the car's row and the strip on Now.
     public static let carGap: CGFloat = 18
     /// Wider than high by this much, and Now's flow and plan stand side by
-    /// side: the strip has no place Plan could share.
+    /// side.
     public static let wide: CGFloat = 1.2
-    /// The dial at its largest, and the least it may shrink to before the
-    /// plan stacks it over the strip and scrolls instead.
-    public static let mostDial: CGFloat = 340
-    public static let leastDial: CGFloat = 200
-    /// The least ground between the dial and the strip.
-    public static let dialGap: CGFloat = 16
 
     /// Now's layout of the page: the flow, its place and the price row.
     public let now: NowLayout
@@ -56,35 +45,9 @@ public struct StripPlace: Equatable, Sendable {
         height = planHeight - carRow
     }
 
-    /// From the parts Plan measures: the strip at its least, and Now's car
-    /// row where the home has a car.
-    public static func parts(column: CGFloat, strip: CGFloat, car: CGFloat?, least: CGFloat = NowLayout.minFlow) -> StripPlace {
-        let over = car.map { $0 + carGap } ?? 0
-        return StripPlace(column: column, plan: strip + over, carRow: over, least: least)
-    }
-
     /// Now stands its flow and plan side by side in a window this shape.
     public static func sideBySide(_ size: CGSize) -> Bool {
         size.width > size.height * wide
-    }
-
-    /// The dial's side, and its top from the top of the column.
-    public struct Dial: Equatable, Sendable {
-        public let side: CGFloat
-        public let y: CGFloat
-    }
-
-    /// The dial over the strip on Plan, whose content starts `inset` under
-    /// the bar: as large as the room allows, up to `mostDial` and the width,
-    /// and centred in that room, at least `dialGap` over the strip, with
-    /// `under` kept between it and the strip for its legend. Nil where the
-    /// room holds less than `leastDial`: there the plan stacks the dial over
-    /// the strip and scrolls.
-    public func dial(width: CGFloat, inset: CGFloat, under: CGFloat = 0) -> Dial? {
-        let room = top - inset - Self.dialGap - under
-        let side = min(Self.mostDial, width, room)
-        guard side >= Self.leastDial else { return nil }
-        return Dial(side: side, y: inset + (room - side) / 2)
     }
 }
 
@@ -92,8 +55,7 @@ extension NowFlow {
     /// What Now's drawing shows: the stream's readings, the cached home's
     /// nodes before the first one, or the bare shape of a home on a phone
     /// that has never heard from its box. The nodes give the flow its
-    /// least height and say whether the car's row stands over the strip,
-    /// so Plan reads them too.
+    /// least height and say whether the car's row stands over the strip.
     @MainActor
     public static func drawn(site: SiteModel, loadpoints: LoadpointsModel) -> [NodeReading] {
         if site.session.fields.isEmpty, (site.kept?.nodes ?? []).isEmpty { return skeleton }

@@ -24,11 +24,6 @@ import SwiftUI
 /// header's two ends read the finger, so a drag redraws those and nothing
 /// else.
 ///
-/// Under the dial (`clock`, HannesB, 29 Nov 2026) it has no lanes and no
-/// passes to tap: its bars carry the band's colours, "NOW" opens its hours,
-/// and the cheapest hours stand right under it. The chosen pass's figures
-/// move to their own card under the fold.
-///
 /// In the plan the strip sits in the page's scroll and has no gesture of
 /// its own: any there held the page still for every swipe that started on
 /// it. The page hands it each touch (`DialTouch`), and it scrubs once the
@@ -52,11 +47,7 @@ struct PlanStripView: View, Equatable {
     /// The zooms into the plan and the price grow out of this strip.
     let zoom: Namespace.ID
 
-    @State private var ownScrub = ScrubModel()
-    /// Under the dial, the dial's finger: a finger on either reads the
-    /// same quarter on both (Fredrik, 30 Nov 2026).
-    var sharedScrub: ScrubModel?
-    private var scrub: ScrubModel { sharedScrub ?? ownScrub }
+    @State private var scrub = ScrubModel()
     @State private var width: CGFloat = 0
     /// The pass a tap chose, by id, so it holds while the plan stands. The
     /// plan view shares it with its dial.
@@ -81,11 +72,6 @@ struct PlanStripView: View, Equatable {
     /// The battery's level now, read by the figures alone, so a run under
     /// way says where it starts from without the strip redrawing.
     var site: SiteModel?
-    /// Under the dial: no lanes, the bars as the band, the cheapest hours
-    /// under them in place of the figures.
-    var clock = false
-    /// "CHEAPEST 00:00–02:00 · 30 ÖRE", under the dial.
-    var cheapest: String?
     /// Where the strip's drawing sits, for the passes' tap targets.
     @State private var canvas: CGRect = .zero
     @State private var finger = StripFinger()
@@ -99,12 +85,12 @@ struct PlanStripView: View, Equatable {
         a.strip == b.strip && a.sentence == b.sentence && a.shorter == b.shorter && a.placeholder == b.placeholder
             && a.priceNow == b.priceNow && a.unit == b.unit && a.fade == b.fade && a.zoom == b.zoom
             && a.chosenID == b.chosenID && a.opensPlan == b.opensPlan && a.sentenceFirst == b.sentenceFirst && a.levelHeight == b.levelHeight && a.leastPrice == b.leastPrice
-            && a.priceLabel == b.priceLabel && a.touch === b.touch && a.site === b.site && a.clock == b.clock && a.cheapest == b.cheapest
-            && a.sharedScrub === b.sharedScrub
+            && a.priceLabel == b.priceLabel && a.touch === b.touch && a.site === b.site
+
     }
 
     /// Mono stops growing at accessibility1.
-    private var layout: PlanStripLayout { PlanStripLayout(axis: min(axis, 15), levelHeight: levelHeight, lanes: !clock) }
+    private var layout: PlanStripLayout { PlanStripLayout(axis: min(axis, 15), levelHeight: levelHeight) }
     private var mono: Font { .system(size: min(kicker, 15), weight: .medium, design: .monospaced) }
 
     /// The pass the figures show: the one a tap chose while the plan still
@@ -139,11 +125,9 @@ struct PlanStripView: View, Equatable {
             }
         }
         .overlay(alignment: .topLeading) {
-            if !clock {
-                PassTargets(strip: strip, layout: layout, chosenID: $chosenID)
-                    .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
-                    .offset(x: canvas.minX, y: canvas.minY)
-            }
+            PassTargets(strip: strip, layout: layout, chosenID: $chosenID)
+                .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
+                .offset(x: canvas.minX, y: canvas.minY)
         }
         .coordinateSpace(.named(Self.space))
         .sensoryFeedback(.selection, trigger: chosenID)
@@ -155,16 +139,16 @@ struct PlanStripView: View, Equatable {
         VStack(alignment: .leading, spacing: 8) {
             header
             ZStack {
-                ChartSurface(drawing: PlanStripDrawing(strip: strip, layout: layout, chosen: chosen, clock: clock))
+                ChartSurface(drawing: PlanStripDrawing(strip: strip, layout: layout, chosen: chosen))
                     .equatable()
                 if let fade {
                     MovedFade(fresh: fade.fresh, mask: QuarterColumns(grid: fade.old.grid, quarters: fade.moved, trailing: layout.gutter)) {
-                        ChartSurface(drawing: PlanStripDrawing(strip: fade.old, layout: layout, chosen: fade.old.passes.first { $0.id == chosen?.id }, clock: clock))
+                        ChartSurface(drawing: PlanStripDrawing(strip: fade.old, layout: layout, chosen: fade.old.passes.first { $0.id == chosen?.id }))
                             .equatable()
                     }
                     .id(fade.atMs)
                 }
-                PlanStripOverlay(strip: strip, model: scrub, layout: layout, haptics: sharedScrub == nil)
+                PlanStripOverlay(strip: strip, model: scrub, layout: layout)
             }
             // The price row takes the height Now gives the strip.
             .frame(minHeight: layout.height + max(0, leastPrice - PlanStripLayout.leastPrice), maxHeight: layout.tallest)
@@ -172,11 +156,7 @@ struct PlanStripView: View, Equatable {
             // Where the drawing is on the screen, for the page's touches:
             // written to a plain reference, so a scroll redraws nothing.
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { finger.frame = $0 }
-            if clock {
-                CheapestLine(text: cheapest, grey: strip.grey)
-            } else {
-                StripSentence(sentence: sentence, shorter: shorter, placeholder: placeholder, grey: strip.grey, pass: sentenceFirst ? strip.passes.first { $0.id == chosenID } : chosen, site: site)
-            }
+            StripSentence(sentence: sentence, shorter: shorter, placeholder: placeholder, grey: strip.grey, pass: sentenceFirst ? strip.passes.first { $0.id == chosenID } : chosen, site: site)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -504,31 +484,6 @@ private struct StripSentence: View {
                     }
                 }
         }
-    }
-}
-
-/// Under the dial's strip: the cheapest hours ahead in mono, after a pill
-/// in the cheap third's ink, as the price ring and the legend draw it. The
-/// line keeps its room when there is nothing cheap to name.
-private struct CheapestLine: View {
-    let text: String?
-    let grey: Bool
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Capsule()
-                .fill(Theme.ink.opacity(PlanDialFace.priceInk(.cheap)))
-                .frame(width: 14, height: 4)
-            Text(text ?? " ")
-                .font(Theme.mono())
-                .tracking(0.5)
-                .foregroundStyle(grey ? Theme.ink3 : Theme.ink2)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .opacity(text == nil ? 0 : 1)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .accessibilityHidden(text == nil)
     }
 }
 
