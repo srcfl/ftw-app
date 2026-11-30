@@ -139,6 +139,22 @@ public struct HistoryPeriod: Hashable, Sendable {
         return HistoryPeriod(kind: .week, days: days, todayIndex: back > 0 ? nil : days.count - 1)
     }
 
+    /// The seven days that end on `last`.
+    public static func week(ending last: PeriodDay, nowMs: Double, calendar: Calendar) -> HistoryPeriod {
+        let end = Date(timeIntervalSince1970: last.startMs / 1000)
+        let first = calendar.date(byAdding: .day, value: -6, to: end) ?? end
+        let days = Self.days(from: first, count: 7, calendar: calendar)
+        let today = Savings.dayName(nowMs, calendar: calendar)
+        return HistoryPeriod(kind: .week, days: days, todayIndex: days.firstIndex { $0.key == today })
+    }
+
+    /// The day the box names "2026-11-21", from its own midnight; nil for
+    /// anything else.
+    public static func day(named key: String, calendar: Calendar) -> PeriodDay? {
+        guard let parts = Savings.dayParts(key), let date = calendar.date(from: parts) else { return nil }
+        return days(from: date, count: 1, calendar: calendar).first
+    }
+
     /// The day `back` days before today, from its own midnight.
     public static func day(nowMs: Double, back: Int, calendar: Calendar) -> PeriodDay {
         let today = calendar.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000))
@@ -221,6 +237,103 @@ public struct HistoryPeriod: Hashable, Sendable {
     public struct AxisLabel: Equatable, Sendable {
         public let index: Int
         public let text: String
+    }
+}
+
+/// What one node's own History view shows (Fredrik, 30 Nov 2026: from a
+/// month or a year in History, a node opened on today, two days from the
+/// past). A day, seven days, a month or a year, named by its own days
+/// rather than by steps back from today, so a view keeps the same days
+/// while the clock passes midnight.
+public enum HistoryFocus: Hashable, Sendable {
+    /// A day, by the box's name for it: "2026-11-21".
+    case day(String)
+    /// The seven days that end on the day named.
+    case week(String)
+    case month(MonthKey)
+    case year(Int)
+
+    public var span: HistorySpan {
+        switch self {
+        case .day: return .today
+        case .week: return .week
+        case .month: return .month
+        case .year: return .year
+        }
+    }
+
+    /// The day a `.day` names; nil for the others.
+    public func day(calendar: Calendar) -> PeriodDay? {
+        guard case .day(let key) = self else { return nil }
+        return HistoryPeriod.day(named: key, calendar: calendar)
+    }
+
+    /// The days a week, a month or a year holds; nil for a day, and for a
+    /// month or a year that has not begun.
+    public func period(nowMs: Double, calendar: Calendar) -> HistoryPeriod? {
+        switch self {
+        case .day: return nil
+        case .week(let last):
+            return HistoryPeriod.day(named: last, calendar: calendar).map { HistoryPeriod.week(ending: $0, nowMs: nowMs, calendar: calendar) }
+        case .month(let m): return HistoryPeriod.month(m, nowMs: nowMs, calendar: calendar)
+        case .year(let y): return HistoryPeriod.year(y, nowMs: nowMs, calendar: calendar)
+        }
+    }
+
+    /// How many days before today a day, or a week's last day, is.
+    func daysBack(nowMs: Double, calendar: Calendar) -> Int {
+        let key: String
+        switch self {
+        case .day(let k), .week(let k): key = k
+        case .month, .year: return 0
+        }
+        guard let day = HistoryPeriod.day(named: key, calendar: calendar) else { return 0 }
+        let today = calendar.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000))
+        return max(0, calendar.dateComponents([.day], from: Date(timeIntervalSince1970: day.startMs / 1000), to: today).day ?? 0)
+    }
+
+    /// What its arrows may do, as History's header's: back no further than
+    /// the box serves, on no further than today.
+    public func steps(nowMs: Double, earliest: MonthKey?, calendar: Calendar) -> MonthSteps {
+        let current = MonthKey.of(nowMs, calendar: calendar)
+        switch self {
+        case .day: return MonthSteps.of(daysBack: daysBack(nowMs: nowMs, calendar: calendar), step: 1, nowMs: nowMs, earliest: earliest, calendar: calendar)
+        case .week: return MonthSteps.of(daysBack: daysBack(nowMs: nowMs, calendar: calendar), step: 7, nowMs: nowMs, earliest: earliest, calendar: calendar)
+        case .month(let m): return MonthSteps.of(m, current: current, earliest: earliest)
+        case .year(let y): return MonthSteps.of(year: y, current: current.year, earliest: earliest)
+        }
+    }
+
+    /// A day, a week, a month or a year back (`by` below zero) or on, never
+    /// past today.
+    public func stepped(_ by: Int, nowMs: Double, calendar: Calendar) -> HistoryFocus {
+        let current = MonthKey.of(nowMs, calendar: calendar)
+        switch self {
+        case .day, .week:
+            let step = span == .week ? 7 : 1
+            let back = max(0, daysBack(nowMs: nowMs, calendar: calendar) - by * step)
+            let key = HistoryPeriod.day(nowMs: nowMs, back: back, calendar: calendar).key
+            return span == .week ? .week(key) : .day(key)
+        case .month(let m): return .month(min(m.adding(by), current))
+        case .year(let y): return .year(min(y + by, current.year))
+        }
+    }
+
+    /// Over the view: "TODAY", "TUE 25 NOV", "15–21 NOV · SO FAR", "MARCH".
+    public func title(nowMs: Double, calendar: Calendar) -> String {
+        if case .day = self {
+            return PeriodEnergyModel.dayTitle(back: daysBack(nowMs: nowMs, calendar: calendar), nowMs: nowMs, calendar: calendar)
+        }
+        return period(nowMs: nowMs, calendar: calendar)?.title(nowMs: nowMs, calendar: calendar) ?? ""
+    }
+
+    /// One step in from slot `i`: a year's month, or a week's or a month's
+    /// day. Nil for a day, and for a slot that has not begun.
+    public func into(_ i: Int, nowMs: Double, calendar: Calendar) -> HistoryFocus? {
+        guard let p = period(nowMs: nowMs, calendar: calendar), p.begun.indices.contains(i) else { return nil }
+        let slot = p.begun[i]
+        if p.isYear { return MonthKey(slot.key).map { .month($0) } }
+        return .day(slot.key)
     }
 }
 

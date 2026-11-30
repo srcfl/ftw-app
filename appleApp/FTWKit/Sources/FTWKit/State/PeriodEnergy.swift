@@ -292,8 +292,11 @@ public final class PeriodEnergyModel {
     @ObservationIgnored private unowned let site: SiteModel
     @ObservationIgnored private var ask: LiveAsk?
     @ObservationIgnored private var active = 0
-    /// What the last ask could not do, for the period it was for.
-    private var failure: (period: String, text: String)?
+    /// What a node's own History view shows, by viewer, beside the tab's
+    /// own period, so a look at a node never moves the tab.
+    @ObservationIgnored private var watched: [UUID: HistoryFocus] = [:]
+    /// What the last ask could not do, by the period it was for.
+    private var failures: [String: String] = [:]
 
     struct File: Codable, Equatable {
         static let version = 1
@@ -326,6 +329,25 @@ public final class PeriodEnergyModel {
     public func deactivate() {
         active = max(0, active - 1)
         ask?.evaluate()
+    }
+
+    /// A node's own view shows `focus`, a week, a month or a year; nil
+    /// when it no longer looks. A day is `PastDayModel`'s.
+    public func watch(_ focus: HistoryFocus?, as viewer: UUID) {
+        let next = focus.flatMap { $0.span == .today ? nil : $0 }
+        guard watched[viewer] != next else { return }
+        watched[viewer] = next
+        ask?.evaluate()
+    }
+
+    /// What the tab shows now, as a node's view names it.
+    public func focus(nowMs: Double) -> HistoryFocus {
+        switch span {
+        case .today: return .day(day(nowMs: nowMs).key)
+        case .week: return .week(HistoryPeriod.day(nowMs: nowMs, back: 7 * weekBack, calendar: calendar).key)
+        case .month: return .month(month ?? MonthKey.of(nowMs, calendar: calendar))
+        case .year: return .year(year ?? MonthKey.of(nowMs, calendar: calendar).year)
+        }
     }
 
     /// The household's clock: the box's zone once it has named one.
@@ -404,15 +426,23 @@ public final class PeriodEnergyModel {
 
     /// What happens now, for the period shown, while it lacks something.
     public func problem(nowMs: Double) -> String? {
-        if site.heardFromBox, !site.hasPassthrough { return NodeWords.text("Update FTW on your box to see weeks and months.") }
-        guard let f = failure, f.period == period(nowMs: nowMs)?.id else { return nil }
-        return f.text
+        period(nowMs: nowMs).flatMap { problem(for: $0) } ?? passthroughProblem
+    }
+
+    /// The same for any period a view shows.
+    public func problem(for p: HistoryPeriod) -> String? {
+        passthroughProblem ?? failures[p.id]
+    }
+
+    private var passthroughProblem: String? {
+        site.heardFromBox && !site.hasPassthrough ? NodeWords.text("Update FTW on your box to see weeks and months.") : nil
     }
 
     /// One node's row for `period`.
     public func row(_ node: EnergyNode, period: HistoryPeriod, nowMs: Double) -> PeriodRow {
+        let problem = problem(for: period)
         guard period.isYear else {
-            return PeriodRows.make(node, period: period, energy: { self.energy[$0]?.value }, car: { self.car[$0]?.value }, problem: problem(nowMs: nowMs))
+            return PeriodRows.make(node, period: period, energy: { self.energy[$0]?.value }, car: { self.car[$0]?.value }, problem: problem)
         }
         // A month is known once every day of it begun is.
         return PeriodRows.make(node, period: period, energy: { key in
@@ -423,7 +453,7 @@ public final class PeriodEnergyModel {
             let held = self.monthDays(key, nowMs: nowMs).map { self.car[$0.key]?.value }
             guard !held.isEmpty, !held.contains(where: { $0 == nil }) else { return nil }
             return held.compactMap { $0 }.reduce(0, +)
-        }, problem: problem(nowMs: nowMs))
+        }, problem: problem)
     }
 
     /// "AS OF 14:35" for the open day's figures once they are old: kept on
@@ -442,14 +472,34 @@ public final class PeriodEnergyModel {
 
     // MARK: Asking
 
-    /// The period and, while it runs, the quarter hour: a new quarter makes
-    /// today's figures old. A period whose days are all held closed asks
-    /// nothing.
+    /// The periods someone looks at: the tab's while it shows, and each
+    /// node view's. The same period twice is one.
+    private func looked(nowMs: Double) -> [HistoryPeriod] {
+        var out = [HistoryPeriod]()
+        if active > 0, let p = period(nowMs: nowMs) { out.append(p) }
+        for f in watched.values.sorted(by: { "\($0)" < "\($1)" }) {
+            guard let p = f.period(nowMs: nowMs, calendar: calendar), !out.contains(where: { $0.id == p.id }) else { continue }
+            out.append(p)
+        }
+        return out
+    }
+
+    /// Each period looked at and, while it runs, the quarter hour: a new
+    /// quarter makes today's figures old. A period whose days are all held
+    /// closed asks nothing.
     private func wanted() -> String? {
-        guard active > 0, site.documentVisible, site.hasPassthrough, let p = period(nowMs: site.nowMs) else { return nil }
-        if p.isOpen { return "period \(p.id) \(withCar) \(Int(site.nowMs / 900_000))" }
-        let d = days(p, nowMs: site.nowMs)
-        return unheld(d, energy) == nil && (!withCar || unheld(d, car) == nil) ? nil : "period \(p.id) \(withCar)"
+        guard site.documentVisible, site.hasPassthrough else { return nil }
+        let names = looked(nowMs: site.nowMs).compactMap { p -> String? in
+            if p.isOpen { return "period \(p.id) \(Int(site.nowMs / 900_000))" }
+            return needs(p, nowMs: site.nowMs) ? "period \(p.id)" : nil
+        }
+        return names.isEmpty ? nil : names.joined(separator: " · ") + " \(withCar)"
+    }
+
+    /// `p` has a day not held closed.
+    private func needs(_ p: HistoryPeriod, nowMs: Double) -> Bool {
+        let d = days(p, nowMs: nowMs)
+        return unheld(d, energy) != nil || (withCar && unheld(d, car) != nil)
     }
 
     /// The first of `days` not held closed.
@@ -457,21 +507,37 @@ public final class PeriodEnergyModel {
         days.firstIndex { day in !(held[day.key]?.closed(day) ?? false) }
     }
 
+    /// Every period looked at, in turn. One that fails says so for itself
+    /// and the next is still asked; the first failure asks again later.
     func load() async throws {
-        guard let p = period(nowMs: site.nowMs) else { return }
+        let now = site.nowMs
+        let periods = looked(nowMs: now)
+        let keep = Set(periods.flatMap { p in p.days.map(\.key) + (p.isYear ? days(p, nowMs: now).map(\.key) : []) })
+        var first: Error?
+        for p in periods where p.isOpen || needs(p, nowMs: now) {
+            do {
+                try await load(p, keeping: keep)
+            } catch {
+                first = first ?? error
+            }
+        }
+        if let first { throw first }
+    }
+
+    private func load(_ p: HistoryPeriod, keeping keep: Set<String>) async throws {
         let d = days(p, nowMs: site.nowMs)
         do {
             if p.isYear {
-                if unheld(d, energy) != nil { try await loadYear(p) }
+                if unheld(d, energy) != nil { try await loadYear(p, keeping: keep) }
             } else if let from = unheld(d, energy) {
-                try await loadEnergy(p, from: from)
+                try await loadEnergy(p, from: from, keeping: keep)
             }
-            if withCar, let from = unheld(d, car) { try await loadCar(Array(d[from...]), keeping: d) }
+            if withCar, let from = unheld(d, car) { try await loadCar(Array(d[from...]), keeping: keep) }
             answered = true
-            if failure?.period == p.id { failure = nil }
+            failures[p.id] = nil
         } catch {
-            if failure?.period != p.id || !d.contains(where: { energy[$0.key] != nil }) {
-                failure = (p.id, (error as? HelpfulError)?.help ?? HistoryModel.failure(error, hadSome: false))
+            if failures[p.id] == nil || !d.contains(where: { energy[$0.key] != nil }) {
+                failures[p.id] = (error as? HelpfulError)?.help ?? HistoryModel.failure(error, hadSome: false)
             }
             throw error
         }
@@ -479,7 +545,7 @@ public final class PeriodEnergyModel {
 
     /// From the first day not held closed: the days since it for a period
     /// that runs, which every box serves, or the month by name.
-    private func loadEnergy(_ p: HistoryPeriod, from: Int) async throws {
+    private func loadEnergy(_ p: HistoryPeriod, from: Int, keeping keep: Set<String>) async throws {
         let now = site.nowMs
         var rows: [DayEnergy]
         if p.isOpen {
@@ -513,14 +579,14 @@ public final class PeriodEnergyModel {
         if case .month(let m) = p.kind, p.begun.allSatisfy({ energy[$0.key]?.value.empty ?? false }) {
             emptyMonth = max(emptyMonth ?? m, m)
         }
-        energy = Self.pruned(energy, keeping: Set(p.days.map(\.key)))
+        energy = Self.pruned(energy, keeping: keep.union(p.days.map(\.key)))
     }
 
     /// A year by its months: each month with a day not held closed, by
     /// name. A box that cannot name a month cannot tell a year.
-    private func loadYear(_ p: HistoryPeriod) async throws {
+    private func loadYear(_ p: HistoryPeriod, keeping kept: Set<String>) async throws {
         let now = site.nowMs
-        var keep = Set<String>()
+        var keep = kept
         for m in p.months {
             let monthDays = HistoryPeriod.month(m, nowMs: now, calendar: calendar).map { Array($0.begun) } ?? []
             keep.formUnion(monthDays.map(\.key))
@@ -568,7 +634,7 @@ public final class PeriodEnergyModel {
     /// The car per day from the box's ledger: one bucket per day, a read
     /// for each run of days of one length, so a day the clocks change keeps
     /// its own 23 or 25 hours.
-    private func loadCar(_ asked: [PeriodDay], keeping shown: [PeriodDay]) async throws {
+    private func loadCar(_ asked: [PeriodDay], keeping shown: Set<String>) async throws {
         let now = site.nowMs.rounded(.down)
         var wh = [String: Double]()
         for run in Self.runs(asked) {
@@ -583,7 +649,7 @@ public final class PeriodEnergyModel {
         }
         // A day the ledger has no row for, the car took nothing.
         for d in asked { car[d.key] = Held(wh[d.key] ?? 0, atMs: site.nowMs) }
-        car = Self.pruned(car, keeping: Set(shown.map(\.key)))
+        car = Self.pruned(car, keeping: shown.union(asked.map(\.key)))
     }
 
     /// Days in a row of the same length, in order.

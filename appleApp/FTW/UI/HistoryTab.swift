@@ -7,8 +7,8 @@ import SwiftUI
 /// 2026), each the newest first and stepped back with the header's arrows
 /// (HannesB, 29 Nov 2026). What it saved first, as the savings view's hero,
 /// with the period before it beside; then a row per node with the period's
-/// energy in its own words, each a door into that node's day, and under
-/// the grid the hour it drew most. A day draws its line from the box's
+/// energy in its own words, each a door into that node over the same days
+/// (today into its live view), and under the grid the hour it drew most. A day draws its line from the box's
 /// tiles; Week and Month a bar per day from the box's daily ledger, Year a
 /// bar per month. Never live, and dated only once the figures are old.
 /// Every span keeps one height, so nothing moves under the finger when a
@@ -155,7 +155,7 @@ private struct SpanPicker: View {
 /// FAR" or "OCTOBER", with the arrows that step it, as a calendar's header
 /// does: back no further than the box serves, on no further than today.
 /// One height for every span, so the rows never move when the span does.
-private struct PeriodHeader: View {
+struct PeriodHeader: View {
     let periods: PeriodEnergyModel
     let nowMs: Double
 
@@ -190,7 +190,7 @@ private struct PeriodHeader: View {
     }
 }
 
-private struct StepButton: View {
+struct StepButton: View {
     let symbol: String
     let label: String
     let enabled: Bool
@@ -416,8 +416,10 @@ private struct DayRow: View, Equatable {
         var spark: Spark
         /// How far the day has got, 0 to 1.
         var elapsed: Double
-        /// A week's or a month's row: it opens the node's view on today.
-        var period = false
+        /// What the row opens: the node over today, a day before it, the
+        /// week, the month or the year shown.
+        var opens = HistorySpan.today
+        var past = false
 
         static func waiting(_ node: EnergyNode) -> Day {
             Day(node: node, line: DayWords.shape(node), note: nil, known: false, spark: .none, elapsed: 0)
@@ -432,6 +434,15 @@ private struct DayRow: View, Equatable {
     /// From the row's edge to its words and its strip, so every strip
     /// starts at the same x and the five read as one day.
     static let indent: CGFloat = 40
+
+    static func hint(_ day: Day) -> String {
+        switch day.opens {
+        case .today: return day.past ? L("Opens this day's chart.") : L("Opens today's chart.")
+        case .week: return L("Opens this week's chart.")
+        case .month: return L("Opens this month's chart.")
+        case .year: return L("Opens this year's chart.")
+        }
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -484,7 +495,7 @@ private struct DayRow: View, Equatable {
         .accessibilityLabel(day.node.title)
         // The redacted shape is not a value.
         .accessibilityValue(day.known ? [day.line, day.note].compactMap { $0 }.joined(separator: ", ") : L("Not read yet"))
-        .accessibilityHint(day.period ? L("Opens today's chart.") : L("Opens this day's chart."))
+        .accessibilityHint(Self.hint(day))
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -522,7 +533,7 @@ private struct DaySpark: View {
             case .none:
                 break
             case .days(let days, let top):
-                Self.drawDays(days, top: top, in: &g, size: size, base: base, twoWay: twoWay, look: look, dark: scheme == .dark)
+                DayBars.draw(days, top: top, in: &g, size: size, base: base, twoWay: twoWay, look: look, dark: scheme == .dark)
             case .bars(let bars):
                 let top = max(1_000, bars.map(\.wh).max() ?? 0)
                 for b in bars where b.wh > 0 {
@@ -558,7 +569,7 @@ private struct DaySpark: View {
                 close()
                 let above = Path(CGRect(x: 0, y: 0, width: size.width, height: base))
                 let below = Path(CGRect(x: 0, y: base, width: size.width, height: size.height - base))
-                for (side, color, strength) in [(above, look.up, 1.0), (below, look.down, Self.underStrength)] {
+                for (side, color, strength) in [(above, look.up, 1.0), (below, look.down, DayBars.underStrength)] {
                     var s = g
                     s.clip(to: side)
                     s.fill(body, with: .color(color.opacity((scheme == .dark ? 0.22 : 0.14) * strength)))
@@ -577,7 +588,9 @@ private struct DaySpark: View {
     }
 }
 
-extension DaySpark {
+/// A bar per day or month, as History's rows and a node's own History
+/// draw it.
+enum DayBars {
     /// The way under the line, the battery's discharging and the grid's
     /// selling, in its node's colour at half strength, so the two ways read
     /// apart at a glance (Discord, 29 Nov 2026; Fredrik chose this over the
@@ -591,13 +604,17 @@ extension DaySpark {
     /// battery's charging and the grid's buying stand over the line, their
     /// other way hangs under it at `underStrength`. Never a glow: a day is
     /// never live.
-    static func drawDays(_ days: [PeriodRow.Bar], top: Double, in g: inout GraphicsContext, size: CGSize, base: CGFloat, twoWay: Bool, look: TraceLook, dark: Bool) {
+    /// `reach` is the height `top` stands at, both ways; by default half
+    /// the height for a node that runs both ways, all of it for one that
+    /// runs one way.
+    static func draw(_ days: [PeriodRow.Bar], top: Double, in g: inout GraphicsContext, size: CGSize, base: CGFloat, twoWay: Bool, look: TraceLook, dark: Bool,
+                     widest: CGFloat = 22, reach given: CGFloat? = nil) {
         guard !days.isEmpty else { return }
         let slot = size.width / CGFloat(days.count)
         let gap: CGFloat = slot > 8 ? 2 : 1
         // A week's few days stand apart as bars; a month's sit close.
-        let w = max(1, slot > 12 ? min(22, slot * 0.6) : slot - gap)
-        let reach = twoWay ? size.height / 2 - 1.5 : size.height - 2
+        let w = max(1, slot > 12 ? min(widest, slot * 0.6) : slot - gap)
+        let reach = given ?? (twoWay ? size.height / 2 - 1.5 : size.height - 2)
         for (i, d) in days.enumerated() {
             let x = CGFloat(i) * slot + (slot - w) / 2
             switch d.kind {
@@ -643,8 +660,8 @@ extension DaySpark {
 
 /// Day on a day before today: the same rows as today's from the box's
 /// tiles for that day, drawn midnight to midnight with no mark for now,
-/// and the grid's highest hour that day. Each row opens its node on today,
-/// as a week's does.
+/// and the grid's highest hour that day. Each row opens its node over that
+/// day.
 private struct PastDayRows: View {
     let home: HomeModels
     let zoom: Namespace.ID
@@ -656,12 +673,14 @@ private struct PastDayRows: View {
         VStack(spacing: 0) {
             ForEach(Array(DayRows.order.filter { nodes.contains($0) }.enumerated()), id: \.element) { i, node in
                 if i > 0 { Divider().overlay(Theme.line).padding(.leading, DayRow.indent) }
-                NavigationLink(value: HomeRoute.day(node)) {
+                // Into the node over this day, not today (Fredrik, 30 Nov 2026).
+                let route = past.day.map { HomeRoute.history(node, .day($0.key)) } ?? .day(node)
+                NavigationLink(value: route) {
                     DayRow(day: Self.day(node, past: past))
                         .equatable()
                 }
                 .buttonStyle(.plain)
-                .matchedTransitionSource(id: HomeRoute.day(node), in: zoom)
+                .matchedTransitionSource(id: route, in: zoom)
                 .accessibilityIdentifier("history.node.\(node.rawValue)")
                 if node == .grid { PeakLink(home: home, zoom: zoom) }
             }
@@ -676,7 +695,7 @@ private struct PastDayRows: View {
     static func day(_ node: EnergyNode, past: PastDayModel) -> DayRow.Day {
         guard let d = past.day else { return .waiting(node) }
         func told(_ line: String, _ note: String?, _ spark: DayRow.Spark) -> DayRow.Day {
-            DayRow.Day(node: node, line: line, note: note, known: true, spark: spark, elapsed: 1, period: true)
+            DayRow.Day(node: node, line: line, note: note, known: true, spark: spark, elapsed: 1, past: true)
         }
         let unknown = past.problem.map { told($0, nil, .none) } ?? .waiting(node)
         if node == .car {
@@ -732,14 +751,17 @@ private struct PeriodList: View, Equatable {
         let now = home.site.minuteMs
         if let period = periods.period(nowMs: now) {
             VStack(spacing: 0) {
+                let focus = periods.focus(nowMs: now)
                 ForEach(Array(nodes.enumerated()), id: \.element) { i, node in
                     if i > 0 { Divider().overlay(Theme.line).padding(.leading, DayRow.indent) }
-                    NavigationLink(value: HomeRoute.day(node)) {
-                        DayRow(day: Self.day(periods.row(node, period: period, nowMs: now)))
+                    // Into the node over the same days (Fredrik, 30 Nov 2026).
+                    let route = HomeRoute.history(node, focus)
+                    NavigationLink(value: route) {
+                        DayRow(day: Self.day(periods.row(node, period: period, nowMs: now), span: periods.span))
                             .equatable()
                     }
                     .buttonStyle(.plain)
-                    .matchedTransitionSource(id: HomeRoute.day(node), in: zoom)
+                    .matchedTransitionSource(id: route, in: zoom)
                     .accessibilityIdentifier("history.node.\(node.rawValue)")
                     if node == .grid { PeakLink(home: home, zoom: zoom) }
                 }
@@ -749,8 +771,8 @@ private struct PeriodList: View, Equatable {
         }
     }
 
-    static func day(_ row: PeriodRow) -> DayRow.Day {
-        DayRow.Day(node: row.node, line: row.line, note: row.note, known: row.known, spark: .days(row.bars, topWh: row.topWh), elapsed: 0, period: true)
+    static func day(_ row: PeriodRow, span: HistorySpan) -> DayRow.Day {
+        DayRow.Day(node: row.node, line: row.line, note: row.note, known: row.known, spark: .days(row.bars, topWh: row.topWh), elapsed: 0, opens: span)
     }
 }
 
@@ -844,7 +866,8 @@ private struct DayFoot: View {
     }
 }
 
-/// The grid's peak row and the door it opens: the grid's day. Reads the
+/// The grid's peak row and the door it opens: the grid over the same days.
+/// Reads the
 /// peaks and the minute and hands the row a value. Gone on a box that
 /// serves no peaks.
 private struct PeakLink: View {
@@ -853,8 +876,11 @@ private struct PeakLink: View {
 
     var body: some View {
         if let row = home.nodes.peaks.row(nowMs: home.site.minuteMs) {
+            let periods = home.nodes.periods
+            // The grid over the days the tab shows; today is its live day.
+            let today = periods.span == .today && periods.dayBack == 0
             Divider().overlay(Theme.line).padding(.leading, DayRow.indent)
-            NavigationLink(value: HomeRoute.day(.grid)) {
+            NavigationLink(value: today ? HomeRoute.day(.grid) : .history(.grid, periods.focus(nowMs: home.site.minuteMs))) {
                 PeakRowView(row: row)
                     .equatable()
             }
@@ -990,7 +1016,7 @@ private struct PeakSpark: View {
                 }
                 return PeriodRow.Bar(inWh: b.kw * 1000, outWh: 0, kind: kind)
             }
-            DaySpark.drawDays(bars, top: row.topKW * 1000, in: &g, size: size, base: base, twoWay: false, look: NodeChartLook.look(.grid), dark: scheme == .dark)
+            DayBars.draw(bars, top: row.topKW * 1000, in: &g, size: size, base: base, twoWay: false, look: NodeChartLook.look(.grid), dark: scheme == .dark)
             if let basis = row.basisKW, basis > 0 {
                 let y = base - (size.height - 2) * CGFloat(min(1, basis / row.topKW))
                 var line = Path()
