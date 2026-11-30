@@ -146,6 +146,80 @@ import FTWShared
         #expect(past.samples(.solar, on: day).first?.startMs == day.startMs)
     }
 
+    /// Core serves one history query at a time per session and ends the
+    /// one it serves when a newer comes (Fredrik, 30 Nov 2026: every view
+    /// said "Waiting for history" for a while). The node's timeline and a
+    /// day before today, asked for together, both land at the first ask.
+    @Test func historyQueriesGoOneAtATime() async throws {
+        let w = ReturnRig()
+        w.box.historyServeMs = 2_000
+        w.dial()
+        // The timeline's first ask is on the wire when a node view asks
+        // for its own day.
+        await w.run(1_000)
+        let history = w.home.nodes.history
+        #expect(history.loading)
+        let past = w.home.nodes.pastDay
+        let day = HistoryPeriod.day(nowMs: w.scheduler.nowMs, back: 3, calendar: w.home.nodes.periods.calendar)
+        past.watch(day, as: UUID())
+        await w.run(10_000)
+        #expect(w.box.superseded == 0)
+        #expect(history.loaded)
+        #expect(history.problem == nil)
+        #expect(past.held[day.key] != nil)
+        #expect(past.problem(on: day) == nil)
+    }
+
+    /// A day before today asked for once is drawn at the next launch before
+    /// the box says anything, and is never asked for again (Fredrik,
+    /// 30 Nov 2026: History should never wait).
+    @Test func aPastDayIsKeptForTheNextLaunch() async throws {
+        let files = SealedFiles(directory: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-pastdays-\(UUID().uuidString)"), store: MemoryStore())
+        let first = ReturnRig(files: files)
+        first.dial()
+        await first.run(3_000)
+        let day = HistoryPeriod.day(nowMs: first.scheduler.nowMs, back: 3, calendar: first.home.nodes.periods.calendar)
+        first.home.nodes.pastDay.watch(day, as: UUID())
+        await first.run(3_000)
+        let drawn = first.home.nodes.pastDay.samples(.solar, on: day)
+        #expect(drawn.contains { $0.watts != nil })
+        let energy = first.home.nodes.pastDay.energy(.solar, on: day)
+        first.site.suspend()
+        first.site.destroy()
+
+        let second = ReturnRig(files: files, nowMs: first.scheduler.nowMs + 20 * 60_000)
+        let past = second.home.nodes.pastDay
+        #expect(past.samples(.solar, on: day) == drawn)
+        #expect(past.energy(.solar, on: day) == energy)
+        past.watch(day, as: UUID())
+        second.dial()
+        await second.run(3_000)
+        // The timeline's 48 hours are asked for; the kept day is not.
+        #expect(!second.box.historyWindows.isEmpty)
+        #expect(!second.box.historyWindows.contains { $0.lowerBound == day.startMs })
+        #expect(!second.box.receivedQueries.contains { $0.contains("/api/energy/history") && $0.contains(String(Int64(day.startMs))) })
+        #expect(past.problem(on: day) == nil)
+    }
+
+    /// A session that closes with one query on the wire and one waiting
+    /// leaves no turn behind: back from the background, both are asked
+    /// again and land.
+    @Test func aClosedSessionLeavesNoHistoryTurnBehind() async throws {
+        let w = ReturnRig()
+        w.box.historyServeMs = 2_000
+        w.dial()
+        await w.run(500)
+        let past = w.home.nodes.pastDay
+        let day = HistoryPeriod.day(nowMs: w.scheduler.nowMs, back: 3, calendar: w.home.nodes.periods.calendar)
+        past.watch(day, as: UUID())
+        await w.run(500)
+        await w.away(5_000)
+        await w.run(10_000)
+        #expect(w.box.superseded == 0)
+        #expect(w.home.nodes.history.loaded)
+        #expect(past.held[day.key] != nil)
+    }
+
     /// The figure is the sum of what the box recorded; under a finger each
     /// slot says its own, and a slot with no record says so.
     @Test func theGlanceSumsWhatWasRecorded() {

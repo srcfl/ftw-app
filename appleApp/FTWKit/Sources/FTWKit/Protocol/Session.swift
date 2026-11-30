@@ -197,6 +197,14 @@ public final class Session {
     /// their tasks happened to start. What a person asked for never waits.
     static let apiGatherMs: Double = 16
 
+    // The history queue: one query on the wire at a time. Core serves one
+    // per session and ends the one it serves when a newer comes (srcfl/ftw,
+    // go/internal/appproto/history.go), so a second query sent beside the
+    // first costs the first its answer. Each query settles on its end, an
+    // error, its own deadline or the carrier closing, so the turn passes on.
+    private var historyBusy = false
+    private var historyWaiters: [CheckedContinuation<Void, Never>] = []
+
     public init(build: String, ua: String = "native", locales: [String] = ["en"], subscription: Subscription = Subscription(), scheduler: Scheduler) {
         self.build = build
         self.ua = ua
@@ -327,7 +335,14 @@ public final class Session {
 
     /// A history window. Tiles arrive as they land; the call returns on
     /// `hist.end`. Bulk lane: a query carrying a `have` list varies in length.
+    /// Queries wait their turn, one on the wire at a time.
     public func history(_ query: HistQuery, onChunk: @escaping @MainActor (HistChunk) -> Void) async throws -> HistEnd {
+        guard carrier != nil else { throw SessionError.noCarrier }
+        let generation = apiGeneration
+        await takeHistoryTurn()
+        defer { releaseHistoryTurn() }
+        // The carrier it was asked on closed while it waited.
+        if generation != apiGeneration { throw SessionError.carrierClosed }
         guard carrier != nil else { throw SessionError.noCarrier }
         let id = takeRequestID()
         let frame = try Frame.encodeBulk(envelope: Envelope(t: "hist.query", id: id, b: query.cbor))
@@ -337,6 +352,24 @@ public final class Session {
             sent("hist.query")
             carrier?.send(frame)
         }
+    }
+
+    /// The history queue's turn, in the order asked.
+    private func takeHistoryTurn() async {
+        guard historyBusy else {
+            historyBusy = true
+            return
+        }
+        await withCheckedContinuation { historyWaiters.append($0) }
+    }
+
+    /// The turn to the next query waiting, or the queue idle.
+    private func releaseHistoryTurn() {
+        guard !historyWaiters.isEmpty else {
+            historyBusy = false
+            return
+        }
+        historyWaiters.removeFirst().resume()
     }
 
     /// What the box means to do. The answer also lands on `state.plan`.

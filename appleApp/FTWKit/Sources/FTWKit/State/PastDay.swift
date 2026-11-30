@@ -8,9 +8,10 @@ import Observation
 /// weeks is drawn by the hour.
 ///
 /// A day that is over never changes: one asked for once it closed is held
-/// for the rest of the launch and never asked for again, and the last two
-/// weeks of days stay, so stepping back and on asks nothing twice. Not kept
-/// between launches: the 48 hours the node views draw are `HistoryModel`'s.
+/// and never asked for again, and the last two weeks of days stay, so
+/// stepping back and on asks nothing twice. They are kept on this phone as
+/// the box's tiles (`pastdays-<site>`), so the next launch draws them at
+/// once (Fredrik, 30 Nov 2026: History should never wait).
 /// A node's own History view asks for its day here too, beside the tab's.
 @Observable
 @MainActor
@@ -48,9 +49,40 @@ public final class PastDayModel {
     @ObservationIgnored private var active = 0
     /// The day each node view shows, by viewer.
     @ObservationIgnored private var watched: [UUID: PeriodDay] = [:]
+    /// Each day held closed as the box's tiles, for `pastdays-<site>`.
+    @ObservationIgnored private var kept: [String: File.Day] = [:]
+
+    struct File: Codable, Equatable {
+        static let version = 1
+        var version = File.version
+        var days: [String: Day]
+
+        struct Day: Codable, Equatable {
+            var startMs: Double
+            var endMs: Double
+            var res: String
+            var tiles: [TileFile.Tile]
+            /// The car's hours as start, length and Wh; nil without a charger.
+            var car: [[Double]]?
+            var atMs: Double
+        }
+    }
 
     public init(site: SiteModel) {
         self.site = site
+        if let file = site.keptFile(File.self, "pastdays"), file.version == File.version {
+            for (key, d) in file.days {
+                guard let res = Resolution(rawValue: d.res) else { continue }
+                let frame = Self.frame(res: res, tiles: d.tiles.map(\.chunk), fromMs: d.startMs, toMs: d.endMs)
+                let car = d.car?.compactMap { h in h.count == 3 ? CarEnergyModel.Hour(startMs: h[0], lenMs: h[1], wh: h[2]) : nil }
+                held[key] = Day(frame: frame, car: car, atMs: d.atMs)
+                kept[key] = d
+            }
+        }
+        site.keepFile("pastdays") { [weak self] () -> File? in
+            guard let self, !self.kept.isEmpty else { return nil }
+            return File(days: self.kept)
+        }
         ask = LiveAsk(site: site, want: { [weak self] in self?.wanted() }, ask: { [weak self] in try await self?.load() })
     }
 
@@ -167,7 +199,7 @@ public final class PastDayModel {
 
     private func load(_ day: PeriodDay) async throws {
         do {
-            let frame = try await tiles(day)
+            let (frame, res, chunks) = try await tiles(day)
             var car: [CarEnergyModel.Hour]?
             if withCar, site.hasPassthrough {
                 let wire = try await site.callBox(.get, "/api/energy/history", query: [
@@ -176,10 +208,15 @@ public final class PastDayModel {
                 car = CarEnergyModel.hours(wire?["points"]?.array ?? [])
             }
             held[day.key] = Day(frame: frame, car: car, atMs: site.nowMs)
+            if settled(day) {
+                kept[day.key] = File.Day(startMs: day.startMs, endMs: day.endMs, res: res.rawValue, tiles: chunks.map(TileFile.Tile.init),
+                                         car: car?.map { [$0.startMs, $0.lenMs, $0.wh] }, atMs: site.nowMs)
+            }
             failures[day.key] = nil
             if held.count > Self.keptDays {
                 let keep = Set(held.keys.sorted(by: >).prefix(Self.keptDays)).union(looked().map(\.key))
                 held = held.filter { keep.contains($0.key) }
+                kept = kept.filter { keep.contains($0.key) }
             }
         } catch {
             failures[day.key] = (error as? HelpfulError)?.help ?? HistoryModel.failure(error, hadSome: false)
@@ -189,14 +226,21 @@ public final class PastDayModel {
 
     /// The day's tiles, at five minutes while the box keeps them, else by
     /// the hour; laid on the store the box answered from.
-    private func tiles(_ day: PeriodDay) async throws -> HistoryGeometry.Frame {
+    private func tiles(_ day: PeriodDay) async throws -> (HistoryGeometry.Frame, Resolution, [HistChunk]) {
         let res: Resolution = site.nowMs - day.startMs > Self.fiveMinuteReachMs ? .hour : .fiveMinutes
         let got = Gathered()
         let end = try await site.core.history(HistQuery(series: HistoryModel.series, res: res, fromMs: day.startMs, toMs: day.endMs, maxPoints: HistoryModel.maxPoints)) { chunk in
             got.tiles[chunk.tileId] = chunk
         }
-        let plan = HistoryGeometry.plan(end.resActual, fromMs: day.startMs, toMs: day.endMs, maxPoints: HistoryModel.maxPoints)
-        return HistoryGeometry.clip(HistoryGeometry.assemble(plan, names: HistoryModel.series, tiles: got.tiles), fromMs: day.startMs, toMs: day.endMs)
+        let chunks = got.tiles.values.sorted { $0.startMs < $1.startMs }
+        return (Self.frame(res: end.resActual, tiles: chunks, fromMs: day.startMs, toMs: day.endMs), end.resActual, chunks)
+    }
+
+    /// A day's tiles laid on the store they came from.
+    nonisolated static func frame(res: Resolution, tiles: [HistChunk], fromMs: Double, toMs: Double) -> HistoryGeometry.Frame {
+        let plan = HistoryGeometry.plan(res, fromMs: fromMs, toMs: toMs, maxPoints: HistoryModel.maxPoints)
+        let byId = Dictionary(tiles.map { ($0.tileId, $0) }, uniquingKeysWith: { $1 })
+        return HistoryGeometry.clip(HistoryGeometry.assemble(plan, names: HistoryModel.series, tiles: byId), fromMs: fromMs, toMs: toMs)
     }
 
     /// The tiles of one answer, as they arrive.

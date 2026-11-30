@@ -334,8 +334,9 @@ extension HistoryYearTests {
         w.box.receivedQueries.filter { $0.hasPrefix("GET " + path) }
     }
 
-    /// Year asks each month begun by name, once; the months then sum their
-    /// days. A box that cannot name a month says to update.
+    /// Year asks each month that is over by name, once, and the month under
+    /// way by its days; the months then sum their days. A box that cannot
+    /// name a month says to update.
     @Test func aYearAsksItsMonthsByName() async throws {
         let w = ReturnRig()
         w.dial()
@@ -344,7 +345,7 @@ extension HistoryYearTests {
         m.span = .year
         m.activate()
         await w.run(5_000)
-        #expect(reads(w, "/api/energy/daily") == (1...10).map { String(format: "GET /api/energy/daily month=2026-%02d", $0) })
+        #expect(reads(w, "/api/energy/daily") == (1...9).map { String(format: "GET /api/energy/daily month=2026-%02d", $0) } + ["GET /api/energy/daily days=12"])
         let p = try #require(m.period(nowMs: w.scheduler.nowMs))
         let solar = AppWords.$language.withValue(.en) { m.row(.home, period: p, nowMs: w.scheduler.nowMs) }
         #expect(solar.known)
@@ -353,12 +354,13 @@ extension HistoryYearTests {
         #expect(m.steps == MonthSteps(back: true, forward: false))
 
         // Away and back in the same quarter asks nothing; a later quarter
-        // asks this month alone.
+        // asks today alone, not the whole month (Fredrik, 30 Nov 2026: a
+        // month took the box 1.4 s).
         m.deactivate()
         await w.run(20 * 60_000, step: 10_000)
         m.activate()
         await w.run(2_000)
-        #expect(reads(w, "/api/energy/daily").last == "GET /api/energy/daily month=2026-10")
+        #expect(reads(w, "/api/energy/daily").last == "GET /api/energy/daily days=1")
         #expect(reads(w, "/api/energy/daily").count == 11)
     }
 

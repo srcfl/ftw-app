@@ -164,7 +164,10 @@ native, and smooth enough to impress.
   data is (the five minutes, the quarter, the day) and keeps an answer
   while that name holds. A view appearing or a redial asks only when the
   answer is older than its time to live. Reads wait for the box's one API
-  slot in `ReadOrder`: chargers, prefs, plan, status, the rest.
+  slot in `ReadOrder`: chargers, prefs, plan, status, the rest. History
+  queries wait their turn too, one on the wire at a time: Core serves one
+  per session and ends the one it serves when a newer comes (Fredrik,
+  30 Nov 2026: every view said "Waiting for history" for a while).
 - **A frame redraws what moved.** Small views that read only what they
   show, value inputs, and `Equatable` with `.equatable()` where a frame
   would otherwise redraw a whole section. A clock on screen ticks by the
