@@ -253,6 +253,8 @@ public enum NodeWords {
         "Basis": "Underlag",
         "Opens the peak hours.": "Öppnar effekttopparna.",
         "Opens the grid that day.": "Öppnar elnätet den dagen.",
+        "Peak %@ · %@": "Topp %@ · %@",
+        "Peak": "Topp",
         "Mean %@ a month": "Snitt %@ per månad",
         "Same as %@": "Samma som %@",
         "%@ more than %@": "%@ mer än %@",

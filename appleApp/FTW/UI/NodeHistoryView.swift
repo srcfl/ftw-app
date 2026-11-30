@@ -73,6 +73,8 @@ struct NodeHistoryView: View {
         let today = day?.key == Savings.dayName(home.site.nowMs, calendar: calendar)
         nodes.periods.watch(focus, as: viewer)
         nodes.pastDay.watch(today ? nil : day, as: viewer)
+        // The grid's day marks its peak hour, from its month's peaks.
+        if node == .grid { nodes.peaks.watch(day == nil ? nil : focus, as: viewer) }
         guard today != todayAsked else { return }
         todayAsked = today
         if today {
@@ -180,8 +182,10 @@ private struct NodeHistoryBody: View {
             let samples = history.samples(node, fromMs: day.startMs).map { s in
                 s.startMs + step <= home.site.nowMs ? ChartSample(startMs: s.startMs, value: s.watts, fetching: s.fetching) : ChartSample(startMs: s.startMs, value: nil, fetching: true)
             }
-            let glance = NodeHistoryGlance.day(node, energy: history.today(node), problem: history.problem)
-            return Content(glance: glance, chart: .day(NodeDay(day: day, samples: samples, stepMs: step, nowMs: nowMs, zone: zone)),
+            let peak = Self.peak(node, day: day, home: home, calendar: calendar)
+            var glance = NodeHistoryGlance.day(node, energy: history.today(node), problem: history.problem)
+            if glance.note == nil { glance.note = peak?.note }
+            return Content(glance: glance, chart: .day(NodeDay(day: day, samples: samples, stepMs: step, nowMs: nowMs, zone: zone, peak: peak?.mark)),
                            foot: history.cloudNote(nowMs: nowMs) ?? history.problem)
         }
         let past = nodes.pastDay
@@ -199,12 +203,23 @@ private struct NodeHistoryBody: View {
         } else {
             samples = past.samples(node, on: day).map { ChartSample(startMs: $0.startMs, value: $0.watts, fetching: $0.fetching) }
         }
+        let peak = Self.peak(node, day: day, home: home, calendar: calendar)
         var glance = NodeHistoryGlance.day(node, energy: past.energy(node, on: day), problem: problem)
+        if glance.note == nil { glance.note = peak?.note }
         // A day the box holds nothing for says so, never 0 kWh.
         if held != nil, !samples.contains(where: { $0.value != nil }) {
             glance = NodeHistoryGlance(reading: NodeHistoryGlance.none(node, saying: L("Nothing recorded")), slots: [], tags: [], note: nil)
         }
-        return Content(glance: glance, chart: .day(NodeDay(day: day, samples: samples, stepMs: held?.frame.stepMs ?? 300_000, nowMs: nil, zone: zone)), foot: problem)
+        return Content(glance: glance, chart: .day(NodeDay(day: day, samples: samples, stepMs: held?.frame.stepMs ?? 300_000, nowMs: nil, zone: zone, peak: peak?.mark)), foot: problem)
+    }
+
+    /// The grid's peak hour that day, from its month's peaks: a band on the
+    /// chart and the words beside the figure.
+    @MainActor
+    static func peak(_ node: EnergyNode, day: PeriodDay, home: HomeModels, calendar: Calendar) -> (mark: NodeDay.Peak, note: String)? {
+        guard node == .grid, let d = home.nodes.peaks.months[MonthKey.of(day.startMs, calendar: calendar).description]?.value.day(day.key),
+              let kw = d.kw, let start = d.startMs, let end = d.endMs, let note = PeakRows.dayNote(d, calendar: calendar) else { return nil }
+        return (NodeDay.Peak(startMs: start, endMs: end, label: (L("Peak") + " " + PeakRows.kwText(kw)).uppercased()), note)
     }
 
     /// The car's hours as the mean power over each.
@@ -240,6 +255,15 @@ struct NodeDay: Equatable {
     /// Today's clock; nil for a day that is over.
     var nowMs: Double?
     var zone: TimeZone
+    /// The grid's peak hour that day.
+    var peak: Peak?
+
+    struct Peak: Equatable {
+        var startMs: Double
+        var endMs: Double
+        /// "PEAK 6.8 KW".
+        var label: String
+    }
 }
 
 /// "MARCH · SO FAR", with the arrows that step it, as History's header.
@@ -505,6 +529,21 @@ private struct NodeDayChart: View {
         let readouts = layer?.series.readouts
         let tags = readouts.map { r in zip(r.when, r.what).map { "\($0)  \($1)" } } ?? []
         ZStack {
+            // The grid's peak hour, behind the line: a faint band in the
+            // grid's colour and its figure at the top.
+            if let peak = day.peak {
+                Canvas { g, size in
+                    let plot = frame.plot(in: size)
+                    let x0 = plot.minX + picture.grid.x(atMs: peak.startMs, width: plot.width)
+                    let x1 = plot.minX + picture.grid.x(atMs: peak.endMs, width: plot.width)
+                    g.fill(Path(CGRect(x: x0, y: plot.minY, width: max(1, x1 - x0), height: plot.height)), with: .color(Theme.grid.opacity(0.16)))
+                    let text = g.resolve(Text(verbatim: peak.label).font(.system(size: axis, weight: .semibold, design: .monospaced)).foregroundStyle(Theme.grid))
+                    let w = text.measure(in: size).width
+                    g.draw(text, at: CGPoint(x: min(max(plot.minX, (x0 + x1) / 2 - w / 2), plot.maxX - w), y: plot.minY + 2), anchor: .topLeading)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
             ChartSurface(drawing: TimelineDrawing(history: picture, traces: [:], looks: [node.rawValue: look], frame: frame, liveKeys: [], nowMs: day.nowMs,
                                                   axis: axis, words: ChartLabels(fetching: L("Waiting for history"), now: L("NOW"))))
                 .equatable()

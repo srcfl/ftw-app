@@ -374,6 +374,14 @@ public enum PeakRows {
         PeakRow(line: NodeWords.format("Highest hour %@ · %@", kwText(6.1), "17–18"), known: false, bars: bars, topKW: 1, basisKW: nil, fee: nil)
     }
 
+    /// "Peak 6.8 kW · 17–18": the day's highest counted hour, beside the
+    /// grid's figure on that day (Fredrik, 30 Nov 2026). Nil for a day the
+    /// tariff does not count or the box has no hour of.
+    public static func dayNote(_ d: MonthPeaks.Day, calendar: Calendar) -> String? {
+        guard d.counted, let kw = d.kw, d.startMs != nil else { return nil }
+        return NodeWords.format("Peak %@ · %@", kwText(kw), hours(d, calendar: calendar))
+    }
+
     /// "7.6 kW", one decimal, as the tariff reads it.
     public static func kwText(_ kw: Double) -> String {
         AppWords.decimal(PowerFormat.fixed(kw, 1)) + "\u{00A0}kW"
