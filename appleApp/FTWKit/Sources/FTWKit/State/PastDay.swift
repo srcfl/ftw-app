@@ -11,6 +11,7 @@ import Observation
 /// for the rest of the launch and never asked for again, and the last two
 /// weeks of days stay, so stepping back and on asks nothing twice. Not kept
 /// between launches: the 48 hours the node views draw are `HistoryModel`'s.
+/// A node's own History view asks for its day here too, beside the tab's.
 @Observable
 @MainActor
 public final class PastDayModel {
@@ -39,12 +40,14 @@ public final class PastDayModel {
 
     public private(set) var held: [String: Day] = [:]
     public private(set) var loading = false
-    /// What the last ask could not do, for the day it was for.
-    public private(set) var failure: (day: String, text: String)?
+    /// What the last ask could not do, by the day it was for.
+    public private(set) var failures: [String: String] = [:]
 
     @ObservationIgnored private unowned let site: SiteModel
     @ObservationIgnored private var ask: LiveAsk?
     @ObservationIgnored private var active = 0
+    /// The day each node view shows, by viewer.
+    @ObservationIgnored private var watched: [UUID: PeriodDay] = [:]
 
     public init(site: SiteModel) {
         self.site = site
@@ -61,33 +64,52 @@ public final class PastDayModel {
         ask?.evaluate()
     }
 
+    /// A node's own view shows `day`, a day before today; nil when it no
+    /// longer looks.
+    public func watch(_ day: PeriodDay?, as viewer: UUID) {
+        guard watched[viewer] != day else { return }
+        watched[viewer] = day
+        ask?.evaluate()
+    }
+
     /// The day shown, as held.
     public var shown: Day? { day.flatMap { held[$0.key] } }
 
     /// What happens now for the day shown, while it lacks something.
-    public var problem: String? {
-        guard let day, let f = failure, f.day == day.key else { return nil }
-        return f.text
-    }
+    public var problem: String? { day.flatMap { problem(on: $0) } }
+
+    public func problem(on day: PeriodDay) -> String? { failures[day.key] }
 
     /// One node's samples for the day shown, with a hole where the box
     /// recorded nothing.
     public func samples(_ node: EnergyNode) -> [HistorySample] {
-        guard let day, let d = held[day.key] else { return [] }
+        day.map { samples(node, on: $0) } ?? []
+    }
+
+    public func samples(_ node: EnergyNode, on day: PeriodDay) -> [HistorySample] {
+        guard let d = held[day.key] else { return [] }
         return HistoryModel.samples(d.frame, node: node, fromMs: day.startMs, untilMs: day.endMs)
     }
 
     /// The day's energy for one node; nil until the box has answered.
     public func energy(_ node: EnergyNode) -> EnergyToday? {
-        guard let day, held[day.key] != nil else { return nil }
-        let samples = samples(node)
+        day.flatMap { energy(node, on: $0) }
+    }
+
+    public func energy(_ node: EnergyNode, on day: PeriodDay) -> EnergyToday? {
+        guard held[day.key] != nil else { return nil }
+        let samples = samples(node, on: day)
         guard !samples.isEmpty else { return nil }
         return EnergyToday.sum(samples, fromMs: day.startMs)
     }
 
     /// What the car took that day, in Wh; nil until the box has answered.
     public func carWh() -> Double? {
-        guard let day, let hours = held[day.key]?.car else { return nil }
+        day.flatMap { carWh(on: $0) }
+    }
+
+    public func carWh(on day: PeriodDay) -> Double? {
+        guard let hours = held[day.key]?.car else { return nil }
         return Self.wh(hours, in: day)
     }
 
@@ -100,19 +122,50 @@ public final class PastDayModel {
 
     // MARK: Asking
 
-    /// The day and whether the car is asked for; while the box may still
-    /// change the day, the quarter hour too.
+    /// The days someone looks at: the tab's while it shows a day before
+    /// today, and each node view's.
+    private func looked() -> [PeriodDay] {
+        var out = [PeriodDay]()
+        if active > 0, let day { out.append(day) }
+        for d in watched.values.sorted(by: { $0.key < $1.key }) where !out.contains(d) { out.append(d) }
+        return out
+    }
+
+    /// The day is held as the box's last word on it, with the car if asked.
+    private func settled(_ day: PeriodDay) -> Bool {
+        guard let d = held[day.key] else { return false }
+        return d.atMs >= day.endMs + PeriodEnergyModel.closeMarginMs && (!withCar || d.car != nil)
+    }
+
+    /// Each day and whether the car is asked for; while the box may still
+    /// change a day, the quarter hour too.
     private func wanted() -> String? {
-        guard active > 0, site.documentVisible, site.heardFromBox, let day else { return nil }
-        let closed = site.nowMs >= day.endMs + PeriodEnergyModel.closeMarginMs
-        if let d = held[day.key], d.atMs >= day.endMs + PeriodEnergyModel.closeMarginMs, !withCar || d.car != nil { return nil }
-        return "past day \(day.key) \(withCar)" + (closed ? "" : " \(Int(site.nowMs / 900_000))")
+        guard site.documentVisible, site.heardFromBox else { return nil }
+        let names = looked().compactMap { day -> String? in
+            guard !settled(day) else { return nil }
+            let closed = site.nowMs >= day.endMs + PeriodEnergyModel.closeMarginMs
+            return "past day \(day.key)" + (closed ? "" : " \(Int(site.nowMs / 900_000))")
+        }
+        return names.isEmpty ? nil : names.joined(separator: " · ") + " \(withCar)"
     }
 
     func load() async throws {
-        guard let day else { return }
+        let days = looked().filter { !settled($0) }
+        guard !days.isEmpty else { return }
         loading = true
         defer { loading = false }
+        var first: Error?
+        for day in days {
+            do {
+                try await load(day)
+            } catch {
+                first = first ?? error
+            }
+        }
+        if let first { throw first }
+    }
+
+    private func load(_ day: PeriodDay) async throws {
         do {
             let frame = try await tiles(day)
             var car: [CarEnergyModel.Hour]?
@@ -123,13 +176,13 @@ public final class PastDayModel {
                 car = CarEnergyModel.hours(wire?["points"]?.array ?? [])
             }
             held[day.key] = Day(frame: frame, car: car, atMs: site.nowMs)
-            if failure?.day == day.key { failure = nil }
+            failures[day.key] = nil
             if held.count > Self.keptDays {
-                let keep = Set(held.keys.sorted(by: >).prefix(Self.keptDays)).union([day.key])
+                let keep = Set(held.keys.sorted(by: >).prefix(Self.keptDays)).union(looked().map(\.key))
                 held = held.filter { keep.contains($0.key) }
             }
         } catch {
-            failure = (day.key, (error as? HelpfulError)?.help ?? HistoryModel.failure(error, hadSome: false))
+            failures[day.key] = (error as? HelpfulError)?.help ?? HistoryModel.failure(error, hadSome: false)
             throw error
         }
     }

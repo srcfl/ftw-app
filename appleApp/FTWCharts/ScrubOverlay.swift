@@ -63,6 +63,9 @@ struct ScrubOverlay: View {
     /// A touch that lifted before it scrubbed: the node view opens the chart
     /// on the whole screen.
     var onTap: (() -> Void)?
+    /// The same, with the slot the touch came down on: a bar in a node's
+    /// History opens its day or its month.
+    var onTapSlot: ((Int) -> Void)?
     /// Where a chart can be moved through time: a one-finger drag moves
     /// the window instead of reading it, and a finger that rests reads.
     /// Given where the finger came down and where it is, each across the
@@ -117,7 +120,11 @@ struct ScrubOverlay: View {
                     })
                 }
                 .onEnded { _ in
-                    if gate.ended() { onTap?() }
+                    let at = gate.downAt
+                    if gate.ended() {
+                        onTap?()
+                        if let at, let i = slot(at.x) { onTapSlot?(i) }
+                    }
                     model.lift()
                     onPanEnded?()
                 }
@@ -329,6 +336,9 @@ final class FingerGate {
         }
         scrub(events)
     }
+
+    /// Where the touch came down, while it is down.
+    var downAt: CGPoint? { intent?.start }
 
     /// The finger rested 150 ms where it came down.
     private func rested() {

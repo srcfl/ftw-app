@@ -224,7 +224,15 @@ native, and smooth enough to impress.
   before, the year so far against the same days of the year before and a
   year that is over against the whole year before; without that year
   whole, the year's mean per month), then a row per node with its energy
-  in Today's words, each into that node's view on Today. Today draws the day midnight to midnight
+  in Today's words. Today's row opens the node's view on Today; any other
+  day, week, month or year opens the node over the same days
+  (`NodeHistoryView`, Fredrik, 30 Nov 2026: from a month or a year the
+  node opened on today, two days from the past). It has no span picker:
+  its arrows step the span it came with, as the tab's do; a tap on a bar
+  opens that month of a year or that day, and Back goes up a level; a day
+  draws its line from the box's tiles in the timeline's material. It asks
+  for its own days beside the tab's, so the tab is as it was on the way
+  back. Today draws the day midnight to midnight
   on one shared axis from the tiles; a day before today draws its own day
   from the box's tiles for it (`PastDayModel`: five minutes for four
   weeks, then hours), held for the launch once the day is over. Under

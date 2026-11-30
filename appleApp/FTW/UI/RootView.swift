@@ -37,8 +37,11 @@ enum HomeRoute: Hashable {
     case car(String?)
     /// Live, history, plan and mode for one node of the flow.
     case node(EnergyNode)
-    /// One node's view from History's row, which it zooms out of.
+    /// One node's view from History's row for today, which it zooms out of.
     case day(EnergyNode)
+    /// One node over a day before today, a week, a month or a year, from
+    /// History's row or a bar of its own (Fredrik, 30 Nov 2026).
+    case history(EnergyNode, HistoryFocus)
     /// The plan ahead, from Now's plan card.
     case plan
     /// The price, from the plan ahead or from History's row. The day it
@@ -56,7 +59,7 @@ enum HomeRoute: Hashable {
     var title: String {
         switch self {
         case .car: return L("Car")
-        case .node(let node), .day(let node): return node.title
+        case .node(let node), .day(let node), .history(let node, _): return node.title
         case .plan: return PlanGlance.title
         case .price: return L("Electricity price")
         case .savings: return L("Savings")
@@ -73,6 +76,9 @@ enum HomeRoute: Hashable {
         #if DEBUG
         let defaults = UserDefaults.standard
         if let node = defaults.string(forKey: "FTWNode").flatMap(EnergyNode.init(rawValue:)) { return (.now, [node == .car ? .day(.car) : .node(node)]) }
+        // `-FTWNodeHistory battery:2026` (a year), `battery:2026-03` (a
+        // month) or `battery:2026-03-14` (a day): a node's own History.
+        if let asked = defaults.string(forKey: "FTWNodeHistory"), let route = Self.history(asked) { return (.history, [route]) }
         switch defaults.string(forKey: "FTWTab") {
         case "car": return (.now, [.car(nil)])
         case "plan": return (.plan, [])
@@ -88,6 +94,25 @@ enum HomeRoute: Hashable {
         #endif
         return (.now, [])
     }
+}
+
+extension HomeRoute {
+    #if DEBUG
+    static func history(_ asked: String) -> HomeRoute? {
+        let p = asked.split(separator: ":").map(String.init)
+        guard p.count == 2, let node = EnergyNode(rawValue: p[0]) else { return nil }
+        if let m = MonthKey(p[1]) { return .history(node, .month(m)) }
+        if let y = Int(p[1]) { return .history(node, .year(y)) }
+        if p[1].hasPrefix("week") { return .history(node, .week(String(p[1].dropFirst(5)))) }
+        return .history(node, .day(p[1]))
+    }
+    #endif
+}
+
+extension EnvironmentValues {
+    /// Opens a route on the tab's own stack, for a view that opens one
+    /// from a gesture rather than a link: a bar in a node's History.
+    @Entry var openRoute: (HomeRoute) -> Void = { _ in }
 }
 
 /// One home in four tabs: Now, the plan, History and Home. Each keeps its
@@ -222,6 +247,7 @@ private struct TabStack<Root: View>: View {
                         .navigationTransition(.zoom(sourceID: route, in: zoom))
                 }
         }
+        .environment(\.openRoute) { path.append($0) }
     }
 
     @ViewBuilder private func destination(_ route: HomeRoute) -> some View {
@@ -236,9 +262,11 @@ private struct TabStack<Root: View>: View {
         case .node(let node):
             NodeView(app: app, home: home, node: node, zoom: zoom)
         case .day(let node):
-            // Every node opens on today; from History the same, zooming
-            // out of its row.
+            // Every node opens on today; from History's today the same,
+            // zooming out of its row.
             NodeView(app: app, home: home, node: node, zoom: zoom)
+        case .history(let node, let focus):
+            NodeHistoryView(home: home, node: node, focus: focus)
         case .plan:
             PlanView(app: app, home: home)
         case .price(let dayMs):
