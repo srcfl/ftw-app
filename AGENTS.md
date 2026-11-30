@@ -281,7 +281,12 @@ native, and smooth enough to impress.
   Fredrik, 30 Nov 2026: it opened the grid): the period's highest hour,
   or a year's highest basis, a bar per day or month with the basis
   dashed across, and the fee's words under them; its arrows step as the
-  tab's, a month's bar opens the month and a day's bar the grid that day. Settings holds what the title's menu and the
+  tab's, a month's bar opens the month and a day's bar the grid that day.
+  The grid's own History on a day marks that day's peak hour, a faint
+  band in the grid's colour with its figure, and names it beside the
+  figure (Fredrik, 30 Nov 2026). Core counts peaks from its hourly record,
+  so they reach as far back as the record does; the demo counts its own
+  from its made-up record the same way. Settings holds what the title's menu and the
   settings sheet held: the cars, assistants, the watch, the homes, this
   phone and About. Under the home's name sits the box's version, from the
   box's hello; on a native box an owner's phone shows a newer version, its
