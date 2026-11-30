@@ -114,18 +114,6 @@ import Testing
         #expect(stores.figures(levelNow: 12) == stores.figures)
     }
 
-    /// Under the dial each bar takes the band's strength: the battery's
-    /// power against the most it moves in the twelve hours, and nothing
-    /// while it waits (HannesB, 29 Nov 2026).
-    @Test func eachQuarterKnowsItsPower() {
-        let s = strip(at: at(12, 20, 5))
-        #expect(s.reach.count == s.battery.count)
-        #expect(s.reach[0] == 1_800.0 / 3_000)
-        #expect(s.reach[8] == 1)
-        #expect(s.reach[6] == nil)
-        #expect(s.reach.indices.allSatisfy { (s.reach[$0] == nil) == (s.battery[$0] == nil) })
-    }
-
     /// The level bar under the dial: where a run takes the level, from the
     /// plan's level before it, or from the battery's reading for a run
     /// under way; nothing for a car.

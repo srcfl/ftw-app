@@ -33,6 +33,11 @@ private let signposts = OSSignposter(subsystem: "energy.ftw.app", category: .poi
 /// model is on, so a drag redraws the hand and the middle alone, once per
 /// quarter, and the face only when the finger crosses the seam.
 struct PlanDialCard: View {
+    /// The dial at its largest: the page's width on a phone (Fredrik,
+    /// 30 Nov 2026: with the strip gone from under it, the dial takes the
+    /// room).
+    static let most: CGFloat = 400
+
     let dial: PlanDial
     /// The plan is old or the box could not plan.
     let grey: Bool
@@ -45,11 +50,7 @@ struct PlanDialCard: View {
     /// The page's touches, handed on.
     let touch: DialTouch
 
-    @State private var ownScrub = ScrubModel()
-    /// The finger the strip under the dial shares: a finger on either reads
-    /// the same quarter on both (Fredrik, 30 Nov 2026).
-    var sharedScrub: ScrubModel?
-    private var scrub: ScrubModel { sharedScrub ?? ownScrub }
+    @State private var scrub = ScrubModel()
     /// The quarter the finger was last on, so a step past the seam reads
     /// as the turn after, never the one before. Written on every drag event
     /// and read by nothing that draws.
@@ -71,7 +72,7 @@ struct PlanDialCard: View {
             DialCentre(dial: dial, model: scrub, spoken: spoken)
         }
         .aspectRatio(1, contentMode: .fit)
-        .frame(maxWidth: StripPlace.mostDial)
+        .frame(maxWidth: Self.most)
         .frame(maxWidth: .infinity)
         // Where the dial is on the screen, for the page's touches: written
         // to a plain reference, so a scroll redraws nothing here.

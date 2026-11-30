@@ -589,8 +589,8 @@ the disc, the two lines in the middle and the figures outside the rim):
    matter.
 2. The battery's runs are one band over a faint track round the turn.
    Its colour is what the plan does with the battery: `Theme.stores` where
-   it charges, `Theme.gives` where it discharges, as on the strip under
-   the dial. The colour grows stronger quarter by quarter with the planned
+   it charges, `Theme.gives` where it discharges, as on Now's strip.
+   The colour grows stronger quarter by quarter with the planned
    power against the most the battery moves in the turn (at least 1 kW),
    from four tenths to whole, and each run's round ends stay inside its
    time. Along its outer edge `Theme.grid` runs as wide as the share the
@@ -611,10 +611,10 @@ the disc, the two lines in the middle and the figures outside the rim):
    the ring on every turn. A finger's quarter has a short arc in ink just
    outside the band.
 5. The price is a thin ring outside the band in three inks by the thirds
-   of the turn's prices, the dearer the stronger, as the strip under the
-   dial reads the same twelve hours (Fredrik, 29 Nov 2026: grey, not the
-   battery's colours). Its figures stand on zero in the strip under the
-   dial, whose bars take the band's colours.
+   of the turn's prices, the dearer the stronger, as Now's strip reads
+   the same twelve hours (Fredrik, 29 Nov 2026: grey, not the
+   battery's colours). Its figures stand on zero in Now's strip and in the
+   price view, which the price card under the dial opens.
 6. The sun's arc comes from the box's own solar forecast, never from
    astronomy or the phone's location, from now on. No forecast, no arc and
    no orb. While the plan has sun, the legend under the dial names it.
@@ -640,30 +640,20 @@ and the rule for a finger; `FTWCharts/PlanDialFace.swift` draws. The
 phone's plan view, its `energy.ftw.plan-dial` widget (StandBy small and
 the lock screen's circle), the watch app and the watch's complication all
 draw that one face. The plan view opens on the dial; the lanes are one
-tap away in the toolbar, and the phone keeps the viewer's choice. Both
-put Now's strip under them: the lanes' over the whole plan with the
-battery's level in a row of its own, and the dial's over the twelve hours
-from now, as on Now. Under the dial the strip has Now's height and Now's
-place on the screen (`StripPlace`, from the page and the home's shape, so
-either tab may open first), and a switch between the two tabs leaves it
-where it was (Hannes, 21 Nov 2026). The dial takes the room over it, up to
-340 pt, with its legend right under it in one centred row or two.
-HannesB drew the rest to match the clock on 29 Nov 2026, and Fredrik
-took all of it: under the dial the strip has no lanes and no passes to
-tap; each bar the battery acts in takes the band's colour at the band's
-strength (`PlanStrip.reach`), the rest ink by third; "NOW" opens its
-hours; and the cheapest line stands right under it, after a pill in the
-cheap third's ink, naming the cheapest two hours of the whole plan ahead,
-the ones Now's and the lanes' sentence name, marked on the face of the
-turn that holds them. Under the fold come cards: the pass the strip opens
-on, its three figures between hairlines with a bar for the level it
-moves, and at its foot when the box planned and what the plan is worth;
-the price; the car; and the mode, "Plan · Careful", with the planning
-style's scale in the sun's gold. The lanes, the accessibility sizes and
-a window wider than high scroll from the top as before. The dial and the
-strip under it share one finger (Fredrik, 30 Nov 2026): a finger on
-either reads the same quarter on both, the hand, the middle and the
-strip's column and header together, with one set of haptics. The pass
+tap away in the toolbar, and the phone keeps the viewer's choice. The
+lanes put Now's strip over the whole plan, with the battery's level in a
+row of its own. The dial has no strip under it (Fredrik, 30 Nov 2026:
+the price chart stood on Now and on Plan, and the price card opens the
+price): the dial takes the page's width, up to 400 pt, with its legend
+right under it in one centred row or two and the cheapest line under
+that, after a pill in the cheap third's ink, naming the cheapest two
+hours of the whole plan ahead, the ones Now's and the lanes' sentence
+name, marked on the face of the turn that holds them. HannesB drew the
+rest to match the clock on 29 Nov 2026, and Fredrik took it: cards
+follow, the pass the dial opens on, its three figures between hairlines
+with a bar for the level it moves, and at its foot when the box planned
+and what the plan is worth; the price; the car; and the mode, "Plan ·
+Careful", with the planning style's scale in the sun's gold. The pass
 card keeps the pass while the batteries stray from the plan; the block
 over it says what they do now (HannesB, 30 Nov 2026: the card flipped
 to the sentence and back). A drag round the

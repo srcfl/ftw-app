@@ -25,13 +25,7 @@ struct PlanStripLayout: Equatable {
     /// The battery level's row, between the lanes and the price: none on
     /// Now, where the strip stays small.
     var levelHeight: CGFloat = 0
-    /// The battery's and the car's lanes over the bars. Under the dial the
-    /// bars carry the plan's colours themselves and there are none.
-    var lanes = true
-
-    /// Where the lanes end, or with none the room the lock-on's brackets
-    /// need.
-    var lanesEnd: CGFloat { lanes ? Self.lanesBottom : 4 }
+    var lanesEnd: CGFloat { Self.lanesBottom }
     var priceTop: CGFloat { lanesEnd + levelHeight }
     var priceBottom: CGFloat { priceTop + priceHeight }
     /// 100 % and 0 % in the level's row, clear of the lanes and the bars,
@@ -105,18 +99,11 @@ struct PlanStripLayout: Equatable {
 /// its colour, so the prices it meets read at a glance. The bars under the
 /// battery's other runs take their colour faintly. Nothing glows: a plan
 /// is not live.
-///
-/// Under the dial (`clock`, HannesB's lower part, 29 Nov 2026) there are no
-/// lanes and no chosen pass: each bar the battery acts in takes the dial's
-/// band colour, stronger with the planned power as the band is, the rest
-/// ink by third, and "NOW" opens the hours.
 struct PlanStripDrawing: ChartDrawing {
     let strip: PlanStrip
     var layout = PlanStripLayout()
     /// The pass a tap chose; nil draws every run as a ghost.
     var chosen: PlanPass?
-    /// Under the dial: the bars as the band, no lanes.
-    var clock = false
 
     static func hue(_ kind: PlanPass.Kind) -> Color {
         switch kind {
@@ -144,7 +131,7 @@ struct PlanStripDrawing: ChartDrawing {
         let grey = strip.grey
         let ghost = Theme.plan(g.environment.colorSchemeContrast)
         let oldInk = Theme.oldPlan
-        let chosen = grey || clock ? nil : self.chosen
+        let chosen = grey ? nil : self.chosen
         func inChosen(_ first: Int, _ last: Int, battery: Bool) -> Bool {
             guard let chosen, chosen.isBattery == battery else { return false }
             return first >= chosen.first && last <= chosen.last
@@ -161,45 +148,43 @@ struct PlanStripDrawing: ChartDrawing {
                    with: .linearGradient(Gradient(colors: [hue.opacity(0.16), hue.opacity(0.03)]), startPoint: CGPoint(x: rect.midX, y: rect.minY), endPoint: CGPoint(x: rect.midX, y: rect.maxY)))
         }
 
-        if !clock {
-            // A lane with nothing keeps a hairline, so a run never appears out
-            // of nothing.
-            var idle = Path()
-            idle.addRect(CGRect(x: 0, y: snap(PlanStripLayout.batteryY + PlanStripLayout.lane / 2), width: width, height: px))
-            if strip.hasCar {
-                idle.addRect(CGRect(x: 0, y: snap(PlanStripLayout.carY + PlanStripLayout.lane / 2), width: width, height: px))
-            }
-            g.fill(idle, with: .color(Theme.ink.opacity(0.08)))
-
-            func capsule(_ first: Int, _ last: Int, y: CGFloat) -> Path {
-                let s = PlanStripLayout.span(first: first, last: last, grid: grid, width: width, scale: scale)
-                let rect = CGRect(x: s.x0, y: y, width: s.x1 - s.x0, height: PlanStripLayout.lane)
-                return Path(roundedRect: rect, cornerRadius: min(3, rect.width / 2), style: .circular)
-            }
-
-            // One path per state, and the chosen pass's runs apart at full
-            // strength, each in its own state's colour.
-            var runs: [PlanStrip.Battery: Path] = [:], litRuns: [PlanStrip.Battery: Path] = [:], lit = Path()
-            for run in strip.batteryRuns {
-                let p = capsule(run.first, run.last, y: PlanStripLayout.batteryY)
-                if inChosen(run.first, run.last, battery: true) { litRuns[run.value, default: Path()].addPath(p) } else { runs[run.value, default: Path()].addPath(p) }
-            }
-            for (state, path) in runs { g.fill(path, with: .color(grey ? oldInk : Self.hue(state).opacity(ghost))) }
-            for (state, path) in litRuns { g.fill(path, with: .color(Self.hue(state))) }
-
-            var car = Path()
-            for run in strip.carRuns {
-                let p = capsule(run.first, run.last, y: PlanStripLayout.carY)
-                if inChosen(run.first, run.last, battery: false) { lit.addPath(p) } else { car.addPath(p) }
-            }
-            if let chosen { g.fill(lit, with: .color(Self.hue(chosen.kind))) }
-            // The goal: a 2 pt tick at the end of its quarter, past the lane.
-            for (i, _) in strip.goals {
-                let s = PlanStripLayout.span(first: i, last: i, grid: grid, width: width, scale: scale)
-                car.addRect(CGRect(x: s.x1 - 2, y: PlanStripLayout.carY - 2, width: 2, height: PlanStripLayout.lane + 4))
-            }
-            g.fill(car, with: .color(grey ? oldInk : Theme.car.opacity(ghost)))
+        // A lane with nothing keeps a hairline, so a run never appears out
+        // of nothing.
+        var idle = Path()
+        idle.addRect(CGRect(x: 0, y: snap(PlanStripLayout.batteryY + PlanStripLayout.lane / 2), width: width, height: px))
+        if strip.hasCar {
+            idle.addRect(CGRect(x: 0, y: snap(PlanStripLayout.carY + PlanStripLayout.lane / 2), width: width, height: px))
         }
+        g.fill(idle, with: .color(Theme.ink.opacity(0.08)))
+
+        func capsule(_ first: Int, _ last: Int, y: CGFloat) -> Path {
+            let s = PlanStripLayout.span(first: first, last: last, grid: grid, width: width, scale: scale)
+            let rect = CGRect(x: s.x0, y: y, width: s.x1 - s.x0, height: PlanStripLayout.lane)
+            return Path(roundedRect: rect, cornerRadius: min(3, rect.width / 2), style: .circular)
+        }
+
+        // One path per state, and the chosen pass's runs apart at full
+        // strength, each in its own state's colour.
+        var runs: [PlanStrip.Battery: Path] = [:], litRuns: [PlanStrip.Battery: Path] = [:], lit = Path()
+        for run in strip.batteryRuns {
+            let p = capsule(run.first, run.last, y: PlanStripLayout.batteryY)
+            if inChosen(run.first, run.last, battery: true) { litRuns[run.value, default: Path()].addPath(p) } else { runs[run.value, default: Path()].addPath(p) }
+        }
+        for (state, path) in runs { g.fill(path, with: .color(grey ? oldInk : Self.hue(state).opacity(ghost))) }
+        for (state, path) in litRuns { g.fill(path, with: .color(Self.hue(state))) }
+
+        var car = Path()
+        for run in strip.carRuns {
+            let p = capsule(run.first, run.last, y: PlanStripLayout.carY)
+            if inChosen(run.first, run.last, battery: false) { lit.addPath(p) } else { car.addPath(p) }
+        }
+        if let chosen { g.fill(lit, with: .color(Self.hue(chosen.kind))) }
+        // The goal: a 2 pt tick at the end of its quarter, past the lane.
+        for (i, _) in strip.goals {
+            let s = PlanStripLayout.span(first: i, last: i, grid: grid, width: width, scale: scale)
+            car.addRect(CGRect(x: s.x1 - 2, y: PlanStripLayout.carY - 2, width: 2, height: PlanStripLayout.lane + 4))
+        }
+        g.fill(car, with: .color(grey ? oldInk : Theme.car.opacity(ghost)))
 
         if layout.levelHeight > 0 { drawLevel(in: &g, layout: layout, width: width, px: px, ghost: ghost, chosen: chosen) }
 
@@ -226,8 +211,7 @@ struct PlanStripDrawing: ChartDrawing {
         // third, or the colour of the pass over it: full under the chosen
         // pass, faint under the battery's other runs.
         var inks: [BarInk: Path] = [:]
-        let light = g.environment.colorScheme == .light
-        for seg in segments(chosen: chosen, light: light) {
+        for seg in segments(chosen: chosen) {
             let s = PlanStripLayout.span(first: seg.first, last: seg.last, grid: grid, width: width, scale: scale)
             inks[seg.ink, default: Path()].addPath(layout.bar(seg.minor, priceScale, x0: s.x0, x1: s.x1))
         }
@@ -265,22 +249,15 @@ struct PlanStripDrawing: ChartDrawing {
             dash.addLine(to: CGPoint(x: width, y: y))
             g.stroke(dash, with: .color(grey ? Theme.ink3 : Theme.ink2), style: StrokeStyle(lineWidth: 1, lineCap: .butt, lineJoin: .round, dash: [2, 2]))
         }
-        let ruleTop = clock ? layout.priceTop : PlanStripLayout.batteryY
+        let ruleTop = PlanStripLayout.batteryY
         g.fill(Path(CGRect(x: nowX, y: ruleTop, width: px, height: layout.priceBottom - ruleTop)), with: .color(grey ? Theme.ink3 : Theme.ink))
 
-        // Under the dial "NOW" opens the hours, as on the dial's rim.
-        var from: CGFloat = 0
-        if clock {
-            let now = g.resolve(Text(verbatim: PlanGlance.nowWord).font(.system(size: layout.axis, weight: .bold, design: .monospaced)).foregroundStyle(grey ? Theme.ink3 : Theme.ink))
-            g.draw(now, at: CGPoint(x: 0, y: layout.hoursTop), anchor: .topLeading)
-            from = now.measure(in: size).width + 6
-        }
         // The hours, never cut at either edge.
         for tick in strip.hours {
             let text = g.resolve(ChartText.label(tick.label, size: layout.axis))
             let w = text.measure(in: size).width
             let x = grid.x(atMs: tick.ms, width: width)
-            guard x - w / 2 >= from, x + w / 2 <= width else { continue }
+            guard x - w / 2 >= 0, x + w / 2 <= width else { continue }
             g.draw(text, at: CGPoint(x: x, y: layout.hoursTop), anchor: .top)
         }
     }
@@ -334,20 +311,16 @@ struct PlanStripDrawing: ChartDrawing {
     /// What a price bar is filled with.
     enum BarInk: Hashable {
         case third(PriceChart.Third)
-        /// A quarter gone by, under the dial: its price, fainter.
+        /// A quarter gone by: its price, fainter.
         case past(PriceChart.Third)
         /// Under the chosen pass; dear is the top third. `sells` takes the
         /// grid's colour for the quarters whose power the home sells.
         case chosen(sells: Bool, dear: Bool)
         /// Under another run of the battery.
         case battery(PlanStrip.Battery, dear: Bool)
-        /// Under the dial: the band's colour at the band's strength, in
-        /// tenths so equal neighbours stay one shape.
-        case band(PlanStrip.Battery, tenths: Int)
 
         func color(chosen: PlanPass?) -> Color {
             switch self {
-            case let .band(b, tenths): return PlanStripDrawing.hue(b).opacity(Double(tenths) / 10)
             case let .third(t): return Theme.ink.opacity(PlanStripDrawing.ink(t))
             case let .past(t): return Theme.ink.opacity(PlanStripDrawing.ink(t) * 0.4)
             case let .chosen(sells, dear): return (sells ? Theme.grid : PlanStripDrawing.hue(chosen?.kind ?? .gives)).opacity(dear ? 0.9 : 0.7)
@@ -357,14 +330,11 @@ struct PlanStripDrawing: ChartDrawing {
     }
 
     /// The price runs cut where the ink changes, so each piece is one fill.
-    private func segments(chosen: PlanPass?, light: Bool) -> [(first: Int, last: Int, minor: Double, ink: BarInk)] {
+    private func segments(chosen: PlanPass?) -> [(first: Int, last: Int, minor: Double, ink: BarInk)] {
         func ink(_ i: Int) -> BarInk? {
             guard strip.minor[i] != nil else { return nil }
             let third = strip.thirds[i] ?? .middle
             if strip.grid.endMs(i) <= strip.nowMs { return .past(third) }
-            if clock, let b = strip.battery[i] {
-                return .band(b, tenths: Int((Self.power(strip.reach[i] ?? 0, light: light) * 10).rounded()))
-            }
             if let chosen, i >= chosen.first, i <= chosen.last, !chosen.isBattery || strip.battery[i] != nil {
                 return .chosen(sells: chosen.isBattery && strip.battery[i] == .sells, dear: third == .dear)
             }
@@ -381,14 +351,6 @@ struct PlanStripDrawing: ChartDrawing {
             }
         }
         return out
-    }
-
-    /// A bar's strength under the dial, as the band's: from four tenths in
-    /// the dark and three quarters on a light ground, where less reads
-    /// pastel (Fredrik, 29 Nov 2026), to whole at the turn's most power.
-    static func power(_ reach: Double, light: Bool) -> Double {
-        let least = light ? 0.75 : 0.4
-        return least + (1 - least) * min(1, max(0, reach))
     }
 
     /// The design's thirds: the dearer, the stronger.
@@ -411,9 +373,6 @@ struct PlanStripOverlay: View {
     let strip: PlanStrip
     let model: ScrubModel
     var layout = PlanStripLayout()
-    /// Off under the dial, which shares the finger and plays its haptics:
-    /// one tick per quarter, never two.
-    var haptics = true
 
     var body: some View {
         let down = model.isDown
@@ -429,8 +388,8 @@ struct PlanStripOverlay: View {
         .opacity(down ? 1 : 0)
         .animation(.easeOut(duration: down ? 0.08 : 0.15), value: down)
         .allowsHitTesting(false)
-        .sensoryFeedback(.selection, trigger: haptics ? model.ticks : 0)
-        .sensoryFeedback(.impact(weight: .light), trigger: haptics ? model.bumps : 0)
+        .sensoryFeedback(.selection, trigger: model.ticks)
+        .sensoryFeedback(.impact(weight: .light), trigger: model.bumps)
     }
 
     private func draw(_ i: Int, in g: inout GraphicsContext, size: CGSize) {
