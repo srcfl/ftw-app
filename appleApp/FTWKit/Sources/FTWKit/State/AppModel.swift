@@ -314,6 +314,15 @@ public final class AppModel {
         }
     }
 
+    /// A pull on any screen (Fredrik, 30 Nov 2026: "då ska det ju vara en
+    /// force"): a fresh stream or a new carrier, then everything on screen
+    /// asked for again however fresh. Back once it has landed, so the
+    /// spinner shows for as long as the asking takes.
+    public func pulled() async {
+        await refresh()
+        await site?.pull()
+    }
+
     /// Whether anyone is looking. Coming back from the background builds a
     /// new carrier, because `suspend` closed the old one.
     public func setVisible(_ visible: Bool) {

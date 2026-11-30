@@ -40,11 +40,11 @@ struct PriceView: View {
             // page. Chosen by the size, never by a fit, so the page never
             // swaps branches under a finger.
             if typeSize.isAccessibilitySize {
-                ScrollView { page(chartMax: nil) }
+                PullScroll { page(chartMax: nil) }
             } else {
                 // 0.55 of the screen: at half, a Pro Max kept 129 pt of ground
                 // between the chart and its lines.
-                GeometryReader { geo in
+                PullPage { geo in
                     page(chartMax: (geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom) * 0.55)
                 }
             }

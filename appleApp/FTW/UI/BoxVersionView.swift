@@ -42,6 +42,7 @@ struct BoxVersionRow: View {
 /// what runs when it is back.
 struct BoxVersionView: View {
     let version: BoxVersion
+    @Environment(\.pull) private var pull
 
     var body: some View {
         List {
@@ -58,6 +59,10 @@ struct BoxVersionView: View {
         .animation(Theme.spring, value: version.run)
         .animation(Theme.spring, value: version.phase)
         .task(id: version.streaming) { await version.load(maxAgeMs: 60_000) }
+        .refreshable {
+            await pull()
+            await version.load(force: true)
+        }
     }
 
     /// What runs, the newer version, and in a sentence what the box offers

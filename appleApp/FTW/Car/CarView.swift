@@ -171,10 +171,9 @@ struct CarView: View {
         .animation(Theme.spring, value: cars.cars)
         .navigationTitle(L("Car"))
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable {
-            try? await model.loadChargers()
-            if cars.keepsCars { try? await cars.load() }
-        }
+        // The tab's pull: the chargers and the cars are asked for again
+        // with everything else on screen.
+        .refreshable { await app.pulled() }
         .onAppear {
             model.activate()
             cars.activate()

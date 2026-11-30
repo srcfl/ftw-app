@@ -241,14 +241,17 @@ public final class BoxVersion {
     // MARK: Reading
 
     /// Read the check when the last answer is older than `maxAgeMs`, and
-    /// follow an update the box already runs.
-    public func load(maxAgeMs: Double = 0) async {
+    /// follow an update the box already runs. `force` has the box ask for
+    /// releases now rather than answer from the half hour it keeps one:
+    /// a pull asks so, as a release published since shows at once
+    /// (Fredrik, 30 Nov 2026: the box kept saying there was nothing new).
+    public func load(maxAgeMs: Double = 0, force: Bool = false) async {
         guard canChange, site.session.phase == .streaming, !busy, !loading, phase != .askFirst else { return }
-        if let readAtMs, phase != .unknown, site.scheduler.nowMs - readAtMs < maxAgeMs { return }
+        if !force, let readAtMs, phase != .unknown, site.scheduler.nowMs - readAtMs < maxAgeMs { return }
         // The row and the page may both ask as the page opens: one read.
         loading = true
         defer { loading = false }
-        await read(proof: false)
+        await read(proof: false, force: force)
         await followRunning()
     }
 
@@ -274,9 +277,9 @@ public final class BoxVersion {
         await followRunning()
     }
 
-    private func read(proof: Bool) async {
+    private func read(proof: Bool, force: Bool = false) async {
         do {
-            let (status, json) = try await send(.get, "/api/version/check", stepUp: proof)
+            let (status, json) = try await send(.get, "/api/version/check", query: force ? ["force": "1"] : [:], stepUp: proof)
             readAtMs = site.scheduler.nowMs
             switch status {
             case 200..<300:
@@ -348,8 +351,8 @@ public final class BoxVersion {
         return UpdateStatus(json)
     }
 
-    private func send(_ method: APIMethod, _ path: String, body: JSON? = nil, stepUp: Bool = false) async throws -> (Int, JSON?) {
-        let res = try await site.api(APIRequest(method: method, path: path, body: body?.encoded(), stepUp: stepUp))
+    private func send(_ method: APIMethod, _ path: String, query: [String: String] = [:], body: JSON? = nil, stepUp: Bool = false) async throws -> (Int, JSON?) {
+        let res = try await site.api(APIRequest(method: method, path: path, query: query, body: body?.encoded(), stepUp: stepUp))
         return (res.status, res.body.isEmpty ? nil : try? JSON(parsing: res.body))
     }
 

@@ -15,6 +15,7 @@ import SwiftUI
 /// span or a step changes what is told. Nothing here asks the box on a
 /// timer.
 struct HistoryTabView: View {
+    @Environment(\.pull) private var pull
     let home: HomeModels
     let zoom: Namespace.ID
     @State private var visible = false
@@ -63,7 +64,9 @@ struct HistoryTabView: View {
             .frame(maxWidth: 640, alignment: .topLeading)
             .frame(maxWidth: .infinity)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        // Always, so a pull refreshes even while it all fits.
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .refreshable { await pull() }
         .background(Theme.ground)
         .onAppear {
             if !restored {
