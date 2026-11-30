@@ -455,3 +455,140 @@ extension HistoryYearTests {
         #expect(g.compare?.contains("THAN 1 JAN–12 OCT 2025") == true)
     }
 }
+
+/// The peak view (Fredrik, 30 Nov 2026: the peak row opened the grid): its
+/// own months beside the tab's, and the words per bar.
+@MainActor
+@Suite struct PeakViewTests {
+    static var calendar: Calendar { HistoryPeriodTests.calendar }
+
+    /// The month's highest hour heads the view; each day says its own
+    /// hour, a weekend the tariff skips says so, and the days to come say
+    /// nothing.
+    @Test func theGlanceNamesEachDaysHighestHour() throws {
+        let now = PeakRowTests.at(2026, 11, 20, 9)
+        let period = try #require(HistoryPeriod.month(MonthKey(year: 2026, month: 11), nowMs: now, calendar: Self.calendar))
+        let november = PeakRowTests.november
+        let peaks: (MonthKey) -> MonthPeaks? = { $0.description == "2026-11" ? november : nil }
+        AppWords.$language.withValue(.sv) {
+            let row = PeakRows.make(span: .month, period: period, nowMs: now, calendar: Self.calendar, peaks: peaks)
+            let g = PeakGlance.make(row: row, period: period, nowMs: now, calendar: Self.calendar, peaks: peaks)
+            #expect(g.reading.figure == "8,1")
+            #expect(g.reading.unit == "kW")
+            #expect(g.reading.word == "Högsta timme")
+            #expect(g.reading.other == "tis 3 nov · 17–18")
+            #expect(g.slots.count == 30)
+            #expect(g.slots[2].figure == "8,1")
+            #expect(g.slots[2].other == "17–18")
+            #expect(g.slots[0].other == "Räknades inte den dagen")
+            #expect(g.slots[19].other == "Ingen hel timme än")
+            #expect(g.slots[25].other == nil)
+            #expect(g.tags[2] == "TIS 3 NOV")
+            // The bars in the days' grammar: the top hours solid, the
+            // other days fainter with a tariff.
+            #expect(row.periodBars[2].kind == .measured)
+            #expect(row.periodBars[1].kind == .gaps)
+            #expect(row.periodBars[0].kind == .ahead)
+            #expect(row.periodBars[2].inWh == 8_100)
+        }
+    }
+
+    /// A year with a tariff heads with its highest month's basis.
+    @Test func aYearHeadsWithItsHighestBasis() throws {
+        let now = PeakRowTests.at(2026, 11, 20, 9)
+        let period = try #require(HistoryPeriod.year(2026, nowMs: now, calendar: Self.calendar))
+        // The box answers every month; before October it held no hours.
+        var months: [String: MonthPeaks] = [
+            "2026-10": MonthPeaks(month: "2026-10", days: [], topN: 3, top: [], basisKW: 6.2, complete: true),
+            "2026-11": PeakRowTests.november,
+        ]
+        for m in 1...9 { months[String(format: "2026-%02d", m)] = MonthPeaks(month: String(format: "2026-%02d", m), days: [], complete: true) }
+        let peaks: (MonthKey) -> MonthPeaks? = { months[$0.description] }
+        AppWords.$language.withValue(.sv) {
+            let row = PeakRows.make(span: .year, period: period, nowMs: now, calendar: Self.calendar, peaks: peaks)
+            let g = PeakGlance.make(row: row, period: period, nowMs: now, calendar: Self.calendar, peaks: peaks)
+            #expect(g.reading.figure == "7,6")
+            #expect(g.reading.word == "Högsta underlag")
+            #expect(g.reading.other == "november")
+            #expect(g.slots[9].word == "Underlag")
+            #expect(g.slots[9].figure == "6,2")
+            #expect(g.slots[0].other == "Inget registrerat")
+            #expect(g.tags[9] == "OKTOBER")
+        }
+        // A month of a year opens its peak hours.
+        #expect(HistoryFocus.year(2026).into(9, nowMs: now, calendar: Self.calendar) == .month(MonthKey(year: 2026, month: 10)))
+    }
+
+    /// The view asks for its own month beside the tab's, and once it goes
+    /// nothing more is asked for it.
+    @Test func theViewAsksForItsOwnMonth() async throws {
+        let w = ReturnRig()
+        w.dial()
+        await w.run(3_000)
+        let peaks = w.home.nodes.peaks
+        let reads = { w.box.receivedQueries.filter { $0.hasPrefix("GET /api/energy/peaks") } }
+        let viewer = UUID()
+        let last = MonthKey.of(w.scheduler.nowMs, calendar: w.home.nodes.periods.calendar).adding(-1)
+        peaks.watch(.month(last), as: viewer)
+        await w.run(2_000)
+        #expect(reads() == ["GET /api/energy/peaks month=\(last)"])
+        let row = try #require(peaks.row(for: .month(last), nowMs: w.scheduler.nowMs))
+        #expect(row.known)
+        #expect(!row.bars.isEmpty)
+        peaks.watch(nil, as: viewer)
+        await w.run(3_600_000, step: 10_000)
+        #expect(reads().count == 1)
+    }
+
+    /// The grid's day names its peak hour; a day the tariff skips, or with
+    /// no hour, names none.
+    @Test func theGridsDayNamesItsPeak() {
+        let c = Self.calendar
+        AppWords.$language.withValue(.sv) {
+            #expect(PeakRows.dayNote(PeakRowTests.day(3, 8.1), calendar: c) == "Topp 8,1\u{00A0}kW · 17–18")
+            #expect(PeakRowTests.day(3, 8.1).startMs != nil)
+        }
+        #expect(PeakRows.dayNote(PeakRowTests.day(1, nil, counted: false), calendar: c) == nil)
+        #expect(PeakRows.dayNote(PeakRowTests.day(20, nil), calendar: c) == nil)
+    }
+
+    /// Over its own record the demo's peak is the day's highest hour of
+    /// grid import 06–20, so the grid's day shows it; before the record a
+    /// weekday peaks at 17–18 as before.
+    @Test func theDemosPeaksComeFromItsRecord() throws {
+        let w = ReturnRig()
+        let now = w.scheduler.nowMs
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = w.box.house.timeZone
+        let month = MonthKey.of(now, calendar: cal)
+        let (status, wire) = w.box.peaksAnswer(query: ["month": month.description], nowMs: now)
+        #expect(status == 200)
+        let p = try #require(MonthPeaks.parse(wire))
+        let today = cal.startOfDay(for: Date(timeIntervalSince1970: now / 1000))
+        // A weekday in the last week, over.
+        let day = try #require((1...7).lazy.compactMap { cal.date(byAdding: .day, value: -$0, to: today) }.first { !cal.isDateInWeekend($0) })
+        let key = w.box.house.localDay(day.timeIntervalSince1970 * 1000)
+        let row = try #require(p.day(key))
+        let recorded = try #require(w.box.recordedPeak(day, nowMs: now, calendar: cal))
+        #expect(row.kw == recorded.kw)
+        #expect(row.startMs == recorded.startMs)
+        let hour = cal.component(.hour, from: Date(timeIntervalSince1970: recorded.startMs / 1000))
+        #expect((6..<20).contains(hour))
+        // Every hour 06–20 that day imports no more than its peak.
+        for h in 6..<20 {
+            let s = try #require(cal.date(bySettingHour: h, minute: 0, second: 0, of: day)).timeIntervalSince1970 * 1000
+            let buckets = (0..<12).compactMap { w.box.house.bucket(s + Double($0) * 300_000, nowMs: now) }
+            let kw = buckets.map { max(0, $0.grid) }.reduce(0, +) / Double(max(1, buckets.count)) / 1000
+            #expect(kw <= recorded.kw + 0.05)
+        }
+        // Before the record reaches, the daily ledger's weekday peaks 17–18.
+        let old = try #require(cal.date(byAdding: .day, value: -50, to: today))
+        #expect(w.box.recordedPeak(old, nowMs: now, calendar: cal) == nil)
+    }
+
+    @Test func everyNewWordHasSwedish() {
+        for en in ["Highest hour", "Highest basis", "Basis", "Opens the peak hours.", "Opens the grid that day.", "Peak %@ · %@", "Peak"] {
+            #expect(NodeWords.sv[en] != nil, "no Swedish for \"\(en)\"")
+        }
+    }
+}

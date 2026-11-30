@@ -876,17 +876,24 @@ private struct PeakLink: View {
 
     var body: some View {
         if let row = home.nodes.peaks.row(nowMs: home.site.minuteMs) {
-            let periods = home.nodes.periods
-            // The grid over the days the tab shows; today is its live day.
-            let today = periods.span == .today && periods.dayBack == 0
+            // The peak hours over the days the tab shows, or under Day over
+            // its month (Fredrik, 30 Nov 2026: the row opened the grid).
+            let route = HomeRoute.peaks(Self.focus(home.nodes.periods, nowMs: home.site.minuteMs))
             Divider().overlay(Theme.line).padding(.leading, DayRow.indent)
-            NavigationLink(value: today ? HomeRoute.day(.grid) : .history(.grid, periods.focus(nowMs: home.site.minuteMs))) {
+            NavigationLink(value: route) {
                 PeakRowView(row: row)
                     .equatable()
             }
             .buttonStyle(.plain)
+            .matchedTransitionSource(id: route, in: zoom)
             .accessibilityIdentifier("history.peak")
         }
+    }
+
+    static func focus(_ periods: PeriodEnergyModel, nowMs: Double) -> HistoryFocus {
+        let f = periods.focus(nowMs: nowMs)
+        guard let day = f.day(calendar: periods.calendar) else { return f }
+        return .month(MonthKey.of(day.startMs, calendar: periods.calendar))
     }
 }
 
@@ -940,7 +947,7 @@ private struct PeakRowView: View, Equatable {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("Peak hour"))
         .accessibilityValue(row.known ? ([row.line] + (row.fee.map { [$0.value, $0.rule] + $0.chips + [$0.note].compactMap { $0 } } ?? [])).joined(separator: ", ") : L("Not read yet"))
-        .accessibilityHint(L("Opens the grid's chart."))
+        .accessibilityHint(L("Opens the peak hours."))
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -948,7 +955,7 @@ private struct PeakRowView: View, Equatable {
 /// The basis and the hours it stands on, in the terminal layer: a kicker,
 /// the figure and its rule, one mono line per top hour, and while the month
 /// runs what would raise it. Space, not a box.
-private struct FeeLines: View {
+struct FeeLines: View {
     let fee: PeakRow.Fee
 
     var body: some View {
@@ -1003,19 +1010,7 @@ private struct PeakSpark: View {
             axis.move(to: CGPoint(x: 0, y: base))
             axis.addLine(to: CGPoint(x: size.width, y: base))
             g.stroke(axis, with: .color(Theme.ink.opacity(scheme == .dark ? 0.16 : 0.12)), lineWidth: 1)
-            let tariff = row.basisKW != nil
-            let bars = row.bars.map { b -> PeriodRow.Bar in
-                let kind: PeriodRow.Bar.Kind
-                switch b.kind {
-                case .top: kind = .measured
-                case .measured: kind = tariff ? .gaps : .measured
-                case .soFar: kind = .soFar
-                case .notCounted, .ahead: kind = .ahead
-                case .unrecorded: kind = .unrecorded
-                case .waiting: kind = .waiting
-                }
-                return PeriodRow.Bar(inWh: b.kw * 1000, outWh: 0, kind: kind)
-            }
+            let bars = row.periodBars
             DayBars.draw(bars, top: row.topKW * 1000, in: &g, size: size, base: base, twoWay: false, look: NodeChartLook.look(.grid), dark: scheme == .dark)
             if let basis = row.basisKW, basis > 0 {
                 let y = base - (size.height - 2) * CGFloat(min(1, basis / row.topKW))

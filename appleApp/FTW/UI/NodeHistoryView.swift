@@ -73,6 +73,8 @@ struct NodeHistoryView: View {
         let today = day?.key == Savings.dayName(home.site.nowMs, calendar: calendar)
         nodes.periods.watch(focus, as: viewer)
         nodes.pastDay.watch(today ? nil : day, as: viewer)
+        // The grid's day marks its peak hour, from its month's peaks.
+        if node == .grid { nodes.peaks.watch(day == nil ? nil : focus, as: viewer) }
         guard today != todayAsked else { return }
         todayAsked = today
         if today {
@@ -180,8 +182,10 @@ private struct NodeHistoryBody: View {
             let samples = history.samples(node, fromMs: day.startMs).map { s in
                 s.startMs + step <= home.site.nowMs ? ChartSample(startMs: s.startMs, value: s.watts, fetching: s.fetching) : ChartSample(startMs: s.startMs, value: nil, fetching: true)
             }
-            let glance = NodeHistoryGlance.day(node, energy: history.today(node), problem: history.problem)
-            return Content(glance: glance, chart: .day(NodeDay(day: day, samples: samples, stepMs: step, nowMs: nowMs, zone: zone)),
+            let peak = Self.peak(node, day: day, home: home, calendar: calendar)
+            var glance = NodeHistoryGlance.day(node, energy: history.today(node), problem: history.problem)
+            if glance.note == nil { glance.note = peak?.note }
+            return Content(glance: glance, chart: .day(NodeDay(day: day, samples: samples, stepMs: step, nowMs: nowMs, zone: zone, peak: peak?.mark)),
                            foot: history.cloudNote(nowMs: nowMs) ?? history.problem)
         }
         let past = nodes.pastDay
@@ -199,8 +203,23 @@ private struct NodeHistoryBody: View {
         } else {
             samples = past.samples(node, on: day).map { ChartSample(startMs: $0.startMs, value: $0.watts, fetching: $0.fetching) }
         }
-        let glance = NodeHistoryGlance.day(node, energy: past.energy(node, on: day), problem: problem)
-        return Content(glance: glance, chart: .day(NodeDay(day: day, samples: samples, stepMs: held?.frame.stepMs ?? 300_000, nowMs: nil, zone: zone)), foot: problem)
+        let peak = Self.peak(node, day: day, home: home, calendar: calendar)
+        var glance = NodeHistoryGlance.day(node, energy: past.energy(node, on: day), problem: problem)
+        if glance.note == nil { glance.note = peak?.note }
+        // A day the box holds nothing for says so, never 0 kWh.
+        if held != nil, !samples.contains(where: { $0.value != nil }) {
+            glance = NodeHistoryGlance(reading: NodeHistoryGlance.none(node, saying: L("Nothing recorded")), slots: [], tags: [], note: nil)
+        }
+        return Content(glance: glance, chart: .day(NodeDay(day: day, samples: samples, stepMs: held?.frame.stepMs ?? 300_000, nowMs: nil, zone: zone, peak: peak?.mark)), foot: problem)
+    }
+
+    /// The grid's peak hour that day, from its month's peaks: a band on the
+    /// chart and the words beside the figure.
+    @MainActor
+    static func peak(_ node: EnergyNode, day: PeriodDay, home: HomeModels, calendar: Calendar) -> (mark: NodeDay.Peak, note: String)? {
+        guard node == .grid, let d = home.nodes.peaks.months[MonthKey.of(day.startMs, calendar: calendar).description]?.value.day(day.key),
+              let kw = d.kw, let start = d.startMs, let end = d.endMs, let note = PeakRows.dayNote(d, calendar: calendar) else { return nil }
+        return (NodeDay.Peak(startMs: start, endMs: end, label: (L("Peak") + " " + PeakRows.kwText(kw)).uppercased()), note)
     }
 
     /// The car's hours as the mean power over each.
@@ -220,6 +239,12 @@ struct NodeBars: Equatable {
     var byMonth: Bool
     /// A tap on a bar opens it.
     var opens: Bool
+    /// The bars are power, in W, as the peak view's: kW in the gutter.
+    var power = false
+    /// The peak view's basis, in W: a dashed line across the bars.
+    var basis: Double?
+    /// What a tap on a day's bar opens, for VoiceOver.
+    var dayHint = "Opens this day."
 }
 
 /// What the day's line draws, as a value.
@@ -230,10 +255,19 @@ struct NodeDay: Equatable {
     /// Today's clock; nil for a day that is over.
     var nowMs: Double?
     var zone: TimeZone
+    /// The grid's peak hour that day.
+    var peak: Peak?
+
+    struct Peak: Equatable {
+        var startMs: Double
+        var endMs: Double
+        /// "PEAK 6.8 KW".
+        var label: String
+    }
 }
 
 /// "MARCH · SO FAR", with the arrows that step it, as History's header.
-private struct NodeHistoryHeader: View {
+struct NodeHistoryHeader: View {
     let title: String
     let span: HistorySpan
     let steps: MonthSteps
@@ -262,7 +296,7 @@ private struct NodeHistoryHeader: View {
 /// Under a finger on a bar it gives that day or that month, at once; on
 /// lift it comes back with the spring. Every line is kept, so the chart
 /// never moves.
-private struct NodeHistoryHero: View {
+struct NodeHistoryHero: View {
     let node: EnergyNode
     let glance: NodeHistoryGlance
     let scrub: ScrubModel
@@ -320,7 +354,7 @@ private struct NodeHistoryHero: View {
 /// A bar per day, or per month of a year, in the node's colour, as
 /// History's rows draw them, and the finger's overlay on the same frame. A
 /// finger reads a bar; a tap opens it.
-private struct NodeBarsChart: View {
+struct NodeBarsChart: View {
     let node: EnergyNode
     let bars: NodeBars
     let glance: NodeHistoryGlance
@@ -357,7 +391,7 @@ private struct NodeBarsChart: View {
                         .accessibilityElement()
                         .accessibilityLabel(glance.tags.indices.contains(i) ? glance.tags[i].capitalized : "")
                         .accessibilityValue([r.word + " " + r.figure + " " + r.unit, r.other].compactMap { $0 }.joined(separator: ", "))
-                        .accessibilityHint(open == nil ? "" : L(bars.byMonth ? "Opens this month." : "Opens this day."))
+                        .accessibilityHint(open == nil ? "" : L(bars.byMonth ? "Opens this month." : bars.dayHint))
                         .accessibilityAddTraits(open == nil ? [] : .isButton)
                         .accessibilityAction { open?(i) }
                 }
@@ -379,7 +413,12 @@ struct NodeBarsDrawing: ChartDrawing {
 
     static func frame(axis: CGFloat, tag: CGFloat, bars: NodeBars) -> ChartFrame {
         let scale = Scale(bars)
-        return ChartFrame(top: tag * 1.35 + 8, bottom: 8 + axis * 1.35, trailing: ChartGutter.trailing([AppWords.energy(scale.upWh), AppWords.energy(scale.downWh)], size: axis))
+        return ChartFrame(top: tag * 1.35 + 8, bottom: 8 + axis * 1.35, trailing: ChartGutter.trailing([label(scale.upWh, bars), label(scale.downWh, bars)], size: axis))
+    }
+
+    /// The scale's figure: energy, or the peak view's power.
+    static func label(_ v: Double, _ bars: NodeBars) -> String {
+        bars.power ? PeakRows.kwText(v / 1000) : AppWords.energy(v)
     }
 
     /// One scale for both ways: the most a slot took in over the line, the
@@ -391,7 +430,7 @@ struct NodeBarsDrawing: ChartDrawing {
 
         init(_ bars: NodeBars) {
             let counted = bars.bars.filter { [.measured, .gaps, .soFar].contains($0.kind) }
-            let up = counted.map(\.inWh).max() ?? 0, down = counted.map(\.outWh).max() ?? 0
+            let up = max(counted.map(\.inWh).max() ?? 0, bars.basis ?? 0), down = counted.map(\.outWh).max() ?? 0
             // A quiet period keeps its scale at 1 kWh, as History's rows do.
             upWh = up + down < 1_000 ? max(up, 1_000 - down) : up
             downWh = down
@@ -413,8 +452,8 @@ struct NodeBarsDrawing: ChartDrawing {
 
         // The scale's ends: a dotted rule and its energy in the gutter, for
         // each way with room for its words.
-        var ends: [(CGFloat, String)] = [(1.5, AppWords.energy(s.upWh))]
-        if twoWay, s.downWh > 0, plot.height - base > axis * 2 { ends.append((plot.height - 1.5, AppWords.energy(s.downWh))) }
+        var ends: [(CGFloat, String)] = [(1.5, Self.label(s.upWh, bars))]
+        if twoWay, s.downWh > 0, plot.height - base > axis * 2 { ends.append((plot.height - 1.5, Self.label(s.downWh, bars))) }
         for (y, text) in ends {
             var rule = Path()
             rule.move(to: CGPoint(x: plot.minX, y: plot.minY + snap(y) + px / 2))
@@ -430,6 +469,14 @@ struct NodeBarsDrawing: ChartDrawing {
         var p = g
         p.translateBy(x: plot.minX, y: plot.minY)
         DayBars.draw(bars.bars, top: s.totalWh, in: &p, size: plot.size, base: base, twoWay: twoWay, look: NodeChartLook.look(node), dark: dark, widest: 30, reach: usable)
+        // The basis the grid company charges on, dashed across the bars.
+        if let basis = bars.basis, basis > 0 {
+            let y = base - usable * CGFloat(min(1, basis / s.totalWh))
+            var line = Path()
+            line.move(to: CGPoint(x: 0, y: y))
+            line.addLine(to: CGPoint(x: plot.width, y: y))
+            p.stroke(line, with: .color(Theme.grid.opacity(0.8)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 3]))
+        }
 
         // Today first, then each label that has room.
         let slot = plot.width / CGFloat(max(1, bars.bars.count))
@@ -482,6 +529,21 @@ private struct NodeDayChart: View {
         let readouts = layer?.series.readouts
         let tags = readouts.map { r in zip(r.when, r.what).map { "\($0)  \($1)" } } ?? []
         ZStack {
+            // The grid's peak hour, behind the line: a faint band in the
+            // grid's colour and its figure at the top.
+            if let peak = day.peak {
+                Canvas { g, size in
+                    let plot = frame.plot(in: size)
+                    let x0 = plot.minX + picture.grid.x(atMs: peak.startMs, width: plot.width)
+                    let x1 = plot.minX + picture.grid.x(atMs: peak.endMs, width: plot.width)
+                    g.fill(Path(CGRect(x: x0, y: plot.minY, width: max(1, x1 - x0), height: plot.height)), with: .color(Theme.grid.opacity(0.16)))
+                    let text = g.resolve(Text(verbatim: peak.label).font(.system(size: axis, weight: .semibold, design: .monospaced)).foregroundStyle(Theme.grid))
+                    let w = text.measure(in: size).width
+                    g.draw(text, at: CGPoint(x: min(max(plot.minX, (x0 + x1) / 2 - w / 2), plot.maxX - w), y: plot.minY + 2), anchor: .topLeading)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
             ChartSurface(drawing: TimelineDrawing(history: picture, traces: [:], looks: [node.rawValue: look], frame: frame, liveKeys: [], nowMs: day.nowMs,
                                                   axis: axis, words: ChartLabels(fetching: L("Waiting for history"), now: L("NOW"))))
                 .equatable()
