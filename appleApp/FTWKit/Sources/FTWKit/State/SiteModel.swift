@@ -395,6 +395,38 @@ public final class SiteModel {
         cloud?.wake()
     }
 
+    // MARK: Pull to refresh
+
+    /// Bumped by each pull. Every `LiveAsk` someone looks at asks again on
+    /// it, however young its answer (Fredrik, 30 Nov 2026: a pull forces).
+    @ObservationIgnored public private(set) var pulls = 0
+    /// The asks a pull still waits for: each `LiveAsk` that took the pull
+    /// holds one until its answer lands or nobody looks.
+    @ObservationIgnored var pullWork = 0
+    /// The longest a pull's spinner waits for its answers.
+    nonisolated static let pullWaitMs: Double = 10_000
+    /// The least it shows, so a pull answered at once is still seen.
+    nonisolated static let pullLeastMs: Double = 800
+
+    /// Ask again for everything on screen, however fresh, and return once
+    /// the box streams and those answers have landed, or after `pullWaitMs`.
+    public func pull() async {
+        pulls += 1
+        notify()
+        let started = scheduler.nowMs
+        while scheduler.nowMs - started < Self.pullWaitMs {
+            let done = session.phase == .streaming && pullWork == 0
+            if done, scheduler.nowMs - started >= Self.pullLeastMs { return }
+            await pause(done ? Self.pullLeastMs - (scheduler.nowMs - started) : 100)
+        }
+    }
+
+    private func pause(_ ms: Double) async {
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            scheduler.after(max(1, ms)) { cont.resume() }
+        }
+    }
+
     // MARK: Observation for feature models
 
     /// Called after every change the screens see, and when the clock moves.

@@ -129,6 +129,13 @@ public final class LiveAsk {
     private var timer: Cancellable?
     private var generation = 0
     private var token: Int?
+    /// The last pull this saw, and whether it still owes that pull an ask.
+    private var seenPulls = 0
+    private var pullOwed = false
+    /// This holds one of the site's `pullWork` until the pull is answered.
+    private var holdsPull = false
+    /// The run whose answer the pull waits for.
+    private var pullRun: Int?
 
     /// `want` names what to ask for, or nil when nobody looks. `ask`
     /// rejects to be asked again.
@@ -138,6 +145,7 @@ public final class LiveAsk {
         self.ttlMs = ttlMs
         self.want = want
         self.ask = ask
+        seenPulls = site.pulls
         token = site.observe { [weak self] in self?.evaluate() }
     }
 
@@ -146,12 +154,21 @@ public final class LiveAsk {
         timer?.cancel()
         if let token { site.unobserve(token) }
         token = nil
+        releasePull()
     }
 
     /// Check whether to ask now. Called on every session change and clock
     /// tick, and by the owner when what it wants changes.
     public func evaluate() {
         guard token != nil else { return }
+        if site.pulls != seenPulls {
+            seenPulls = site.pulls
+            pullOwed = true
+            if !holdsPull {
+                holdsPull = true
+                site.pullWork += 1
+            }
+        }
         guard site.session.phase == .streaming else {
             // What was on the wire is settled with the carrier. The next
             // live moment asks again at once rather than waiting out a
@@ -162,6 +179,11 @@ public final class LiveAsk {
             waitMs = Self.retryMs
             timer?.cancel()
             looking = false
+            // A pull's ask cut off by the carrier is asked once it is back.
+            if pullRun != nil {
+                pullRun = nil
+                pullOwed = true
+            }
             return
         }
         guard let name = want() else {
@@ -169,14 +191,42 @@ public final class LiveAsk {
             failed = nil
             timer?.cancel()
             looking = false
+            if pullOwed {
+                pullOwed = false
+                releasePull()
+            }
             return
         }
         if !looking {
             looking = true
             if let answered, site.scheduler.nowMs - answered.atMs >= ttlMs { self.answered = nil }
         }
+        if pullOwed {
+            // A pull: ask again however young the answer, and wait out no
+            // backoff. An ask already on the wire for this name serves it.
+            pullOwed = false
+            answered = nil
+            failed = nil
+            timer?.cancel()
+            waitMs = Self.retryMs
+            if asking == name {
+                pullRun = generation
+                return
+            }
+            start(name)
+            pullRun = generation
+            return
+        }
         if asking == name || failed == name || answered?.name == name { return }
         start(name)
+    }
+
+    /// The pull this held is answered, or nobody looks.
+    private func releasePull() {
+        pullRun = nil
+        guard holdsPull else { return }
+        holdsPull = false
+        site.pullWork = max(0, site.pullWork - 1)
     }
 
     private func start(_ name: String) {
@@ -194,8 +244,12 @@ public final class LiveAsk {
                 self.asking = nil
                 self.answered = (name, self.site.scheduler.nowMs)
                 self.waitMs = Self.retryMs
+                if self.pullRun == mine { self.releasePull() }
             } catch {
                 guard mine == self.generation else { return }
+                // A pull is answered by a failure too: its words say what
+                // happens now, and the backoff asks again.
+                if self.pullRun == mine { self.releasePull() }
                 self.asking = nil
                 self.failed = name
                 self.timer = self.site.scheduler.after(self.waitMs) { [weak self] in

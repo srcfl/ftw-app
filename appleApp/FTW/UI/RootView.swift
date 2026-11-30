@@ -119,6 +119,9 @@ extension EnvironmentValues {
     /// Opens a route on the tab's own stack, for a view that opens one
     /// from a gesture rather than a link: a bar in a node's History.
     @Entry var openRoute: (HomeRoute) -> Void = { _ in }
+    /// A pull on any screen of a home: a fresh stream and everything on
+    /// screen asked for again (`AppModel.pulled`).
+    @Entry var pull: @MainActor () async -> Void = {}
 }
 
 /// One home in four tabs: Now, the plan, History and Home. Each keeps its
@@ -254,6 +257,10 @@ private struct TabStack<Root: View>: View {
                 }
         }
         .environment(\.openRoute) { path.append($0) }
+        // Each screen's list or scroll view takes the pull with
+        // `.refreshable { await pull() }`, as in every other app (Fredrik,
+        // 30 Nov 2026).
+        .environment(\.pull) { await app.pulled() }
     }
 
     @ViewBuilder private func destination(_ route: HomeRoute) -> some View {

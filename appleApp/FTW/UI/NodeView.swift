@@ -45,10 +45,10 @@ struct NodeView: View {
             // The accessibility sizes scroll; every other size is one fixed
             // page, chosen by the size and never by a fit.
             if typeSize.isAccessibilitySize {
-                ScrollView { page(chartMax: nil) }
+                PullScroll { page(chartMax: nil) }
             } else {
                 // The chart grows to half the screen's height, never more.
-                GeometryReader { geo in
+                PullPage { geo in
                     page(chartMax: (geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom) / 2)
                 }
             }

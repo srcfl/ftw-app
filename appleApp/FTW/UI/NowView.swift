@@ -67,7 +67,7 @@ struct NowView: View {
             if typeSize.isAccessibilitySize {
                 NowList(app: app, home: home, zoom: zoom)
             } else {
-                NowPage(app: app, home: home, zoom: zoom)
+                PullPage { _ in NowPage(app: app, home: home, zoom: zoom) }
             }
         }
     }
@@ -135,6 +135,7 @@ private struct FlowLeast: LayoutValueKey {
 /// The accessibility sizes: a row per node, then the plan. Only here may Now
 /// scroll, since a figure that grows with the text needs the room.
 private struct NowList: View {
+    @Environment(\.pull) private var pull
     let app: AppModel
     let home: HomeModels
     let zoom: Namespace.ID
@@ -148,7 +149,9 @@ private struct NowList: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        // Always, so a pull refreshes even while the rows fit.
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .refreshable { await pull() }
     }
 }
 

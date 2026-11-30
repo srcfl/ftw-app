@@ -168,6 +168,17 @@ native, and smooth enough to impress.
   queries wait their turn too, one on the wire at a time: Core serves one
   per session and ends the one it serves when a newer comes (Fredrik,
   30 Nov 2026: every view said "Waiting for history" for a while).
+- **A pull forces** (Fredrik, 30 Nov 2026: "när man drar nedåt i appen så
+  vill jag att det ska tydligt visas att den uppdaterar som i alla andra
+  appar", "då ska det ju vara en force"). Every screen of a home takes the
+  system's pull to refresh, the pages that fit the screen too
+  (`PullPage`, a scroll view exactly the page's size). A pull renews the
+  stream or dials again, and every `LiveAsk` on screen asks again however
+  young its answer (`SiteModel.pull`). The spinner stays until those
+  answers land, at least 0.8 s so it is seen and at most 10 s. In
+  Settings a pull also has the box ask for releases now
+  (`/api/version/check?force=1`), since the box keeps its answer for half
+  an hour.
 - **A frame redraws what moved.** Small views that read only what they
   show, value inputs, and `Equatable` with `.equatable()` where a frame
   would otherwise redraw a whole section. A clock on screen ticks by the

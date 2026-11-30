@@ -32,9 +32,9 @@ struct SavingsView: View {
             // The accessibility sizes scroll; every other size is one fixed
             // page, chosen by the size and never by a fit.
             if typeSize.isAccessibilitySize {
-                ScrollView { page(fill: false) }
+                PullScroll { page(fill: false) }
             } else {
-                page(fill: true)
+                PullPage { _ in page(fill: true) }
             }
         }
         .background(Theme.ground)

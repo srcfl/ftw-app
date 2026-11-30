@@ -10,6 +10,7 @@ import SwiftUI
 /// a month opens the month, a tap on a day the grid that day. It asks the
 /// box for its own months beside the tab's, so the tab is as it was.
 struct PeakHistoryView: View {
+    @Environment(\.pull) private var pull
     let home: HomeModels
     let focus: HistoryFocus
     @State private var stepped: HistoryFocus?
@@ -59,7 +60,9 @@ struct PeakHistoryView: View {
             .frame(maxWidth: 640, alignment: .topLeading)
             .frame(maxWidth: .infinity)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        // Always, so a pull refreshes even while it all fits.
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .refreshable { await pull() }
         .background(Theme.ground)
         .navigationTitle(L("Peak hour"))
         .navigationBarTitleDisplayMode(.inline)

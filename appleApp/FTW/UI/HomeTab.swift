@@ -35,6 +35,12 @@ struct HomeTabView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Theme.ground)
+        // A pull here also has the box ask for releases now, so a beta
+        // out since its last look shows at once (Fredrik, 30 Nov 2026).
+        .refreshable {
+            await app.pulled()
+            await home.version.load(force: true)
+        }
     }
 
     /// The home's name over its cars and the box's version. How it is run

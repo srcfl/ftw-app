@@ -15,6 +15,7 @@ import SwiftUI
 /// alone (Fredrik, 30 Nov 2026: the price chart stood on both tabs, and
 /// the price card opens the price). The lanes keep their strip.
 struct PlanView: View {
+    @Environment(\.pull) private var pull
     let app: AppModel
     let home: HomeModels
     @State private var choosingMode = false
@@ -54,7 +55,9 @@ struct PlanView: View {
                     .onEnded { _ in dialTouch.end() }
             )
         }
-        .scrollBounceBehavior(.basedOnSize)
+        // Always, so a pull refreshes even while it all fits.
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .refreshable { await pull() }
         .background(Theme.ground)
         .navigationTitle(PlanGlance.title)
         .navigationBarTitleDisplayMode(.inline)
