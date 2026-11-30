@@ -199,7 +199,11 @@ private struct NodeHistoryBody: View {
         } else {
             samples = past.samples(node, on: day).map { ChartSample(startMs: $0.startMs, value: $0.watts, fetching: $0.fetching) }
         }
-        let glance = NodeHistoryGlance.day(node, energy: past.energy(node, on: day), problem: problem)
+        var glance = NodeHistoryGlance.day(node, energy: past.energy(node, on: day), problem: problem)
+        // A day the box holds nothing for says so, never 0 kWh.
+        if held != nil, !samples.contains(where: { $0.value != nil }) {
+            glance = NodeHistoryGlance(reading: NodeHistoryGlance.none(node, saying: L("Nothing recorded")), slots: [], tags: [], note: nil)
+        }
         return Content(glance: glance, chart: .day(NodeDay(day: day, samples: samples, stepMs: held?.frame.stepMs ?? 300_000, nowMs: nil, zone: zone)), foot: problem)
     }
 
@@ -220,6 +224,12 @@ struct NodeBars: Equatable {
     var byMonth: Bool
     /// A tap on a bar opens it.
     var opens: Bool
+    /// The bars are power, in W, as the peak view's: kW in the gutter.
+    var power = false
+    /// The peak view's basis, in W: a dashed line across the bars.
+    var basis: Double?
+    /// What a tap on a day's bar opens, for VoiceOver.
+    var dayHint = "Opens this day."
 }
 
 /// What the day's line draws, as a value.
@@ -233,7 +243,7 @@ struct NodeDay: Equatable {
 }
 
 /// "MARCH · SO FAR", with the arrows that step it, as History's header.
-private struct NodeHistoryHeader: View {
+struct NodeHistoryHeader: View {
     let title: String
     let span: HistorySpan
     let steps: MonthSteps
@@ -262,7 +272,7 @@ private struct NodeHistoryHeader: View {
 /// Under a finger on a bar it gives that day or that month, at once; on
 /// lift it comes back with the spring. Every line is kept, so the chart
 /// never moves.
-private struct NodeHistoryHero: View {
+struct NodeHistoryHero: View {
     let node: EnergyNode
     let glance: NodeHistoryGlance
     let scrub: ScrubModel
@@ -320,7 +330,7 @@ private struct NodeHistoryHero: View {
 /// A bar per day, or per month of a year, in the node's colour, as
 /// History's rows draw them, and the finger's overlay on the same frame. A
 /// finger reads a bar; a tap opens it.
-private struct NodeBarsChart: View {
+struct NodeBarsChart: View {
     let node: EnergyNode
     let bars: NodeBars
     let glance: NodeHistoryGlance
@@ -357,7 +367,7 @@ private struct NodeBarsChart: View {
                         .accessibilityElement()
                         .accessibilityLabel(glance.tags.indices.contains(i) ? glance.tags[i].capitalized : "")
                         .accessibilityValue([r.word + " " + r.figure + " " + r.unit, r.other].compactMap { $0 }.joined(separator: ", "))
-                        .accessibilityHint(open == nil ? "" : L(bars.byMonth ? "Opens this month." : "Opens this day."))
+                        .accessibilityHint(open == nil ? "" : L(bars.byMonth ? "Opens this month." : bars.dayHint))
                         .accessibilityAddTraits(open == nil ? [] : .isButton)
                         .accessibilityAction { open?(i) }
                 }
@@ -379,7 +389,12 @@ struct NodeBarsDrawing: ChartDrawing {
 
     static func frame(axis: CGFloat, tag: CGFloat, bars: NodeBars) -> ChartFrame {
         let scale = Scale(bars)
-        return ChartFrame(top: tag * 1.35 + 8, bottom: 8 + axis * 1.35, trailing: ChartGutter.trailing([AppWords.energy(scale.upWh), AppWords.energy(scale.downWh)], size: axis))
+        return ChartFrame(top: tag * 1.35 + 8, bottom: 8 + axis * 1.35, trailing: ChartGutter.trailing([label(scale.upWh, bars), label(scale.downWh, bars)], size: axis))
+    }
+
+    /// The scale's figure: energy, or the peak view's power.
+    static func label(_ v: Double, _ bars: NodeBars) -> String {
+        bars.power ? PeakRows.kwText(v / 1000) : AppWords.energy(v)
     }
 
     /// One scale for both ways: the most a slot took in over the line, the
@@ -391,7 +406,7 @@ struct NodeBarsDrawing: ChartDrawing {
 
         init(_ bars: NodeBars) {
             let counted = bars.bars.filter { [.measured, .gaps, .soFar].contains($0.kind) }
-            let up = counted.map(\.inWh).max() ?? 0, down = counted.map(\.outWh).max() ?? 0
+            let up = max(counted.map(\.inWh).max() ?? 0, bars.basis ?? 0), down = counted.map(\.outWh).max() ?? 0
             // A quiet period keeps its scale at 1 kWh, as History's rows do.
             upWh = up + down < 1_000 ? max(up, 1_000 - down) : up
             downWh = down
@@ -413,8 +428,8 @@ struct NodeBarsDrawing: ChartDrawing {
 
         // The scale's ends: a dotted rule and its energy in the gutter, for
         // each way with room for its words.
-        var ends: [(CGFloat, String)] = [(1.5, AppWords.energy(s.upWh))]
-        if twoWay, s.downWh > 0, plot.height - base > axis * 2 { ends.append((plot.height - 1.5, AppWords.energy(s.downWh))) }
+        var ends: [(CGFloat, String)] = [(1.5, Self.label(s.upWh, bars))]
+        if twoWay, s.downWh > 0, plot.height - base > axis * 2 { ends.append((plot.height - 1.5, Self.label(s.downWh, bars))) }
         for (y, text) in ends {
             var rule = Path()
             rule.move(to: CGPoint(x: plot.minX, y: plot.minY + snap(y) + px / 2))
@@ -430,6 +445,14 @@ struct NodeBarsDrawing: ChartDrawing {
         var p = g
         p.translateBy(x: plot.minX, y: plot.minY)
         DayBars.draw(bars.bars, top: s.totalWh, in: &p, size: plot.size, base: base, twoWay: twoWay, look: NodeChartLook.look(node), dark: dark, widest: 30, reach: usable)
+        // The basis the grid company charges on, dashed across the bars.
+        if let basis = bars.basis, basis > 0 {
+            let y = base - usable * CGFloat(min(1, basis / s.totalWh))
+            var line = Path()
+            line.move(to: CGPoint(x: 0, y: y))
+            line.addLine(to: CGPoint(x: plot.width, y: y))
+            p.stroke(line, with: .color(Theme.grid.opacity(0.8)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 3]))
+        }
 
         // Today first, then each label that has room.
         let slot = plot.width / CGFloat(max(1, bars.bars.count))

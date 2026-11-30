@@ -42,6 +42,9 @@ enum HomeRoute: Hashable {
     /// One node over a day before today, a week, a month or a year, from
     /// History's row or a bar of its own (Fredrik, 30 Nov 2026).
     case history(EnergyNode, HistoryFocus)
+    /// The peak hours over a week, a month or a year, from History's peak
+    /// row or a month's bar (Fredrik, 30 Nov 2026).
+    case peaks(HistoryFocus)
     /// The plan ahead, from Now's plan card.
     case plan
     /// The price, from the plan ahead or from History's row. The day it
@@ -60,6 +63,7 @@ enum HomeRoute: Hashable {
         switch self {
         case .car: return L("Car")
         case .node(let node), .day(let node), .history(let node, _): return node.title
+        case .peaks: return L("Peak hour")
         case .plan: return PlanGlance.title
         case .price: return L("Electricity price")
         case .savings: return L("Savings")
@@ -79,6 +83,8 @@ enum HomeRoute: Hashable {
         // `-FTWNodeHistory battery:2026` (a year), `battery:2026-03` (a
         // month) or `battery:2026-03-14` (a day): a node's own History.
         if let asked = defaults.string(forKey: "FTWNodeHistory"), let route = Self.history(asked) { return (.history, [route]) }
+        // `-FTWPeaks 2026-11` (a month) or `2026` (a year): the peak hours.
+        if let asked = defaults.string(forKey: "FTWPeaks"), case .history(_, let f)? = Self.history("grid:" + asked) { return (.history, [.peaks(f)]) }
         switch defaults.string(forKey: "FTWTab") {
         case "car": return (.now, [.car(nil)])
         case "plan": return (.plan, [])
@@ -267,6 +273,8 @@ private struct TabStack<Root: View>: View {
             NodeView(app: app, home: home, node: node, zoom: zoom)
         case .history(let node, let focus):
             NodeHistoryView(home: home, node: node, focus: focus)
+        case .peaks(let focus):
+            PeakHistoryView(home: home, focus: focus)
         case .plan:
             PlanView(app: app, home: home)
         case .price(let dayMs):

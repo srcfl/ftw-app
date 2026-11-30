@@ -247,6 +247,12 @@ public enum NodeWords {
         "LOWEST %@ · %@": "LÄGST %@ · %@",
         "%@ SO FAR · %@": "%@ HITTILLS · %@",
         "Opens the grid's chart.": "Öppnar elnätets diagram.",
+        // The peak view (PeakGlance, 30 Nov 2026).
+        "Highest hour": "Högsta timme",
+        "Highest basis": "Högsta underlag",
+        "Basis": "Underlag",
+        "Opens the peak hours.": "Öppnar effekttopparna.",
+        "Opens the grid that day.": "Öppnar elnätet den dagen.",
         "Mean %@ a month": "Snitt %@ per månad",
         "Same as %@": "Samma som %@",
         "%@ more than %@": "%@ mer än %@",

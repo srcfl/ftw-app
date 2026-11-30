@@ -276,7 +276,12 @@ native, and smooth enough to impress.
   stand in full colour, the basis is a dashed line, and under the bars the
   basis, its rule, its hours and, while the month runs, the hour that
   would raise it. Without a tariff each day's highest hour is a plain
-  fact. A box that answers 404 shows no peak row. Settings holds what the title's menu and the
+  fact. A box that answers 404 shows no peak row. The row opens the peak
+  hours over the same days, a day's over its month (`PeakHistoryView`,
+  Fredrik, 30 Nov 2026: it opened the grid): the period's highest hour,
+  or a year's highest basis, a bar per day or month with the basis
+  dashed across, and the fee's words under them; its arrows step as the
+  tab's, a month's bar opens the month and a day's bar the grid that day. Settings holds what the title's menu and the
   settings sheet held: the cars, assistants, the watch, the homes, this
   phone and About. Under the home's name sits the box's version, from the
   box's hello; on a native box an owner's phone shows a newer version, its

@@ -129,6 +129,102 @@ public struct PeakRow: Equatable, Sendable {
     public var fee: Fee?
 }
 
+extension PeakRow {
+    /// The bars in History's days' grammar, in watts: the top hours solid,
+    /// with a tariff the other days fainter, today hatched, a day the box
+    /// has no hour of a dotted baseline, a day the tariff does not count
+    /// and a day to come empty.
+    public var periodBars: [PeriodRow.Bar] {
+        let tariff = basisKW != nil
+        return bars.map { b in
+            let kind: PeriodRow.Bar.Kind
+            switch b.kind {
+            case .top: kind = .measured
+            case .measured: kind = tariff ? .gaps : .measured
+            case .soFar: kind = .soFar
+            case .notCounted, .ahead: kind = .ahead
+            case .unrecorded: kind = .unrecorded
+            case .waiting: kind = .waiting
+            }
+            return PeriodRow.Bar(inWh: b.kw * 1000, outWh: 0, kind: kind)
+        }
+    }
+}
+
+/// The peak view in words (Fredrik, 30 Nov 2026: the peak row opened the
+/// grid): the period's highest hour, or with a tariff in a year the
+/// highest month's basis, and under a finger each day's highest hour or
+/// each month's basis, with its time.
+public enum PeakGlance {
+    public static func make(row: PeakRow, period: HistoryPeriod, nowMs: Double, calendar: Calendar, peaks: (MonthKey) -> MonthPeaks?) -> NodeHistoryGlance {
+        let now = MonthKey.of(nowMs, calendar: calendar)
+        let today = Savings.dayName(nowMs, calendar: calendar)
+        var slots = [NodeHistoryGlance.Reading]()
+        var tags = [String]()
+        var best: (kw: Double, reading: NodeHistoryGlance.Reading)?
+        for (i, slot) in period.days.enumerated() {
+            let ahead = period.todayIndex.map { i > $0 } ?? false
+            if period.isYear {
+                let m = MonthKey(slot.key)
+                tags.append((m?.title(now: now) ?? slot.key).uppercased())
+                guard !ahead, let m, let p = peaks(m) else {
+                    slots.append(none(ahead ? nil : NodeWords.text("Not read yet")))
+                    continue
+                }
+                if p.tariff, let basis = p.basisKW {
+                    let r = reading(basis, word: NodeWords.text("Basis"), other: nil)
+                    slots.append(r)
+                    if basis > (best?.kw ?? -1) { best = (basis, reading(basis, word: NodeWords.text("Highest basis"), other: m.title(now: now))) }
+                } else if let h = p.highest, let kw = h.kw {
+                    slots.append(reading(kw, word: NodeWords.text("Highest hour"), other: when(h, calendar: calendar)))
+                    if kw > (best?.kw ?? -1) { best = (kw, reading(kw, word: NodeWords.text("Highest hour"), other: when(h, calendar: calendar))) }
+                } else {
+                    slots.append(none(NodeWords.text("Nothing recorded")))
+                }
+                continue
+            }
+            tags.append(SavingsGlance.dayText(slot.key, calendar: calendar).uppercased())
+            guard !ahead, let m = MonthKey(String(slot.key.prefix(7))), let p = peaks(m), let d = p.day(slot.key) else {
+                slots.append(none(ahead ? nil : NodeWords.text("Not read yet")))
+                continue
+            }
+            guard d.counted else {
+                slots.append(none(NodeWords.text(slot.key == today ? "Not counted today" : "Not counted that day")))
+                continue
+            }
+            guard let kw = d.kw else {
+                slots.append(none(NodeWords.text(slot.key == today ? "No whole hour yet" : "Nothing recorded")))
+                continue
+            }
+            slots.append(reading(kw, word: NodeWords.text("Highest hour"), other: PeakRows.hours(d, calendar: calendar)))
+            if kw > (best?.kw ?? -1) { best = (kw, reading(kw, word: NodeWords.text("Highest hour"), other: when(d, calendar: calendar))) }
+        }
+        let head: NodeHistoryGlance.Reading
+        if !row.known {
+            var r = reading(6.1, word: NodeWords.text("Highest hour"), other: nil)
+            r.known = false
+            head = r
+        } else {
+            head = best?.reading ?? none(NodeWords.text("Nothing recorded"))
+        }
+        return NodeHistoryGlance(reading: head, slots: slots, tags: tags, note: nil)
+    }
+
+    static func reading(_ kw: Double, word: String, other: String?) -> NodeHistoryGlance.Reading {
+        let parts = NodeHistoryGlance.parts(PeakRows.kwText(kw))
+        return NodeHistoryGlance.Reading(figure: parts.figure, unit: parts.unit, word: word, other: other, known: true)
+    }
+
+    static func none(_ saying: String?) -> NodeHistoryGlance.Reading {
+        NodeHistoryGlance.Reading(figure: "—", unit: "kW", word: NodeWords.text("Highest hour"), other: saying, known: true)
+    }
+
+    /// "Tue 3 Nov · 17–18".
+    static func when(_ d: MonthPeaks.Day, calendar: Calendar) -> String {
+        SavingsGlance.dayText(d.day, calendar: calendar) + " · " + PeakRows.hours(d, calendar: calendar)
+    }
+}
+
 public enum PeakRows {
     /// The row for `span`, or nil when the box serves no peaks. A day has
     /// no bars: its words and its month's fee say it. `day` names the day
@@ -313,6 +409,8 @@ public final class PeakModel {
     @ObservationIgnored private unowned let periods: PeriodEnergyModel
     @ObservationIgnored private var ask: LiveAsk?
     @ObservationIgnored private var active = 0
+    /// What the peak view shows, by viewer, beside the tab's own period.
+    @ObservationIgnored private var watched: [UUID: HistoryFocus] = [:]
 
     struct File: Codable, Equatable {
         static let version = 1
@@ -351,15 +449,46 @@ public final class PeakModel {
         return PeakRows.make(span: periods.span, period: periods.period(nowMs: nowMs), day: day, nowMs: nowMs, calendar: periods.calendar) { self.months[$0.description]?.value }
     }
 
-    /// The months History shows: the day's under Day, else the period's.
+    /// The peak view shows `focus`; nil when it no longer looks.
+    public func watch(_ focus: HistoryFocus?, as viewer: UUID) {
+        guard watched[viewer] != focus else { return }
+        watched[viewer] = focus
+        ask?.evaluate()
+    }
+
+    /// The row for a week, a month or a year the peak view shows; nil once
+    /// the box has said it serves no peaks.
+    public func row(for focus: HistoryFocus, nowMs: Double) -> PeakRow? {
+        guard !unsupported else { return nil }
+        let calendar = periods.calendar
+        return PeakRows.make(span: focus.span, period: focus.period(nowMs: nowMs, calendar: calendar), day: focus.day(calendar: calendar)?.key,
+                             nowMs: nowMs, calendar: calendar) { self.months[$0.description]?.value }
+    }
+
+    /// The months History shows while it is on screen (the day's under
+    /// Day, else the period's), and the peak view's.
     private func needed() -> [MonthKey] {
-        guard let p = periods.period(nowMs: site.nowMs) else { return [MonthKey.of(periods.shownDay.startMs, calendar: periods.calendar)] }
-        return p.months
+        var out = [MonthKey]()
+        if active > 0 {
+            if let p = periods.period(nowMs: site.nowMs) {
+                out += p.months
+            } else {
+                out.append(MonthKey.of(periods.shownDay.startMs, calendar: periods.calendar))
+            }
+        }
+        for f in watched.values {
+            if let p = f.period(nowMs: site.nowMs, calendar: periods.calendar) {
+                out += p.months
+            } else if let d = f.day(calendar: periods.calendar) {
+                out.append(MonthKey.of(d.startMs, calendar: periods.calendar))
+            }
+        }
+        return Array(Set(out)).sorted()
     }
 
     /// The months not kept complete, and while one runs the quarter hour.
     private func wanted() -> String? {
-        guard active > 0, !unsupported, site.documentVisible, site.hasPassthrough else { return nil }
+        guard active > 0 || !watched.isEmpty, !unsupported, site.documentVisible, site.hasPassthrough else { return nil }
         // Named by the months shown, not by those still open, so an answer
         // landing mid-read starts no second read.
         let need = needed()
