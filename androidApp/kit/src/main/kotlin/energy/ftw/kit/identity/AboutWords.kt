@@ -56,6 +56,11 @@ public object AboutWords {
         "Privacy policy" to "Integritetspolicy",
         "Support" to "Support",
         "Privacy and support" to "Integritet och support",
+        // Help
+        "Help" to "Hjälp",
+        "Ask your AI assistant" to "Fråga din AI-assistent",
+        "Ask the community on Discord" to "Fråga communityn på Discord",
+        "An assistant you let in can read your box." to "En assistent du släpper in kan läsa din box.",
         "FTW collects nothing about you. Readings and commands travel encrypted between this phone and your box, and Sourceful cannot read them." to
             "FTW samlar inte in något om dig. Mätvärden och kommandon går krypterade mellan telefonen och boxen, och Sourceful kan inte läsa dem.",
         // Android's own: the build carries the libraries that
