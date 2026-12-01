@@ -7,6 +7,8 @@ public struct BoxAPIError: Error, Equatable, HelpfulError {
     public let help: String
     /// The HTTP status when a handler answered. Nil when none ran.
     public let status: Int?
+    /// The handler's own words (`{"error": "…"}`), as the box wrote them.
+    public var said: String? = nil
 }
 
 extension SiteModel {
@@ -28,7 +30,7 @@ extension SiteModel {
         let res = try await sendBox(method, path, query: query, body: body, stepUp: freshStepUp)
         guard (200..<300).contains(res.status) else {
             let code = Self.codeFromBody(res.body)
-            throw BoxAPIError(code: code ?? "HTTP_\(res.status)", help: Self.statusHelp(res.status, code), status: res.status)
+            throw BoxAPIError(code: code ?? "HTTP_\(res.status)", help: Self.statusHelp(res.status, code), status: res.status, said: Self.saidInBody(res.body))
         }
         if res.body.isEmpty { return nil }
         do {
@@ -58,6 +60,12 @@ extension SiteModel {
             // passed. Both heal on their own.
             throw BoxAPIError(code: "E_NO_ANSWER", help: AppWords.text("Your box didn't answer. Still trying."), status: nil)
         }
+    }
+
+    /// The words a handler that refused put in `error`, or nil.
+    static func saidInBody(_ body: Bytes) -> String? {
+        guard !body.isEmpty, let said = (try? JSON(parsing: body))?["error"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !said.isEmpty else { return nil }
+        return said
     }
 
     static func codeFromBody(_ body: Bytes) -> String? {

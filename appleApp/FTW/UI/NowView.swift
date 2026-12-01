@@ -20,6 +20,10 @@ import SwiftUI
 /// At the accessibility sizes each node gets a row of its own instead, so
 /// its figure can grow with the text.
 ///
+/// Until an owner answers it, the one-time research ask stands over the
+/// page (`ResearchAsk`; Fredrik, 1 Dec 2026: very visible), and the flow
+/// and the plan lay out in the room it leaves.
+///
 /// Lane 0 drives it. Nothing here asks the box on a timer: the readings
 /// arrive on the stream, the price when the day or the published window
 /// turns. Each part is its own small view reading only what it shows, so a
@@ -41,6 +45,9 @@ struct NowView: View {
             .onChange(of: site.session.fields.isEmpty, initial: true) { _, empty in
                 if !empty { LaunchClock.mark("first content") }
             }
+            // The research ask paints from the phone's copy; the box's
+            // answer, asked at most every five minutes, corrects it.
+            .task(id: site.session.phase == .streaming) { await home.research.load(maxAgeMs: 300_000) }
             .onAppear {
                 home.prices.activate()
                 home.nodes.mode.activate()
@@ -64,11 +71,38 @@ struct NowView: View {
                 }
             }
         default:
-            if typeSize.isAccessibilitySize {
-                NowList(app: app, home: home, zoom: zoom)
-            } else {
-                PullPage { _ in NowPage(app: app, home: home, zoom: zoom) }
+            Group {
+                if typeSize.isAccessibilitySize {
+                    NowList(app: app, home: home, zoom: zoom)
+                } else {
+                    PullPage { _ in
+                        VStack(spacing: 0) {
+                            ResearchAsk(research: home.research)
+                            NowPage(app: app, home: home, zoom: zoom)
+                        }
+                    }
+                }
             }
+            .animation(Theme.spring, value: home.research.asks)
+            .sensoryFeedback(.success, trigger: home.research.answered) { _, answered in answered }
+        }
+    }
+}
+
+/// The one-time research ask, over the page while it asks
+/// (`ResearchShare.asks`: an owner, once). It takes its room from the top.
+private struct ResearchAsk: View {
+    let research: ResearchShare
+    /// Room round the card: the fixed page's, or none in the list, whose
+    /// own spacing serves.
+    var room = EdgeInsets(top: 8, leading: 16, bottom: 16, trailing: 16)
+
+    var body: some View {
+        if research.asks {
+            ResearchCard(research: research)
+                .frame(maxWidth: NowColumn.readable)
+                .padding(room)
+                .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
 }
@@ -143,6 +177,7 @@ private struct NowList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                ResearchAsk(research: home.research, room: EdgeInsets())
                 NodeList(readings: FlowSection.readings(site: home.site, loadpoints: home.loadpoints), zoom: zoom)
                 PlanSlot(app: app, home: home, zoom: zoom)
             }
