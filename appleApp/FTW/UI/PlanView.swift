@@ -512,8 +512,9 @@ private struct PriceRow: View {
 
 /// Under the dial the pass, the price and the levers each stand in a
 /// card (HannesB's lower part; Fredrik, 29 Nov 2026): the raised ground,
-/// a hairline round it and round corners. Elsewhere, space and no boxes.
-private struct PlanCard: ViewModifier {
+/// a hairline round it and round corners. The one-time research ask over
+/// Now wears it too. Elsewhere, space and no boxes.
+struct PlanCard: ViewModifier {
     var on = true
     static let radius: CGFloat = 18
     static let inset: CGFloat = 16

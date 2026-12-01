@@ -128,6 +128,21 @@ public final class SimulatedBox {
     /// A Core with the control journal (GET /api/control/journal). Off, it
     /// is a box from before it, which answers 404.
     public var keepsJournal = true
+    /// A Core with research sharing (GET and POST /api/research/share,
+    /// srcfl/ftw#2147). Off, it is a box from before it, which answers 404.
+    public var keepsResearch = true
+    /// False while a partner controls the site.
+    public var researchAllowed = true
+    /// A Core that keeps whether the owner answered. Off, it sends no
+    /// `asked`, as srcfl/ftw#2147 first shipped.
+    public var keepsResearchAsked = true
+    public internal(set) var researchSharing = false
+    public internal(set) var researchAsked = false
+    /// The next write fails with this, as Core's 500 carries its error.
+    public var researchFails: String?
+    /// When sharing began: the box sends a day a second, as far back as
+    /// its record goes.
+    private var researchSince: Double?
 
     public nonisolated static let modes: [ModeInfo] = [
         ModeInfo(key: "planner_passive_arbitrage", label: "Passive arbitrage", tooltip: "Charge from the cheapest available source (PV when sunny, grid during cheap hours). Never exports from battery.", tier: "primary"),
@@ -618,6 +633,8 @@ public final class SimulatedBox {
         ("POST", "/api/version/update", .configure, nil),
         ("GET", "/api/version/update/status", .read, nil),
         ("GET", "/api/components", .read, nil),
+        ("GET", "/api/research/share", .read, nil),
+        ("POST", "/api/research/share", .configure, nil),
     ]
 
     static func match(_ method: String, _ path: String) -> (tier: Tier, op: String?, pattern: String, id: String?)? {
@@ -767,6 +784,33 @@ public final class SimulatedBox {
         }
     }
 
+    /// The research choice as Core reports it.
+    private func researchState(_ now: Double) -> JSON {
+        let sent = researchSince.map { min(recordedDays, Int((now - $0) / 1_000)) } ?? 0
+        var out: JSON = [
+            "sharing": .bool(researchSharing), "allowed": .bool(researchAllowed),
+            "endpoint": "https://research.ftw.energy/v1/episodes",
+            "sent_episodes": .number(Double(sent)), "backfill_done": .bool(researchSharing && sent >= recordedDays),
+            "deletes_pending": 0,
+        ]
+        if keepsResearchAsked { out = out.setting("asked", .bool(researchAsked)) }
+        if researchSharing { out = out.setting("research_id", "demo0000research") }
+        return out
+    }
+
+    /// The owner's answer. Either one counts as asked; off forgets the days.
+    private func setResearch(_ body: JSON?, nowMs: Double) -> (Int, JSON) {
+        guard keepsResearch else { return (404, [:]) }
+        if let researchFails { return (500, ["error": .string(researchFails)]) }
+        guard let on = body?["sharing"]?.bool else { return (400, ["error": #"send {"sharing": true} or {"sharing": false}"#]) }
+        researchAsked = true
+        if on != researchSharing {
+            researchSharing = on
+            researchSince = on ? nowMs : nil
+        }
+        return (200, researchState(nowMs))
+    }
+
     private func cloudConsentState() -> JSON {
         [
             "state": .string(cloudCopyOn ? "on" : "off"), "connected": true,
@@ -845,6 +889,10 @@ public final class SimulatedBox {
             ])
         case ("GET", "/api/control/journal"):
             return keepsJournal ? (200, journalJSON(nowMs: now, query: query)) : (404, [:])
+        case ("GET", "/api/research/share"):
+            return keepsResearch ? (200, researchState(now)) : (404, [:])
+        case ("POST", "/api/research/share"):
+            return setResearch(body, nowMs: now)
         case ("GET", "/api/energy/daily"):
             return dailyEnergy(query: query, nowMs: now)
         case ("GET", "/api/energy/peaks"):

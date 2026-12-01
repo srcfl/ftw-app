@@ -2,7 +2,8 @@ import FTWKit
 import SwiftUI
 
 /// Home, the fourth tab: the home itself, in the system's own list. Its
-/// cars, its assistants, the watch and its notifications; then the homes on this
+/// cars, its assistants, the watch, its notifications and research sharing
+/// (asked once over Now); then the homes on this
 /// phone, this phone's own settings, and what FTW is. What the title's
 /// menu and the settings sheet held before the tabs, in one place a
 /// newcomer finds.
@@ -26,6 +27,9 @@ struct HomeTabView: View {
                 WatchSettingsSection(app: app, home: home)
             }
             notify
+            if home.research.rowShown {
+                ResearchRow(research: home.research)
+            }
             homes
             phone
             price
@@ -35,11 +39,16 @@ struct HomeTabView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Theme.ground)
+        .animation(Theme.spring, value: home.research.rowShown)
+        // The research choice paints from the phone's copy; the box's
+        // answer, asked at most every five minutes, corrects it.
+        .task(id: home.site.session.phase == .streaming) { await home.research.load(maxAgeMs: 300_000) }
         // A pull here also has the box ask for releases now, so a beta
         // out since its last look shows at once (Fredrik, 30 Nov 2026).
         .refreshable {
             await app.pulled()
             await home.version.load(force: true)
+            await home.research.load()
         }
     }
 

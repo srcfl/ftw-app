@@ -31,6 +31,12 @@ public enum Origin {
         URL(string: "https://ftw.energy/\(language == .sv ? "sv/" : "")privacy#statistics")!
     }
 
+    /// What the box sends FTW research when its owner shares: the privacy
+    /// page's section on it. Swedish where the app speaks it.
+    public static func researchURL(_ language: AboutWords.Language = AboutWords.language) -> URL {
+        URL(string: "https://ftw.energy/\(language == .sv ? "sv/" : "")privacy#research")!
+    }
+
     /// The one page for someone with no FTW yet: what it runs on and how
     /// to start.
     public static let startURL = URL(string: "https://ftw.energy/start")!
