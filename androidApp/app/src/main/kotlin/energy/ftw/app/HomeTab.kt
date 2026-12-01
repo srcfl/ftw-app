@@ -10,6 +10,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,11 +38,13 @@ import energy.ftw.kit.state.NodeWords
 import energy.ftw.kit.state.homeName
 import energy.ftw.kit.state.homes
 import energy.ftw.shared.PriceShown
+import energy.ftw.shared.SessionPhase
 
 /**
  * Settings, the fourth tab: the home itself, in the system's grouped list.
- * The box's version under the home's name; then the homes on this phone,
- * this phone's own settings, the look and what FTW is. The twin of
+ * The box's version under the home's name, and the switch for sharing
+ * with FTW research (its one-time ask stands on Now); then the homes on
+ * this phone, this phone's own settings, the look and what FTW is. The twin of
  * `HomeTabView` in appleApp/FTW/UI/HomeTab.swift.
  *
  * Left out until their steps land, with no empty row: assistants and
@@ -55,6 +58,7 @@ internal fun HomeTabView(app: AppModel, home: HomeModels, open: (HomeRoute) -> U
         HomeBar(app, home, HomeTab.HOME.title)
         GroupedList {
             item { ThisHome(app, home, open) }
+            if (home.research.rowShown) item { ResearchRow(home.research) }
             item { Homes(app) }
             item { ThisPhone(app, open) }
             item { PriceGroup(home) }
@@ -62,6 +66,10 @@ internal fun HomeTabView(app: AppModel, home: HomeModels, open: (HomeRoute) -> U
             item { AboutGroup(app, open) }
         }
     }
+    // The research choice paints from the phone's copy; the box's answer,
+    // asked at most every five minutes, corrects it.
+    val streaming = home.site.session.phase == SessionPhase.STREAMING
+    LaunchedEffect(home, streaming) { home.research.load(maxAgeMs = 300_000.0) }
 }
 
 /**

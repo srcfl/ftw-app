@@ -38,6 +38,13 @@ public object Origin {
     public fun termsURL(language: Words.Language = AppWords.language): String =
         "https://ftw.energy/${if (language == Words.Language.SV) "sv/" else ""}privacy#statistics"
 
+    /**
+     * What the box sends FTW research when its owner shares: the privacy
+     * page's section on it. Swedish where the app speaks it.
+     */
+    public fun researchURL(language: Words.Language = AppWords.language): String =
+        "https://ftw.energy/${if (language == Words.Language.SV) "sv/" else ""}privacy#research"
+
     /** The one page for someone with no FTW yet: what it runs on and how to start. */
     public const val START_URL: String = "https://ftw.energy/start"
 

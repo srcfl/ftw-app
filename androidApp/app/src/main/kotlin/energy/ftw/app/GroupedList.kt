@@ -202,8 +202,16 @@ internal fun TextRow(text: String, color: Color = Theme.ink, style: TextStyle = 
  * (`OnSwitch`), since an ink track left a switch on looking off.
  */
 @Composable
-internal fun SwitchRow(title: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    ListRow(title, enabled = enabled, role = Role.Switch, trailing = {
+internal fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    symbol: Symbol? = null,
+    subtitle: String? = null,
+    onChange: (Boolean) -> Unit,
+) {
+    ListRow(title, modifier = modifier, symbol = symbol, subtitle = subtitle, enabled = enabled, role = Role.Switch, trailing = {
         Switch(
             checked = checked,
             onCheckedChange = null,
