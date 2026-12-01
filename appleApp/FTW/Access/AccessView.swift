@@ -46,15 +46,16 @@ struct AccessView: View {
                 Section { NavigationLink { InvitationsView(app:app,access:access) } label: { Label(AccessWords.text("Shared access"),systemImage:"person.2.badge.key") } }
             }
 
-            Section(AccessWords.text("Sourceful support")) {
-                ForEach(access.support) { row in
-                    NavigationLink { GrantView(app: app, access: access, id: row.id) } label: { GrantLine(access: access, row: row) }
-                        .swipeActions { remove(row) }
+            // Help is community help (Fredrik, 1 Dec 2026), so nothing here
+            // asks Sourceful in. A support grant the box still holds shows
+            // until it ends or is removed.
+            if !access.support.isEmpty {
+                Section(AccessWords.text("Sourceful support")) {
+                    ForEach(access.support) { row in
+                        NavigationLink { GrantView(app: app, access: access, id: row.id) } label: { GrantLine(access: access, row: row) }
+                            .swipeActions { remove(row) }
+                    }
                 }
-                NavigationLink { GetHelpView(app: app, access: access) } label: {
-                    Label(AccessWords.text("Get help"), systemImage: "lifepreserver")
-                }
-                .accessibilityIdentifier("access.help")
             }
 
             Section {

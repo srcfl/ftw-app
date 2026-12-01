@@ -1,9 +1,9 @@
 import FTWKit
 import SwiftUI
 
-/// The Access rows in Settings: who may reach the home, with what waits
-/// for the owner, and Get help. Only an owner whose box takes agents sees
-/// them.
+/// The Access row in Settings: who may reach the home, with what waits
+/// for the owner. Only an owner whose box takes agents sees it. Help has
+/// its own section (`HelpSection`).
 struct AccessSettingsSection: View {
     let app: AppModel
     let access: AccessModel
@@ -23,10 +23,6 @@ struct AccessSettingsSection: View {
                     }
                 }
                 .accessibilityIdentifier("settings.access")
-                NavigationLink { GetHelpView(app: app, access: access) } label: {
-                    Label(AccessWords.text("Get help"), systemImage: "lifepreserver")
-                }
-                .accessibilityIdentifier("settings.help")
             }
             .task { await access.refresh() }
         }

@@ -52,6 +52,19 @@ import Testing
         }
     }
 
+    /// Help goes to ftw.energy, never to an invite or a vendor's page:
+    /// ftw.energy/discord redirects to the current invite, so a new invite
+    /// needs no new app. Swedish opens the Swedish channel.
+    @Test func helpLinksStayOnFtwEnergy() {
+        #expect(Origin.assistantURL(.en).absoluteString == "https://ftw.energy/start#assistant")
+        #expect(Origin.assistantURL(.sv).absoluteString == "https://ftw.energy/sv/start#assistant")
+        #expect(Origin.discordURL(.en).absoluteString == "https://ftw.energy/discord")
+        #expect(Origin.discordURL(.sv).absoluteString == "https://ftw.energy/sv/discord")
+        AboutWords.$language.withValue(.sv) {
+            #expect(Origin.discordURL() == Origin.discordURL(.sv))
+        }
+    }
+
     /// The pairing line opens the section of the privacy page that names
     /// the FTW Cloud terms, on ftw.energy, in the app's language.
     @Test func thePairingLineOpensTheTerms() {

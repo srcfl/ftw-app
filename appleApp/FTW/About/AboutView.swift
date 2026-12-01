@@ -85,6 +85,8 @@ struct AboutView: View {
                     Text(AboutWords.text("Official builds may be used under the Sourceful FTW Client License. Earlier open versions keep their original licenses and source history."))
                 }
 
+                HelpSection(app: app, access: app.home?.access)
+
                 Section {
                     if !app.isDemo { NavigationLink { CloudSettingsView(app: app) } label: { Label(CloudWords.text("FTW Cloud"), systemImage: "cloud") } }
                     Link(destination: Origin.privacyURL()) {

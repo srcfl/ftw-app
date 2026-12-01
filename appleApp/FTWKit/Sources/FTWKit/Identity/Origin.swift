@@ -37,6 +37,19 @@ public enum Origin {
         URL(string: "https://ftw.energy/\(language == .sv ? "sv/" : "")privacy#research")!
     }
 
+    /// Help, first: how to let an assistant such as Claude or ChatGPT
+    /// read the box, on the start page. Swedish where the app speaks it.
+    public static func assistantURL(_ language: AboutWords.Language = AboutWords.language) -> URL {
+        URL(string: "https://ftw.energy/\(language == .sv ? "sv/" : "")start#assistant")!
+    }
+
+    /// Help, second: the FTW community on Discord. ftw.energy redirects to
+    /// the current invite, so a new invite never needs a new app; the
+    /// Swedish address opens the Swedish channel.
+    public static func discordURL(_ language: AboutWords.Language = AboutWords.language) -> URL {
+        site(language, "discord")
+    }
+
     /// The one page for someone with no FTW yet: what it runs on and how
     /// to start.
     public static let startURL = URL(string: "https://ftw.energy/start")!
