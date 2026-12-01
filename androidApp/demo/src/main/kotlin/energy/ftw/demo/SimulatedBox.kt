@@ -261,6 +261,31 @@ public class SimulatedBox(
     /** False for a box that never answers `hist.query`, as one going away. */
     internal var answersHistory: Boolean = true
     public var statisticsAvailable: Boolean = true
+
+    /**
+     * A Core with research sharing (GET and POST /api/research/share,
+     * srcfl/ftw#2147). Off, it is a box from before it, which answers 404.
+     */
+    public var keepsResearch: Boolean = true
+
+    /** False while a partner controls the site. */
+    public var researchAllowed: Boolean = true
+
+    /**
+     * A Core that keeps whether the owner answered. Off, it sends no
+     * `asked`, as srcfl/ftw#2147 first shipped.
+     */
+    public var keepsResearchAsked: Boolean = true
+    public var researchSharing: Boolean = false
+        internal set
+    public var researchAsked: Boolean = false
+        internal set
+
+    /** The next write fails with this, as Core's 500 carries its error. */
+    public var researchFails: String? = null
+
+    /** When sharing began: the box sends a day a second, as far back as its record goes. */
+    private var researchSince: Double? = null
     private var statisticsOn = false
     private var cloudCopyOn = true
     private var cloudTermsAccepted = false
@@ -857,6 +882,40 @@ public class SimulatedBox(
         notifyRules = rules
     }
 
+    /** The research choice as Core reports it. */
+    private fun researchState(now: Double): JsonElement {
+        val sent = researchSince?.let { minOf(RECORDED_DAYS, ((now - it) / 1_000).toInt()) } ?: 0
+        var out: JsonElement = obj(
+            "sharing" to flag(researchSharing), "allowed" to flag(researchAllowed),
+            "endpoint" to str("https://research.ftw.energy/v1/episodes"),
+            "sent_episodes" to num(sent), "backfill_done" to flag(researchSharing && sent >= RECORDED_DAYS),
+            "deletes_pending" to num(0),
+        )
+        if (keepsResearchAsked) out = out.setting("asked", flag(researchAsked))
+        if (researchSharing) out = out.setting("research_id", str("demo0000research"))
+        return out
+    }
+
+    /** The owner's answer. Either one counts as asked; off forgets the days. */
+    private fun setResearch(body: JsonElement?, now: Double): Pair<Int, JsonElement> {
+        if (!keepsResearch) return 404 to obj()
+        researchFails?.let { return 500 to obj("error" to str(it)) }
+        val on = body?.get("sharing")?.bool ?: return 400 to obj("error" to str("send {\"sharing\": true} or {\"sharing\": false}"))
+        researchAsked = true
+        if (on != researchSharing) {
+            researchSharing = on
+            researchSince = if (on) now else null
+        }
+        return 200 to researchState(now)
+    }
+
+    /** Sharing since [atMs], for a launch extra or a test. */
+    public fun shareResearch(atMs: Double) {
+        researchSharing = true
+        researchAsked = true
+        researchSince = atMs
+    }
+
     private fun cloudConsentState(): JsonElement = obj(
         "state" to str(if (cloudCopyOn) "on" else "off"), "connected" to flag(true),
         "cloudPolicy" to str(CLOUD_POLICY), "cloudTermsAccepted" to flag(cloudTermsAccepted),
@@ -896,6 +955,8 @@ public class SimulatedBox(
                 statisticsOn = false
                 200 to cloudConsentState()
             }
+            "GET" to "/api/research/share" -> if (keepsResearch) 200 to researchState(now) else 404 to obj()
+            "POST" to "/api/research/share" -> setResearch(body, now)
             "GET" to "/api/version/check" -> update.check()
             "GET" to "/api/version/update/status" -> update.statusAnswer()
             "POST" to "/api/version/update" -> update.start(body, scheduler) { ms, boot -> restartForUpdate(ms, boot) }
@@ -1269,6 +1330,8 @@ public class SimulatedBox(
             Route("DELETE", "/api/cloud/grant", Tier.CONFIGURE, null),
             Route("POST", "/api/cloud/stats", Tier.CONFIGURE, null),
             Route("DELETE", "/api/cloud/stats", Tier.CONFIGURE, null),
+            Route("GET", "/api/research/share", Tier.READ, null),
+            Route("POST", "/api/research/share", Tier.CONFIGURE, null),
             Route("GET", "/api/energy/daily", Tier.READ, null),
             Route("GET", "/api/savings/daily", Tier.READ, null),
             Route("GET", "/api/loadpoints", Tier.READ, null),
@@ -1398,6 +1461,12 @@ public class SimulatedBox(
                 "docker" -> box.update.install = SimulatedUpdate.Install.DOCKER
                 "homeAssistant" -> box.update.install = SimulatedUpdate.Install.HOME_ASSISTANT
             }
+            when (options.research) {
+                "sharing" -> box.shareResearch(atMs = scheduler.nowMs - 12_000)
+                "asked" -> box.researchAsked = true
+                "partner" -> box.researchAllowed = false
+                "old" -> box.keepsResearch = false
+            }
             options.safetyK?.let { box.house.safetyK = it }
             // For the live chart's pictures: the battery held near this many
             // watts, charging, with a few watts of noise.
@@ -1484,6 +1553,8 @@ public data class DemoOptions(
     val boxAway: Boolean = false,
     /** `-FTWDemoUpdate`: what the box's updater knows, such as "fails" or "docker". */
     val update: String? = null,
+    /** Research sharing: "sharing", "asked" (answered no), "partner" or "old" (no route). With none, the box asks. */
+    val research: String? = null,
 )
 
 /**

@@ -36,10 +36,13 @@ public class BoxApiError(
     override val help: String,
     /** The HTTP status when a handler answered. Null when none ran. */
     public val status: Int?,
+    /** The handler's own words (`{"error": "…"}`), as the box wrote them. */
+    public val said: String? = null,
 ) : Exception(code), HelpfulError {
-    override fun equals(other: Any?): Boolean = other is BoxApiError && code == other.code && help == other.help && status == other.status
+    override fun equals(other: Any?): Boolean =
+        other is BoxApiError && code == other.code && help == other.help && status == other.status && said == other.said
 
-    override fun hashCode(): Int = listOf(code, help, status).hashCode()
+    override fun hashCode(): Int = listOf(code, help, status, said).hashCode()
 }
 
 /**
@@ -68,7 +71,7 @@ public suspend fun SiteModel.callBox(
     val res = sendBox(method, path, query, body, freshStepUp)
     if (res.status !in 200 until 300) {
         val code = SiteModel.codeFromBody(res.body)
-        throw BoxApiError(code ?: "HTTP_${res.status}", SiteModel.statusHelp(res.status, code), res.status)
+        throw BoxApiError(code ?: "HTTP_${res.status}", SiteModel.statusHelp(res.status, code), res.status, SiteModel.saidInBody(res.body))
     }
     val bytes = res.body
     if (bytes.isEmpty()) return null
@@ -95,6 +98,12 @@ private suspend fun SiteModel.sendBox(method: ApiMethod, path: String, query: Ma
         // passed. Both heal on their own.
         throw BoxApiError("E_NO_ANSWER", AppWords.text("Your box didn't answer. Still trying."), null)
     }
+}
+
+/** The words a handler that refused put in `error`, or null. */
+internal fun SiteModel.Companion.saidInBody(body: ByteArray): String? {
+    if (body.isEmpty()) return null
+    return parseJson(body)?.get("error")?.string?.trim()?.takeIf { it.isNotEmpty() }
 }
 
 internal fun SiteModel.Companion.codeFromBody(body: ByteArray): String? {

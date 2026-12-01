@@ -31,6 +31,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import energy.ftw.app.OutcomeHaptic
+import energy.ftw.app.ResearchCard
+import energy.ftw.shared.SessionPhase
+import androidx.compose.runtime.LaunchedEffect
 import energy.ftw.app.Symbol
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.CarText
@@ -106,6 +109,8 @@ import kotlin.math.min
  * the plan holds the foot, the flow gets a share of the room above it, and
  * the plan's price row takes a share of what the flow leaves. Each part
  * keeps its size whatever arrives, so nothing moves when the box answers.
+ * One exception, once: the research ask ([ResearchCard]) stands over both
+ * until the owner answers it, and the page then takes its room back.
  * The strip keeps that height and place on Plan too. In a window wider
  * than it is high the flow and the plan stand side by side instead.
  *
@@ -157,6 +162,9 @@ internal fun NowScreen(app: AppModel, home: HomeModels, open: (HomeRoute) -> Uni
     val openCar = { open(HomeRoute.Car(loadpoints.points.firstOrNull { it.pluggedIn }?.id)) }
     Column(Modifier.fillMaxSize().background(Theme.ground)) {
         HomeBar(app, home, app.homeName)
+        // Asked once, and only of an owner (`ResearchShare.asks`): the flow
+        // and the plan share the room under it while it stands.
+        ResearchCard(home.research)
         val actions = carActions(site, loadpoints)
         BoxWithConstraints(
             Modifier
@@ -172,6 +180,11 @@ internal fun NowScreen(app: AppModel, home: HomeModels, open: (HomeRoute) -> Uni
             }
         }
     }
+    // The research choice paints from the phone's copy; the box's answer,
+    // asked at most every five minutes, corrects it. The answer plays once.
+    val streaming = site.session.phase == SessionPhase.STREAMING
+    LaunchedEffect(home, streaming) { home.research.load(maxAgeMs = 300_000.0) }
+    OutcomeHaptic(if (home.research.answered) EVText.Outcome.Tone.DONE else null)
     // The ring's car plays the outcome of a command from its menu, once.
     OutcomeHaptic((loadpoints.points.firstOrNull { it.pluggedIn } ?: loadpoints.points.firstOrNull())?.let { loadpoints.holdOutcome(it)?.tone })
 }

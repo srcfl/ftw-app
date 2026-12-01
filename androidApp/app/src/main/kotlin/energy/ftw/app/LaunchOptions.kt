@@ -92,12 +92,14 @@ data class LaunchOptions(
     val demoGap: Boolean = false,
     /** As `-FTWDemoHistory`: "empty" (the box has only what is missing), "unavailable" or "waiting". */
     val demoHistory: String? = null,
+    /** Research sharing on the simulated box: "sharing", "asked", "partner" or "old"; with none, the box asks. */
+    val demoResearch: String? = null,
 ) {
     /** Whether to draw dark, given whether the phone is dark now and the look kept on it. */
     fun dark(systemDark: Boolean, kept: Appearance = Appearance.STANDARD): Boolean = (appearance ?: kept).dark(systemDark)
 
     /** The simulated home's options: [demoQuiet], [demoUpdate], [demoCar] and [demoCars] map into them so far. */
-    val demo: DemoOptions get() = DemoOptions(quiet = demoQuiet, update = demoUpdate, car = demoCar, cars = demoCars, gap = demoGap, history = demoHistory)
+    val demo: DemoOptions get() = DemoOptions(quiet = demoQuiet, update = demoUpdate, car = demoCar, cars = demoCars, gap = demoGap, history = demoHistory, research = demoResearch)
 
     companion object {
         const val APPEARANCE: String = "appearance"
@@ -123,6 +125,7 @@ data class LaunchOptions(
         const val SAVINGS_PERIOD: String = "savingsPeriod"
         const val DEMO_GAP: String = "demoGap"
         const val DEMO_HISTORY: String = "demoHistory"
+        const val DEMO_RESEARCH: String = "demoResearch"
 
         /**
          * The options from a launch's extras, each read through [extra] as
@@ -157,6 +160,7 @@ data class LaunchOptions(
             savingsPeriod = text(extra(SAVINGS_PERIOD)),
             demoGap = yes(extra(DEMO_GAP)),
             demoHistory = text(extra(DEMO_HISTORY)),
+            demoResearch = text(extra(DEMO_RESEARCH)),
         )
 
         private fun text(v: Any?): String? = (v as? String)?.trim()?.lowercase()
