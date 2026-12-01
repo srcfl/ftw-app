@@ -100,6 +100,10 @@ public final class AppModel {
     /// A tap on "A newer FTW is ready": Settings opens the box's version.
     /// The home's view clears it once it has.
     public var versionAsked = false
+    /// A tap on "Which car is plugged in?": the car view of the charger it
+    /// named opens, "" when this phone cannot name that charger. The home's
+    /// view clears it once it has.
+    public var carAsked: String?
     /// This phone's approval keys, behind Face ID. The app supplies them.
     @ObservationIgnored public var approvalKeys: ApprovalKeyring?
     /// Where Get help opens a ticket. There is no help desk behind the app

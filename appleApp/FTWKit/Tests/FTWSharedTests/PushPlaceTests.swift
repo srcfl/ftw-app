@@ -11,9 +11,23 @@ struct PushPlaceTests {
         #expect(PushActions.category(for: alert) == nil)
     }
 
+    /// A tap on "Which car is plugged in?" opens the car view of the
+    /// charger it names, where the car can be chosen, also with more cars
+    /// than the notification has buttons for.
+    @Test func whichCarOpensItsCharger() {
+        let alert = PushAlert(.event, home: "h", kind: PushKind.carWhich, args: ["session": "s1"], lp: "oL", cars: ["oA", "oB"], seq: 1, atMs: 1)
+        #expect(PushActions.place(for: alert) == .car(lp: "oL"))
+        let many = PushAlert(.event, home: "h", kind: PushKind.carWhich, args: ["session": "s1"], lp: "oL", cars: [], seq: 1, atMs: 1)
+        #expect(PushActions.place(for: many) == .car(lp: "oL"))
+        // A box with one charger may leave it unnamed.
+        let one = PushAlert(.event, home: "h", kind: PushKind.carWhich, args: ["session": "s1"], seq: 1, atMs: 1)
+        #expect(PushActions.place(for: one) == .car(lp: nil))
+    }
+
     @Test func onlyAVerifiedEventPicksAPlace() {
         #expect(PushActions.place(for: PushAlert(.generic, home: "h", kind: PushKind.updateAvailable)) == nil)
         #expect(PushActions.place(for: PushAlert(.unreachable, home: "h", kind: PushKind.updateAvailable)) == nil)
+        #expect(PushActions.place(for: PushAlert(.generic, home: "h", kind: PushKind.carWhich, lp: "oL")) == nil)
         #expect(PushActions.place(for: PushAlert(.event, home: "h", kind: PushKind.updateInstalled, seq: 1, atMs: 1)) == nil)
         #expect(PushActions.place(for: PushAlert(.event, home: "h", kind: PushKind.chargingConnected, seq: 1, atMs: 1)) == nil)
     }

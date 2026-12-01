@@ -164,6 +164,7 @@ enum Notifications {
         }
         switch place {
         case .version: runner.app.versionAsked = true
+        case .car(let lp): runner.app.carAsked = home.loadpointID(opaque: lp) ?? ""
         }
     }
 
@@ -198,7 +199,8 @@ final class NotificationButtons: NSObject, @MainActor UNUserNotificationCenterDe
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         // A tap on the notification, Open, or a dismissal asks the box
         // nothing. A tap may open a place: "A newer FTW is ready" opens the
-        // box's version, in the home it came from.
+        // box's version, and "Which car is plugged in?" the charger's car
+        // view, in the home it came from.
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
             Notifications.open(response)
             return
