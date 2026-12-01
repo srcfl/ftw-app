@@ -1,7 +1,7 @@
 import XCTest
 
 /// Photographs Access in the demo: Settings, the list, a request, one
-/// grant, the activity and an assistant's offer from code to
+/// grant, the activity, Get help and an assistant's offer from code to
 /// done. Skipped unless asked for:
 ///
 ///     TEST_RUNNER_FTW_ACCESS_SHOTS=1 TEST_RUNNER_FTW_LANG=sv xcodebuild test … \
@@ -56,6 +56,30 @@ final class AccessTour: XCTestCase {
         reveal(app, app.buttons["access.activity"]).tap()
         Thread.sleep(forTimeInterval: 1.5)
         shoot(app, "activity")
+        back(app)
+        Thread.sleep(forTimeInterval: 1)
+
+        // Get help.
+        reveal(app, app.buttons["access.help"]).tap()
+        let problem = app.textFields["help.problem"]
+        XCTAssertTrue(problem.waitForExistence(timeout: 5))
+        problem.tap()
+        problem.typeText(lang == "sv" ? "Batteriet slutar ladda vid 80 % sedan i tisdags." : "The battery stops charging at 80 % since Tuesday.")
+        let written = app.buttons["help.written"]
+        if written.waitForExistence(timeout: 3) { written.tap() }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "help")
+        app.buttons["help.look"].tap()
+        // Sourceful's offer, as it will be signed.
+        XCTAssertTrue(app.buttons["offer.approve"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "help-review")
+        app.buttons["offer.approve"].tap()
+        XCTAssertTrue(app.buttons["offer.done"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "help-done")
+        app.buttons["offer.done"].tap()
+        Thread.sleep(forTimeInterval: 1)
         back(app)
         Thread.sleep(forTimeInterval: 1)
 

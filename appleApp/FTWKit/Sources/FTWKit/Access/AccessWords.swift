@@ -1,6 +1,6 @@
 import Foundation
 
-/// The words of Access and the approval sheets, in English or
+/// The words of Access, Get help and the approval sheets, in English or
 /// Swedish, with the language `AppWords` uses. A scope, an op or an argument
 /// is named by what it lets someone do, never by its registry name.
 public enum AccessWords {
@@ -521,7 +521,8 @@ public enum AccessWords {
         "Access": "Åtkomst",
         "Assistants and support": "Assistenter och support",
         "Assistants": "Assistenter",
-                "Activity": "Aktivitet",
+        "Get help": "Få hjälp",
+        "Activity": "Aktivitet",
         "Waiting for you": "Väntar på dig",
         "%@ waiting": "%@ väntar",
         "No assistant can reach your home.": "Ingen assistent når ditt hem.",
@@ -685,6 +686,16 @@ public enum AccessWords {
         "The approval key on this phone stopped working when %@ changed. Replace it on your box's page with the house password.":
             "Godkännandenyckeln på telefonen slutade fungera när %@ ändrades. Byt den på boxens sida med husets lösenord.",
         "This phone can't approve on its own. Use your box's page.": "Telefonen kan inte godkänna själv. Använd boxens sida.",
+        // Get help
+        "Describe the problem": "Beskriv problemet",
+        "What happened, and when?": "Vad hände, och när?",
+        "Let Sourceful look": "Låt Sourceful titta",
+        "Your words go to Sourceful's help desk with the ticket. Your box never sees them.":
+            "Orden går till Sourcefuls helpdesk med ärendet. Boxen ser dem aldrig.",
+        "Next you see what Sourceful asks to do, and approve it with %@.":
+            "Sedan ser du vad Sourceful ber om att få göra, och godkänner med %@.",
+        "Every call names the person at Sourceful who made it. You can remove the access at any time, and it ends when the ticket closes.":
+            "Varje anrop säger vem hos Sourceful som gjorde det. Du kan ta bort åtkomsten när du vill, och den slutar när ärendet stängs.",
         // Refusals
         "Set up %@ on this phone to approve from it, or approve on your box's page.": "Ställ in %@ på telefonen för att godkänna från den, eller godkänn på boxens sida.",
         "This version of the app can't check offers from FTW Cloud yet.": "Den här versionen av appen kan inte kontrollera erbjudanden från FTW Cloud än.",

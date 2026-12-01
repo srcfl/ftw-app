@@ -66,7 +66,13 @@ struct FTWApp: App {
             demoOffers = OfferKeys(pins: [own] + extra.split(separator: ",").map(String.init))
         }
         #endif
-        model.demoAccess = (SimulatedKeyring(), demoOffers, SimulatedDesk(), SimulatedAccess.lookup)
+        var demoDesk: SupportDesk = SimulatedDesk()
+        #if DEBUG
+        // For screenshots: `-FTWDemoNoDesk YES` gives the demo a release
+        // build's desk, which opens no ticket, so Get help shows the Help path.
+        if UserDefaults.standard.bool(forKey: "FTWDemoNoDesk") { demoDesk = NoSupportDesk() }
+        #endif
+        model.demoAccess = (SimulatedKeyring(), demoOffers, demoDesk, SimulatedAccess.lookup)
         // A paired phone paints its cached home before anything else runs.
         model.launch()
         #if DEBUG
