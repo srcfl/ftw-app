@@ -197,6 +197,18 @@ struct HomeView: View {
             paths[.home] = [.version]
             tab = .home
         }
+        // A tap on "Which car is plugged in?" opens that charger's car view
+        // on Now, where the question waits, and reads the chargers again:
+        // the box asks a minute after the cable went in, and only a read of
+        // the chargers says that it asks.
+        .onChange(of: app.carAsked, initial: true) { _, asked in
+            guard let asked else { return }
+            app.carAsked = nil
+            sheet = nil
+            paths[.now] = [.car(asked.isEmpty ? nil : asked)]
+            tab = .now
+            home.loadpoints.reread()
+        }
         // Now and the car read the chargers from one model, so a screen
         // appearing asks the box once; the cars after each hello.
         .onAppear {
@@ -217,6 +229,12 @@ struct HomeView: View {
             if UserDefaults.standard.bool(forKey: "FTWOpenVersion") {
                 try? await Task.sleep(for: .seconds(1))
                 app.versionAsked = true
+            }
+            // `-FTWOpenCar garage` does what a tap on "Which car is plugged
+            // in?" does for that charger, once the home is up.
+            if let lp = UserDefaults.standard.string(forKey: "FTWOpenCar") {
+                try? await Task.sleep(for: .seconds(1))
+                app.carAsked = lp
             }
         }
         #endif

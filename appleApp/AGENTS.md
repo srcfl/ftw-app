@@ -13,8 +13,10 @@ Pause and Back to the plan. M1 needs no server and no change in Core.
 On a box that lists `der.car` (docs/cars.md in srcfl/ftw) the car is its
 own entity: the app reads `GET /api/cars`, draws the car before the
 charger, sets its level and goal with `car.soc.set` and `car.goal.set`, and
-answers "Which car?" with `session.car.set`. A box without `der.car` keeps
-the charger view.
+answers "Which car?" with `session.car.set`, from the notification's buttons
+or from the car view of the charger it names, which a tap on the
+notification opens (a tester, 1 Dec 2026: the tap opened the app with no
+way to choose). A box without `der.car` keeps the charger view.
 On an owner's phone the car view also has what a tester found only on the
 box's page (xorath, 14 Nov 2026; Fredrik agreed they belong): "Only spare
 solar" beside the goal (`car.goal.set` with `surplus_only` alone, or
