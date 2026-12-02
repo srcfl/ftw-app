@@ -222,6 +222,37 @@ class AboutTests {
     // Words
 
     /**
+     * Help goes to ftw.energy, never to an invite or a vendor's page:
+     * ftw.energy/discord redirects to the current invite, so a new invite
+     * needs no new app. Swedish opens the Swedish channel.
+     */
+    @Test
+    fun helpLinksStayOnFtwEnergy() {
+        assertEquals("https://ftw.energy/start#assistant", Origin.assistantURL(Language.EN))
+        assertEquals("https://ftw.energy/sv/start#assistant", Origin.assistantURL(Language.SV))
+        assertEquals("https://ftw.energy/discord", Origin.discordURL(Language.EN))
+        assertEquals("https://ftw.energy/sv/discord", Origin.discordURL(Language.SV))
+        AppWords.withLanguage(Language.SV) {
+            assertEquals(Origin.discordURL(Language.SV), Origin.discordURL())
+        }
+    }
+
+    /**
+     * Help says the same in both apps: each of its sentences has the
+     * iPhone's Swedish, read from appleApp's `AboutWords.swift` in place.
+     */
+    @Test
+    fun helpSaysWhatTheIPhoneSays() {
+        val swift = RepoFiles.read("appleApp/FTWKit/Sources/FTWKit/Identity/AboutWords.swift")
+        val help = listOf("Help", "Ask your AI assistant", "Ask the community on Discord", "An assistant you let in can read your box.")
+        for (english in help) {
+            val entry = Regex("""^\s*"${Regex.escape(english)}":\s*"((?:[^"\\]|\\.)*)",\s*$""", RegexOption.MULTILINE).find(swift)
+            assertNotNull(entry, "the iPhone has no \"$english\"")
+            assertEquals(entry.groupValues[1], AboutWords.sv[english], english)
+        }
+    }
+
+    /**
      * Every sentence the About screens hand to `AboutWords` has a Swedish
      * entry. Read from the source, so a new sentence cannot slip through.
      */

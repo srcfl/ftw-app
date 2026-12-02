@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import energy.ftw.app.about.HelpSection
 import energy.ftw.app.about.bundledSource
 import energy.ftw.app.about.canRemove
 import energy.ftw.app.now.HomeBar
@@ -43,7 +44,7 @@ import energy.ftw.shared.SessionPhase
 /**
  * Settings, the fourth tab: the home itself, in the system's grouped list.
  * The box's version under the home's name, and the switch for sharing
- * with FTW research (its one-time ask stands on Now); then the homes on
+ * with FTW research (its one-time ask stands on Now); help; then the homes on
  * this phone, this phone's own settings, the look and what FTW is. The twin of
  * `HomeTabView` in appleApp/FTW/UI/HomeTab.swift.
  *
@@ -59,6 +60,7 @@ internal fun HomeTabView(app: AppModel, home: HomeModels, open: (HomeRoute) -> U
         GroupedList {
             item { ThisHome(app, home, open) }
             if (home.research.rowShown) item { ResearchRow(home.research) }
+            item { HelpSection() }
             item { Homes(app) }
             item { ThisPhone(app, open) }
             item { PriceGroup(home) }

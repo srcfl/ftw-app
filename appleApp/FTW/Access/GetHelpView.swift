@@ -8,8 +8,10 @@ import SwiftUI
 /// how long. One Face ID grants it, tied to the ticket; it ends when the
 /// ticket closes, when its time runs out or when the owner removes it.
 ///
-/// There is no help desk behind the app yet. A release build says so and
-/// offers nothing to press; the simulated home has a desk of its own.
+/// There is no help desk behind the app yet. Until there is, a release
+/// build shows the Help path instead of a form it cannot send: the owner's
+/// own assistant first, then the community on Discord (Fredrik, 1 Dec
+/// 2026). The simulated home has a desk of its own.
 struct GetHelpView: View {
     let app: AppModel
     let access: AccessModel
@@ -22,6 +24,19 @@ struct GetHelpView: View {
 
     var body: some View {
         let desk = app.desk
+        if desk.isOpen {
+            deskForm(desk)
+        } else {
+            List { HelpSection(app: app, access: access) }
+                .scrollContentBackground(.hidden)
+                .background(Theme.surface)
+                .navigationTitle(AccessWords.text("Get help"))
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    /// The owner's words for the desk, and Sourceful's offer for the ticket.
+    private func deskForm(_ desk: SupportDesk) -> some View {
         List {
             Section(AccessWords.text("Describe the problem")) {
                 TextField(AccessWords.text("What happened, and when?"), text: $problem, axis: .vertical)
@@ -35,7 +50,6 @@ struct GetHelpView: View {
                     Text(AccessWords.text("Your words go to Sourceful's help desk with the ticket. Your box never sees them."))
                     Text(AccessWords.format("Next you see what Sourceful asks to do, and approve it with %@.", AccessWords.biometry))
                     Text(AccessWords.text("Every call names the person at Sourceful who made it. You can remove the access at any time, and it ends when the ticket closes."))
-                    if !desk.isOpen { Text(AccessWords.text("Sourceful can't open a ticket from the app yet.")).foregroundStyle(Theme.alarm) }
                     if let help { Text(help).foregroundStyle(Theme.alarm) }
                 }
             }
@@ -60,7 +74,7 @@ struct GetHelpView: View {
                 }
             }
             .buttonStyle(FTWButtonStyle(kind: .primary))
-            .disabled(!desk.isOpen || asking || problem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !access.available)
+            .disabled(asking || problem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !access.available)
             .padding(16)
             .background(Theme.surface)
             .accessibilityIdentifier("help.look")

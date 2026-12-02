@@ -696,7 +696,6 @@ public enum AccessWords {
             "Sedan ser du vad Sourceful ber om att få göra, och godkänner med %@.",
         "Every call names the person at Sourceful who made it. You can remove the access at any time, and it ends when the ticket closes.":
             "Varje anrop säger vem hos Sourceful som gjorde det. Du kan ta bort åtkomsten när du vill, och den slutar när ärendet stängs.",
-        "Sourceful can't open a ticket from the app yet.": "Sourceful kan inte öppna ett ärende från appen än.",
         // Refusals
         "Set up %@ on this phone to approve from it, or approve on your box's page.": "Ställ in %@ på telefonen för att godkänna från den, eller godkänn på boxens sida.",
         "This version of the app can't check offers from FTW Cloud yet.": "Den här versionen av appen kan inte kontrollera erbjudanden från FTW Cloud än.",

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Home, the fourth tab: the home itself, in the system's own list. Its
 /// cars, its assistants, the watch, its notifications and research sharing
-/// (asked once over Now); then the homes on this
+/// (asked once over Now); help; then the homes on this
 /// phone, this phone's own settings, and what FTW is. What the title's
 /// menu and the settings sheet held before the tabs, in one place a
 /// newcomer finds.
@@ -30,6 +30,7 @@ struct HomeTabView: View {
             if home.research.rowShown {
                 ResearchRow(research: home.research)
             }
+            HelpSection(app: app, access: home.access)
             homes
             phone
             price

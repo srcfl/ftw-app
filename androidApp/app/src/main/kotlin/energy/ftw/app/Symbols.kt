@@ -71,6 +71,8 @@ internal enum class Symbol(val sfName: String) {
     BELL("bell"),
     BELL_SLASH("bell.slash"),
     XMARK("xmark"),
+    SPARKLES("sparkles"),
+    BUBBLES("bubble.left.and.bubble.right"),
     ;
 
     val vector: ImageVector get() = built.getOrPut(this) { build(this) }
@@ -147,6 +149,19 @@ internal enum class Symbol(val sfName: String) {
             BELL -> vector(stroke = listOf(BELL_PATH, "M10,20.5a2,2 0 0 0 4,0"))
             BELL_SLASH -> vector(stroke = listOf(BELL_PATH, "M10,20.5a2,2 0 0 0 4,0", "M4,3.5l16,17"))
             XMARK -> vector(stroke = listOf("M6.5,6.5l11,11M17.5,6.5l-11,11"), width = 2f)
+            SPARKLES -> vector(
+                stroke = listOf(
+                    "M10,5.5c0.6,3.6 1.9,4.9 5.5,5.5c-3.6,0.6 -4.9,1.9 -5.5,5.5c-0.6,-3.6 -1.9,-4.9 -5.5,-5.5c3.6,-0.6 4.9,-1.9 5.5,-5.5Z",
+                    "M17.5,2.5c0.3,1.6 0.9,2.2 2.5,2.5c-1.6,0.3 -2.2,0.9 -2.5,2.5c-0.3,-1.6 -0.9,-2.2 -2.5,-2.5c1.6,-0.3 2.2,-0.9 2.5,-2.5Z",
+                    "M17.5,16c0.25,1.3 0.7,1.75 2,2c-1.3,0.25 -1.75,0.7 -2,2c-0.25,-1.3 -0.7,-1.75 -2,-2c1.3,-0.25 1.75,-0.7 2,-2Z",
+                ),
+            )
+            BUBBLES -> vector(
+                stroke = listOf(
+                    "M9,9V5.5a2,2 0 0 1 2,-2h8a2,2 0 0 1 2,2v5a2,2 0 0 1 -2,2h-0.5V15l-3,-2.5H15",
+                    "M5,9h8a2,2 0 0 1 2,2v5a2,2 0 0 1 -2,2H8.5l-3,2.5V18H5a2,2 0 0 1 -2,-2v-5a2,2 0 0 1 2,-2Z",
+                ),
+            )
             SHARE -> vector(stroke = listOf("M8,9H6.5a1.5,1.5 0 0 0 -1.5,1.5v9a1.5,1.5 0 0 0 1.5,1.5h11a1.5,1.5 0 0 0 1.5,-1.5v-9A1.5,1.5 0 0 0 17.5,9H16", "M12,15V3", "M8.3,6.7L12,3l3.7,3.7"))
         }
 

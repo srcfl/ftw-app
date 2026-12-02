@@ -86,6 +86,7 @@ internal fun AboutView(app: AppModel, open: (HomeRoute) -> Unit) {
                 rows = listOf { LinkRow(AboutWords.text("Earlier open-source versions"), Origin.SOURCE_ARCHIVE_URL, symbol = Symbol.ARCHIVE) },
             )
         }
+        item { HelpSection() }
         item {
             Group(
                 header = AboutWords.text("Privacy and support"),
