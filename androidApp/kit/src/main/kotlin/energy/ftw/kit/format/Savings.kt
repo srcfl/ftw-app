@@ -68,6 +68,11 @@ public object Savings {
         /** Whether the box had any price for it. Without one, no money is shown. */
         val priced: Boolean,
         val savedMinor: Double,
+        /**
+         * The bill over the time the saving compares, the box's
+         * `compared_actual_cost_ore` (srcfl/ftw#2144). An older box sends
+         * only the whole bill.
+         */
         val actualMinor: Double,
         val baselineMinor: Double,
         /** What buying cost and what selling paid. The box gives these per day, not in its totals. */
@@ -75,8 +80,10 @@ public object Savings {
         val soldMinor: Double?,
         val importWh: Double,
         val exportWh: Double,
-        /** The share of the time the box had a price for, 0 to 1. */
+        /** The share of the time the box knew the home's use and had a price for, 0 to 1: the time the saving compares. */
         val pricedCoverage: Double,
+        /** The share of the time the box knew the home's use, 0 to 1. Null from a box that does not say, which counts as the whole time. */
+        val historyCoverage: Double? = null,
     ) {
         public val partial: Boolean get() = priced && pricedCoverage < WHOLE_COVERAGE
 
@@ -92,6 +99,7 @@ public object Savings {
                 put("importWh", importWh)
                 put("exportWh", exportWh)
                 put("pricedCoverage", pricedCoverage)
+                historyCoverage?.let { put("historyCoverage", it) }
             }
 
         internal companion object {
@@ -108,6 +116,7 @@ public object Savings {
                     importWh = m.double("importWh"),
                     exportWh = m.double("exportWh"),
                     pricedCoverage = m.double("pricedCoverage"),
+                    historyCoverage = m.optDouble("historyCoverage"),
                 )
             }
         }
@@ -157,13 +166,14 @@ public object Savings {
             day = day,
             priced = priced,
             savedMinor = n("saved_ore"),
-            actualMinor = n("actual_cost_ore"),
+            actualMinor = maybe("compared_actual_cost_ore") ?: n("actual_cost_ore"),
             baselineMinor = n("baseline_cost_ore"),
             boughtMinor = maybe("import_cost_ore"),
             soldMinor = maybe("export_revenue_ore"),
             importWh = max(0.0, n("import_wh")),
             exportWh = max(0.0, n("export_wh")),
             pricedCoverage = min(1.0, max(0.0, n("priced_coverage_pct"))),
+            historyCoverage = maybe("history_coverage_pct")?.let { min(1.0, max(0.0, it)) },
         )
     }
 
@@ -298,7 +308,7 @@ public data class SavingsGlance(
             val bought = f.boughtMinor
             val sold = f.soldMinor
             if (f.partial) {
-                lines.add(AppWords.format("The box had prices for %@ of the time.", AppWords.percent(f.pricedCoverage * 100)))
+                lines.add(partialLine(f))
             } else if (bought != null && sold != null) {
                 lines.add(AppWords.format("Bought for %@, sold for %@", money.text(bought), money.text(sold)))
             } else {
@@ -308,6 +318,24 @@ public data class SavingsGlance(
                 money.figure(f.savedMinor), money.unit, word,
                 kicker = if (f.partial) AppWords.text("PARTIAL") else null, known = true, lines = lines,
             )
+        }
+
+        /**
+         * Why a partial span is partial (srcfl/ftw#2144): the box did not know
+         * the home's use (a device that reported no power, or no record), it
+         * had no prices, or both. About 1 % of a day goes unpriced where an
+         * interval straddles a price slot, so a price gap must reach 5 % to be
+         * named.
+         */
+        internal fun partialLine(f: Savings.Figures): String {
+            val known = f.historyCoverage ?: 1.0
+            val home = known < Savings.WHOLE_COVERAGE
+            val prices = !home || known - f.pricedCoverage >= 1 - Savings.WHOLE_COVERAGE
+            if (home && prices) {
+                return AppWords.format("Home use and prices known %@ of the time.", AppWords.percent(f.pricedCoverage * 100))
+            }
+            if (home) return AppWords.format("The box knew home use for %@ of the time.", AppWords.percent(known * 100))
+            return AppWords.format("The box had prices for %@ of the time.", AppWords.percent(f.pricedCoverage * 100))
         }
 
         /** "today so far" for today, "yesterday", else "Tue 14 Oct". */
