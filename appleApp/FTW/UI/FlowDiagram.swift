@@ -18,6 +18,11 @@ import SwiftUI
 /// power coming into it and out for power leaving it. Only a reading the
 /// box confirmed live glows or moves: a cached or quiet arc is a faint
 /// still arc, and a node at rest shows only its quarter's track.
+///
+/// HannesB's design (Fredrik, 5 Dec 2026) gives the ring a heavier stroke
+/// and the home a disc of its own, and the car's corner its name, its
+/// level as a 10-cell meter and a chevron to its view. Every label of a
+/// row starts on the same line, the car's meter under its word.
 struct FlowDiagram: View {
     let readings: [NodeReading]
     /// When the newest reading from the box came, in ms by the phone clock.
@@ -25,17 +30,21 @@ struct FlowDiagram: View {
     let zoom: Namespace.ID
     /// Charge now, Pause and Back to the plan, held on the car.
     var car: CarActions?
+    /// The car's own name, on a box that keeps cars; else the car is "Car".
+    var carName: String?
 
     /// The labels' sizes, as `NodeLabel` scales them, for the room they take.
     @ScaledMetric(relativeTo: .subheadline) private var nameSize: CGFloat = 15
     @ScaledMetric(relativeTo: .title) private var figureSize: CGFloat = 30
-    @ScaledMetric(relativeTo: .footnote) private var wordSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .footnote) private var wordSize: CGFloat = 13
 
     var body: some View {
         GeometryReader { geo in
             let nodes = readings.map(\.node)
             let width = Self.nodeWidth(geo.size.width)
-            let label = RingGeometry.labelHeight(name: nameSize, figure: figureSize, word: wordSize)
+            // A car's corner carries its meter under the word: every label
+            // keeps that room, so the rows line up.
+            let label = RingGeometry.labelHeight(name: nameSize, figure: figureSize, word: wordSize) + (nodes.contains(.car) ? NodeLabel.meterRow : 0)
             let axis = nodes.contains { [.top, .bottom].contains(FlowPlan.spot($0, among: nodes)) }
             let ring = RingGeometry(size: geo.size, label: label, labelWidth: width, axis: axis)
             ZStack {
@@ -48,9 +57,14 @@ struct FlowDiagram: View {
                         let spot = FlowPlan.spot(r.node, among: nodes)
                         // The node's place is a fixed frame, so nothing moves
                         // when a word or a figure changes width; the whole
-                        // frame takes the finger.
-                        door(r) { NodeLabel(reading: r, spot: spot, scale: ring.labelScale).equatable().frame(width: width, alignment: spot.textAlignment) }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: spot.alignment)
+                        // frame takes the finger. Each starts at its frame's
+                        // top, so a row's names share a line.
+                        door(r) {
+                            NodeLabel(reading: r, spot: spot, scale: ring.labelScale, title: r.node == .car ? carName : nil)
+                                .equatable()
+                                .frame(width: width, height: label * ring.labelScale, alignment: Alignment(horizontal: spot.horizontal, vertical: .top))
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: spot.alignment)
                     }
                 }
                 .frame(width: geo.size.width, height: ring.box)
@@ -412,28 +426,33 @@ struct NodeLabel: View, Equatable {
     let spot: FlowPlan.Spot
     /// Of the label's size, where the room is short (`RingGeometry`).
     var scale: CGFloat = 1
+    /// The car's own name, in place of "Car".
+    var title: String?
+    /// The car's meter row under its word: 5 pt of air and the cells.
+    static let meterRow: CGFloat = 5 + CarMeter.height + 1
     /// The name stops at a large size; the figure grows on.
     @ScaledMetric(relativeTo: .subheadline) private var scaledName: CGFloat = 15
     private var name: CGFloat { min(scaledName, 18) * scale }
     @ScaledMetric(relativeTo: .title) private var scaledFigure: CGFloat = 30
     @ScaledMetric(relativeTo: .subheadline) private var scaledUnit: CGFloat = 15
-    @ScaledMetric(relativeTo: .footnote) private var scaledWord: CGFloat = 14
+    @ScaledMetric(relativeTo: .footnote) private var scaledWord: CGFloat = 13
     private var figure: CGFloat { scaledFigure * scale }
     private var unit: CGFloat { scaledUnit * scale }
     private var word: CGFloat { scaledWord * scale }
     @Environment(\.lockedOn) private var lockedOn
 
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.reading == b.reading && a.spot == b.spot && a.scale == b.scale }
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.reading == b.reading && a.spot == b.spot && a.scale == b.scale && a.title == b.title }
 
     var body: some View {
         let live = reading.freshness.live
         let hue = NodeLook.hue(reading)
-        VStack(alignment: spot.horizontal, spacing: 1) {
+        let car = reading.node == .car
+        VStack(alignment: spot.horizontal, spacing: 2 * scale) {
             // The symbol on the outer side: before the name on the left,
             // after it on the right.
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 if !spot.trailing { symbol }
-                Text(reading.node.title)
+                Text(title ?? reading.node.title)
                     .font(.system(size: name, weight: .semibold))
                     .minimumScaleFactor(0.75)
                 if spot.trailing { symbol }
@@ -442,12 +461,23 @@ struct NodeLabel: View, Equatable {
             .lineLimit(1)
             NodeValue(watts: reading.watts, size: figure, unit: unit)
                 .foregroundStyle(reading.watts == nil || !live ? Theme.ink2 : Theme.ink)
-            Text(NodeLook.doing(reading))
+            // The car's level is its meter's; the word says what it does.
+            Text(car ? NodeLook.word(reading) : NodeLook.doing(reading))
                 .font(.system(size: word))
                 .foregroundStyle(live ? Theme.ink2 : Theme.ink3)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+            if car {
+                HStack(spacing: 6) {
+                    CarMeter(pct: reading.levelPct, assumed: reading.levelAssumed, live: live,
+                             charging: live && reading.flowing && !reading.towardHome, scale: scale)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9 * scale, weight: .bold))
+                        .foregroundStyle(Theme.ink3)
+                }
+                .padding(.top, 5 * scale - 2 * scale)
+            }
         }
         .overlay { LockOnBrackets(on: lockedOn) }
         .accessibilityElement(children: .ignore)
@@ -465,19 +495,20 @@ extension NodeLabel {
     }
 }
 
-/// The home in the middle of the ring, everything it uses right now: its
-/// symbol, the figure, its unit and its name, inside a thin circle of ink.
-/// The type grows with the text up to what the circle holds, and a small
-/// circle leaves the symbol out, so the figure is never cut.
+/// The home in the middle of the ring, everything it uses right now: the
+/// figure and its unit on one line, its name under them, on a disc of the
+/// ground with a hairline round it (HannesB's design, Fredrik 5 Dec 2026).
+/// The type grows with the text up to what the disc holds, so the figure
+/// is never cut.
 struct HubLabel: View, Equatable {
     let reading: NodeReading
     let diameter: CGFloat
-    @ScaledMetric(relativeTo: .largeTitle) private var scaledFigure: CGFloat = 44
-    @ScaledMetric(relativeTo: .caption) private var scaledWord: CGFloat = 13
-    private var figure: CGFloat { min(scaledFigure, diameter * 0.38) }
+    @ScaledMetric(relativeTo: .largeTitle) private var scaledFigure: CGFloat = 40
+    @ScaledMetric(relativeTo: .subheadline) private var scaledUnit: CGFloat = 15
+    @ScaledMetric(relativeTo: .caption) private var scaledWord: CGFloat = 12
+    private var figure: CGFloat { min(scaledFigure, diameter * 0.36) }
+    private var unit: CGFloat { min(scaledUnit, diameter * 0.15) }
     private var word: CGFloat { min(scaledWord, diameter * 0.12) }
-    /// Room for the symbol over the figure.
-    private var symbol: Bool { diameter >= 110 }
     @Environment(\.lockedOn) private var lockedOn
     /// The figure on screen, held on a rounding edge.
     @State private var held: Double?
@@ -488,34 +519,33 @@ struct HubLabel: View, Equatable {
         let live = reading.freshness.live
         let shown = reading.watts.map { Flow.quantised($0, holding: held) }
         let parts = shown.map(PowerFormat.parts)
-        VStack(spacing: 0) {
-            if symbol {
-                Image(systemName: "house.fill")
-                    .font(.system(size: word + 3, weight: .semibold))
+        VStack(spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(parts.map { AppWords.decimal($0.text) } ?? "—")
+                    .font(Theme.figure(figure, weight: .bold))
+                    .tracking(-0.02 * figure)
+                    .foregroundStyle(reading.watts == nil || !live ? Theme.ink2 : Theme.ink)
+                    .contentTransition(.numericText(value: shown ?? 0))
+                    .animation(Theme.spring, value: shown)
+                    .onChange(of: shown, initial: true) { _, now in held = now }
+                Text(parts?.unit ?? "W")
+                    .font(.system(size: unit, weight: .medium))
                     .foregroundStyle(Theme.ink2)
-                    .padding(.bottom, 2)
             }
-            Text(parts.map { AppWords.decimal($0.text) } ?? "—")
-                .font(Theme.figure(figure))
-                .tracking(-1)
-                .foregroundStyle(reading.watts == nil || !live ? Theme.ink2 : Theme.ink)
-                .contentTransition(.numericText(value: shown ?? 0))
-                .animation(Theme.spring, value: shown)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .onChange(of: shown, initial: true) { _, now in held = now }
-            Text(parts?.unit ?? "W")
-                .font(.system(size: word, weight: .medium))
-                .foregroundStyle(Theme.ink2)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             Text(EnergyNode.home.title)
                 .font(.system(size: word))
-                .foregroundStyle(Theme.ink2)
+                .foregroundStyle(Theme.ink3)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
         .padding(.horizontal, 10)
         .frame(width: diameter, height: diameter)
-        .background(Circle().strokeBorder(Theme.ink.opacity(0.16), lineWidth: 1))
+        .background {
+            Circle().fill(Theme.ground)
+                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
+        }
         .overlay { LockOnBrackets(on: lockedOn) }
         .contentShape(Circle())
         .accessibilityElement(children: .ignore)
@@ -580,11 +610,18 @@ enum NodeLook {
         }
     }
 
+    /// "Charging", the node's word with a capital, as the car's corner
+    /// writes it over its meter. A space when there is nothing yet.
+    static func word(_ r: NodeReading) -> String {
+        let word = r.word.prefix(1).uppercased() + r.word.dropFirst()
+        return word.isEmpty ? " " : word
+    }
+
     /// What a node does, as Now writes it under its figure: the word with a
     /// capital, and the battery's or the car's level after it, "Charging ·
-    /// 68 %", or "≈ 20 %" for a car level FTW assumes, as the car row and
-    /// the car view write it. A space when there is nothing yet, so the row
-    /// keeps its height.
+    /// 68 %", or "≈ 20 %" for a car level FTW assumes, as the car view
+    /// writes it. A space when there is nothing yet, so the row keeps its
+    /// height.
     static func doing(_ r: NodeReading) -> String {
         let word = r.word.prefix(1).uppercased() + r.word.dropFirst()
         guard let level = r.levelPct else { return word.isEmpty ? " " : word }

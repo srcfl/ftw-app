@@ -4,18 +4,16 @@ import Testing
 @testable import FTWKit
 import FTWShared
 
-/// The plan's strip on Now, at one height and in one place, from the page
-/// and the home's shape alone.
+/// Now's plan block, at one height and in one place, from the page and
+/// the home's shape alone.
 @Suite struct StripPlaceTests {
-    /// The strip at its least on both phones below, at the default text
-    /// size, as the simulator measured it: 457 px at 3x.
-    static let strip: CGFloat = 457.0 / 3
-    /// Now's car row at the default text size.
-    static let car: CGFloat = 48
+    /// The price card and the pass card at their least on the phone below,
+    /// at the default text size, as the simulator measured them (294.3 pt).
+    static let block: CGFloat = 294
 
     /// Now's own arithmetic: the plan block holds the column's foot at its
-    /// least plus what `NowLayout` grows the price row by, and the flow is
-    /// `NowLayout`'s. With no car the strip is the whole block.
+    /// least plus what `NowLayout` grows the price chart by, and the flow is
+    /// `NowLayout`'s.
     @Test func nowsPlanHoldsTheFoot() {
         let axis = FlowPlan.least([.solar, .battery, .home, .grid])
         for column in stride(from: CGFloat(150), through: 1_100, by: 13) {
@@ -24,29 +22,22 @@ import FTWShared
                     let p = StripPlace(column: column, plan: plan, least: least)
                     let l = NowLayout(room: column - plan, least: least)
                     #expect(p.now == l)
-                    #expect(p.price == l.price)
+                    #expect(p.grow == l.grow)
                     #expect(abs(p.planTop + p.planHeight - column) < 0.001, "\(column) \(plan)")
                     #expect(abs(p.planHeight - (plan + l.grow)) < 0.001)
-                    #expect(p.top == p.planTop && p.height == p.planHeight)
                 }
             }
         }
     }
 
-    /// The two phones the change was checked on, with the demo's home (four
-    /// corners and a car) at the default text size: the columns run from the
-    /// bar at 116 pt and 101 pt to 16 pt over the tab bar, and the
-    /// simulator drew the strip where these say on both tabs.
-    @Test func theTwoPhones() {
-        let over = Self.car + StripPlace.carGap
-        let pro = StripPlace(column: 659, plan: Self.strip + over, carRow: over)
-        #expect(abs(pro.top + 116 - 536.907) < 0.001)
-        #expect(abs(pro.height - 238.093) < 0.001)
-        #expect(abs(pro.price - 105.76) < 0.001)
-        let e = StripPlace(column: 644, plan: Self.strip + over, carRow: over)
-        #expect(abs(e.top + 101 - 510.507) < 0.001)
-        #expect(abs(e.height - 234.493) < 0.001)
-        #expect(abs(e.price - 102.16) < 0.001)
+    /// The drawing's phone, an iPhone 17 Pro with the demo's home at the
+    /// default text size: its column runs 659 pt, from the bar to 16 pt
+    /// over the tab bar, as the simulator measured it, and the ring stands about as tall as HannesB drew
+    /// it, 290 pt, over a chart about 70 pt tall.
+    @Test func theDrawingsPhone() {
+        let pro = StripPlace(column: 659, plan: Self.block)
+        #expect(abs(pro.now.flow - 290) < 15, "\(pro.now.flow)")
+        #expect(pro.grow > 10 && pro.grow < 40, "\(pro.grow)")
     }
 
     /// A window wider than high stands Now's flow and plan side by side.
@@ -57,7 +48,7 @@ import FTWShared
     }
 
     /// Now draws the bare shape before the box has ever answered, so it
-    /// opens with a car's row, then the stream's nodes.
+    /// opens with the car's corner, then the stream's nodes.
     @MainActor
     @Test func nowDrawsTheShapeThenTheStream() async throws {
         let site = SiteModel(siteId: "s1", build: "test", ua: "test", scheduler: ManualScheduler(nowMs: CarTextTests.t), files: nil)

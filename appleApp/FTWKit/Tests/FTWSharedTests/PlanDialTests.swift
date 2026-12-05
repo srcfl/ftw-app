@@ -432,6 +432,92 @@ import Testing
         #expect(dial(at: at(14, 7, 10)).sunPeak == nil)
     }
 
+    /// The heat the box writes, from noon on Wednesday: 1.2 kW from 18 to
+    /// 19, 600 W from 20:00 to 20:15, nothing else. A shadow zone draws
+    /// twice as much all day, which the box only watches.
+    func heated(written: Bool = true, planned: Bool = true) -> PlanEntry {
+        var plan = watch.plan()
+        let start = at(14, 12), quarter = PlanDial.quarterMs
+        let wh = (0..<48).map { i -> Double in
+            let t = start + Double(i) * quarter
+            if t >= at(14, 18) && t < at(14, 19) { return 300 }
+            return t == at(14, 20) ? 150 : 0
+        }
+        plan.heat = [
+            .init(id: "floor", write: written, startMs: start, slotMs: quarter, elecWh: planned ? wh : []),
+            .init(id: "hall", write: false, startMs: start, slotMs: quarter, elecWh: Array(repeating: 600, count: 48)),
+        ]
+        return plan
+    }
+
+    /// A heat ring for the zones the box writes, never for shadow ones
+    /// (srcfl/ftw#2184): mean power is the slot's energy over its length.
+    @Test func theHeatRingIsTheHeatTheBoxWrites() throws {
+        let d = PlanDial(plan: heated(), prices: watch.prices(), nowMs: at(14, 12, 7))
+        let six = try #require(d.grid.index(atMs: at(14, 18))), eight = try #require(d.grid.index(atMs: at(14, 20)))
+        #expect(d.hasHeat)
+        #expect(d.quarters[six].heatW == 1_200 && d.quarters[eight].heatW == 600)
+        #expect(d.quarters[0].heatW == 0 && d.reach(.heat, 0) == nil)
+        #expect(d.heatFullW(six) == 1_200 && d.reach(.heat, six) == 1 && d.reach(.heat, eight) == 0.5)
+        // Each turn reads against its own most: the next twelve hours run
+        // no heat, so their strength stands on the least.
+        let wound = PlanDial(plan: heated(), prices: watch.prices(), nowMs: at(14, 12, 7), untilMs: at(15, 12))
+        #expect(wound.heatFullW(six) == 1_200 && wound.heatFullW(PlanDial.count) == 1_000)
+        #expect(d.runs(.heat).map { [$0.first, $0.count] } == [[six, 4], [eight, 1]])
+        #expect(d.what(six).contains("heat 1.2 kW"))
+
+        // Shadow heat alone is no ring at all.
+        let shadow = PlanDial(plan: heated(written: false), prices: watch.prices(), nowMs: at(14, 12, 7))
+        #expect(!shadow.hasHeat && shadow.runs(.heat).isEmpty && shadow.quarters.allSatisfy { $0.heatW == nil })
+        // A zone the box writes but could not plan keeps its ring, empty,
+        // and the middle says there is no plan.
+        let unplanned = PlanDial(plan: heated(planned: false), prices: watch.prices(), nowMs: at(14, 12, 7))
+        #expect(unplanned.hasHeat && unplanned.runs(.heat).isEmpty)
+        #expect(unplanned.lines(nil, rings: [.heat])[2] == .init(label: "HEAT", text: "NO PLAN", tint: .faint))
+        // A plan from a box without heat has no ring to switch on.
+        #expect(!dial().hasHeat)
+    }
+
+    /// The car's ring stands as strong as its windows' power: their energy
+    /// over their length, 20 kWh over 3 h 45 min.
+    @Test func theCarRingIsItsWindowsPower() throws {
+        let d = dial(at: at(14, 22, 7))
+        let one = try #require(d.grid.index(atMs: at(15, 1)))
+        #expect(abs(d.quarters[one].carW! - 20_000 / 3.75) < 1e-6)
+        #expect(d.reach(.car, one) == 1 && d.reach(.car, 0) == nil)
+        #expect(d.runs(.car).map(\.first) == [one])
+        // A window without energy still stands, whole.
+        var plan = watch.plan()
+        plan.charges[0].energyWh = nil
+        let bare = PlanDial(plan: plan, prices: watch.prices(), nowMs: at(14, 22, 7))
+        #expect(bare.quarters[one].carW == nil && bare.reach(.car, one) == 1)
+    }
+
+    /// With rings on, the middle gives each its line: its power now or
+    /// from when, and under a finger its power then; the sun keeps its
+    /// line once the car has its own (HannesB's design, Fredrik 5 Dec 2026).
+    @Test func eachRingHasALineInTheMiddle() throws {
+        let d = PlanDial(plan: heated(), prices: watch.prices(), nowMs: at(14, 22, 7))
+        #expect(d.lines(nil, rings: []) == d.rest)
+        #expect(d.lines(nil, rings: [.car, .heat]) == d.rest + [
+            .init(label: "CAR", text: "FROM 01:00", tint: .car),
+            .init(label: "HEAT", text: "–", tint: .faint),
+        ])
+        let one = try #require(d.grid.index(atMs: at(15, 1)))
+        #expect(d.lines(one, rings: []) == d.under[one])
+        #expect(d.lines(one, rings: [.car]) == [d.under[one][0], .init(label: "SUN", text: "–", tint: .faint), .init(label: "CAR", text: "5.3 KW", tint: .car)])
+        #expect(d.lines(one, rings: [.heat]) == d.under[one] + [.init(label: "HEAT", text: "–", tint: .faint)])
+
+        let noon = PlanDial(plan: heated(), prices: watch.prices(), nowMs: at(14, 12, 7))
+        #expect(noon.lines(nil, rings: [.heat])[2] == .init(label: "HEAT", text: "FROM 18:00", tint: .ink))
+        let six = try #require(noon.grid.index(atMs: at(14, 18)))
+        #expect(noon.lines(six, rings: [.heat])[2] == .init(label: "HEAT", text: "1.2 KW", tint: .ink))
+        let warm = PlanDial(plan: heated(), prices: watch.prices(), nowMs: at(14, 18, 7))
+        #expect(warm.lines(nil, rings: [.heat])[2] == .init(label: "HEAT", text: "1.2 KW", tint: .ink))
+        #expect(PlanDial.Ring.shown(car: true, heat: true) == [.car, .heat])
+        #expect(PlanDial.Ring.shown(car: false, heat: true) == [.heat])
+    }
+
     /// Every word has Swedish, with as many blanks as the English.
     @Test func everyWordHasSwedish() throws {
         let url = try #require(Words.bundle.url(forResource: "Dial", withExtension: "strings", subdirectory: nil, localization: "sv"))

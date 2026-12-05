@@ -57,7 +57,6 @@ internal enum class Symbol(val sfName: String) {
     MINUS("minus"),
     CHEVRON_DOWN("chevron.down"),
     ENLARGE("arrow.up.left.and.arrow.down.right"),
-    TAG_FILL("tag.fill"),
     CAR_SIDE("car.side"),
     WARNING_FILL("exclamationmark.triangle.fill"),
     CHECK_CIRCLE("checkmark.circle"),
@@ -135,7 +134,6 @@ internal enum class Symbol(val sfName: String) {
             MINUS -> vector(stroke = listOf("M5,12h14"), width = 2f)
             CHEVRON_DOWN -> vector(stroke = listOf("M6,9.5l6,6l6,-6"), width = 2f)
             ENLARGE -> vector(stroke = listOf("M4,10V4h6", "M4,4l6.5,6.5", "M20,14v6h-6", "M20,20l-6.5,-6.5"), width = 2f)
-            TAG_FILL -> vector(fill = listOf("M3,4.5V11l9.5,9.5a1.5,1.5 0 0 0 2.1,0l5.9,-5.9a1.5,1.5 0 0 0 0,-2.1L11,3H4.5A1.5,1.5 0 0 0 3,4.5ZM7.5,6a1.5,1.5 0 1 1 0,3a1.5,1.5 0 0 1 0,-3Z"))
             CAR_SIDE -> vector(stroke = listOf("M3,15.5v-3.2l2.3,-4.3a2,2 0 0 1 1.8,-1h7.6a2,2 0 0 1 1.6,0.8L19.5,11.5l1.5,0.6v3.4", "M3,15.5h1.6M9.4,15.5h5.2M19.4,15.5H21", circle(7.0, 15.8, 2.2), circle(17.0, 15.8, 2.2)))
             WARNING_FILL -> vector(fill = listOf("M10.3,4.1a2,2 0 0 1 3.4,0l7.4,12.8a2,2 0 0 1 -1.7,3H4.6a2,2 0 0 1 -1.7,-3Z M11,9h2v5.5h-2Z M12,15.9a1.2,1.2 0 1 0 0.01,0Z"))
             CHECK_CIRCLE -> vector(stroke = listOf(RING, "M8,12.3l2.7,2.7L16.2,9.5"))

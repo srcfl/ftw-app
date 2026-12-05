@@ -35,6 +35,9 @@ public enum Savings {
         /// shown.
         public var priced: Bool
         public var savedMinor: Double
+        /// The bill over the time the saving compares, the box's
+        /// `compared_actual_cost_ore` (srcfl/ftw#2144). An older box sends
+        /// only the whole bill.
         public var actualMinor: Double
         public var baselineMinor: Double
         /// What buying cost and what selling paid. The box gives these per
@@ -43,10 +46,14 @@ public enum Savings {
         public var soldMinor: Double?
         public var importWh: Double
         public var exportWh: Double
-        /// The share of the time the box had a price for, 0 to 1.
+        /// The share of the time the box knew the home's use and had a
+        /// price for, 0 to 1: the time the saving compares.
         public var pricedCoverage: Double
         /// Today's row while the day runs, on a box that forecasts it.
         public var forecast: Forecast? = nil
+        /// The share of the time the box knew the home's use, 0 to 1. Nil
+        /// from a box that does not say, which counts as the whole time.
+        public var historyCoverage: Double? = nil
 
         public var partial: Bool { priced && pricedCoverage < Savings.wholeCoverage }
 
@@ -59,9 +66,11 @@ public enum Savings {
             }
             let w = weights.reduce(0, +)
             let coverage = w > 0 ? zip(list, weights).reduce(0) { $0 + $1.0.pricedCoverage * $1.1 } / w : 0
+            let known = list.allSatisfy { $0.historyCoverage == nil } || w <= 0
+                ? nil : zip(list, weights).reduce(0) { $0 + ($1.0.historyCoverage ?? 1) * $1.1 } / w
             return Figures(day: "", priced: list.contains(where: \.priced), savedMinor: sum(\.savedMinor), actualMinor: sum(\.actualMinor),
                            baselineMinor: sum(\.baselineMinor), boughtMinor: maybe(\.boughtMinor), soldMinor: maybe(\.soldMinor),
-                           importWh: sum(\.importWh), exportWh: sum(\.exportWh), pricedCoverage: coverage)
+                           importWh: sum(\.importWh), exportWh: sum(\.exportWh), pricedCoverage: coverage, historyCoverage: known)
         }
     }
 
@@ -131,14 +140,15 @@ public enum Savings {
             day: day,
             priced: priced,
             savedMinor: n("saved_ore"),
-            actualMinor: n("actual_cost_ore"),
+            actualMinor: maybe("compared_actual_cost_ore") ?? n("actual_cost_ore"),
             baselineMinor: n("baseline_cost_ore"),
             boughtMinor: maybe("import_cost_ore"),
             soldMinor: maybe("export_revenue_ore"),
             importWh: max(0, n("import_wh")),
             exportWh: max(0, n("export_wh")),
             pricedCoverage: min(1, max(0, n("priced_coverage_pct"))),
-            forecast: day.isEmpty ? nil : Forecast.parse(row["forecast"])
+            forecast: day.isEmpty ? nil : Forecast.parse(row["forecast"]),
+            historyCoverage: maybe("history_coverage_pct").map { min(1, max(0, $0)) }
         )
     }
 
@@ -277,7 +287,7 @@ public struct SavingsGlance: Equatable, Sendable {
             : AppWords.format("Cost %@", money.text(f.actualMinor))
         var lines = [cost + " · " + AppWords.format("with no solar or battery %@", money.text(f.baselineMinor))]
         if f.partial {
-            lines.append(AppWords.format("The box had prices for %@ of the time.", AppWords.percent(f.pricedCoverage * 100)))
+            lines.append(partialLine(f))
         } else if let bought = f.boughtMinor, let sold = f.soldMinor {
             lines.append(AppWords.format("Bought for %@, sold for %@", money.text(bought), money.text(sold)))
         } else {
@@ -285,6 +295,22 @@ public struct SavingsGlance: Equatable, Sendable {
         }
         return Reading(figure: money.figure(f.savedMinor), unit: money.unit, word: word,
                        kicker: f.partial ? AppWords.text("PARTIAL") : nil, known: true, lines: lines)
+    }
+
+    /// Why a partial span is partial (srcfl/ftw#2144): the box did not know
+    /// the home's use (a device that reported no power, or no record), it
+    /// had no prices, or both. About 1 % of a day goes unpriced where an
+    /// interval straddles a price slot, so a price gap must reach 5 % to be
+    /// named.
+    static func partialLine(_ f: Savings.Figures) -> String {
+        let known = f.historyCoverage ?? 1
+        let home = known < Savings.wholeCoverage
+        let prices = !home || known - f.pricedCoverage >= 1 - Savings.wholeCoverage
+        if home && prices {
+            return AppWords.format("Home use and prices known %@ of the time.", AppWords.percent(f.pricedCoverage * 100))
+        }
+        if home { return AppWords.format("The box knew home use for %@ of the time.", AppWords.percent(known * 100)) }
+        return AppWords.format("The box had prices for %@ of the time.", AppWords.percent(f.pricedCoverage * 100))
     }
 
     /// A day or a span, in words for the hero.
