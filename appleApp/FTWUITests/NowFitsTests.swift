@@ -387,18 +387,18 @@ final class NowFitsTests: XCTestCase {
         XCTAssertFalse(app.segmentedControls["node.period"].exists)
         // The mode is changed in Plan alone.
         XCTAssertFalse(app.buttons["node.mode.change"].exists)
-        // The node's view fits too: its footer is where it stands.
-        let footer = app.staticTexts["node.footer"]
-        XCTAssertTrue(footer.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.windows.firstMatch.frame.contains(footer.frame))
+        // Today and History at the top; the page scrolls to its footer
+        // (HannesB's design, Fredrik 5 Dec 2026).
+        XCTAssertTrue(app.descendants(matching: .any)["node.side"].firstMatch.isHittable)
+        XCTAssertTrue(app.staticTexts["node.footer"].waitForExistence(timeout: 5))
     }
 
-    /// Every node's view is one page at the standard size and the largest:
-    /// the chart takes the room, the picker and the footer sit at the foot
-    /// in the thumb's reach, one status line speaks for the screen, and a
-    /// switch of period moves nothing.
+    /// Every node's view opens on Today at the standard size and the
+    /// largest, with Today and History in reach at the top and its footer
+    /// on the page, which scrolls (HannesB's design, Fredrik 5 Dec 2026);
+    /// one status line speaks for the screen, and a zoom moves nothing.
     @MainActor
-    func testEveryNodeViewKeepsItsControlsAtTheFoot() throws {
+    func testEveryNodeViewOpensOnTodayAndHoldsStill() throws {
         for text in [Self.standard, Self.largest] {
             for node in ["solar", "battery", "home", "grid", "car"] {
                 let app = launchDemo(text: text, more: ["-FTWNode", node, "-FTWTimelineHours", "24"])
@@ -407,9 +407,7 @@ final class NowFitsTests: XCTestCase {
                 let footer = app.staticTexts["node.footer"]
                 XCTAssertTrue(footer.waitForExistence(timeout: 5))
                 Thread.sleep(forTimeInterval: 1.5)
-                let window = app.windows.firstMatch.frame
-                assertPagesFit(app, at: "\(node) at \(text)")
-                XCTAssertTrue(window.contains(footer.frame), "\(node)'s footer is off screen at \(text)")
+                XCTAssertTrue(app.descendants(matching: .any)["node.side"].firstMatch.isHittable, "\(node) has no Today and History at \(text)")
                 XCTAssertFalse(app.staticTexts["node.status"].exists, "\(node) has a second status line")
                 // A pan or zoom changes time, not the surrounding layout.
                 let top = picker.frame.minY
