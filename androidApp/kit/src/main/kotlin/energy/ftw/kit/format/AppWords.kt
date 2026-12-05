@@ -349,6 +349,8 @@ public object AppWords {
         "Bought for %@, sold for %@" to "Köpt för %@, sålt för %@",
         "Bought %@, sold %@" to "Köpt %@, sålt %@",
         "The box had prices for %@ of the time." to "Boxen hade priser för %@ av tiden.",
+        "The box knew home use for %@ of the time." to "Boxen kände till förbrukningen %@ av tiden.",
+        "Home use and prices known %@ of the time." to "Förbrukning och priser kända %@ av tiden.",
         "The box had no prices then, so it counts no money." to "Boxen hade inga priser då och räknar inga pengar.",
         "Your box counts savings once it knows your price area." to "Boxen räknar besparing när den vet ditt elområde.",
         "Reading the savings from your box…" to "Läser besparingen från boxen…",

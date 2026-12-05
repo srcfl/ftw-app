@@ -54,9 +54,11 @@ extension SimulatedBox {
     /// from the buckets; earlier days from the made-up ledger, priced at a
     /// flat day's average. The saving holds its share of the day so far,
     /// and the no-solar, no-battery cost is what was paid plus what was
-    /// saved, as the box's own figures add up. The self-consumption
-    /// baseline is there because a real box sends it; the app never reads
-    /// it.
+    /// saved, as the box's own figures add up. The bill it compares covers
+    /// only the time the box knew the home's use, as Core counts it since
+    /// srcfl/ftw#2144, and the forecast comes only with 95 % of the day
+    /// priced. The self-consumption baseline is there because a real box
+    /// sends it; the app never reads it.
     func savingsRow(dayOffset: Int, nowMs: Double) -> JSON {
         let day = house.localDay(nowMs - Double(dayOffset) * 86_400_000)
         var g: SimulatedHouse.GridDay
@@ -69,11 +71,14 @@ extension SimulatedBox {
         let l = house.ledger(dayOffset: dayOffset, nowMs: nowMs)
         let expected = g.expectedMs.rounded()
         let actual = (g.importCostOre - g.exportRevenueOre).rounded()
+        let known = min(1, max(0, homeKnownShare))
+        let priced = min(pricedShare, known)
+        let compared = (actual * known).rounded()
         let whole = 1_400 + 900 * house.wobble(Double(dayOffset) * 1e6, 5)
         let saved = (whole * min(1, g.expectedMs / 86_400_000)).rounded()
         // Today while it runs: the plan's part to midnight and the energy
         // the battery carries over it, at the demo's mean price.
-        let forecast: JSON = dayOffset == 0 && forecastsToday ? {
+        let forecast: JSON = dayOffset == 0 && forecastsToday && priced >= Savings.wholeCoverage ? {
             let plan = (whole - saved).rounded()
             let storedWh = 1_500.0, storedOre = (storedWh / 1_000 * 95).rounded()
             return [
@@ -93,15 +98,16 @@ extension SimulatedBox {
             "import_cost_ore": .number(g.importCostOre.rounded()),
             "export_revenue_ore": .number(g.exportRevenueOre.rounded()),
             "actual_cost_ore": .number(actual),
-            "baseline_cost_ore": .number(actual + saved),
+            "compared_actual_cost_ore": .number(compared),
+            "baseline_cost_ore": .number(compared + saved),
             "saved_ore": .number(saved),
-            "self_consumption_cost_ore": .number((actual + saved * 0.2).rounded()),
+            "self_consumption_cost_ore": .number((compared + saved * 0.2).rounded()),
             "self_consumption_saved_ore": .number((saved * 0.2).rounded()),
             "expected_ms": .number(expected),
-            "history_covered_ms": .number(expected),
-            "priced_covered_ms": .number((expected * pricedShare).rounded()),
-            "history_coverage_pct": 1,
-            "priced_coverage_pct": .number(pricedShare),
+            "history_covered_ms": .number((expected * known).rounded()),
+            "priced_covered_ms": .number((expected * priced).rounded()),
+            "history_coverage_pct": .number(known),
+            "priced_coverage_pct": .number(priced),
             "resolution": "slot",
         ]
     }
@@ -148,13 +154,14 @@ extension SimulatedBox {
         func sum(_ key: String) -> JSON { .number(rows.reduce(0) { $0 + ($1[key]?.number ?? 0) }) }
         let expected = rows.reduce(0) { $0 + ($1["expected_ms"]?.number ?? 0) }
         let priced = rows.reduce(0) { $0 + ($1["priced_covered_ms"]?.number ?? 0) }
+        let known = rows.reduce(0) { $0 + ($1["history_covered_ms"]?.number ?? 0) }
         let totals: JSON = [
             "import_wh": sum("import_wh"), "export_wh": sum("export_wh"), "load_wh": sum("load_wh"),
-            "actual_cost_ore": sum("actual_cost_ore"), "baseline_cost_ore": sum("baseline_cost_ore"),
-            "saved_ore": sum("saved_ore"),
+            "actual_cost_ore": sum("actual_cost_ore"), "compared_actual_cost_ore": sum("compared_actual_cost_ore"),
+            "baseline_cost_ore": sum("baseline_cost_ore"), "saved_ore": sum("saved_ore"),
             "self_consumption_cost_ore": sum("self_consumption_cost_ore"), "self_consumption_saved_ore": sum("self_consumption_saved_ore"),
-            "expected_ms": .number(expected), "history_covered_ms": .number(expected), "priced_covered_ms": .number(priced),
-            "history_coverage_pct": 1, "priced_coverage_pct": .number(expected > 0 ? priced / expected : 0),
+            "expected_ms": .number(expected), "history_covered_ms": .number(known), "priced_covered_ms": .number(priced),
+            "history_coverage_pct": .number(expected > 0 ? known / expected : 0), "priced_coverage_pct": .number(expected > 0 ? priced / expected : 0),
         ]
         return [
             "days": .array(rows), "totals": totals,
