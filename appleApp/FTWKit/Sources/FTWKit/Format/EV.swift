@@ -880,6 +880,16 @@ public enum EVText {
         return AppWords.text("Plugged in, not charging now")
     }
 
+    /// What the charger says beyond the car's clock on the Charging tab:
+    /// nil while the clock's middle says it all (plugged in or not,
+    /// charging, waiting for the plan), else `status`, for a charger out of
+    /// date, a hold, a car that stopped asking or a pause for safety.
+    public static func statusNote(_ lp: Loadpoint, zone: TimeZone = .current) -> String? {
+        let off = lp.manualRestoreUnconfirmed || lp.charger.map { $0.available != true } == true
+        guard off || (lp.pluggedIn && (lp.manualActive || (lp.powerW < 100 && (lp.chargingDeclined || lp.commandedKnown && (lp.commandedReason == "site_meter_stale" || lp.commandedW == 0 && ["fuse_cooldown", "fuse_limit"].contains(lp.commandedReason)))))) else { return nil }
+        return status(lp, zone: zone)
+    }
+
     /// A zero hold is a pause; older boxes omit their zero setpoint.
     public static func isPaused(_ lp: Loadpoint) -> Bool {
         guard !lp.manualRestoreUnconfirmed, lp.manualActive else { return false }

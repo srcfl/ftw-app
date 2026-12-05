@@ -147,7 +147,7 @@ import FTWShared
         var box: SimulatedBox?
         var app: AppModel!
 
-        init(_ cars: DemoCars, car: DemoCar? = nil, cloud: Bool = false, nowMs: Double = CarTextTests.t) {
+        init(_ cars: DemoCars, car: DemoCar? = nil, cloud: Bool = false, goals: Bool = true, nowMs: Double = CarTextTests.t) {
             scheduler = ManualScheduler(nowMs: nowMs)
             app = AppModel(store: MemoryStore(), files: nil, passkeys: nil, scheduler: scheduler, build: "test", ua: "test", demo: { [unowned self] s in
                 let box = SimulatedBox(scheduler: s, house: SimulatedHouse(timeZone: CarTextTests.stockholm))
@@ -155,6 +155,7 @@ import FTWShared
                 car?.apply(to: box.house, nowMs: s.nowMs)
                 cars.apply(to: box, nowMs: s.nowMs)
                 box.linkedToCloud = cloud
+                box.keepsGoals = goals
                 self.box = box
                 return LoopbackCarrier(box: box, scheduler: s)
             })
@@ -513,6 +514,97 @@ import FTWShared
         await rig.settle { await home.cars.add(name: "Zoe", capacityWh: 52_000) }
         #expect(home.cars.cars.filter { $0.name == "Zoe" }.count == 1)
         #expect(box.cars?.filter { $0.name == "Zoe" }.count == 1)
+    }
+
+    /// A box that lists car.goals keeps a goal per weekday: the sheet sends
+    /// the whole list, the box answers with the goal for the next
+    /// departure, and the list comes back with the next read.
+    @Test func aBoxWithGoalsPerDayKeepsTheWholeWeek() async throws {
+        try await AppWords.$language.withValue(.en) {
+            let rig = Rig(.two)
+            let (home, box) = try rig.start()
+            await rig.run(2_000)
+            #expect(home.cars.keepsGoals)
+            let tesla = try #require(home.cars.car(DemoCars.modelY))
+            let weekdays = Car.Goal(targetPermille: 800, readyByMin: 420, days: 0b0011111, finishAtLimit: false)
+            let weekend = Car.Goal(targetPermille: 600, readyByMin: 570, days: 0b1100000, finishAtLimit: false)
+            #expect(tesla.goals == [weekdays, weekend])
+            // Monday noon: the next departure is Tuesday's.
+            #expect(tesla.goal == weekdays)
+
+            // Wednesday apart.
+            var week = GoalWeek(car: tesla)
+            week.set([2], readyByMin: 480, targetPermille: 700)
+            await rig.settle { await home.cars.saveGoals(tesla, week.goals) }
+            #expect(box.receivedCommands.last == Contract.opCarGoalSet)
+            #expect(home.cars.goalSave[tesla.id] == .saved)
+            await rig.settle { try? await home.cars.load() }
+            #expect(home.cars.car(tesla.id)?.goals == week.goals)
+            #expect(box.cars?.first { $0.id == tesla.id }?.goals == week.goals)
+            // The plugged car's charger plans for the next departure.
+            #expect(box.house.schedule?.socFraction == 0.8)
+
+            // The goal dragged on the clock moves its own entry alone.
+            let now = try #require(home.cars.car(tesla.id))
+            await rig.settle { await home.cars.setGoalTarget(now, pct: 90) }
+            await rig.settle { try? await home.cars.load() }
+            let after = try #require(home.cars.car(tesla.id))
+            #expect(after.goals.first == Car.Goal(targetPermille: 900, readyByMin: 420, days: 0b0011011, finishAtLimit: false))
+            #expect(after.goals.contains(Car.Goal(targetPermille: 700, readyByMin: 480, days: 0b0000100, finishAtLimit: false)))
+            #expect(box.house.schedule?.socFraction == 0.9)
+
+            // What the box would refuse is said here and never sent.
+            let sent = box.receivedCommands.count
+            await rig.settle { await home.cars.saveGoals(after, [weekdays, weekdays]) }
+            #expect(home.cars.goalSave[tesla.id] == .failed("A day can have one goal."))
+            #expect(box.receivedCommands.count == sent)
+
+            // An empty list removes every goal.
+            await rig.settle { await home.cars.saveGoals(after, []) }
+            await rig.settle { try? await home.cars.load() }
+            #expect(home.cars.car(tesla.id)?.goals.isEmpty == true)
+            #expect(home.cars.car(tesla.id)?.goal == nil)
+        }
+    }
+
+    /// A box with cars but without car.goals would take the list as
+    /// applied and keep nothing, so the phone never sends it there: the
+    /// sheet keeps its one goal.
+    @Test func aBoxWithoutGoalsPerDayIsNeverSentAList() async throws {
+        try await AppWords.$language.withValue(.en) {
+            let rig = Rig(.two, goals: false)
+            let (home, box) = try rig.start()
+            await rig.run(2_000)
+            #expect(!home.cars.keepsGoals)
+            let tesla = try #require(home.cars.car(DemoCars.modelY))
+            #expect(tesla.goals.isEmpty)
+            #expect(GoalWeek(car: tesla).goals == [try #require(tesla.goal)])
+            let sent = box.receivedCommands.count
+            await rig.settle { await home.cars.saveGoals(tesla, []) }
+            #expect(box.receivedCommands.count == sent)
+            #expect(home.cars.goalSave[tesla.id] == .failed("FTW could not take that."))
+            // The clock's goal moves the one goal, its time and days kept.
+            await rig.settle { await home.cars.setGoalTarget(tesla, pct: 70) }
+            #expect(box.receivedCommands.last == Contract.opCarGoalSet)
+            let goal = try #require(home.cars.car(tesla.id)?.goal)
+            #expect(goal.targetPermille == 700 && goal.readyByMin == tesla.goal?.readyByMin && goal.days == tesla.goal?.days)
+        }
+    }
+
+    /// The car's goals from GET /api/cars, and from a cache written before
+    /// them.
+    @Test func theGoalsReadFromTheBoxAndFromAnOldCache() throws {
+        let json = #"{"id":"a","name":"A","goal":{"target_permille":800,"ready_by_min":420,"days":31},"goals":[{"target_permille":800,"ready_by_min":420,"days":31},{"target_permille":600,"ready_by_min":570,"days":96,"finish_at_limit":false},{"target_permille":1000,"ready_by_min":360,"finish_at_limit":true}]}"#
+        let car = try #require(Car(try JSON(parsing: Array(json.utf8))))
+        #expect(car.goals == [
+            Car.Goal(targetPermille: 800, readyByMin: 420, days: 31, finishAtLimit: false),
+            Car.Goal(targetPermille: 600, readyByMin: 570, days: 96, finishAtLimit: false),
+            Car.Goal(targetPermille: 1000, readyByMin: 360, days: 0, finishAtLimit: true),
+        ])
+        var cached = try JSONSerialization.jsonObject(with: JSONEncoder().encode(car)) as! [String: Any]
+        cached["goals"] = nil
+        let old = try JSONDecoder().decode(Car.self, from: JSONSerialization.data(withJSONObject: cached))
+        #expect(old.goals.isEmpty && old.goal == car.goal)
     }
 
     /// An old box refuses the car ops it does not know, and the words say

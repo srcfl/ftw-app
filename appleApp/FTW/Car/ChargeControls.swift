@@ -53,7 +53,7 @@ struct SurplusSwitch: View {
             .accessibilityIdentifier("car.surplus")
             ReceiptSlot(hint: ChargeWords.text("It may miss its goal."), receipt: receipt, outcome: outcome)
         }
-        .sensoryFeedback(trigger: outcome?.tone) { _, tone in LevelBlock.feedback(tone) }
+        .sensoryFeedback(trigger: outcome?.tone) { _, tone in CommandReceipt.feedback(tone) }
     }
 }
 
@@ -201,7 +201,7 @@ struct BatteryBlock: View {
                 .accessibilityIdentifier("car.battery.slot")
         }
         .animation(Theme.spring, value: on)
-        .sensoryFeedback(trigger: model.outcome(boost: lp)?.tone) { _, tone in LevelBlock.feedback(tone) }
+        .sensoryFeedback(trigger: model.outcome(boost: lp)?.tone) { _, tone in CommandReceipt.feedback(tone) }
     }
 
     /// A label and its value or control, the same height either way; at

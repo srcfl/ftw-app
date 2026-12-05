@@ -1,0 +1,500 @@
+import FTWKit
+import os
+import SwiftUI
+
+/// The car's clock at the top of the Charging tab (HannesB's design,
+/// Fredrik, 5 Dec 2026). Its time is the plan dial's: twelve hours a turn
+/// with the same scale, figures, hand at now and "+12 H", and the same price
+/// ring in three inks (`PlanDialFace` over a dial of the prices alone). On
+/// that face the car's planned charge is one band, a quarter at a time,
+/// stronger with more power; inside it the car's level is a ring read as
+/// percent from twelve, with the goal marked on it and the level the box
+/// expects at the plan's end dashed. The middle says the level, the power
+/// now and what the car does, or under a finger what the plan does then.
+///
+/// A plan is intent, so the band is a ghost and never glows; only a charge
+/// the box confirms live lights the level ring's glow, and it breathes
+/// unless Reduce Motion is on. The level is a fact: violet without glow,
+/// ink when FTW guessed it.
+///
+/// A finger on the ring reads the plan a quarter at a time, as on the plan
+/// dial, but the car's clock does not wind on past its twelve hours. A
+/// finger on the goal's mark drags the goal round the level ring in steps
+/// of five, and the lift sends one command.
+struct CarDialCard: View {
+    static let most: CGFloat = 400
+
+    let dial: CarDial
+    /// The car's level now, in percent, and whether FTW guessed it.
+    let levelPct: Double?
+    let guessed: Bool
+    /// The goal's level, nil without one or for a goal to the car's limit.
+    let goalPct: Double?
+    let now: CarDial.Now
+    /// When the goal is due, "07:00".
+    let goalAt: String?
+    /// The car's power now, and whether the box confirms it live.
+    let watts: Double?
+    let live: Bool
+    /// The goal moved on the clock, on lift; nil where it may not move.
+    let setGoal: ((Double) -> Void)?
+    @Binding var holds: Bool
+    let touch: DialTouch
+
+    @State private var scrub = ScrubModel()
+    @State private var finger = CarFinger()
+    /// The goal as a finger drags it, before the lift sends it.
+    @State private var dragged: Double?
+    @State private var spoken: Int?
+
+    var body: some View {
+        let goal = dragged ?? goalPct
+        ZStack {
+            PlanDialFace(dial: dial.time)
+                .equatable()
+            CarDialFace(dial: dial, levelPct: levelPct, guessed: guessed, goalPct: goal)
+                .equatable()
+            if live, now == .charging, let levelPct { LevelGlow(pct: levelPct) }
+            CarHand(dial: dial, model: scrub)
+            CarCentre(dial: dial, model: scrub, spoken: spoken, levelPct: levelPct, guessed: guessed, now: now, goalAt: goalAt, watts: watts, live: live)
+            if let goal { GoalBadge(pct: goal, dragging: dragged != nil) }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .frame(maxWidth: Self.most)
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { finger.frame = $0 }
+        .onAppear {
+            touch.take(finger, changed: { value in
+                if finger.startAt != value.startLocation {
+                    end()
+                    start(value)
+                }
+                move(value)
+            }, ended: { end() })
+        }
+        .onDisappear {
+            touch.release(finger)
+            end()
+        }
+        .sensoryFeedback(.selection, trigger: dragged)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(CarDial.title)
+        .accessibilityValue(spokenValue)
+        .accessibilityHint(L("Swipe up or down to move an hour."))
+        .accessibilityAdjustableAction { step($0) }
+        .accessibilityIdentifier("car.dial")
+        #if DEBUG
+        .task { await autoScrub() }
+        #endif
+    }
+
+    // MARK: The finger
+
+    private var side: CGFloat { min(finger.frame.width, finger.frame.height) }
+    private var centre: CGPoint { CGPoint(x: finger.frame.width / 2, y: finger.frame.height / 2) }
+
+    private func local(_ p: CGPoint) -> CGPoint {
+        CGPoint(x: p.x - finger.frame.minX, y: p.y - finger.frame.minY)
+    }
+
+    /// Where the goal's mark sits in the dial's frame.
+    private func goalPoint(_ pct: Double) -> CGPoint {
+        let a = pct / 100 * 2 * .pi
+        let r = side * CarDialFace.level / 420
+        return CGPoint(x: centre.x + r * sin(a), y: centre.y - r * cos(a))
+    }
+
+    private func start(_ v: DragGesture.Value) {
+        finger.startAt = v.startLocation
+        finger.startMs = ProcessInfo.processInfo.systemUptime * 1000
+        finger.decision = nil
+        finger.goal = false
+        let at = local(v.startLocation)
+        guard v.startLocation.x >= EdgeRule.edge else {
+            finger.decision = .pass
+            return
+        }
+        // The goal's mark takes the finger at once.
+        if setGoal != nil, let goalPct, hypot(at.x - goalPoint(goalPct).x, at.y - goalPoint(goalPct).y) <= max(22, side * 0.06) {
+            finger.goal = true
+            finger.decision = .scrub
+            holds = true
+            dragged = goalPct
+            return
+        }
+        let r = hypot(at.x - centre.x, at.y - centre.y)
+        guard r >= side * 0.26, r <= side / 2 else {
+            finger.decision = .pass
+            return
+        }
+        finger.hold = Task {
+            try? await Task.sleep(for: .milliseconds(Int(RingIntent.holdMs)))
+            guard !Task.isCancelled else { return }
+            rested()
+        }
+    }
+
+    private func move(_ v: DragGesture.Value) {
+        let at = local(v.location)
+        finger.last = at
+        if finger.goal {
+            drag(at)
+            return
+        }
+        guard finger.decision == nil else {
+            if finger.decision == .scrub { follow(at) }
+            return
+        }
+        let ms = ProcessInfo.processInfo.systemUptime * 1000
+        decide(RingIntent.decide(start: local(v.startLocation), now: at, centre: centre, heldMs: ms - (finger.startMs ?? ms)), at: at)
+    }
+
+    private func rested() {
+        guard finger.decision == nil, let at = finger.last else { return }
+        decide(.scrub, at: at)
+    }
+
+    private func decide(_ decision: RingIntent.Decision?, at p: CGPoint) {
+        guard let decision else { return }
+        finger.decision = decision
+        finger.hold?.cancel()
+        if decision == .scrub {
+            holds = true
+            follow(p)
+        }
+    }
+
+    private func end() {
+        guard finger.startMs != nil else { return }
+        let mine = finger.decision == .scrub
+        finger.hold?.cancel()
+        finger.hold = nil
+        finger.startAt = nil
+        finger.startMs = nil
+        finger.decision = nil
+        finger.last = nil
+        if finger.goal {
+            finger.goal = false
+            if let dragged, dragged != goalPct { setGoal?(dragged) }
+            withAnimation(Theme.spring) { dragged = nil }
+        }
+        if mine, holds { holds = false }
+        if mine, scrub.isDown { withAnimation(Theme.spring) { scrub.lift() } }
+    }
+
+    private func follow(_ p: CGPoint) {
+        guard side > 0 else { return }
+        let i = dial.index(x: p.x - centre.x, y: p.y - centre.y)
+        guard i != scrub.index else { return }
+        scrub.move(to: i, landmark: i == dial.next)
+    }
+
+    /// The goal round the level ring, in steps of five from 10 to 100; past
+    /// twelve it stays at the end it came from.
+    private func drag(_ p: CGPoint) {
+        var a = atan2(Double(p.x - centre.x), Double(centre.y - p.y))
+        if a < 0 { a += 2 * .pi }
+        var pct = a / (2 * .pi) * 100
+        let was = dragged ?? goalPct ?? 50
+        if was > 75, pct < 25 { pct = 100 }
+        if was < 25, pct > 75 { pct = 10 }
+        let next = min(100, max(10, (pct / 5).rounded() * 5))
+        if next != dragged { dragged = next }
+    }
+
+    // MARK: VoiceOver
+
+    private func step(_ direction: AccessibilityAdjustmentDirection) {
+        let at = spoken ?? 0
+        switch direction {
+        case .increment: spoken = min(dial.quarters.count - 1, at + 4)
+        case .decrement: spoken = max(0, at - 4)
+        @unknown default: return
+        }
+    }
+
+    private var spokenValue: String {
+        if let spoken { return dial.spoken(spoken) }
+        let rows = dial.rest(now, goalAt: goalAt).map { "\($0.label) \($0.text)".lowercased() }
+        return ([CarDial.level(levelPct, guessed: guessed).lowercased()] + rows).joined(separator: ", ")
+    }
+
+    #if DEBUG
+    /// With `-FTWDialScrub YES`, a finger goes once round the ring and
+    /// back, through the path a touch takes, for recordings.
+    private func autoScrub() async {
+        guard UserDefaults.standard.bool(forKey: "FTWDialScrub") else { return }
+        try? await Task.sleep(for: .seconds(2))
+        let began = ContinuousClock.now
+        let r = side * 0.33
+        while ContinuousClock.now - began < .seconds(10) {
+            let t = (ContinuousClock.now - began) / .milliseconds(5_000)
+            let along = t < 1 ? t : 2 - t
+            let a = dial.time.seam + 0.01 + along * 2 * .pi * 0.98
+            follow(CGPoint(x: centre.x + r * sin(a), y: centre.y - r * cos(a)))
+            try? await Task.sleep(for: .milliseconds(8))
+        }
+        withAnimation(Theme.spring) { scrub.lift() }
+    }
+    #endif
+}
+
+/// The finger's touch and where the dial sits: a plain reference, so a
+/// touch or a scroll writes nothing SwiftUI watches.
+@MainActor
+private final class CarFinger {
+    var startAt: CGPoint?
+    var startMs: Double?
+    var decision: RingIntent.Decision?
+    var last: CGPoint?
+    var hold: Task<Void, Never>?
+    /// The touch holds the goal's mark.
+    var goal = false
+    var frame: CGRect = .zero
+}
+
+/// The car's marks on the plan dial's face: its planned charge as one band
+/// on the battery's track, and inside it the level ring with what the box
+/// expects dashed on from it. Still paths; a finger never redraws them.
+struct CarDialFace: View, Equatable {
+    /// The level ring's middle and width, in the drawing's 420 units: over
+    /// the sun's track, which the car's clock leaves empty.
+    static let level: CGFloat = 113
+    static let levelWidth: CGFloat = 10
+
+    let dial: CarDial
+    let levelPct: Double?
+    let guessed: Bool
+    let goalPct: Double?
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.dial == b.dial && a.levelPct == b.levelPct && a.guessed == b.guessed && a.goalPct == b.goalPct
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: .app)
+            let light = scheme == .light
+            // A ghost in the dark; its whole hue on a light ground, as the
+            // plan's band (Fredrik, 29 Nov 2026: "mer färg").
+            let plan = light ? 1 : Theme.plan(contrast)
+            let r = Self.level * g.u, w = Self.levelWidth * g.u
+            ZStack {
+                ZStack {
+                    ForEach(dial.runs, id: \.first) { run in
+                        let (path, from, to) = g.capped(dial.time, run, radius: g.band, width: g.bandWidth)
+                        path.stroke(g.shade(dial.time, run.first, run.last, from: from, to: to) { Theme.car.opacity(plan * dial.strength($0, light: light)) },
+                                    style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .round, lineJoin: .round))
+                    }
+                }
+                .mask(CarTurnFade(dial: dial.time))
+                Circle()
+                    .stroke(Theme.ink3.opacity(0.16), style: StrokeStyle(lineWidth: w))
+                    .frame(width: 2 * r, height: 2 * r)
+                    .position(g.centre)
+                if let levelPct, let end = dial.endPct, end > levelPct + 0.5 {
+                    g.arc(from: levelPct / 100 * 2 * .pi, to: end / 100 * 2 * .pi, radius: r)
+                        .stroke(Theme.car.opacity(plan), style: StrokeStyle(lineWidth: w * 0.45, lineCap: .round, lineJoin: .round, dash: [2 * g.u, 4 * g.u]))
+                }
+                if let levelPct, levelPct > 0 {
+                    g.arc(from: 0, to: max(0.02, min(1, levelPct / 100)) * 2 * .pi, radius: r)
+                        .stroke(guessed ? Theme.ink2 : Theme.car, style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round))
+                }
+            }
+            .frame(width: g.side, height: g.side)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The plan dial's fade over the turn's last three hours, for the car's
+/// band: sharp at the hand, faint where the twelve hours end.
+private struct CarTurnFade: View {
+    let dial: PlanDial
+
+    var body: some View {
+        let start = Angle.radians(dial.seam - .pi / 2)
+        AngularGradient(
+            stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black, location: 1 - PlanDial.turnFadeShare),
+                .init(color: .black.opacity(PlanDial.turnFadeFloor), location: 1),
+            ],
+            center: .center,
+            startAngle: start,
+            endAngle: start + .radians(2 * .pi)
+        )
+    }
+}
+
+/// The level ring's glow while the box confirms the car draws power live:
+/// in the dark a blurred copy of the lit arc that breathes, still under
+/// Reduce Motion; none in light, with Reduce Transparency, or once the
+/// stream goes quiet.
+private struct LevelGlow: View {
+    let pct: Double
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        if scheme == .dark, !reduceTransparency {
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { t in
+                let phase = reduceMotion ? 1 : 0.65 + 0.35 * sin(t.date.timeIntervalSinceReferenceDate * .pi)
+                GeometryReader { geo in
+                    let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: .app)
+                    g.arc(from: 0, to: max(0.02, min(1, pct / 100)) * 2 * .pi, radius: CarDialFace.level * g.u)
+                        .stroke(Theme.car.opacity(0.8 * phase), style: StrokeStyle(lineWidth: CarDialFace.levelWidth * g.u * 1.6, lineCap: .round, lineJoin: .round))
+                        .blur(radius: 6 * g.u)
+                        .frame(width: g.side, height: g.side)
+                        .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// The goal's mark on the level ring: its figure in a small pill, larger
+/// while a finger drags it.
+private struct GoalBadge: View {
+    let pct: Double
+    let dragging: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: .app)
+            Text(verbatim: "\(Int(pct.rounded()))")
+                .font(.system(size: g.label * 0.95, weight: .bold, design: .monospaced))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 5 * g.u)
+                .padding(.vertical, 2 * g.u)
+                .background(Capsule().fill(Theme.ground))
+                .overlay(Capsule().stroke(Theme.ink, lineWidth: max(1, 1.5 * g.u)))
+                .fixedSize()
+                .scaleEffect(dragging ? 1.25 : 1)
+                .position(g.point(pct / 100 * 2 * .pi, CarDialFace.level * g.u))
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .animation(Theme.spring, value: dragging)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The hand and the quarter under a finger, apart from the face.
+private struct CarHand: View {
+    let dial: CarDial
+    let model: ScrubModel
+
+    var body: some View {
+        PlanDialHand(dial: dial.time, selected: model.index)
+            .sensoryFeedback(.selection, trigger: model.ticks)
+            .sensoryFeedback(.impact(weight: .light), trigger: model.bumps)
+    }
+}
+
+/// The middle, on the plan dial's dark disc: the car's level in mono, the
+/// power now as the figure, and two lines on what the car does now and
+/// next. Under a finger: the price and the time of that quarter, and what
+/// the plan does then.
+private struct CarCentre: View {
+    let dial: CarDial
+    let model: ScrubModel
+    let spoken: Int?
+    let levelPct: Double?
+    let guessed: Bool
+    let now: CarDial.Now
+    let goalAt: String?
+    let watts: Double?
+    let live: Bool
+
+    var body: some View {
+        let i = model.index ?? spoken
+        let rows = i.map { dial.under($0) } ?? dial.rest(now, goalAt: goalAt)
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            let small = max(9, side * 0.028)
+            VStack(spacing: side * 0.008) {
+                Text(i.flatMap { dial.time.day($0) } ?? " ")
+                    .font(.system(size: small, weight: .medium, design: .monospaced))
+                    .tracking(1.2)
+                    .foregroundStyle(Theme.ink2)
+                Text(i.map { dial.time.prices[$0] } ?? CarDial.level(levelPct, guessed: guessed))
+                    .font(.system(size: small, weight: .medium, design: .monospaced))
+                    .tracking(1.2)
+                    .foregroundStyle(Theme.ink2)
+                Group {
+                    if let i {
+                        Text(dial.time.time(i)).foregroundStyle(Theme.ink)
+                    } else {
+                        Text(watts.map(AppWords.power) ?? "–")
+                            .foregroundStyle(live ? Theme.ink : Theme.ink3)
+                            .contentTransition(.numericText(value: watts ?? 0))
+                    }
+                }
+                .font(Theme.figure(side * 0.1))
+                .tracking(-0.5)
+                .padding(.vertical, side * 0.006)
+                ForEach(rows.indices, id: \.self) { k in
+                    HStack(spacing: small * 0.5) {
+                        Text(rows[k].label).foregroundStyle(Theme.ink3)
+                        Text(rows[k].text).foregroundStyle(Self.color(rows[k].tint))
+                    }
+                    .font(.system(size: small * 0.92, weight: .semibold, design: .monospaced))
+                    .tracking(0.4)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(width: side * 0.4)
+            .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+        .animation(Theme.spring, value: watts)
+        .accessibilityHidden(true)
+    }
+
+    static func color(_ tint: PlanDial.Tint) -> Color {
+        switch tint {
+        case .car: return Theme.car
+        case .ink: return Theme.ink
+        case .solar: return Theme.solar
+        case .stores: return Theme.stores
+        case .gives: return Theme.gives
+        case .sells: return Theme.grid
+        case .faint: return Theme.ink2
+        }
+    }
+}
+
+/// What the clock's colours mean, under it in one centred row or two.
+struct CarDialLegend: View {
+    var body: some View {
+        FlowRow(spacing: 14) {
+            item(C("Charge level")) { Capsule().fill(Theme.car).frame(width: 14, height: 4) }
+            item(C("Charge plan")) { Capsule().fill(Theme.car.opacity(0.5)).frame(width: 14, height: 6) }
+            item(C("Price low · normal · high")) {
+                HStack(spacing: 2) {
+                    ForEach([PriceChart.Third.cheap, .middle, .dear], id: \.self) { t in
+                        Capsule().fill(Theme.ink.opacity(PlanStripDrawing.ink(t) * 0.6)).frame(width: 5, height: 3)
+                    }
+                }
+            }
+        }
+        .font(Theme.mono(.caption2))
+        .foregroundStyle(Theme.ink2)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func item<Mark: View>(_ text: String, @ViewBuilder mark: () -> Mark) -> some View {
+        HStack(spacing: 6) {
+            mark()
+            Text(text.uppercased()).lineLimit(1)
+        }
+    }
+}

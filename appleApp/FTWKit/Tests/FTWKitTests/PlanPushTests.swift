@@ -30,6 +30,66 @@ import FTWDemo
         #expect(Plan(plan.wire) == plan)
     }
 
+    /// The bytes srcfl/ftw#2185 pins in TestPlanCarSlotsVector: each
+    /// charger's slots with power, what the charge costs and whether the
+    /// level is the box's estimate.
+    @Test func theCarsSlotsDecodeFromTheBoxsBytes() throws {
+        let hex = "a6637265760865736c6f747382a6656772696457192cec66726561736f6e6469646c656773746172744d731b000001a131ea4880686261747465727957006a6475726174696f6e4d731a000dbba06a70726963654d696e6f721864a6656772696457192cec66726561736f6e6469646c656773746172744d731b000001a131f80420686261747465727957006a6475726174696f6e4d731a000dbba06a70726963654d696e6f721864657374616c65f4686365696c696e6757f668636861726765727381ab62696465656173656565736c6f747382a56177192af8656772696457192af86773746172744d731b000001a131ea48806a6475726174696f6e4d731a000dbba06b736f635065726d696c6c651901b1a56177192af8656772696457191b586773746172744d731b000001a131f804206a6475726174696f6e4d731a000dbba06b736f635065726d696c6c651901da67676f616c526576076770656e64696e67f467746f74616c576819157c6777696e646f777381a362776819157c65656e644d731b000001a13205bfc06773746172744d731b000001a131ea4880686f75746461746564f469636f73744d696e6f7219036169706c7567676564496ef56b736f63457374696d617465f56c677269644465666572726564f468757074696d654d731a0036ee80"
+        let plan = Plan(try decodeCBOR(Bytes(hex: hex)))
+        #expect(plan.rev == 8)
+        let car = try #require(plan.chargers?.first)
+        #expect(car.id == "easee" && car.pluggedIn && car.goalRev == 7)
+        #expect(car.windows == [Loadpoint.Window(fromMs: 1_791_838_800_000, toMs: 1_791_840_600_000, peakW: nil, energyWh: 5_500)])
+        #expect(car.totalWh == 5_500)
+        #expect(car.slots == [
+            PlanCharger.Slot(startMs: 1_791_838_800_000, durationMs: 900_000, w: 11_000, gridW: 11_000, socPermille: 433),
+            PlanCharger.Slot(startMs: 1_791_839_700_000, durationMs: 900_000, w: 11_000, gridW: 7_000, socPermille: 474),
+        ])
+        #expect(car.slots[1].endMs == 1_791_840_600_000)
+        #expect(car.costMinor == 865)
+        #expect(car.socEstimate)
+        #expect(Plan(plan.wire) == plan)
+        // A charger from a box before the slots: none, no cost, no estimate,
+        // also from a cache written before them.
+        let old = PlanCharger(id: "easee", pluggedIn: true, goalRev: 1, windows: [], totalWh: 0)
+        #expect(old.slots.isEmpty && old.costMinor == nil && !old.socEstimate)
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(car)) as! [String: Any]
+        json["slots"] = nil
+        json["costMinor"] = nil
+        json["socEstimate"] = nil
+        let cached = try JSONDecoder().decode(PlanCharger.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(cached.slots.isEmpty && cached.costMinor == nil && !cached.socEstimate && cached.windows == car.windows)
+    }
+
+    /// The car's clock reads the slots, and a box before them its windows.
+    @Test func theClockReadsTheSlotsOrTheWindows() async throws {
+        let rig = Rig()
+        rig.app.startDemo()
+        let home = try #require(rig.app.home)
+        let box = try #require(rig.box)
+        home.loadpoints.activate()
+        await rig.run(1_500)
+        box.replan()
+        await rig.run(1_500)
+        let lp = try #require(home.loadpoints.points.first)
+        let clock = home.loadpoints.clockSlots(lp)
+        #expect(!clock.fromWindows)
+        #expect(!clock.slots.isEmpty)
+        // Only slots with power, each a run of whole quarters or less.
+        #expect(clock.slots.allSatisfy { $0.w > 0 && $0.endMs > $0.startMs })
+        let planned = try #require(home.loadpoints.windows["garage"]).compactMap(\.energyWh).reduce(0, +)
+        let slotted = clock.slots.map { $0.w * ($0.endMs - $0.startMs) / 3_600_000 }.reduce(0, +)
+        #expect(abs(planned - slotted) < 50)
+        #expect(home.loadpoints.clockCost(lp) != nil)
+
+        box.slotsInPlan = false
+        box.replan()
+        await rig.run(1_500)
+        let old = home.loadpoints.clockSlots(try #require(home.loadpoints.points.first))
+        #expect(old.fromWindows && !old.slots.isEmpty)
+        #expect(home.loadpoints.clockCost(try #require(home.loadpoints.points.first)) == nil)
+    }
+
     @Test func aPushedPlanMovesTheCarsWindowsWithoutARead() async throws {
         let rig = Rig()
         rig.app.startDemo()

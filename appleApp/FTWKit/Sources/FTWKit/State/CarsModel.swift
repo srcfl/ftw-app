@@ -118,6 +118,10 @@ public final class CarsModel: Activatable {
     /// The box keeps cars apart from chargers. Before hello this is what
     /// the box said last time, from the home file.
     public var keepsCars: Bool { site.session.caps.contains(Contract.capDerCar) }
+    /// The box keeps a goal per weekday (`car.goals`). One without it
+    /// ignores a list and answers applied, so the list goes only to a box
+    /// that says this; others get one goal.
+    public var keepsGoals: Bool { keepsCars && site.session.caps.contains(Contract.capCarGoals) }
 
     /// This phone may keep the owner's list: add, rename, remove.
     public var canEdit: Bool {
@@ -588,6 +592,34 @@ public final class CarsModel: Activatable {
         await goalOp(car, [("clear", .bool(true))], removing: true)
     }
 
+    /// The car's whole list of goals (`car.goal.set` with `goals`), which
+    /// replaces the one the box keeps; an empty list removes every goal.
+    /// Only to a box that keeps goals per day.
+    public func saveGoals(_ car: Car, _ goals: [Car.Goal]) async {
+        guard keepsGoals else { goalSave[car.id] = .failed(CarWords.text("FTW could not take that.")); return }
+        if let fault = GoalWeek.fault(goals) { goalSave[car.id] = .failed(fault); return }
+        await goalOp(car, [("goals", GoalWeek.wire(goals))], removing: goals.isEmpty)
+    }
+
+    /// The level of the car's next goal, as a finger left it on the clock:
+    /// one command on lift. On a box that keeps goals per day, that goal in
+    /// the list moves and the others stay; on one without, the one goal
+    /// keeps its time and days.
+    public func setGoalTarget(_ car: Car, pct: Double) async {
+        guard let goal = car.goal else { return }
+        let permille = Int((min(100, max(10, pct)) * 10).rounded())
+        if keepsGoals, !car.goals.isEmpty {
+            var list = car.goals
+            let i = list.firstIndex(of: goal) ?? list.firstIndex { $0.readyByMin == goal.readyByMin && $0.days & goal.days != 0 }
+            guard let i else { return }
+            list[i].targetPermille = permille
+            list[i].finishAtLimit = false
+            await saveGoals(car, GoalWeek(list).goals)
+        } else {
+            await saveGoal(car, socPct: Double(permille) / 10, clock: goal.readyByMin, recurring: goal.days != 0, days: goal.days)
+        }
+    }
+
     /// A goal's days on the wire: 0 once, 127 every day, else the mask.
     nonisolated static func goalDays(recurring: Bool, days: Int) -> Int {
         guard recurring else { return 0 }
@@ -616,7 +648,7 @@ public final class CarsModel: Activatable {
 
     /// The goal as the car view's sentences read it: the car's goal in a
     /// charger's schedule, on the household clock.
-    public static func schedule(_ goal: Car.Goal, nowMs: Double, zone: TimeZone) -> Loadpoint.Schedule {
+    public nonisolated static func schedule(_ goal: Car.Goal, nowMs: Double, zone: TimeZone) -> Loadpoint.Schedule {
         let at = Date(timeIntervalSince1970: nowMs / 1000)
         let everyDay = goal.days & 0x7F == 0x7F
         return Loadpoint.Schedule(

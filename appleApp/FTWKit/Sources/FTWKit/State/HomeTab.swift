@@ -1,11 +1,18 @@
 import Foundation
 import FTWShared
 
-/// The four places of a home, in the tab bar's order: what flows now, the
-/// plan ahead, what the home did, and the home itself with its cars,
-/// assistants and this phone (Ring / Quiet, 24 October 2026).
+/// The places of a home, in the tab bar's order: what flows now, the car's
+/// charging, the plan ahead, what the home did, and the home itself with
+/// its cars, assistants and this phone (Ring / Quiet, 24 October 2026).
+/// Charging stands only in a home with a charger (HannesB's design,
+/// Fredrik, 5 Dec 2026).
 public enum HomeTab: String, CaseIterable, Hashable, Sendable {
-    case now, plan, history, home
+    case now, car, plan, history, home
+
+    /// The tabs a home shows: Charging only where a charger is.
+    public static func shown(charger: Bool) -> [HomeTab] {
+        charger ? allCases : allCases.filter { $0 != .car }
+    }
 
     /// The tab's name. The last one holds the cars, access, notifications,
     /// the price shown and the look: settings. Named "Home" it read as the
@@ -15,6 +22,7 @@ public enum HomeTab: String, CaseIterable, Hashable, Sendable {
         let sv = AppWords.language == .sv
         switch self {
         case .now: return sv ? "Nu" : "Now"
+        case .car: return sv ? "Laddning" : "Charging"
         case .plan: return sv ? "Plan" : "Plan"
         case .history: return sv ? "Historik" : "History"
         case .home: return sv ? "Inställningar" : "Settings"
@@ -25,6 +33,7 @@ public enum HomeTab: String, CaseIterable, Hashable, Sendable {
     public var symbol: String {
         switch self {
         case .now: return "bolt"
+        case .car: return "ev.charger"
         case .plan: return "calendar"
         case .history: return "chart.bar"
         case .home: return "gearshape"

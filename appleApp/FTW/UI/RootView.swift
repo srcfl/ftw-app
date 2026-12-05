@@ -75,7 +75,7 @@ enum HomeRoute: Hashable {
     /// Where a home opens: Now, at its root. Debug builds take `-FTWTab
     /// car`, `-FTWNode battery`, `-FTWTab history` and the like, so every
     /// screen of the demo can be photographed. `-FTWNode car` is the car's
-    /// day, as History opens it; `-FTWTab car` the car view.
+    /// day, as History opens it; `-FTWTab car` the Charging tab.
     static var initial: (tab: HomeTab, path: [HomeRoute]) {
         #if DEBUG
         let defaults = UserDefaults.standard
@@ -86,7 +86,7 @@ enum HomeRoute: Hashable {
         // `-FTWPeaks 2026-11` (a month) or `2026` (a year): the peak hours.
         if let asked = defaults.string(forKey: "FTWPeaks"), case .history(_, let f)? = Self.history("grid:" + asked) { return (.history, [.peaks(f)]) }
         switch defaults.string(forKey: "FTWTab") {
-        case "car": return (.now, [.car(nil)])
+        case "car": return (.car, [])
         case "plan": return (.plan, [])
         case "price": return (.plan, [.price(nil)])
         case "history": return (.history, [])
@@ -124,16 +124,21 @@ extension EnvironmentValues {
     @Entry var pull: @MainActor () async -> Void = {}
 }
 
-/// One home in four tabs: Now, the plan, History and Home. Each keeps its
-/// own stack, so a node opened on Now is still open after a look at the
-/// plan, and a second tap on a tab takes it back to its top. Every model
-/// is the home's, built once, so a tab paints at once.
+/// One home in its tabs: Now, Charging in a home with a charger, the
+/// plan, History and Settings. Each keeps its own stack, so a node opened
+/// on Now is still open after a look at the plan, and a second tap on a
+/// tab takes it back to its top. Every model is the home's, built once, so
+/// a tab paints at once. The car on Now's ring, Now's car row and the
+/// plan's car card switch to Charging, on that car (HannesB's design,
+/// Fredrik, 5 Dec 2026).
 struct HomeView: View {
     let app: AppModel
     let home: HomeModels
     @State private var tab: HomeTab
     @State private var paths: [HomeTab: [HomeRoute]]
     @State private var sheet: HomeSheet?
+    /// The car or the charger Charging shows; nil for the first.
+    @State private var carPick: String?
 
     init(app: AppModel, home: HomeModels) {
         self.app = app
@@ -149,6 +154,14 @@ struct HomeView: View {
                 TabStack(app: app, home: home, path: path(.now)) { zoom in
                     NowView(app: app, home: home, zoom: zoom)
                         .homeBar(app: app, home: home, title: app.homeName, id: "now.title")
+                }
+            }
+            if showsCar {
+                Tab(HomeTab.car.title, systemImage: HomeTab.car.symbol, value: HomeTab.car) {
+                    TabStack(app: app, home: home, path: path(.car)) { _ in
+                        CarView(app: app, home: home, pick: $carPick)
+                            .homeBar(app: app, home: home, title: HomeTab.car.title)
+                    }
                 }
             }
             Tab(HomeTab.plan.title, systemImage: HomeTab.plan.symbol, value: HomeTab.plan) {
@@ -197,17 +210,22 @@ struct HomeView: View {
             paths[.home] = [.version]
             tab = .home
         }
-        // A tap on "Which car is plugged in?" opens that charger's car view
-        // on Now, where the question waits, and reads the chargers again:
+        // A tap on "Which car is plugged in?" opens that charger on
+        // Charging, where the question waits, and reads the chargers again:
         // the box asks a minute after the cable went in, and only a read of
         // the chargers says that it asks.
         .onChange(of: app.carAsked, initial: true) { _, asked in
             guard let asked else { return }
             app.carAsked = nil
             sheet = nil
-            paths[.now] = [.car(asked.isEmpty ? nil : asked)]
-            tab = .now
+            carPick = asked.isEmpty ? nil : asked
+            paths[.car] = []
+            tab = .car
             home.loadpoints.reread()
+        }
+        // A home whose box has no charger has no Charging tab.
+        .onChange(of: home.loadpoints.loaded && home.loadpoints.points.isEmpty, initial: true) { _, none in
+            if none, tab == .car { tab = .now }
         }
         // Now and the car read the chargers from one model, so a screen
         // appearing asks the box once; the cars after each hello.
@@ -248,8 +266,34 @@ struct HomeView: View {
         })
     }
 
+    /// Charging stands in a home with a charger, and while a home that
+    /// opens on it has not yet said whether it has one.
+    private var showsCar: Bool {
+        !home.loadpoints.points.isEmpty || (tab == .car && !home.loadpoints.loaded)
+    }
+
+    /// A route to the car from another tab switches to Charging on that
+    /// car instead of opening it there.
     private func path(_ t: HomeTab) -> Binding<[HomeRoute]> {
-        Binding(get: { paths[t] ?? [] }, set: { paths[t] = $0 })
+        Binding(get: { paths[t] ?? [] }, set: { new in
+            if t != .car, !home.loadpoints.points.isEmpty, new.count > (paths[t] ?? []).count, let last = new.last, let pick = carTarget(last) {
+                carPick = pick
+                paths[.car] = []
+                tab = .car
+                return
+            }
+            paths[t] = new
+        })
+    }
+
+    /// The car a route opens: a car's or a charger's id, or nil for the
+    /// first; none for a route that is not the car's.
+    private func carTarget(_ route: HomeRoute) -> String?? {
+        switch route {
+        case .car(let id): return .some(id)
+        case .node(.car): return .some(home.loadpoints.points.first(where: \.pluggedIn)?.id)
+        default: return .none
+        }
     }
 }
 
@@ -284,12 +328,14 @@ private struct TabStack<Root: View>: View {
     @ViewBuilder private func destination(_ route: HomeRoute) -> some View {
         switch route {
         case .car(let id):
-            CarView(app: app, home: home, id: id)
+            // In a home with a charger the car's routes switch to Charging;
+            // this stands for one still on its way from the cache.
+            CarPage(app: app, home: home, pick: id)
         case .node(.car):
             // The car on the ring opens the car itself, on the charger with
             // a car on it, so Charge now is one tap from Now (xorath, 6 Nov
             // 2026). History's row still opens the car's day.
-            CarView(app: app, home: home, id: home.loadpoints.points.first(where: \.pluggedIn)?.id)
+            CarPage(app: app, home: home, pick: home.loadpoints.points.first(where: \.pluggedIn)?.id)
         case .node(let node):
             NodeView(app: app, home: home, node: node, zoom: zoom)
         case .day(let node):
@@ -314,6 +360,17 @@ private struct TabStack<Root: View>: View {
         case .version:
             BoxVersionView(version: home.version)
         }
+    }
+}
+
+/// The car opened as a page on a tab's stack, with its own choice of car.
+private struct CarPage: View {
+    let app: AppModel
+    let home: HomeModels
+    @State var pick: String?
+
+    var body: some View {
+        CarView(app: app, home: home, pick: $pick)
     }
 }
 

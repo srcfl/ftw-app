@@ -2,33 +2,31 @@ import FTWDemo
 import FTWKit
 import SwiftUI
 
-/// The car, in the node view's material. On a box that keeps cars, the car
-/// comes first: its name and level in large type with where the level
-/// comes from and how old it is, its limit, then the charger in one line
-/// while the car is on it, the goal, the plan and the level. On a box
-/// without cars, or for a plug-in the box cannot name, the charger's power
-/// is the hero, with the level beside it, as before. The goal comes before
-/// the plan, on the first screen, and a tap on the ring or on Plan opens
-/// it. Plan, Charge now and Pause sit in a glass bar at the foot, where
-/// the thumb is and in the same places whatever the car does, with the
-/// receipt log under them: SENT ▸ ACCEPTED ▸ MEASURED ▸ CONFIRMED, each
-/// slot lit on its own evidence. The screen shows intent at once and a
-/// result only once the box has confirmed it. On an owner's phone "Only
-/// spare solar" stands with the goal, and the page ends, just over the bar,
+/// The Charging tab (HannesB's design, Fredrik, 5 Dec 2026), in a home with
+/// a charger. At the top the car's clock: the plan's twelve hours with the
+/// car's planned charge, its level and goal, and the price (`CarDialCard`).
+/// Under it Plan · Charge now · Pause as one segmented row with the receipt
+/// log under it (SENT ▸ ACCEPTED ▸ MEASURED ▸ CONFIRMED, each slot lit on
+/// its own evidence), then the goal in a card with what the plan expects
+/// the charge to cost, and the level by hand one tap away. The screen shows
+/// intent at once and a result only once the box has confirmed it. On an
+/// owner's phone "Only spare solar" stands with the goal, and the page ends
 /// with Charge now's speed and the home battery's help (`ChargeControls`).
+///
+/// On a box that keeps cars the car comes first: the pill in the bar names
+/// it and, with more than one car, is a menu of them all, so a car that is
+/// away is one tap from its goal (xorath, 14 Nov 2026). On a box without
+/// cars, or for a plug-in the box cannot name, the charger is shown, as
+/// before.
 struct CarView: View {
     let app: AppModel
     let home: HomeModels
-    let id: String?
+    /// The car or the charger shown, by its id; nil for the first.
+    @Binding var pick: String?
     @State private var editingGoal = false
-    /// A car picked by its name over the ring, also one that is away, so
-    /// every car's goal is a tap away.
-    @State private var picked: String?
-    /// The plan pans, reads or zooms: the page holds still.
-    @State private var chartHolds = false
-    @State private var chartTouch = DialTouch()
-    @State private var scrub = ScrubModel()
-    @State private var text = PeriodText()
+    /// A finger on the clock: the page holds still.
+    @State private var clockHolds = false
+    @State private var clockTouch = DialTouch()
 
     private var model: LoadpointsModel { home.loadpoints }
     private var cars: CarsModel { home.cars }
@@ -38,10 +36,10 @@ struct CarView: View {
     /// which car is on it. Nil for a plug-in the box cannot name.
     private var car: Car? {
         guard cars.keepsCars else { return nil }
-        if let c = cars.car(picked) { return c }
-        if let c = cars.car(id) { return c }
-        if let id, let lp = model.points.first(where: { $0.id == id }) { return cars.car(on: lp) }
-        guard id == nil, cars.asking.isEmpty else { return nil }
+        if let c = cars.car(pick) { return c }
+        if let pick, let lp = model.points.first(where: { $0.id == pick }) { return cars.car(on: lp) }
+        guard pick == nil, cars.asking.isEmpty else { return nil }
+        if let plugged = model.points.first(where: \.pluggedIn), let c = cars.car(on: plugged) { return c }
         return cars.ordered.first
     }
 
@@ -49,8 +47,8 @@ struct CarView: View {
     /// first, as before cars.
     private var lp: Loadpoint? {
         if let car { return cars.charger(of: car) }
-        if cars.keepsCars, id == nil, let asking = cars.asking.first { return asking }
-        return id.flatMap { want in model.points.first { $0.id == want } } ?? model.points.first
+        if cars.keepsCars, pick == nil, let asking = cars.asking.first { return asking }
+        return pick.flatMap { want in model.points.first { $0.id == want } } ?? model.points.first
     }
 
     /// Whoever may change the goal: the car's, or the charger's schedule.
@@ -67,72 +65,37 @@ struct CarView: View {
                         .padding(.horizontal, 20)
                         .padding(.bottom, 28)
                 }
-                if let car {
-                    CarHero(car: car, cars: cars, site: home.site, zone: model.zone, editGoal: editGoal) { id in
-                        withAnimation(Theme.spring) { picked = id }
+                if car != nil || lp != nil {
+                    if car == nil, let lp, cars.keepsCars, cars.unnamed(lp), lp.chargerCar?.asking != true {
+                        VisitorLine()
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 16)
                     }
+                    CarClock(home: home, car: car, lp: lp, holds: $clockHolds, touch: clockTouch)
+                        .padding(.horizontal, 12)
+                    if let lp, lp.pluggedIn, home.site.canConfigure {
+                        ControlBar(lp: lp, model: model, editGoal: editGoal)
+                            .disabled(!home.site.heardFromBox)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 20)
+                    }
+                    CarNotes(car: car, lp: lp, home: home)
                         .padding(.horizontal, 20)
-                    // What the car does now, and when it is ready or why not.
-                    ChargerLine(car: car, lp: lp, model: model, cars: cars, site: home.site)
+                        .padding(.top, 16)
+                    GoalCard(car: car, lp: lp, home: home, editing: $editingGoal)
                         .padding(.horizontal, 20)
                         .padding(.top, 20)
-                    CarGoalBlock(car: car, lp: lp, cars: cars, model: model, site: home.site, editing: $editingGoal)
+                    ManualLevel(car: car, lp: lp, home: home)
                         .padding(.horizontal, 20)
-                        .padding(.top, 28)
-                    if let lp {
-                        CarPlan(lp: lp, model: model, home: home, scrub: scrub, text: text)
-                            .padding(.top, 28)
-                    }
-                    CarLevelBlock(car: car, cars: cars, canControl: cars.canControl)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 28)
+                        .padding(.top, 12)
                     if let lp, lp.pluggedIn, home.site.canConfigure {
-                        ChargeControls(lp: lp, model: model, surplusOnly: cars.surplusOnly(car), hasBattery: home.site.socPercent != nil, nowMs: home.site.minuteMs)
+                        ChargeControls(lp: lp, model: model, surplusOnly: car.map { cars.surplusOnly($0) } ?? model.surplusOnly(lp), hasBattery: home.site.socPercent != nil, nowMs: home.site.minuteMs)
                             .disabled(!home.site.heardFromBox)
                             .padding(.horizontal, 20)
                             .padding(.top, 28)
                     }
                     if app.isDemo, let demo = lp ?? model.points.first {
                         DemoBlock(lp: demo, model: model)
-                            .padding(.horizontal, 20)
-                            .padding(.top, 28)
-                    }
-                } else if let lp {
-                    if cars.keepsCars, cars.unnamed(lp), lp.chargerCar?.asking != true {
-                        VisitorLine()
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 20)
-                    }
-                    // The hours ahead are a plan, not a reading: a finger on
-                    // the plan leaves the hero on now.
-                    NodeHero(site: home.site, node: .car, home: home, scrub: scrub, text: text, followsChart: false)
-                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                        .padding(.horizontal, 20)
-                    // The status line under the title is the only one.
-                    StatusLines(lp: lp, model: model, site: home.site)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 16)
-                    // The goal and the level are drawn from what the last
-                    // launch kept; inert until the box has spoken in this
-                    // session.
-                    GoalBlock(lp: lp, model: model, site: home.site, canControl: home.site.canConfigure, editing: $editingGoal)
-                        .disabled(!home.site.heardFromBox)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 28)
-                    CarPlan(lp: lp, model: model, home: home, scrub: scrub, text: text)
-                        .padding(.top, 28)
-                    LevelBlock(lp: lp, model: model, canControl: home.site.canConfigure)
-                        .disabled(!home.site.heardFromBox)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 28)
-                    if lp.pluggedIn, home.site.canConfigure {
-                        ChargeControls(lp: lp, model: model, surplusOnly: model.surplusOnly(lp), hasBattery: home.site.socPercent != nil, nowMs: home.site.minuteMs)
-                            .disabled(!home.site.heardFromBox)
-                            .padding(.horizontal, 20)
-                            .padding(.top, 28)
-                    }
-                    if app.isDemo {
-                        DemoBlock(lp: lp, model: model)
                             .padding(.horizontal, 20)
                             .padding(.top, 28)
                     }
@@ -150,26 +113,25 @@ struct CarView: View {
             .frame(maxWidth: 640, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .scrollDisabled(chartHolds)
-        // Every touch, beside the scroll, for the plan: a gesture on the
-        // plan itself stops the page scrolling.
+        .scrollDisabled(clockHolds)
+        // Every touch, beside the scroll, for the clock: a finger on its
+        // ring or its goal stops the page scrolling.
         .simultaneousGesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                .onChanged { chartTouch.change($0) }
-                .onEnded { _ in chartTouch.end() }
+                .onChanged { clockTouch.change($0) }
+                .onEnded { _ in clockTouch.end() }
         )
-        .environment(\.chartPage, ChartPage(holds: $chartHolds, touch: chartTouch))
         .background(Theme.ground)
-        .safeAreaBar(edge: .bottom) {
-            if let lp, lp.pluggedIn, home.site.canConfigure {
-                ControlBar(lp: lp, model: model, editGoal: editGoal)
-                    .disabled(!home.site.heardFromBox)
+        .toolbar {
+            if car != nil || lp != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    CarPill(car: car, lp: lp, cars: cars, model: model, pick: $pick)
+                }
             }
         }
-        .scrollEdgeEffectStyle(.hard, for: .bottom)
         .animation(Theme.spring, value: model.points)
         .animation(Theme.spring, value: cars.cars)
-        .navigationTitle(L("Car"))
+        .navigationTitle(HomeTab.car.title)
         .navigationBarTitleDisplayMode(.inline)
         // The tab's pull: the chargers and the cars are asked for again
         // with everything else on screen.
@@ -177,7 +139,6 @@ struct CarView: View {
         .onAppear {
             model.activate()
             cars.activate()
-            home.nodes.carEnergy.activate()
             model.watchPlan()
             home.prices.activate()
             LaunchClock.mark("first content")
@@ -186,12 +147,15 @@ struct CarView: View {
             model.unwatchPlan()
             model.deactivate()
             cars.deactivate()
-            home.nodes.carEnergy.deactivate()
             home.prices.deactivate()
         }
         .sheet(isPresented: $editingGoal) {
             if let car {
-                GoalEditor(cars: cars, car: car, zone: model.zone)
+                if cars.keepsGoals {
+                    GoalWeekSheet(cars: cars, car: car, zone: model.zone)
+                } else {
+                    GoalEditor(cars: cars, car: car, zone: model.zone)
+                }
             } else if let lp {
                 GoalEditor(model: model, lp: lp)
             }
@@ -199,169 +163,526 @@ struct CarView: View {
     }
 }
 
-// MARK: What it does now
+// MARK: The pill
 
-/// Under the hero: what the charger does in words, this plug-in's energy,
-/// and when the box last said so once that is old.
-struct StatusLines: View {
-    let lp: Loadpoint
+/// The car's name and what it does, top right: "Tesla · Plugged in" with
+/// a dot in the car's colour while it is on a charger. With more than one
+/// car, or more than one charger on a box without cars, it is a menu of
+/// them all.
+private struct CarPill: View {
+    let car: Car?
+    let lp: Loadpoint?
+    let cars: CarsModel
     let model: LoadpointsModel
-    let site: SiteModel
+    @Binding var pick: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(EVText.status(lp, zone: model.zone))
-                .font(.subheadline.weight(.medium))
+        let label = HStack(spacing: 6) {
+            Circle()
+                .fill(lp?.pluggedIn == true ? Theme.car : Theme.ink3)
+                .frame(width: 7, height: 7)
+            Text(text)
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.ink)
-                .contentTransition(.opacity)
-                .fixedSize(horizontal: false, vertical: true)
-            if let session = EVText.session(lp) {
-                Text(session)
-                    .font(.subheadline)
+                .lineLimit(1)
+            if many {
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(Theme.ink2)
-                    .contentTransition(.numericText())
-            }
-            if let note {
-                Text(note.text)
-                    .font(.footnote)
-                    .foregroundStyle(note.warn ? Theme.alarm : Theme.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .accessibilityElement(children: .combine)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        if many {
+            Menu {
+                if cars.keepsCars {
+                    ForEach(cars.ordered) { other in
+                        Button { withAnimation(Theme.spring) { pick = other.id } } label: {
+                            if other.id == car?.id { Label(other.shownName, systemImage: "checkmark") } else { Text(other.shownName) }
+                        }
+                        .accessibilityIdentifier("car.pick.\(other.id)")
+                    }
+                } else {
+                    ForEach(model.points) { other in
+                        Button { withAnimation(Theme.spring) { pick = other.id } } label: {
+                            if other.id == lp?.id { Label(CarText.chargerName(other), systemImage: "checkmark") } else { Text(CarText.chargerName(other)) }
+                        }
+                    }
+                }
+            } label: { label }
+            .accessibilityLabel(text)
+            .accessibilityHint(C("Show another car"))
+            .accessibilityIdentifier("car.pick")
+        } else {
+            label
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("car.name")
+        }
+    }
+
+    private var many: Bool { cars.keepsCars ? cars.cars.count > 1 : model.points.count > 1 }
+
+    private var text: String {
+        let name = car?.shownName ?? lp.map(CarText.chargerName) ?? C("Car")
+        let state: String
+        switch LoadpointsModel.clockNow(lp, drawingW: nil) {
+        case .unplugged: state = C("Not plugged in")
+        case .paused: state = C("Paused")
+        case .charging: state = C("Charging")
+        case .waits: state = C("Plugged in")
+        }
+        return "\(name) · \(state)"
+    }
+}
+
+// MARK: The clock
+
+/// The clock with what it needs, apart from the page, so a reading or a
+/// minute redraws this and not the cards under it.
+private struct CarClock: View {
+    let home: HomeModels
+    let car: Car?
+    let lp: Loadpoint?
+    @Binding var holds: Bool
+    let touch: DialTouch
+    @State private var memo = CarDialMemo()
+
+    var body: some View {
+        let model = home.loadpoints
+        let cars = home.cars
+        let site = home.site
+        let minute = site.minuteMs
+        let zone = model.zone
+        // The car's level: its own on a box with cars, else the charger's.
+        let level: (pct: Double, guessed: Bool)? = car.flatMap { cars.level($0).map { ($0.pct, $0.guessed) } }
+            ?? lp.flatMap { model.level($0).map { ($0.pct, $0.origin == .assumed || $0.origin == .unconfirmed) } }
+        let schedule = car?.goal.map { CarsModel.schedule($0, nowMs: minute, zone: zone) } ?? (car == nil ? lp?.schedule : nil)
+        let goalPct = schedule.flatMap(CarText.goalPct)
+        let goalAt = schedule.map { AppWords.clock(minute: EVText.goalClock($0, at: Date(timeIntervalSince1970: minute / 1000), zone: zone)) }
+        // The car's power: the stream's while one charger carries it, else
+        // what the charger last said, which is never live.
+        let reading = NowFlow.readings(
+            fields: Flow.withLoadpointEV(site.session.fields, evW: model.stale ? 0 : Flow.loadpointChargeW(model.points)),
+            freshness: { site.freshness(fid: $0) },
+            carLevel: nil,
+            hasCar: true
+        ).first { $0.node == .car }
+        let one = model.points.count == 1
+        let live = one && lp?.pluggedIn == true && (reading?.freshness.live ?? false)
+        let watts: Double? = lp.map { lp in one ? (reading?.watts ?? lp.powerW) : lp.powerW }
+        let now = LoadpointsModel.clockNow(lp, drawingW: one ? reading?.watts : nil)
+        let clock: (slots: [CarDial.Slot], fromWindows: Bool) = lp.map { model.clockSlots($0) } ?? ([], false)
+        let dial = memo.dial(home.nodes.planShare.entry, slots: clock.slots, fromWindows: clock.fromWindows, startPct: level?.pct, nowMs: minute)
+        let canGoal = car.map { _ in cars.canControl && site.heardFromBox } ?? (site.canConfigure && site.heardFromBox && lp?.schedule != nil)
+        VStack(spacing: 10) {
+            CarDialCard(
+                dial: dial,
+                levelPct: level?.pct,
+                guessed: level?.guessed ?? true,
+                goalPct: goalPct,
+                now: now,
+                goalAt: goalAt,
+                watts: watts.map(Flow.quantised),
+                live: live,
+                setGoal: canGoal && goalPct != nil ? { pct in
+                    Task {
+                        if let car {
+                            await cars.setGoalTarget(car, pct: pct)
+                        } else if let lp, let s = lp.schedule {
+                            await model.saveGoal(lp, socPct: pct, clock: EVText.goalClock(s, at: Date(), zone: zone), recurring: s.recurring, days: s.days, zone: zone)
+                        }
+                    }
+                } : nil,
+                holds: $holds,
+                touch: touch
+            )
+            CarDialLegend()
+        }
+    }
+}
+
+/// The clock worked out once per plan, slots and minute, so a body that
+/// runs again for any other reason reads it.
+@MainActor
+private final class CarDialMemo {
+    private var key: (entry: PlanEntry, slots: [CarDial.Slot], fromWindows: Bool, startPct: Double?, minute: Double)?
+    private var kept: CarDial?
+
+    func dial(_ entry: PlanEntry, slots: [CarDial.Slot], fromWindows: Bool, startPct: Double?, nowMs: Double) -> CarDial {
+        if let key, key.entry == entry, key.slots == slots, key.fromWindows == fromWindows, key.startPct == startPct, key.minute == nowMs, let kept { return kept }
+        // The clock's time and price ring: the plan's prices alone, so the
+        // battery's band and the sun stay on the plan's own dial.
+        let prices = PlanEntry(battery: nil, charges: [], prices: entry.prices, currency: entry.currency, boxStale: entry.boxStale, timeZone: entry.timeZone)
+        let d = CarDial(time: PlanDial(plan: prices, prices: nil, nowMs: nowMs), slots: slots, fromWindows: fromWindows, startPct: startPct)
+        key = (entry, slots, fromWindows, startPct, nowMs)
+        kept = d
+        return d
+    }
+}
+
+// MARK: What else the box says
+
+/// Under the controls, only what the clock does not say: how old the
+/// level is, the car's limit, the charger when there is more than one, a
+/// charger that is out of date or held, whether the plan makes the goal,
+/// and the tap that named the car.
+private struct CarNotes: View {
+    let car: Car?
+    let lp: Loadpoint?
+    let home: HomeModels
+
+    var body: some View {
+        let model = home.loadpoints
+        let cars = home.cars
+        let site = home.site
+        let zone = model.zone
+        VStack(alignment: .leading, spacing: 4) {
+            if let car {
+                Text(cars.level(car).map { CarText.origin($0, nowMs: site.minuteMs, zone: zone) } ?? C("Level unknown"))
+                    .accessibilityIdentifier("car.origin")
+                let goalPct = car.goal.map { CarsModel.schedule($0, nowMs: site.minuteMs, zone: zone) }.flatMap(CarText.goalPct)
+                if let limit = CarText.limit(car, goalPct: goalPct) { Text(limit) }
+                if let note = cars.staleNote { Text(note).foregroundStyle(Theme.alarm) }
+            } else if let lp, let level = model.level(lp) {
+                Text(EVText.origin(level, zone: zone))
+            }
+            if let lp {
+                if model.points.count > 1 {
+                    Text(CarText.charger(lp)).accessibilityIdentifier("car.charger")
+                }
+                if let note = EVText.statusNote(lp, zone: zone) {
+                    Text(note).foregroundStyle(Theme.ink)
+                }
+                if let session = EVText.session(lp) {
+                    Text(session).contentTransition(.numericText())
+                }
+                if let stale = staleNote(model) {
+                    Text(stale.text).foregroundStyle(stale.warn ? Theme.alarm : Theme.ink2)
+                }
+                if lp.pluggedIn, let r = model.readiness(lp) {
+                    Readiness(readiness: r, text: EVText.readiness(r, level: model.level(lp), nowMs: site.minuteMs, zone: zone))
+                        .padding(.top, 4)
+                }
+                if let c = lp.chargerCar, let note = CarText.identified(c, name: { cars.car($0)?.shownName }) {
+                    Text(note)
+                }
+                if let car, let step = cars.choice[lp.id], step.carID == car.id {
+                    let said = cars.choiceText(step)
+                    CommandReceipt(receipt: cars.choiceReceipt(step), text: said.text, tone: said.tone)
+                        .padding(.top, 6)
+                        .transition(.opacity)
+                }
+            } else if let car {
+                // When it will be ready, so a car away from home reads as
+                // one FTW will look after.
+                let goal = car.goal.map { CarsModel.schedule($0, nowMs: site.minuteMs, zone: zone) }
+                if let next = CarText.unplugged(goal, levelPct: cars.level(car)?.pct, nowMs: site.minuteMs, zone: zone) {
+                    Text(next)
+                }
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(Theme.ink2)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// When the box said it: plainly when out of date, quietly when it is
     /// only a while ago. The chargers are not read on a timer.
-    private var note: (text: String, warn: Bool)? {
+    private func staleNote(_ model: LoadpointsModel) -> (text: String, warn: Bool)? {
         guard let at = model.readAtMs else { return model.stale ? (L("Waiting for your box."), true) : nil }
         if model.stale { return (model.error ?? AppWords.format("Last known %@.", AppWords.clock(at, zone: model.zone)), true) }
-        if site.minuteMs - at > 60_000 { return (AppWords.format("Read at %@", AppWords.clock(at, zone: model.zone)), false) }
+        if home.site.minuteMs - at > 60_000 { return (AppWords.format("Read at %@", AppWords.clock(at, zone: model.zone)), false) }
         return nil
     }
 }
 
-// MARK: The plan
+// MARK: The goal
 
-/// The car on the same timeline as its node: what it charged, from the
-/// box's hourly ledger, the live charge at now, and the plan's charging
-/// after it as ghost bars. It opens on the six hours behind and the
-/// eighteen ahead, following now, since the night's charge is what the
-/// car view is for; drag, pinch and hold read across all three. Under it,
-/// the plan in one sentence.
-struct CarPlan: View {
-    let lp: Loadpoint
-    let model: LoadpointsModel
+/// The goal in a card: "80 % by 07:00" over its day, the car's level on a
+/// bar with the goal marked, and Change. Under it, on an owner's phone,
+/// "Only spare solar", and what the plan expects the charge to cost, as an
+/// estimate, while the box says. Without a goal, FTW's suggestion one tap
+/// away.
+private struct GoalCard: View {
+    let car: Car?
+    let lp: Loadpoint?
     let home: HomeModels
-    let scrub: ScrubModel
-    let text: PeriodText
-    @State private var window = CarPlan.opening(nowMs: Date().timeIntervalSince1970 * 1000)
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    static func opening(nowMs: Double) -> TimelineWindow {
-        TimelineWindow(nowMs: nowMs, spanMs: 24 * 3_600_000, nowAt: 0.25)
-    }
-
-    /// The window as the view opened, following now.
-    private var atOpening: Bool { window.nowFraction == 0.25 && window.spanMs == 24 * 3_600_000 }
+    @Binding var editing: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let model = home.loadpoints
+        let cars = home.cars
+        let site = home.site
+        let zone = model.zone
+        let canControl = car != nil ? cars.canControl : site.canConfigure
+        let goal = car?.goal ?? (car == nil ? lp?.schedule.map { Self.goal($0, zone: zone) } : nil)
+        let save = car.flatMap { cars.goalSave[$0.id] } ?? lp.flatMap { model.goalSave[$0.id] }
+        let level: (pct: Double, guessed: Bool)? = car.flatMap { cars.level($0).map { ($0.pct, $0.guessed) } }
+            ?? lp.flatMap { model.level($0).map { ($0.pct, $0.origin == .assumed || $0.origin == .unconfirmed) } }
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Kicker(TimelineLabel.window(window.following(nowMs: home.site.nowMs, clock: .of(.current)), nowMs: home.site.minuteMs, clock: .of(.current)))
+                Kicker(C("GOAL"))
                 Spacer(minLength: 8)
-                if !atOpening {
-                    Button {
-                        withAnimation(Theme.spring) { window = Self.opening(nowMs: home.site.nowMs) }
-                    } label: {
-                        Label(L("Now"), systemImage: "arrow.uturn.backward")
+                Text(goal == nil ? C("NO GOAL") : C("ACTIVE"))
+                    .font(Theme.mono(.caption2, weight: .semibold))
+                    .foregroundStyle(goal == nil ? Theme.ink3 : Theme.ink)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .overlay(Capsule().stroke(goal == nil ? Theme.hairline : Theme.ink2, lineWidth: 1))
+            }
+            if model.fromCache && car == nil {
+                // The cache keeps no charger goal; say nothing rather than
+                // "none".
+                Text(EVText.suggestedGoalText())
+                    .font(.title3.weight(.semibold))
+                    .redacted(reason: .placeholder)
+            } else if let goal {
+                let s = CarsModel.schedule(goal, nowMs: site.minuteMs, zone: zone)
+                let goalPct = CarText.goalPct(s)
+                Button { editing = true } label: {
+                    HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(GoalWeek.line(goal))
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                                .accessibilityIdentifier("car.goal")
+                            Text(GoalWeek.day(EVText.nextDeadlineMs(s, nowMs: site.minuteMs, zone: zone), nowMs: site.minuteMs, zone: zone))
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.ink2)
+                        }
+                        Spacer(minLength: 8)
+                        if canControl {
+                            Text(L("Change"))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(Theme.ground))
+                                .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+                        }
                     }
-                    .font(.footnote.weight(.semibold))
-                    .buttonStyle(.quiet)
-                    .accessibilityIdentifier("car.timeline.today")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canControl)
+                .accessibilityHint(canControl ? C("Change the goal") : "")
+                LevelBar(pct: level?.pct, guessed: level?.guessed ?? true, goalPct: goalPct)
+                if car != nil, cars.fromCache, let at = cars.readAtMs {
+                    Hint(AppWords.format("Last known %@.", AppWords.clock(at, zone: zone)), tone: Theme.ink2)
+                }
+                if site.canConfigure {
+                    surplus
+                        .disabled(!site.heardFromBox)
+                }
+            } else {
+                Text(L("No goal yet. Without one, FTW only charges from spare solar."))
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if canControl {
+                    HStack(spacing: 8) {
+                        Button {
+                            let g = EVText.suggestedGoal
+                            Task {
+                                if let car {
+                                    await cars.saveGoal(car, socPct: g.socPct, clock: g.clock, recurring: true, days: g.days)
+                                } else if let lp {
+                                    await model.saveGoal(lp, socPct: g.socPct, clock: g.clock, recurring: true, days: g.days, zone: zone)
+                                }
+                            }
+                        } label: {
+                            // Ground on ink, as every ink button: the system's
+                            // white vanished on dark mode's light ink.
+                            Text(AppWords.format("Use %@", EVText.suggestedGoalText()))
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity)
+                                .foregroundStyle(Theme.ground)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(Theme.ink)
+                        Button(L("Change")) { editing = true }
+                            .buttonStyle(.glass)
+                    }
+                    .controlSize(.large)
+                    .disabled(!site.heardFromBox)
                 }
             }
-            .padding(.horizontal, 20)
-            TimelineChartArea(site: home.site, node: .car, home: home, scrub: scrub, window: $window, series: [.car], text: text)
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .frame(height: 190)
-                .padding(.horizontal, 4)
-            ZStack(alignment: .topLeading) {
-                Text(verbatim: "\n")
-                Text(line).accessibilityIdentifier("car.plan.line")
+            if let save, !editing {
+                Hint(LoadpointsModel.goalText(save), tone: { if case .failed = save { return Theme.alarm }; return Theme.ink2 }())
             }
-            .font(.subheadline)
-            .foregroundStyle(Theme.ink2)
-            .lineLimit(typeSize.isAccessibilitySize ? 5 : 2, reservesSpace: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .transaction { $0.animation = nil }
-            .padding(.horizontal, 20)
+            if let lp, let cost = model.clockCost(lp), let text = CarDial.cost(minor: cost.minor, wh: cost.wh, currency: home.nodes.planShare.entry.currency) {
+                EstimatedTotal(total: text.total, detail: text.detail)
+            }
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.raised))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.hairline, lineWidth: 1))
+        .sensoryFeedback(trigger: save) { _, save in
+            switch save {
+            case .saved?, .removed?: return .success
+            case .failed?: return .error
+            default: return nil
+            }
         }
     }
 
-    private var line: String {
-        PlanText.car(model.windows[lp.id] ?? lp.planWindows, nowMs: home.site.minuteMs, zone: model.zone)
+    @ViewBuilder private var surplus: some View {
+        let model = home.loadpoints
+        let cars = home.cars
+        if let car {
+            SurplusSwitch(on: cars.surplusOnly(car), sending: cars.surplusSending(car), receipt: cars.receipt(surplus: car), outcome: cars.outcome(surplus: car)) { on in
+                Task { await cars.setSurplusOnly(car, on) }
+            }
+        } else if let lp {
+            SurplusSwitch(on: model.surplusOnly(lp), sending: model.surplusSending(lp), receipt: model.receipt(surplus: lp), outcome: model.outcome(surplus: lp)) { on in
+                Task { await model.setSurplusOnly(lp, on) }
+            }
+        }
+    }
+
+    /// A charger's schedule as a goal, for the same words.
+    static func goal(_ s: Loadpoint.Schedule, zone: TimeZone) -> Car.Goal {
+        Car.Goal(targetPermille: Int((s.socPct * 10).rounded()), readyByMin: EVText.goalClock(s, at: Date(), zone: zone),
+                 days: s.recurring ? (s.days & 0x7F == 0 ? Car.Goal.everyDay : s.days) : 0, finishAtLimit: s.finishAtVehicleLimit)
     }
 }
 
-// MARK: How full is it?
-
-/// How full the car is, told by tap. The level itself is the hero's; here
-/// is where it comes from, the chips that tell FTW, and the level's
-/// receipt.
-struct LevelBlock: View {
-    let lp: Loadpoint
-    let model: LoadpointsModel
-    let canControl: Bool
-    @State private var correcting = false
+/// The car's level as a bar, in the car's colour as a fact, in ink when
+/// FTW guessed it, with the goal marked across it.
+private struct LevelBar: View {
+    let pct: Double?
+    let guessed: Bool
+    let goalPct: Double?
 
     var body: some View {
-        let level = model.level(lp)
-        let assumed = level?.origin == .assumed || level?.origin == .unconfirmed
-        VStack(alignment: .leading, spacing: 10) {
-            Kicker(L("How full is the car?"))
-            if let level {
-                // The hero says FTW assumes; the line says what to do.
-                Text(level.origin == .assumed && canControl ? L("Level unknown. Choose it below.") : EVText.origin(level, zone: model.zone))
-                    .font(.subheadline)
-                    .foregroundStyle(assumed ? Theme.ink : Theme.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-                if canControl {
-                    if level.origin == .car, !correcting {
-                        Button(L("Correct the level")) {
-                            withAnimation(Theme.spring) { correcting = true }
-                        }
-                        .buttonStyle(.glass)
-                    } else {
-                        LevelChips(current: model.chosenLevel(lp) ?? level.pct) { pct in
-                            Task { await model.setLevel(lp, pct: pct) }
+        GeometryReader { geo in
+            let w = geo.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.ink3.opacity(0.16))
+                if let pct, pct > 0 {
+                    Capsule().fill(guessed ? Theme.ink2 : Theme.car)
+                        .frame(width: max(8, w * min(1, pct / 100)))
+                }
+                if let goalPct {
+                    Capsule().fill(Theme.ink)
+                        .frame(width: 3, height: 16)
+                        .offset(x: min(w - 3, max(0, w * goalPct / 100 - 1.5)))
+                }
+            }
+            .frame(height: 16, alignment: .center)
+            .frame(maxHeight: .infinity)
+        }
+        .frame(height: 16)
+        .padding(.vertical, 2)
+        .animation(Theme.spring, value: pct)
+        .accessibilityElement()
+        .accessibilityLabel(C("Charge level"))
+        .accessibilityValue([pct.map(AppWords.percent), goalPct.map { C("GOAL").lowercased() + " " + AppWords.percent($0) }].compactMap { $0 }.joined(separator: ", "))
+    }
+}
+
+/// What the plan expects the charge to cost, as the box counts it: an
+/// estimate, so its edge is dashed.
+private struct EstimatedTotal: View {
+    let total: String
+    let detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Kicker(C("ESTIMATED TOTAL"))
+            Text(total)
+                .font(Theme.figure(28))
+                .foregroundStyle(Theme.ink)
+                .contentTransition(.numericText())
+                .accessibilityIdentifier("car.cost")
+            Text(detail)
+                .font(Theme.mono(.caption, weight: .medium))
+                .foregroundStyle(Theme.ink2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.ink3, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: The level by hand
+
+/// "Set the level by hand", folded away while the car reports its own
+/// level and open while the level is unknown: 20, 40, 60, 80 and a step of
+/// five either way, each tap one command, with its receipt.
+private struct ManualLevel: View {
+    let car: Car?
+    let lp: Loadpoint?
+    let home: HomeModels
+    @State private var open: Bool?
+
+    var body: some View {
+        let model = home.loadpoints
+        let cars = home.cars
+        let canControl = car != nil ? cars.canControl : home.site.canConfigure
+        let unknown: Bool = {
+            if let car { return cars.level(car).map { $0.source == .assumed } ?? true }
+            return lp.flatMap { model.level($0) }.map { $0.origin == .assumed || $0.origin == .unconfirmed } ?? true
+        }()
+        let shown = open ?? unknown
+        let receipt = car.flatMap { cars.receipt(level: $0) } ?? lp.flatMap { model.receipt(level: $0) }
+        let outcome = car.flatMap { cars.outcome(level: $0) } ?? lp.flatMap { model.outcome(level: $0) }
+        if canControl, car != nil || lp?.pluggedIn == true {
+            VStack(alignment: .leading, spacing: 10) {
+                Button {
+                    withAnimation(Theme.spring) { open = !shown }
+                } label: {
+                    HStack {
+                        Text(C("Set the level by hand"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.ink)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.down")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.ink2)
+                            .rotationEffect(.degrees(shown ? 180 : 0))
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("car.level.hand")
+                if shown {
+                    if unknown {
+                        Text(L("Level unknown. Choose it below."))
+                            .font(.footnote)
+                            .foregroundStyle(Theme.ink)
+                    }
+                    LevelChips(current: current ?? EVText.assumedPct) { pct in
+                        Task {
+                            if let car { await cars.setLevel(car, pct: pct) } else if let lp { await model.setLevel(lp, pct: pct) }
                         }
                     }
-                }
-            } else if !lp.pluggedIn {
-                Text(L("Plug in the car to tell FTW its level."))
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink)
-            } else {
-                Text(L("Level unknown")).font(.headline).foregroundStyle(Theme.ink)
-            }
-            if let receipt = model.receipt(level: lp), let outcome = model.outcome(level: lp) {
-                CommandReceipt(receipt: receipt, text: outcome.text, tone: outcome.tone)
+                    .disabled(!home.site.heardFromBox)
                     .transition(.opacity)
+                }
+                if let receipt, let outcome {
+                    CommandReceipt(receipt: receipt, text: outcome.text, tone: outcome.tone)
+                        .transition(.opacity)
+                }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.raised))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.hairline, lineWidth: 1))
+            .animation(Theme.spring, value: receipt)
+            .sensoryFeedback(.selection, trigger: current)
+            .sensoryFeedback(trigger: outcome?.tone) { _, tone in CommandReceipt.feedback(tone) }
         }
-        .animation(Theme.spring, value: model.receipt(level: lp))
-        .sensoryFeedback(.selection, trigger: model.chosenLevel(lp))
-        .sensoryFeedback(trigger: model.outcome(level: lp)?.tone) { _, tone in Self.feedback(tone) }
     }
 
-    static func feedback(_ tone: EVText.Outcome.Tone?) -> SensoryFeedback? {
-        switch tone {
-        case .done?: return .success
-        case .warning?: return .warning
-        case .failed?: return .error
-        default: return nil
-        }
+    private var current: Double? {
+        if let car { return home.cars.chosenLevel(car) ?? home.cars.level(car)?.pct }
+        return lp.flatMap { home.loadpoints.chosenLevel($0) ?? home.loadpoints.level($0)?.pct }
     }
 }
 
@@ -414,82 +735,6 @@ struct LevelChips: View {
     }
 }
 
-// MARK: The goal
-
-private struct GoalBlock: View {
-    let lp: Loadpoint
-    let model: LoadpointsModel
-    let site: SiteModel
-    let canControl: Bool
-    @Binding var editing: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Kicker(L("Goal"))
-            if model.fromCache {
-                // The cache keeps no goal; say nothing rather than "none".
-                Text(EVText.suggestedGoalText())
-                    .font(.headline)
-                    .redacted(reason: .placeholder)
-            } else if let s = lp.schedule {
-                Text(EVText.goal(s, at: Date(timeIntervalSince1970: site.minuteMs / 1000), zone: model.zone))
-                    .font(.headline)
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let next = EVText.nextGoal(lp, nowMs: site.minuteMs, zone: model.zone) {
-                    Hint(next, tone: Theme.ink2)
-                }
-                if lp.pluggedIn, let r = model.readiness(lp) {
-                    Readiness(readiness: r, text: EVText.readiness(r, level: model.level(lp), nowMs: site.minuteMs, zone: model.zone))
-                }
-                if canControl {
-                    Button(L("Change")) { editing = true }
-                        .buttonStyle(.glass)
-                    SurplusSwitch(on: model.surplusOnly(lp), sending: model.surplusSending(lp), receipt: model.receipt(surplus: lp), outcome: model.outcome(surplus: lp)) { on in
-                        Task { await model.setSurplusOnly(lp, on) }
-                    }
-                    .padding(.top, 8)
-                }
-            } else {
-                Text(L("No goal yet. Without one, FTW only charges from spare solar."))
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                if canControl {
-                    HStack(spacing: 8) {
-                        Button {
-                            let g = EVText.suggestedGoal
-                            Task { await model.saveGoal(lp, socPct: g.socPct, clock: g.clock, recurring: true, days: g.days, zone: model.zone) }
-                        } label: {
-                            // Ground on ink, as every ink button: the system's
-                            // white vanished on dark mode's light ink.
-                            Text(AppWords.format("Use %@", EVText.suggestedGoalText()))
-                                .lineLimit(2)
-                                .frame(maxWidth: .infinity)
-                                .foregroundStyle(Theme.ground)
-                        }
-                        .buttonStyle(.glassProminent)
-                        .tint(Theme.ink)
-                        Button(L("Change")) { editing = true }
-                            .buttonStyle(.glass)
-                    }
-                    .controlSize(.large)
-                }
-            }
-            if let save = model.goalSave[lp.id], !editing {
-                Hint(LoadpointsModel.goalText(save), tone: { if case .failed = save { return Theme.alarm }; return Theme.ink2 }())
-            }
-        }
-        .sensoryFeedback(trigger: model.goalSave[lp.id]) { _, save in
-            switch save {
-            case .saved?, .removed?: return .success
-            case .failed?: return .error
-            default: return nil
-            }
-        }
-    }
-}
-
 /// Whether the car makes its goal, in the plan's own numbers.
 struct Readiness: View {
     let readiness: EVText.Readiness
@@ -517,24 +762,20 @@ struct Readiness: View {
     }
 }
 
-// MARK: Charge now, Pause, Back to the plan
+// MARK: Plan, Charge now, Pause
 
-/// Plan · Charge now · Pause, always in these places, in one glass group.
-/// The one the box reports is chosen, and none while it waits for the owner
-/// to choose; the one asked for turns while it travels. A tap on Plan while
-/// the car is on its plan opens the goal the plan works to. A tap on Charge
-/// now while the car draws nothing asks again (`EVText.tapSends`). Under
-/// them the receipt log has room of its own, reserved, so nothing moves when
-/// it arrives.
+/// Plan · Charge now · Pause, always in these places, as one segmented row
+/// under the clock (HannesB's design). The one the box reports is chosen,
+/// and none while it waits for the owner to choose; the one asked for
+/// turns while it travels. A tap on Plan while the car is on its plan
+/// opens the goal the plan works to. A tap on Charge now while the car
+/// draws nothing asks again (`EVText.tapSends`). Under them the receipt
+/// log has room of its own, reserved, so nothing moves when it arrives.
 struct ControlBar: View {
     let lp: Loadpoint
     let model: LoadpointsModel
     var editGoal: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// A low window, as the iPhone app gets on an iPad on its side: each
-    /// button is one line, its icon beside its name, so the bar leaves the
-    /// car in view.
-    @Environment(\.verticalSizeClass) private var verticalSize
 
     typealias Choice = EVText.HoldChoice
 
@@ -562,14 +803,15 @@ struct ControlBar: View {
             // Side by side; at the accessibility sizes one under the other,
             // so no name is cut.
             let stacked = typeSize.isAccessibilitySize
-            let layout = stacked ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
-            GlassEffectContainer(spacing: 8) {
-                layout {
-                    ForEach(Choice.allCases) { c in
-                        button(c, chosen: asked == nil && c == current, waiting: asked == c, stacked: stacked)
-                    }
+            let layout = stacked ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+            layout {
+                ForEach(Choice.allCases) { c in
+                    segment(c, chosen: asked == nil && c == current, waiting: asked == c)
                 }
             }
+            .padding(4)
+            .background(RoundedRectangle(cornerRadius: 22).fill(Theme.raised))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.hairline, lineWidth: 1))
             // Both stay in place and only fade, so a receipt that changes
             // four times in a few seconds never leaves a half-removed hint
             // behind it.
@@ -589,28 +831,14 @@ struct ControlBar: View {
             .padding(.horizontal, 4)
             .animation(Theme.spring, value: shown)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
         .animation(Theme.spring, value: current)
         // Commands answer once, when the box says what it did.
-        .sensoryFeedback(trigger: model.outcome(hold: lp)?.tone) { _, tone in LevelBlock.feedback(tone) }
-        // A bar of controls: whole words before the largest letters.
+        .sensoryFeedback(trigger: model.outcome(hold: lp)?.tone) { _, tone in CommandReceipt.feedback(tone) }
+        // A row of controls: whole words before the largest letters.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
-    @ViewBuilder private func button(_ c: Choice, chosen: Bool, waiting: Bool, stacked: Bool) -> some View {
-        // The chosen one prominent, in ink; the others in plain glass.
-        if chosen {
-            plain(c, chosen: true, waiting: waiting, stacked: stacked)
-                .buttonStyle(.glassProminent)
-                .tint(Theme.ink)
-        } else {
-            plain(c, chosen: false, waiting: waiting, stacked: stacked)
-                .buttonStyle(.glass)
-        }
-    }
-
-    private func plain(_ c: Choice, chosen: Bool, waiting: Bool, stacked: Bool) -> some View {
+    private func segment(_ c: Choice, chosen: Bool, waiting: Bool) -> some View {
         Button {
             if chosen, c == .plan { editGoal?() }
             guard EVText.tapSends(c, lp), !model.holdSending(lp) else { return }
@@ -622,22 +850,22 @@ struct ControlBar: View {
                 }
             }
         } label: {
-            let layout = stacked || verticalSize == .compact ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 4))
-            layout {
+            HStack(spacing: 6) {
                 Image(systemName: waiting ? "circle.dotted" : c.symbol)
                     .symbolEffect(.rotate, options: .repeating, isActive: waiting)
                     .contentTransition(.symbolEffect(.replace))
-                // One line in every state, so the chosen button, with its
-                // wider padding, is no taller than the others.
+                // One line in every state, so no segment is taller.
                 Text(c.title)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(chosen ? Theme.ground : Theme.ink)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(Capsule().fill(chosen ? Theme.ink : Color.clear))
+            .contentShape(Capsule())
         }
+        .buttonStyle(.plain)
         .disabled(waiting)
         .accessibilityAddTraits(chosen ? .isSelected : [])
         .accessibilityValue(waiting ? L("Sending to your box…") : "")
@@ -692,6 +920,16 @@ struct CommandReceipt: View {
         case .warning, .failed: return Theme.alarm
         }
     }
+
+    /// The outcome's one haptic.
+    static func feedback(_ tone: EVText.Outcome.Tone?) -> SensoryFeedback? {
+        switch tone {
+        case .done?: return .success
+        case .warning?: return .warning
+        case .failed?: return .error
+        default: return nil
+        }
+    }
 }
 
 /// The room a receipt takes, its line and two lines of text, laid out as
@@ -732,11 +970,13 @@ struct DemoBlock: View {
 /// screen, not a spinner.
 private struct Placeholder: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            Text("0,0 kW").font(Theme.figure(60))
-            Text("Plugged in · charges at 01:00").font(.subheadline)
+        VStack(alignment: .center, spacing: 24) {
+            Circle()
+                .stroke(Theme.ink3.opacity(0.3), lineWidth: 16)
+                .frame(width: 260, height: 260)
             Text("80 % by 07:00 on weekdays").font(.headline)
         }
+        .frame(maxWidth: .infinity)
         .foregroundStyle(Theme.ink3)
         .redacted(reason: .placeholder)
     }

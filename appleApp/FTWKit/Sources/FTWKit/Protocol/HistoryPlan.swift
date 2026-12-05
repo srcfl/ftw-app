@@ -128,8 +128,48 @@ public struct PlanCharger: Equatable, Sendable, Codable {
     /// How far short of the goal the plan leaves the car, in battery
     /// watt-hours. Nil when the plan has no goal for it.
     public var shortfallWh: Double?
+    /// The windows slot by slot (srcfl/ftw#2185): what the plan charges in
+    /// each, the running slot first. A slot may span several quarters, and
+    /// only slots with power come. Empty from a box older than them, and
+    /// when the plan charges nothing: then the windows are all there is.
+    public var slots: [Slot]
+    /// What the plan expects the charge in `totalWh` to cost, in the minor
+    /// units of the plan's prices: grid at the import price, the site's own
+    /// power at the export price it gives up, spill free. May be below
+    /// zero. Nil when a price is unknown, and from an older box.
+    public var costMinor: Double?
+    /// The slots carry the car's level, as the box's estimate. False for a
+    /// level the box assumed, a visitor's car or an unknown capacity: then
+    /// no slot has a level.
+    public var socEstimate: Bool
 
-    public init(id: String, carId: String? = nil, pluggedIn: Bool, pending: Bool = false, outdated: Bool = false, gridDeferred: Bool = false, goalRev: UInt32? = nil, windows: [Loadpoint.Window], totalWh: Double, shortfallWh: Double? = nil) {
+    /// One slot of the car's plan. Wall clock.
+    public struct Slot: Equatable, Sendable, Codable {
+        public var startMs: Double
+        public var durationMs: Double
+        /// The planned power, the slot's average: the plan may run the car
+        /// at full power for part of it and leave it off for the rest.
+        public var w: Double
+        /// The part of `w` the site buys. The rest is the site's own power:
+        /// sun, or a battery the owner lets cover the car.
+        public var gridW: Double
+        /// The car's expected level at the slot's end, in thousandths. Nil
+        /// while the box does not know the level or the capacity.
+        public var socPermille: Double?
+
+        public init(startMs: Double, durationMs: Double, w: Double, gridW: Double, socPermille: Double? = nil) {
+            self.startMs = startMs
+            self.durationMs = durationMs
+            self.w = w
+            self.gridW = gridW
+            self.socPermille = socPermille
+        }
+
+        public var endMs: Double { startMs + durationMs }
+    }
+
+    public init(id: String, carId: String? = nil, pluggedIn: Bool, pending: Bool = false, outdated: Bool = false, gridDeferred: Bool = false, goalRev: UInt32? = nil, windows: [Loadpoint.Window], totalWh: Double, shortfallWh: Double? = nil,
+                slots: [Slot] = [], costMinor: Double? = nil, socEstimate: Bool = false) {
         self.id = id
         self.carId = carId
         self.pluggedIn = pluggedIn
@@ -140,6 +180,9 @@ public struct PlanCharger: Equatable, Sendable, Codable {
         self.windows = windows
         self.totalWh = totalWh
         self.shortfallWh = shortfallWh
+        self.slots = slots
+        self.costMinor = costMinor
+        self.socEstimate = socEstimate
     }
 
     package init?(_ c: CBOR) {
@@ -157,6 +200,16 @@ public struct PlanCharger: Equatable, Sendable, Codable {
         }
         totalWh = c["totalWh"]?.double ?? 0
         shortfallWh = c["shortfallWh"]?.double.map { max(0, $0) }
+        let estimate = c["socEstimate"]?.bool ?? false
+        socEstimate = estimate
+        slots = (c["slots"]?.array ?? []).compactMap { s in
+            guard let start = s["startMs"]?.double, let length = s["durationMs"]?.double, length > 0, let w = s["w"]?.double else { return nil }
+            // A level only beside the flag, and only a level a car can have.
+            let soc = estimate ? s["socPermille"]?.double.flatMap { (0...1000).contains($0) ? $0 : nil } : nil
+            return Slot(startMs: start, durationMs: length, w: max(0, w), gridW: min(max(0, s["gridW"]?.double ?? w), max(0, w)), socPermille: soc)
+        }
+        .sorted { $0.startMs < $1.startMs }
+        costMinor = c["costMinor"]?.double
     }
 
     package var cbor: CBOR {
@@ -168,7 +221,30 @@ public struct PlanCharger: Equatable, Sendable, Codable {
         if let carId { pairs.append(("carId", .text(carId))) }
         if let goalRev { pairs.append(("goalRev", .unsigned(UInt64(goalRev)))) }
         if let shortfallWh { pairs.append(("shortfallWh", .ms(shortfallWh))) }
+        if !slots.isEmpty {
+            pairs.append(("slots", .array(slots.map { s in
+                var slot: [(String, CBOR)] = [("startMs", .ms(s.startMs)), ("durationMs", .ms(s.durationMs)), ("w", .ms(s.w)), ("gridW", .ms(s.gridW))]
+                if let soc = s.socPermille { slot.append(("socPermille", .ms(soc))) }
+                return .map(slot)
+            })))
+        }
+        if let costMinor { pairs.append(("costMinor", .ms(costMinor))) }
+        if socEstimate { pairs.append(("socEstimate", .bool(true))) }
         return .map(pairs)
+    }
+}
+
+extension PlanCharger {
+    /// From this phone's cache. A cache written before the slots has none,
+    /// and still opens.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(id: c.decode(String.self, forKey: .id), carId: c.decodeIfPresent(String.self, forKey: .carId), pluggedIn: c.decode(Bool.self, forKey: .pluggedIn),
+                      pending: c.decode(Bool.self, forKey: .pending), outdated: c.decode(Bool.self, forKey: .outdated), gridDeferred: c.decode(Bool.self, forKey: .gridDeferred),
+                      goalRev: c.decodeIfPresent(UInt32.self, forKey: .goalRev), windows: c.decode([Loadpoint.Window].self, forKey: .windows),
+                      totalWh: c.decode(Double.self, forKey: .totalWh), shortfallWh: c.decodeIfPresent(Double.self, forKey: .shortfallWh),
+                      slots: c.decodeIfPresent([Slot].self, forKey: .slots) ?? [], costMinor: c.decodeIfPresent(Double.self, forKey: .costMinor),
+                      socEstimate: c.decodeIfPresent(Bool.self, forKey: .socEstimate) ?? false)
     }
 }
 

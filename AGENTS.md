@@ -131,7 +131,7 @@ native, and smooth enough to impress.
 - **The handshake runs beside the first frame, never ahead of it.**
 - **No timer loops.** Lane 0 drives Now. The box pushes its plan, with
   each charger's windows, cable and shortfall, whenever it replans, and Now,
-  the plan, the car view and the watch redraw from that push. The chargers
+  the plan, Charging and the watch redraw from that push. The chargers
   are read when someone starts looking and the last read is over a minute
   old, after a command, when the stream says the car started or stopped
   drawing, when FTW Cloud or a pushed plan says a cable went in or out, and
@@ -139,7 +139,7 @@ native, and smooth enough to impress.
   A box whose plan comes without chargers pushes none: its chargers are also
   read each quarter while a car is plugged in and every 15 s while its plan
   is being made or for a minute after a cable moved, and its shortfall
-  when the car view opens and when the car's plan changes.
+  when Charging opens and when the car's plan changes.
   Core works out "Are we in control?" only when asked (`control_feedback`
   in GET /api/status), so `ControlCheck` asks while a home's bar is on
   screen: on looking once the answer is a minute old, when the stream's
@@ -185,8 +185,7 @@ native, and smooth enough to impress.
   minute unless the second matters.
 - **Feel.** Data glides in and never jumps. Numbers change with
   `.contentTransition(.numericText(value:))`, new points animate in, and
-  everything that moves uses one spring, `Theme.spring`. The car row on
-  Now zooms into the car view (`navigationTransition(.zoom)`).
+  everything that moves uses one spring, `Theme.spring`.
 - **The flow is a ring of light** (Ring / Quiet, chosen by Fredrik on 24
   Oct 2026 from the design canvas; it replaces the beams of 13 Oct). The
   home's use sits in the middle; each node has the quarter of the ring
@@ -217,15 +216,20 @@ native, and smooth enough to impress.
   (`RingGeometry`), and the car's goal and level are one row under it.
   The live curve glides over each second, except under Reduce Motion or
   in Low Power Mode.
-- **Four tabs** (Ring / Quiet step 3, 24 Oct 2026), the system's
-  `TabView`: Now, Plan, History and Settings (`HomeTab`, "Inställningar",
-  a cog; named Home it read as the start page, xorath, 11 Nov 2026). Each keeps its own
-  stack, and a second tap on a tab takes it to its top. The car on the ring
-  opens the car view, with Charge now at its foot (xorath, 6 Nov 2026).
-  With more than one car, the car's name over the ring is a menu of them
-  all, so a car that is away is one tap from its goal, and each car's page
-  in Settings › Cars opens its goal too (xorath, 14 Nov 2026: his wife's
-  car, away, had no way to its goal).
+- **Five tabs** (Ring / Quiet step 3, 24 Oct 2026; Charging from
+  HannesB's design, Fredrik, 5 Dec 2026), the system's `TabView`: Now,
+  Charging, Plan, History and Settings (`HomeTab`; Settings is
+  "Inställningar", a cog; named Home it read as the start page, xorath,
+  11 Nov 2026). Charging ("Laddning") stands only in a home with a
+  charger; when the last one goes, the tab goes and Now opens. Each keeps
+  its own stack, and a second tap on a tab takes it to its top. The car on
+  Now's ring, Now's car row, the plan's car card and a tap on "Which car?"
+  switch to Charging on that car; `-FTWTab car` opens it for screenshots.
+  With more than one car or charger, the pill at the top right of
+  Charging, the car's name and whether it is plugged in, is a menu of
+  them all, so a car that is away is one tap from its goal, and each car's
+  page in Settings › Cars opens its goal too (xorath, 14 Nov 2026: his
+  wife's car, away, had no way to its goal).
   History opens with a header of Day, Week, Month and Year (HannesB,
   21 Nov 2026; Fredrik chose the first three first, and Year from a
   community design on 29 Nov 2026). Each opens on its newest, today,
@@ -314,12 +318,10 @@ native, and smooth enough to impress.
   mode and the planning style change in Plan alone (Fredrik, 25 October
   2026): its mode row opens the mode sheet, and its scale runs from
   Careful to Bold.
-  In their own views the battery's and the car's levels are rings
-  (`LevelRing`): lit clockwise from twelve to the level, in the node's
-  colour only while live (the car's level is a fact, violet without
-  glow, ink when FTW assumes it), with the car's goal as a mark across
-  the ring. The car view opens on the large one; the node views carry a
-  small one beside the figure.
+  The battery's node view carries its level as a small ring (`LevelRing`)
+  beside the figure: lit clockwise from twelve to the level, in the
+  node's colour only while live. The car's level is a ring on its clock
+  ([Charging](#charging)).
 - **No layout jumps.** Reserve room for receipts, labels and pending
   marks, so a row never moves under the finger. Freshness and state
   changes cross-fade, and a transition can be interrupted.
@@ -346,9 +348,8 @@ native, and smooth enough to impress.
   it follows now, so a view pinched in on the last minutes is live; one
   dragged off now stays put while data lands; "Today" goes back. Under it,
   two lines: what the window shows ("Today", "Yesterday 18:00 – Today
-  06:00") and what its past adds up to. Compact and enlarged share it,
-  and the car view draws the car on it too, opening on the six hours
-  behind and eighteen ahead, since the night's charge is the point there.
+  06:00") and what its past adds up to. Compact and enlarged share it.
+  The car's day is in History; Charging draws its plan on the car clock.
 - **Keep the evidence distinct.** Closed history means keep the interval
   the box returned; the car's ledger means stay hourly. An unfinished bucket is not
   instantaneous power: wait for it to close, with actual source readings
@@ -382,7 +383,8 @@ native, and smooth enough to impress.
   intent at once; never show a result the box has not confirmed.
 - **A window wider than it is high** (the iPhone app on an iPad on its
   side, a tester's iPad, 10 Nov 2026): Now puts the flow and the plan side
-  by side (`NowColumn`), and the car view's buttons take one line each.
+  by side (`NowColumn`), and Charging keeps one column at most 640 pt
+  wide.
   How to review it on iPhone is in
   [Feel and speed on iPhone](appleApp/AGENTS.md#feel-and-speed-on-iphone).
 - **The app opens dark** (Fredrik, 26 Oct 2026). Settings' Appearance row
@@ -510,7 +512,8 @@ The rules below put these into practice.
   spacing and draws nothing. One exception: under the plan's dial the
   pass, the price, the car and the mode stand in cards on the raised
   ground with a hairline round them (HannesB's lower part; Fredrik,
-  29 Nov 2026).
+  29 Nov 2026), and so do the goal card and the estimated total under
+  the car clock (HannesB's design, Fredrik, 5 Dec 2026).
 - **Type.** Figures are SF Pro with even digits (`Theme.figure`), never
   mono. `Theme.mono` (SF Mono) is the terminal layer alone: the status
   line, kickers, axis labels, footers, receipts and the scrub tag. Sizes
@@ -571,8 +574,8 @@ never their graphics or brands.
 |---|---|---|
 | Scrub a chart: the header gives way to the value under the finger, and comes back on release | Stocks | Every chart: price, node history, ahead |
 | Hourly strip with a now marker | Weather | Now's plan strip, the price chart |
-| A level that fills with a spring, one hue per kind | Fitness | Battery and car levels, as a ring (`LevelRing`) with the car's goal marked |
-| Big state, three fixed controls, receipt under them | Tesla, Rivian | The car view's Plan · Charge now · Pause bar and its receipt log |
+| A level that fills with a spring, one hue per kind | Fitness | The battery's level as a ring (`LevelRing`); the car's on its clock, with the goal marked |
+| Big state, three fixed controls, receipt under them | Tesla, Rivian | Charging's Plan · Charge now · Pause bar under the clock, and its receipt log |
 | A plain "what happens next" timeline with times | Flighty | Now's plan sentence, plan view, plan widget |
 | Price as bars by level, with the cheap window marked | Tibber, Octopus | Price chart: bars by thirds, in the plan's colour where it acts, a cheapest bracket and the day's high and low, never red and green |
 | Calm lists, one prominent action, a quiet second one | Things, Apple Home | Pairing, mode sheet |
@@ -691,6 +694,65 @@ faint column of its colour, with the bars under it in that colour, and
 three figures under the strip say when it runs, what it does to the
 level and the price it meets. The strip opens on the battery's run under
 way or next; with no pass, the sentence stays.
+
+### Charging
+
+HannesB's design, approved by Fredrik on 5 Dec 2026 for TestFlight 1.2.
+The tab holds, top to bottom: the car clock, the bar, a line when
+something is off, the goal card, the estimated total, the level by hand
+and the charger's controls. Its words are in Swedish and English.
+
+1. **The car clock** is the plan dial's clock: twelve hours from now, the
+   same scale, figures, hand, "NOW" and "+12 H", the same grey price
+   ring, and a finger that runs past the seam turns to the next twelve
+   hours. The car draws its own face over it (`CarDial` in
+   `FTWShared/Charts`, `CarDialCard` in `FTW/Car/CarClock.swift`);
+   `PlanDial` and its face do not change for it.
+2. The band is the car's planned charge a quarter at a time, from the
+   charger's `slots` (srcfl/ftw#2185), in `Theme.car` at `Theme.plan`,
+   from four tenths to whole with the power against the most in the turn
+   (at least 1 kW), and from three quarters up on a light ground. Each
+   slot counts from its `startMs` for its `durationMs`; a slot may be a
+   run of quarters. A box without slots draws its windows at their mean
+   power, and a box that trimmed its slots draws its windows on past
+   them. A plan never glows.
+3. Inside the band the car's level is a ring, lit from twelve in
+   `Theme.car`, in `ink2` when FTW guessed it, and dashed on to the
+   level the box expects at the plan's end (`socPermille`); without the
+   box's estimate there is no dashed part. The goal is a badge on the
+   ring at its level. A finger drags it in steps of 5 %, from 10 to 100,
+   and the lift sends one `car.goal.set`: on a box with `car.goals` the
+   list with that goal changed, else the one goal with its time and
+   days.
+4. The middle says the level ("BATTERY 20 %", with ≈ for an estimate or
+   a guess), the car's power, and two lines: what the car does now and
+   the goal's time, or what it does next and from when ("NOW WAITS",
+   "NEXT CHARGES 22:15"). Under a finger: the day, the price, what the
+   plan does then, the level, and "OWN POWER" when the box split off
+   the part it does not buy.
+5. Only a charge the box confirms live glows: in the dark the level's
+   lit arc breathes while the car draws power on a live reading; none in
+   light or under Reduce Transparency, and still under Reduce Motion.
+
+Under the clock, Plan · Charge now · Pause is one segmented bar with the
+chosen segment in ink. It keeps the commands, confirmations and receipt
+log of the old buttons. The line under it speaks only when something is
+off (`EVText.statusNote`): the car stopped asking, the meter is silent,
+the fuse holds it, a choice waits.
+
+The goal card says "80 % by 07:00" and the day ("tomorrow Tuesday"), with
+the level as a bar and the goal marked on it, "Only spare solar" and
+Change. On a box with `car.goals` (srcfl/ftw#2186) Change opens the goals
+per day: seven days in a row, each with its time and level or "off";
+Weekdays, Weekend and Every day choose a group; two wheels set the time
+and − and + the level; Done sends the whole list as one command. A goal
+for next time alone stays as it was and is named there. A box without
+`car.goals` opens the one goal's editor.
+
+The estimated total is the box's `costMinor` for the car's plan, with the
+energy and the price per kWh, in a dashed card; a box that sends no cost
+shows none. The level by hand is a row that opens to the level chips and
+± 5, open by default when the level is unknown.
 
 ## Non-negotiable invariants
 

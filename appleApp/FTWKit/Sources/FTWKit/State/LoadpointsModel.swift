@@ -48,6 +48,10 @@ public final class LoadpointsModel: Activatable {
     public private(set) var stamp: Stamped<[Loadpoint]>?
     public var points: [Loadpoint] { stamp?.value ?? [] }
     public private(set) var windows: [String: [Loadpoint.Window]] = [:]
+    /// Each charger's share of the plan the box last pushed, slots and cost
+    /// with it, for the car's clock. Empty from a box whose plan comes
+    /// without chargers.
+    public private(set) var carPlans: [String: PlanCharger] = [:]
     public private(set) var planMissing = false
     public private(set) var loading = false
     /// Whether the box has ever answered. No answer is not an empty bay.
@@ -216,8 +220,10 @@ public final class LoadpointsModel: Activatable {
         planTakes += 1
         var nextWindows = windows
         var nextShortfall = shortfallWh
+        var nextPlans = [String: PlanCharger]()
         var lps = points
         for car in chargers {
+            nextPlans[car.id] = car
             // While the next plan is made, the box goes on with this one.
             nextWindows[car.id] = car.outdated && !car.pending ? [] : car.windows
             nextShortfall[car.id] = car.pending || car.outdated ? nil : car.shortfallWh
@@ -235,6 +241,7 @@ public final class LoadpointsModel: Activatable {
         }
         if nextWindows != windows { windows = nextWindows }
         if nextShortfall != shortfallWh { shortfallWh = nextShortfall }
+        if nextPlans != carPlans { carPlans = nextPlans }
         shortfallReadAtMs = site.scheduler.nowMs
         if let stamp, lps != stamp.value { self.stamp = Stamped(lps, asOfMs: stamp.asOfMs, origin: stamp.origin) }
         cars?.planTaken(chargers)
@@ -248,6 +255,39 @@ public final class LoadpointsModel: Activatable {
         s.value[i].chargerCar = held
         stamp = s
         shareOutside()
+    }
+
+    /// What the car on a charger does now, as its clock's middle says it:
+    /// not plugged in, paused, charging while the charger or the stream
+    /// shows more than `Flow.idleW`, else waiting for the plan.
+    public nonisolated static func clockNow(_ lp: Loadpoint?, drawingW: Double?) -> CarDial.Now {
+        guard let lp, lp.pluggedIn else { return .unplugged }
+        if EVText.isPaused(lp) { return .paused }
+        return max(lp.powerW, drawingW ?? 0) > Flow.idleW ? .charging : .waits
+    }
+
+    /// The car's plan on a charger as its clock draws it: the box's slots
+    /// while its plan stands, else its windows at their mean power. A plan
+    /// the box no longer acts on has none.
+    public func clockSlots(_ lp: Loadpoint) -> (slots: [CarDial.Slot], fromWindows: Bool) {
+        let plan = carPlans[lp.id]
+        if let plan, plan.outdated, !plan.pending { return ([], false) }
+        let shown = (windows[lp.id] ?? lp.planWindows).map { ($0.fromMs, $0.toMs, $0.energyWh) }
+        if let plan, !plan.slots.isEmpty {
+            let slots = plan.slots.map { CarDial.Slot(startMs: $0.startMs, endMs: $0.endMs, w: $0.w, gridW: $0.gridW, socPermille: $0.socPermille) }
+            return (slots + CarDial.tail(after: slots, windows: shown), false)
+        }
+        return (CarDial.slots(windows: shown), true)
+    }
+
+    /// What the box expects the car's planned charge to cost, in the minor
+    /// units of the plan's prices, and the energy it counts: the plan's
+    /// total, as the cost covers the whole plan even when the slots were
+    /// trimmed. Nil from a box that sends no cost.
+    public func clockCost(_ lp: Loadpoint) -> (minor: Double, wh: Double)? {
+        guard let plan = carPlans[lp.id], !(plan.outdated && !plan.pending), let minor = plan.costMinor else { return nil }
+        let wh = plan.totalWh > 0 ? plan.totalWh : plan.slots.reduce(0) { $0 + $1.w * $1.durationMs / 3_600_000 }
+        return (minor, wh)
     }
 
     /// A charger's plan as the box pushed it.

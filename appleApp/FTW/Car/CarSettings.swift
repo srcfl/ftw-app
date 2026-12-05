@@ -115,8 +115,11 @@ struct CarSettingsView: View {
     /// The goal as the car view says it, or that there is none.
     private func goalLine(_ car: Car) -> String {
         guard let goal = car.goal else { return L("No goal yet. Without one, FTW only charges from spare solar.") }
-        let s = CarsModel.schedule(goal, nowMs: cars.minuteMs, zone: cars.zone)
-        return EVText.goal(s, at: Date(timeIntervalSince1970: cars.minuteMs / 1000), zone: cars.zone)
+        // Every goal of the week, one a line, where the box keeps them.
+        let goals = car.goals.count > 1 ? car.goals : [goal]
+        return goals.map { g in
+            EVText.goal(CarsModel.schedule(g, nowMs: cars.minuteMs, zone: cars.zone), at: Date(timeIntervalSince1970: cars.minuteMs / 1000), zone: cars.zone)
+        }.joined(separator: "\n")
     }
 
     private func form(_ car: Car) -> some View {
@@ -224,7 +227,12 @@ struct CarSettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .sheet(isPresented: $editingGoal) {
-            GoalEditor(cars: cars, car: car, zone: cars.zone)
+            // A goal per weekday where the box keeps them, as on Charging.
+            if cars.keepsGoals {
+                GoalWeekSheet(cars: cars, car: car, zone: cars.zone)
+            } else {
+                GoalEditor(cars: cars, car: car, zone: cars.zone)
+            }
         }
         .confirmationDialog(CarWords.format("Remove %@?", car.shownName), isPresented: $confirmingRemove, titleVisibility: .visible) {
             Button(C("Remove"), role: .destructive) {
