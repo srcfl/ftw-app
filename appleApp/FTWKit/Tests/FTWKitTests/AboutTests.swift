@@ -9,12 +9,10 @@ import Testing
 
     // MARK: The build's source
 
-    @Test func aCleanCommitPinsBothLinks() {
+    @Test func aCleanCommitIdentifiesTheBuild() {
         let source = BuildSource(version: "0.1.0", build: "7", recorded: Self.sha + "\n")
         #expect(source.revision == .commit(Self.sha))
-        #expect(source.sourceURL.absoluteString == "https://github.com/srcfl/ftw-app/tree/\(Self.sha)")
-        #expect(source.licenseURL.absoluteString == "https://github.com/srcfl/ftw-app/blob/\(Self.sha)/LICENSE")
-        #expect(source.documentBaseURL.absoluteString == "https://github.com/srcfl/ftw-app/blob/\(Self.sha)/")
+        #expect(source.documentBaseURL.absoluteString == "https://github.com/srcfl/ftw-app-source-archive/blob/965c3b6644de9c91ffc9762ad91cad5cc856a9bd/")
         #expect(source.versionText == "0.1.0 (7)")
         #expect(source.revisionText == "5a14ff0")
         #expect(source.localNote == nil)
@@ -24,8 +22,6 @@ import Testing
         let source = BuildSource(version: "0.1.0", build: "1", recorded: Self.sha + "-dirty")
         #expect(source.revision == .local(base: Self.sha))
         #expect(source.isLocal)
-        #expect(source.sourceURL == Origin.sourceURL)
-        #expect(source.licenseURL.absoluteString == "https://github.com/srcfl/ftw-app/blob/main/LICENSE")
         AboutWords.$language.withValue(.en) {
             #expect(source.revisionText == "Local build")
             #expect(source.localNote?.contains("5a14ff0") == true)
@@ -41,7 +37,6 @@ import Testing
     func anythingElseIsALocalBuild(_ recorded: String?) {
         let source = BuildSource(version: "0.1.0", build: "1", recorded: recorded)
         #expect(source.revision == .local(base: nil))
-        #expect(source.sourceURL == Origin.sourceURL)
         #expect(source.localNote != nil)
     }
 
@@ -105,33 +100,20 @@ import Testing
         #expect(!blocks.isEmpty)
     }
 
-    @Test func theLicenseReadsAsParagraphsAndSections() throws {
-        let blocks = LicenseText.blocks(try RepoFiles.read("LICENSE"), markdown: false)
-        // The heading over the file stays two lines.
-        #expect(blocks.first?.text == "FTW native apps\nCopyright 2026 Sourceful Labs AB and contributors.")
-        // A wrapped paragraph becomes one line the screen wraps itself.
-        let opening = try #require(blocks.first { $0.text.hasPrefix("This version of the project, as a whole") })
-        #expect(!opening.text.contains("\n"))
-        #expect(blocks.contains { $0.kind == .heading(2) && $0.text == "0. Definitions." })
-        #expect(blocks.contains { $0.kind == .heading(1) && $0.text == "TERMS AND CONDITIONS" })
-        #expect(blocks.contains { $0.kind == .heading(1) && $0.text == "GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3, 19 November 2007" })
-        #expect(blocks.contains { $0.kind == .rule })
-        // Both of the license's own permissions are there.
-        #expect(blocks.contains { $0.text.contains("FTW app store distribution permission") })
-        #expect(blocks.contains { $0.text.contains("FTW Energyplan combination permission") })
-        // A list keeps one item to a line.
-        let items = blocks.filter { $0.text.contains("\n- ") }
-        for block in items {
-            for line in block.text.split(separator: "\n").dropFirst() {
-                #expect(!line.hasPrefix(" "))
-            }
-        }
+    @Test func theClientLicenseIsBundledAndPriorRightsRemain() throws {
+        let text = try RepoFiles.read("LICENSE")
+        let blocks = LicenseText.blocks(text, markdown: false)
+        #expect(blocks.contains { $0.text.contains("You may install and run official builds") })
+        #expect(blocks.contains { $0.text.contains("Earlier copies retain the licenses") })
+        #expect(!text.contains("FTW app store distribution permission"))
+        #expect(Origin.sourceArchiveURL.absoluteString == "https://github.com/srcfl/ftw-app-source-archive")
+        #expect(try RepoFiles.read("licenses/PRIOR-AGPL-LICENSE.txt").contains("GNU AFFERO GENERAL PUBLIC LICENSE"))
     }
 
     @Test func licensingMarkdownHasItsHeadings() throws {
         let blocks = LicenseText.blocks(try RepoFiles.read("LICENSING.md"), markdown: true)
         #expect(blocks.first == LicenseText.Block(id: 0, kind: .heading(1), text: "FTW native apps licensing"))
-        #expect(blocks.contains { $0.kind == .heading(2) && $0.text == "Source for a distributed version" })
+        #expect(blocks.contains { $0.kind == .heading(2) && $0.text == "Earlier open versions" })
         #expect(!blocks.contains { $0.text.hasPrefix("#") })
     }
 
@@ -139,7 +121,7 @@ import Testing
         let source = BuildSource(version: "0.1.0", build: "1", recorded: Self.sha)
         let text = LicenseText.inline("See [LICENSE](LICENSE) and [the vision](https://github.com/srcfl/ftw/blob/master/VISION.md).", base: source.documentBaseURL)
         let links = text.runs.compactMap(\.link).map(\.absoluteString)
-        #expect(links == ["https://github.com/srcfl/ftw-app/blob/\(Self.sha)/LICENSE", "https://github.com/srcfl/ftw/blob/master/VISION.md"])
+        #expect(links == ["https://github.com/srcfl/ftw-app-source-archive/blob/965c3b6644de9c91ffc9762ad91cad5cc856a9bd/LICENSE", "https://github.com/srcfl/ftw/blob/master/VISION.md"])
         #expect(String(text.characters) == "See LICENSE and the vision.")
     }
 
