@@ -223,7 +223,10 @@ native, and smooth enough to impress.
   cells to the cell that fills next, which brightens as the light reaches
   it. It runs only while Now is on screen in an active app; under Reduce
   Motion it holds still with that cell at half strength, and in Low Power
-  Mode it drops to 20 fps.
+  Mode it drops to 20 fps. The battery's corner holds its level in the
+  same meter, without the chevron and the light, in the battery's colour
+  while live (HannesB's design of 5 Dec 2026; proposed, not yet Fredrik's
+  decision).
   The live curve glides over each second, except under Reduce Motion or
   in Low Power Mode.
 - **Five tabs** (Ring / Quiet step 3, 24 Oct 2026; Charging from
@@ -631,7 +634,7 @@ The rules below put these into practice.
   | Mono status line, `● LIVE · FTW IN CONTROL` | Under every title | Whether this is now, and who controls the home |
   | 8-step block price bars (▁▂▃▄▅▆▇█), from zero | Lock-screen widget, watch | Price per slot at a glance |
   | Lock-on: corner brackets and an inverse-video tag | Under a finger, on a pressed node | What the finger is on, and its value |
-  | 10-cell meter | A grid phase against its fuse; the car's level on Now, where light streams in while the box confirms it charging live | Share in tenths, readable at 4 pt |
+  | 10-cell meter | A grid phase against its fuse; the car's level on Now, where light streams in while the box confirms it charging live, and the battery's | Share in tenths, readable at 4 pt |
   | Receipt log `SENT ▸ ACCEPTED ▸ MEASURED ▸ CONFIRMED` | Car commands | How far the box has confirmed a command |
   | Phosphor ignite and decay | The ring's arcs, the trace's head, the status dot | When live starts and when it stops |
 

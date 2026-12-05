@@ -26,6 +26,10 @@ struct CarMeter: View {
     let charging: Bool
     /// Of its size, where the corner's label shrinks.
     var scale: CGFloat = 1
+    /// The colour of the lit cells while the node is live: the car's, or
+    /// another node's where it keeps a level too (the battery's, in
+    /// HannesB's design of 5 Dec 2026).
+    var tint: Color = Theme.car
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var scheme
@@ -59,7 +63,7 @@ struct CarMeter: View {
         let gap: CGFloat = 2
         let w = (size.width - 9 * gap) / 10
         let lit = pct.map { Int((min(max($0, 0), 100) / 10).rounded()) } ?? 0
-        let color: Color = live && !assumed && pct != nil ? Theme.car : Theme.ink3
+        let color: Color = live && !assumed && pct != nil ? tint : Theme.ink3
         func cell(_ i: Int) -> CGRect { CGRect(x: CGFloat(i) * (w + gap), y: 0, width: w, height: size.height) }
         // The cell that fills next, while the car charges.
         let filling = charging && pct != nil && lit < 10 ? lit : nil

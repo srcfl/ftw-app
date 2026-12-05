@@ -42,9 +42,9 @@ struct FlowDiagram: View {
         GeometryReader { geo in
             let nodes = readings.map(\.node)
             let width = Self.nodeWidth(geo.size.width)
-            // A car's corner carries its meter under the word: every label
-            // keeps that room, so the rows line up.
-            let label = RingGeometry.labelHeight(name: nameSize, figure: figureSize, word: wordSize) + (nodes.contains(.car) ? NodeLabel.meterRow : 0)
+            // The car's and the battery's corners carry a level meter under
+            // the word: every label keeps that room, so the rows line up.
+            let label = RingGeometry.labelHeight(name: nameSize, figure: figureSize, word: wordSize) + (nodes.contains { $0 == .car || $0 == .battery } ? NodeLabel.meterRow : 0)
             let axis = nodes.contains { [.top, .bottom].contains(FlowPlan.spot($0, among: nodes)) }
             let ring = RingGeometry(size: geo.size, label: label, labelWidth: width, axis: axis)
             ZStack {
@@ -477,6 +477,12 @@ struct NodeLabel: View, Equatable {
                         .foregroundStyle(Theme.ink3)
                 }
                 .padding(.top, 5 * scale - 2 * scale)
+            }
+            // The battery keeps its level in the same meter, without the
+            // light and the chevron (HannesB's design, 5 Dec 2026).
+            if reading.node == .battery {
+                CarMeter(pct: reading.levelPct, live: live, charging: false, scale: scale, tint: hue)
+                    .padding(.top, 5 * scale - 2 * scale)
             }
         }
         .overlay { LockOnBrackets(on: lockedOn) }
