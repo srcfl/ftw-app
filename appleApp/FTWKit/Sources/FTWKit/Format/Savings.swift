@@ -35,6 +35,9 @@ public enum Savings {
         /// shown.
         public var priced: Bool
         public var savedMinor: Double
+        /// The bill over the time the saving compares, the box's
+        /// `compared_actual_cost_ore` (srcfl/ftw#2144). An older box sends
+        /// only the whole bill.
         public var actualMinor: Double
         public var baselineMinor: Double
         /// What buying cost and what selling paid. The box gives these per
@@ -43,10 +46,14 @@ public enum Savings {
         public var soldMinor: Double?
         public var importWh: Double
         public var exportWh: Double
-        /// The share of the time the box had a price for, 0 to 1.
+        /// The share of the time the box knew the home's use and had a
+        /// price for, 0 to 1: the time the saving compares.
         public var pricedCoverage: Double
         /// Today's row while the day runs, on a box that forecasts it.
         public var forecast: Forecast? = nil
+        /// The share of the time the box knew the home's use, 0 to 1. Nil
+        /// from a box that does not say, which counts as the whole time.
+        public var historyCoverage: Double? = nil
 
         public var partial: Bool { priced && pricedCoverage < Savings.wholeCoverage }
 
@@ -59,9 +66,11 @@ public enum Savings {
             }
             let w = weights.reduce(0, +)
             let coverage = w > 0 ? zip(list, weights).reduce(0) { $0 + $1.0.pricedCoverage * $1.1 } / w : 0
+            let known = list.allSatisfy { $0.historyCoverage == nil } || w <= 0
+                ? nil : zip(list, weights).reduce(0) { $0 + ($1.0.historyCoverage ?? 1) * $1.1 } / w
             return Figures(day: "", priced: list.contains(where: \.priced), savedMinor: sum(\.savedMinor), actualMinor: sum(\.actualMinor),
                            baselineMinor: sum(\.baselineMinor), boughtMinor: maybe(\.boughtMinor), soldMinor: maybe(\.soldMinor),
-                           importWh: sum(\.importWh), exportWh: sum(\.exportWh), pricedCoverage: coverage)
+                           importWh: sum(\.importWh), exportWh: sum(\.exportWh), pricedCoverage: coverage, historyCoverage: known)
         }
     }
 
@@ -131,14 +140,15 @@ public enum Savings {
             day: day,
             priced: priced,
             savedMinor: n("saved_ore"),
-            actualMinor: n("actual_cost_ore"),
+            actualMinor: maybe("compared_actual_cost_ore") ?? n("actual_cost_ore"),
             baselineMinor: n("baseline_cost_ore"),
             boughtMinor: maybe("import_cost_ore"),
             soldMinor: maybe("export_revenue_ore"),
             importWh: max(0, n("import_wh")),
             exportWh: max(0, n("export_wh")),
             pricedCoverage: min(1, max(0, n("priced_coverage_pct"))),
-            forecast: day.isEmpty ? nil : Forecast.parse(row["forecast"])
+            forecast: day.isEmpty ? nil : Forecast.parse(row["forecast"]),
+            historyCoverage: maybe("history_coverage_pct").map { min(1, max(0, $0)) }
         )
     }
 
@@ -277,7 +287,7 @@ public struct SavingsGlance: Equatable, Sendable {
             : AppWords.format("Cost %@", money.text(f.actualMinor))
         var lines = [cost + " · " + AppWords.format("with no solar or battery %@", money.text(f.baselineMinor))]
         if f.partial {
-            lines.append(AppWords.format("The box had prices for %@ of the time.", AppWords.percent(f.pricedCoverage * 100)))
+            lines.append(partialLine(f))
         } else if let bought = f.boughtMinor, let sold = f.soldMinor {
             lines.append(AppWords.format("Bought for %@, sold for %@", money.text(bought), money.text(sold)))
         } else {
@@ -285,6 +295,22 @@ public struct SavingsGlance: Equatable, Sendable {
         }
         return Reading(figure: money.figure(f.savedMinor), unit: money.unit, word: word,
                        kicker: f.partial ? AppWords.text("PARTIAL") : nil, known: true, lines: lines)
+    }
+
+    /// Why a partial span is partial (srcfl/ftw#2144): the box did not know
+    /// the home's use (a device that reported no power, or no record), it
+    /// had no prices, or both. About 1 % of a day goes unpriced where an
+    /// interval straddles a price slot, so a price gap must reach 5 % to be
+    /// named.
+    static func partialLine(_ f: Savings.Figures) -> String {
+        let known = f.historyCoverage ?? 1
+        let home = known < Savings.wholeCoverage
+        let prices = !home || known - f.pricedCoverage >= 1 - Savings.wholeCoverage
+        if home && prices {
+            return AppWords.format("Home use and prices known %@ of the time.", AppWords.percent(f.pricedCoverage * 100))
+        }
+        if home { return AppWords.format("The box knew home use for %@ of the time.", AppWords.percent(known * 100)) }
+        return AppWords.format("The box had prices for %@ of the time.", AppWords.percent(f.pricedCoverage * 100))
     }
 
     /// A day or a span, in words for the hero.
@@ -370,7 +396,7 @@ public struct SavingsGlance: Equatable, Sendable {
     /// while today runs, else the day's own; under Week the last seven days
     /// or the week shown; under Month the month so far or the month shown.
     /// A figure says when it is from only once it is old (`quiet`).
-    public static func history(_ span: HistorySpan, month: MonthKey, current: MonthKey, year: Int? = nil, day: PeriodDay? = nil, pastWeek: HistoryPeriod? = nil,
+    public static func history(_ span: HistorySpan, month: MonthKey, current: MonthKey, year: Int? = nil, day: PeriodDay? = nil, pastWeek: HistoryPeriod? = nil, openWeek: HistoryPeriod? = nil,
                                week: Stamped<Savings.Answer>?, monthSoFar: Stamped<Savings.Answer>?,
                                months: [String: Stamped<Savings.Answer>] = [:], fortnight: Stamped<Savings.Answer>? = nil, monthsUnread: Bool = false,
                                problem: String?, nowMs: Double, currency: String) -> SavingsGlance {
@@ -394,6 +420,13 @@ public struct SavingsGlance: Equatable, Sendable {
             return week.asOfMs >= midnight + PeriodEnergyModel.closeMarginMs ? silent(g) : quiet(g, week, nowMs: nowMs)
         case .week:
             if let pastWeek { return Self.pastWeek(pastWeek, months: months, monthsUnread: monthsUnread, problem: problem, nowMs: nowMs, currency: currency) }
+            // The calendar week so far: its days among the last seven, held
+            // against the same weekdays of the week before.
+            if let openWeek, let week {
+                var g = make(period: .week, answer: Self.days(week, in: openWeek), problem: problem, nowMs: nowMs, currency: currency)
+                g.compare = openWeekCompare(fortnight, week: openWeek, money: money)
+                return quiet(g, week, nowMs: nowMs)
+            }
             var g = make(period: .week, answer: week, problem: problem, nowMs: nowMs, currency: currency)
             g.compare = weekCompare(fortnight, money: money)
             return quiet(g, week, nowMs: nowMs)
@@ -415,6 +448,34 @@ public struct SavingsGlance: Equatable, Sendable {
             let g = yearGlance(shown, current: current, months: months, monthsUnread: monthsUnread, problem: problem, nowMs: nowMs, currency: currency)
             return shown == current.year ? quiet(g, months[current.description], nowMs: nowMs) : silent(g)
         }
+    }
+
+    /// The box's answer cut to the days of `period` begun by now, its
+    /// totals summed from them.
+    static func days(_ answer: Stamped<Savings.Answer>, in period: HistoryPeriod) -> Stamped<Savings.Answer> {
+        let keys = Set(period.begun.map(\.key))
+        var cut = answer
+        cut.value.days = answer.value.days.filter { keys.contains($0.day) }
+        cut.value.totals = cut.value.days.isEmpty ? nil : Savings.Figures.summed(cut.value.days, weights: cut.value.days.map { _ in 1 })
+        return cut
+    }
+
+    /// The calendar week so far against the same weekdays of the week
+    /// before, from the last fourteen days: "12 % MORE THAN WEEK 47".
+    static func openWeekCompare(_ fortnight: Stamped<Savings.Answer>?, week: HistoryPeriod, money: SavingsMoney) -> String? {
+        guard let fortnight, let start = week.days.first else { return nil }
+        let calendar = EVText.calendar(EVText.householdZone(boxTZ: fortnight.value.tz))
+        let monday = Date(timeIntervalSince1970: start.startMs / 1000)
+        let prior = HistoryPeriod.days(from: calendar.date(byAdding: .day, value: -7, to: monday) ?? monday, count: 1, calendar: calendar)[0]
+        guard let n = HistoryPeriod.week(containing: prior, nowMs: 0, calendar: calendar).weekNumber else { return nil }
+        let now = week.begun.map(\.key)
+        let before = week.begun.compactMap { d -> String? in
+            calendar.date(byAdding: .day, value: -7, to: Date(timeIntervalSince1970: d.startMs / 1000)).map { Savings.dayName($0.timeIntervalSince1970 * 1000, calendar: calendar) }
+        }
+        let a = fortnight.value.days.filter { now.contains($0.day) }, b = fortnight.value.days.filter { before.contains($0.day) }
+        guard a.count == now.count, b.count == before.count, !a.isEmpty else { return nil }
+        return compare(Savings.Figures.summed(a, weights: a.map { _ in 1 }), Savings.Figures.summed(b, weights: b.map { _ in 1 }),
+                       against: NodeWords.format("week %@", String(n)), money: money)
     }
 
     /// "YESTERDAY 8.34 KR" under today's forecast, or what it cost more,
@@ -474,8 +535,9 @@ public struct SavingsGlance: Equatable, Sendable {
         let start = Date(timeIntervalSince1970: first.startMs / 1000)
         let before = HistoryPeriod.days(from: calendar.date(byAdding: .day, value: -7, to: start) ?? start, count: 7, calendar: calendar)
         if held.rows.count == 7, let earlier = Self.held(before.map(\.key), months: months), earlier.rows.count == 7 {
+            let name = HistoryPeriod.week(containing: before[0], nowMs: nowMs, calendar: calendar).weekNumber.map { NodeWords.format("week %@", String($0)) }
             g.compare = compare(total, Savings.Figures.summed(earlier.rows, weights: earlier.rows.map { _ in 1 }),
-                                against: range(before[0].key, before[6].key, calendar: calendar).text, money: money)
+                                against: name ?? range(before[0].key, before[6].key, calendar: calendar).text, money: money)
         }
         return g
     }

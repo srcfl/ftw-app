@@ -21,6 +21,9 @@ public struct TouchIntent: Equatable, Sendable {
         case pan
         /// Lifted while waiting.
         case tap
+        /// Up or down first, on a page that scrolls: the page's, and
+        /// nothing reads.
+        case pass
     }
 
     public let start: CGPoint
@@ -28,14 +31,18 @@ public struct TouchIntent: Equatable, Sendable {
     /// Whether a one-finger move moves this chart through time. A chart
     /// that cannot be moved reads on the move, as every chart always has.
     public let pans: Bool
+    /// Whether a move up or down that comes first is the page's: the
+    /// chart sits on a page that scrolls.
+    public let passes: Bool
     public private(set) var state: State = .waiting
     /// How far the finger got from where it came down, the most so far.
     public private(set) var travel: CGFloat = 0
 
-    public init(at start: CGPoint, ms: Double, pans: Bool = false) {
+    public init(at start: CGPoint, ms: Double, pans: Bool = false, passes: Bool = false) {
         self.start = start
         startMs = ms
         self.pans = pans
+        self.passes = passes
     }
 
     /// The finger is at `p`, with `fingers` down. Once it has decided, it
@@ -47,7 +54,10 @@ public struct TouchIntent: Equatable, Sendable {
         // A span, or a finger that rested, reads. Only a move that comes
         // first moves the window.
         if fingers >= 2 || ms - startMs >= Self.holdMs { state = .scrub }
-        else if travel >= Self.slop { state = pans ? .pan : .scrub }
+        else if travel >= Self.slop {
+            let upOrDown = abs(p.y - start.y) > abs(p.x - start.x)
+            state = passes && upOrDown ? .pass : pans ? .pan : .scrub
+        }
         return state
     }
 

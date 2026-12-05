@@ -13,7 +13,11 @@ public struct TimelineWindow: Equatable, Sendable {
     /// back stays in reach from its first hour, and so does the plan's
     /// night.
     public static let aheadMs: Double = 30 * 3_600_000
-    public static let minimumSpanMs: Double = 5 * 60_000
+    /// The closest a pinch goes: the node view's "Live 2 min" (HannesB's
+    /// design, Fredrik 5 Dec 2026).
+    public static let minimumSpanMs: Double = 2 * 60_000
+    /// "Live 2 min": the last two minutes, now at the right edge.
+    public static let liveSpanMs: Double = 2 * 60_000
     /// The whole reach, two days back and the day ahead, at once.
     public static let maximumSpanMs = historyMs + aheadMs
     /// Where now sits in a window made around it.
@@ -93,6 +97,18 @@ public struct TimelineWindow: Equatable, Sendable {
         var w = self
         w.follow(nowMs: nowMs, clock: clock)
         return w
+    }
+
+    /// The last two minutes, following now at the right edge.
+    public static func live(nowMs: Double) -> Self {
+        Self(nowMs: nowMs, spanMs: liveSpanMs, nowAt: 1)
+    }
+
+    /// The window is "Live 2 min" as the switch set it: a pinch or a drag
+    /// leaves it.
+    public var isLive: Bool {
+        guard let f = nowFraction else { return false }
+        return f > 0.995 && abs(spanMs - Self.liveSpanMs) < 1
     }
 
     /// Back to today, as the view opened.

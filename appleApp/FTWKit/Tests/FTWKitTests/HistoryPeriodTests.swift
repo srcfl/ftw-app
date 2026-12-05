@@ -16,18 +16,33 @@ import FTWShared
         calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!.timeIntervalSince1970 * 1000
     }
 
-    /// The week the clocks went back: seven days ending today, and 25 October
-    /// is 25 hours long, so the next midnight is where the box puts it.
+    /// A week is a calendar week, Monday to Sunday (HannesB's design,
+    /// Fredrik 5 Dec 2026), its days after today not begun. The week the
+    /// clocks went back: 25 October is 25 hours long, so the next midnight
+    /// is where the box puts it.
     @Test func aWeekIsSevenLocalDaysAndTheDayTheClocksChangeKeepsItsLength() {
-        let p = HistoryPeriod.week(nowMs: Self.at(2026, 10, 28), calendar: Self.calendar)
-        #expect(p.days.map(\.key) == ["2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25", "2026-10-26", "2026-10-27", "2026-10-28"])
-        #expect(p.days.map { $0.lengthMs / 3_600_000 } == [24, 24, 24, 25, 24, 24, 24])
-        #expect(p.days[0].startMs == Self.at(2026, 10, 22, 0))
-        #expect(p.days[4].startMs == Self.at(2026, 10, 26, 0))
+        let wednesday = Self.at(2026, 10, 28)
+        let this = HistoryPeriod.week(nowMs: wednesday, calendar: Self.calendar)
+        #expect(this.days.map(\.key) == ["2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01"])
+        #expect(this.todayIndex == 2)
+        #expect(this.begun.count == 3)
+        #expect(this.isOpen)
+        #expect(this.weekNumber == 44)
+        let p = HistoryPeriod.week(nowMs: wednesday, back: 1, calendar: Self.calendar)
+        #expect(p.days.map(\.key) == (19...25).map { String(format: "2026-10-%02d", $0) })
+        #expect(p.days.map { $0.lengthMs / 3_600_000 } == [24, 24, 24, 24, 24, 24, 25])
+        #expect(p.days[0].startMs == Self.at(2026, 10, 19, 0))
+        #expect(p.days[6].endMs == Self.at(2026, 10, 26, 0))
         #expect(zip(p.days, p.days.dropFirst()).allSatisfy { $0.endMs == $1.startMs })
-        #expect(p.todayIndex == 6)
+        #expect(p.todayIndex == nil)
         #expect(p.begun.count == 7)
-        #expect(p.isOpen)
+        // A Sunday is its week's last day, whatever day the locale starts on.
+        var us = Self.calendar
+        us.firstWeekday = 1
+        #expect(HistoryPeriod.week(nowMs: Self.at(2026, 10, 25), calendar: us).days.first?.key == "2026-10-19")
+        // Week 1 holds the year's first Thursday: 29 Dec 2025 starts it.
+        #expect(HistoryPeriod.week(nowMs: Self.at(2026, 1, 1), calendar: Self.calendar).weekNumber == 1)
+        #expect(HistoryPeriod.week(nowMs: Self.at(2026, 1, 1), calendar: Self.calendar).days.first?.key == "2025-12-29")
     }
 
     /// A month is its calendar days, all of them; a month that is over has
@@ -63,24 +78,25 @@ import FTWShared
         #expect(MonthSteps.of(now.adding(-3), current: now, earliest: now.adding(-3)) == MonthSteps(back: false, forward: true))
     }
 
-    @Test func thePeriodSaysSoFarWhileItRuns() throws {
+    @Test func thePeriodNamesItself() throws {
         let nov = Self.at(2026, 11, 21, 9, 41)
         let week = HistoryPeriod.week(nowMs: nov, calendar: Self.calendar)
         let month = try #require(HistoryPeriod.month(MonthKey(year: 2026, month: 11), nowMs: nov, calendar: Self.calendar))
         let october = try #require(HistoryPeriod.month(MonthKey(year: 2026, month: 10), nowMs: nov, calendar: Self.calendar))
         let older = try #require(HistoryPeriod.month(MonthKey(year: 2025, month: 10), nowMs: nov, calendar: Self.calendar))
         AppWords.$language.withValue(.en) {
-            #expect(week.title(nowMs: nov, calendar: Self.calendar) == "15–21 NOV · SO FAR")
-            #expect(month.title(nowMs: nov, calendar: Self.calendar) == "NOVEMBER · SO FAR")
-            #expect(october.title(nowMs: nov, calendar: Self.calendar) == "OCTOBER")
+            #expect(week.title(nowMs: nov, calendar: Self.calendar) == "WEEK 47 · 16–22 NOV")
+            #expect(month.title(nowMs: nov, calendar: Self.calendar) == "NOVEMBER 2026")
+            #expect(october.title(nowMs: nov, calendar: Self.calendar) == "OCTOBER 2026")
             #expect(older.title(nowMs: nov, calendar: Self.calendar) == "OCTOBER 2025")
-            #expect(week.axis(calendar: Self.calendar).map(\.text) == ["SUN", "MON", "TUE", "WED", "THU", "FRI", "TODAY"])
+            #expect(week.axis(calendar: Self.calendar).map(\.text) == ["M", "T", "W", "T", "F", "S", "S"])
             #expect(month.axis(calendar: Self.calendar).map(\.text) == ["1", "8", "15", "22", "29"])
             #expect(HistorySpan.allCases.map(\.label) == ["Day", "Week", "Month", "Year"])
         }
         AppWords.$language.withValue(.sv) {
-            #expect(week.title(nowMs: nov, calendar: Self.calendar) == "15–21 NOV · HITTILLS")
-            #expect(october.title(nowMs: nov, calendar: Self.calendar) == "OKTOBER")
+            #expect(week.title(nowMs: nov, calendar: Self.calendar) == "VECKA 47 · 16–22 NOV")
+            #expect(october.title(nowMs: nov, calendar: Self.calendar) == "OKTOBER 2026")
+            #expect(week.axis(calendar: Self.calendar).map(\.text) == ["M", "T", "O", "T", "F", "L", "S"])
             #expect(HistorySpan.allCases.map(\.label) == ["Dag", "Vecka", "Månad", "År"])
         }
     }
@@ -182,14 +198,14 @@ import FTWShared
     /// The car's reads keep to whole local days: a run of 24-hour days is
     /// one read, the day the clocks change its own.
     @Test func theCarsDaysAreReadInRunsOfOneLength() {
-        let p = HistoryPeriod.week(nowMs: Self.at(2026, 10, 28), calendar: Self.calendar)
+        let p = HistoryPeriod.week(nowMs: Self.at(2026, 10, 28), back: 1, calendar: Self.calendar)
         let runs = PeriodEnergyModel.runs(p.days)
-        #expect(runs.map { $0.map { String($0.key.suffix(2)) }.joined(separator: ",") } == ["22,23,24", "25", "26,27,28"])
+        #expect(runs.map { $0.map { String($0.key.suffix(2)) }.joined(separator: ",") } == ["19,20,21,22,23,24", "25"])
         let points: [JSON] = [
-            ["flow": "vehicle_charge", "bucket_start_ms": .number(p.days[3].startMs), "energy_wh": 9_000, "quality": "measured"],
-            ["flow": "vehicle_charge", "bucket_start_ms": .number(p.days[3].startMs + 3_600_000), "energy_wh": 1_000, "quality": "measured"],
-            ["flow": "vehicle_charge", "bucket_start_ms": .number(p.days[4].startMs), "energy_wh": 5_000, "quality": "invalid"],
-            ["flow": "grid_import", "bucket_start_ms": .number(p.days[4].startMs), "energy_wh": 5_000, "quality": "measured"],
+            ["flow": "vehicle_charge", "bucket_start_ms": .number(p.days[6].startMs), "energy_wh": 9_000, "quality": "measured"],
+            ["flow": "vehicle_charge", "bucket_start_ms": .number(p.days[6].startMs + 3_600_000), "energy_wh": 1_000, "quality": "measured"],
+            ["flow": "vehicle_charge", "bucket_start_ms": .number(p.days[5].startMs), "energy_wh": 5_000, "quality": "invalid"],
+            ["flow": "grid_import", "bucket_start_ms": .number(p.days[5].startMs), "energy_wh": 5_000, "quality": "measured"],
         ]
         #expect(PeriodEnergyModel.carDays(points, days: p.days) == ["2026-10-25": 10_000])
     }
@@ -223,7 +239,8 @@ import FTWShared
     /// The week asks for its seven days once, then for today alone, by the
     /// quarter hour, and never while nobody looks.
     @Test func theWeekAsksItsDaysOnceThenTodayAlone() async throws {
-        let w = ReturnRig()
+        // A Sunday: the calendar week is the last seven days.
+        let w = ReturnRig(nowMs: CarTextTests.t + 6 * 86_400_000)
         w.dial()
         await w.run(3_000)
         let m = w.home.nodes.periods
@@ -263,7 +280,7 @@ import FTWShared
     /// The car per day, from its ledger, in one bucket per day; again only
     /// for today once the rest are closed.
     @Test func theCarIsReadADayAtATime() async throws {
-        let w = ReturnRig()
+        let w = ReturnRig(nowMs: CarTextTests.t + 6 * 86_400_000)
         w.dial()
         await w.run(3_000)
         let m = w.home.nodes.periods
@@ -412,7 +429,7 @@ import FTWShared
     /// the car in both, as Core's tiles and daily ledger are, and every
     /// node's bar sums the same five minutes the tiles carry.
     @Test func todaysBarUnderWeekSaysWhatTodaySays() async throws {
-        let w = ReturnRig()
+        let w = ReturnRig(nowMs: CarTextTests.t + 6 * 86_400_000)
         w.dial()
         await w.run(3_000)
         w.home.nodes.history.activate()
@@ -444,7 +461,7 @@ import FTWShared
     /// and then asks for today alone.
     @Test func aSecondLaunchOpensOnTheKeptDays() async throws {
         let files = SealedFiles(directory: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-periods-\(UUID().uuidString)"), store: MemoryStore())
-        let first = ReturnRig(files: files)
+        let first = ReturnRig(files: files, nowMs: CarTextTests.t + 6 * 86_400_000)
         first.dial()
         await first.run(3_000)
         first.home.nodes.periods.span = .week

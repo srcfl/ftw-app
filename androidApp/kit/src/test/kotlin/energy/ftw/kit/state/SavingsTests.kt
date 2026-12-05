@@ -9,6 +9,7 @@ import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SealedFiles
 import energy.ftw.shared.Words.Language
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -152,6 +153,55 @@ class SavingsGlanceTests {
         assertEquals(listOf("Dag", "Vecka", "Månad"), AppWords.withLanguage(Language.SV) { Savings.Period.entries.map { it.label } })
     }
 
+    /**
+     * Since srcfl/ftw#2144 the box compares only time with known home use,
+     * so a day can be partial with every price in place. The home box,
+     * 25 Nov 2026: the charger reported no power for a third of the day.
+     */
+    @Test
+    fun aDayWithTheHomesUseUnknownSaysSoAndShowsTheComparedBill() {
+        val rows = week.toMutableList()
+        rows[5] = row("2026-10-14", saved = -456.0, actual = 21_206.0, coverage = 0.615)
+            .setting("compared_actual_cost_ore" to 14_768.0, "baseline_cost_ore" to 14_312.0, "history_coverage_pct" to 0.621)
+        val g = glance(Savings.Period.DAY, wire(rows, totals = 5_544.0))
+        assertEquals("PARTIAL", g.reading.kicker)
+        assertEquals(listOf("Cost 148\u00A0kr · with no solar or battery 143\u00A0kr", "The box knew home use for 62\u00A0% of the time."), g.reading.lines)
+        val day = Savings.answer(wire(rows, totals = 5_544.0)).days[5]
+        assertEquals("Boxen kände till förbrukningen 62\u00A0% av tiden.", AppWords.withLanguage(Language.SV) { SavingsGlance.partialLine(day) })
+    }
+
+    /** About 1 % of a day goes unpriced where an interval straddles a price slot, so missing prices are named only from 5 % of the time. */
+    @Test
+    fun missingPricesAreNamedFromFivePercent() {
+        val rows = week.toMutableList()
+        rows[5] = row("2026-10-14", saved = 1_000.0, coverage = 0.594).setting("history_coverage_pct" to 0.607)
+        assertEquals("The box knew home use for 61\u00A0% of the time.", glance(Savings.Period.DAY, wire(rows, totals = 7_000.0)).reading.lines.last())
+        rows[5] = row("2026-10-14", saved = 1_000.0, coverage = 0.6).setting("history_coverage_pct" to 0.9)
+        assertEquals("Home use and prices known 60\u00A0% of the time.", glance(Savings.Period.DAY, wire(rows, totals = 7_000.0)).reading.lines.last())
+        rows[5] = row("2026-10-14", saved = 1_000.0, coverage = 0.99)
+        assertNull(glance(Savings.Period.DAY, wire(rows, totals = 7_000.0)).reading.kicker)
+    }
+
+    /**
+     * A box before srcfl/ftw#2144 sends neither field, and what this phone
+     * kept before the update has no share of the home's use: both read as
+     * missing prices, as before.
+     */
+    @Test
+    fun anOlderBoxAndAKeptAnswerReadAsBefore() {
+        val rows = week.toMutableList()
+        rows[5] = JsonObject(row("2026-10-14", saved = 1_840.0, coverage = 0.8) - "history_coverage_pct")
+        val g = glance(Savings.Period.DAY, wire(rows, totals = 7_840.0))
+        assertEquals(listOf("Cost 33.70\u00A0kr · with no solar or battery 52.10\u00A0kr", "The box had prices for 80\u00A0% of the time."), g.reading.lines)
+        val kept = Savings.Figures.decode(
+            Json.parseToJsonElement(
+                """{"day":"2026-10-14","priced":true,"savedMinor":1840,"actualMinor":3370,"baselineMinor":5210,"importWh":9400,"exportWh":3100,"pricedCoverage":0.8}""",
+            ),
+        )
+        assertNull(kept.historyCoverage)
+        assertEquals("The box had prices for 80\u00A0% of the time.", AppWords.withLanguage(Language.EN) { SavingsGlance.partialLine(kept) })
+    }
+
     @Test
     fun aWeekAcrossTwoMonthsNamesBoth() {
         val rows = listOf("2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04").map { row(it, saved = 800.0) }
@@ -216,6 +266,9 @@ class SavingsGlanceTests {
         }
 
         val week: List<JsonObject> get() = (9..15).map { row("2026-10-%02d".format(it), saved = 1_000.0) }
+
+        /** A copy of a row with [fields] set, as Swift's `JSON.setting`. */
+        fun JsonObject.setting(vararg fields: Pair<String, Double>): JsonObject = JsonObject(this + fields.map { (k, v) -> k to JsonPrimitive(v) })
     }
 }
 
@@ -311,5 +364,26 @@ class SavingsModelTests {
             assertTrue(d.boughtMinor != null && d.soldMinor != null)
         }
         assertEquals("Europe/Stockholm", a.tz)
+    }
+
+    /**
+     * `demoHomeUnknown 0.62`: the demo counts as Core does since
+     * srcfl/ftw#2144. It compares only the time it knew the home's use and
+     * keeps the whole bill beside it.
+     */
+    @Test
+    fun theDemoBoxComparesOnlyTheTimeItKnewTheHomesUse() = runTest {
+        val w = ReturnRig(this)
+        w.box.homeKnownShare = 0.62
+        w.dial()
+        w.home.savings.activate(month = false)
+        w.run(3_000.0)
+        val stamped = assertNotNull(w.home.savings.week)
+        val t = assertNotNull(stamped.value.totals)
+        assertTrue(abs((t.historyCoverage ?: 1.0) - 0.62) < 0.001)
+        assertTrue(t.partial)
+        for (d in stamped.value.days) assertTrue(abs(d.savedMinor - (d.baselineMinor - d.actualMinor)) < 1)
+        val g = AppWords.withLanguage(Language.EN) { SavingsGlance.make(Savings.Period.WEEK, stamped, nowMs = w.scheduler.nowMs, currency = "SEK") }
+        assertEquals("The box knew home use for 62\u00A0% of the time.", g.reading.lines.last())
     }
 }

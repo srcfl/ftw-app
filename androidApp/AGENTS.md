@@ -187,6 +187,7 @@ Read once per process, from `LaunchOptions.kt`, as `adb shell am start
 | `demoGap` | The box holds a history tile back for 2 s |
 | `demoHistory` | `empty`, `unavailable` or `waiting` |
 | `demoResearch` | Research sharing: `sharing`, `asked`, `partner` or `old`; with none, the box asks |
+| `demoHomeUnknown` | The share of each day the box knew the home's use, 0 to 1 (`0.62`) |
 | `tab` | The tab or screen a home opens on (`plan`, `history`, `home`, `version`, `car`, `cars`, `price`, `savings`) |
 | `about` | A page under Settings: `about`, `remove`, `statistics`, `cloud-terms` or a license file |
 | `openVersion` | Opens the version page once the home is up |

@@ -242,6 +242,13 @@ extension EnvironmentValues {
     @Entry var chartPage: ChartPage? = nil
 }
 
+extension ChartPage {
+    /// The same drag for a chart that reads with `ScrubOverlay`.
+    var scrub: ScrubPage {
+        ScrubPage(holds: holds, take: { touch.take($0, changed: $1, ended: $2) }, release: { touch.release($0) })
+    }
+}
+
 /// Touches redraw this small overlay, not the chart geometry. A quick
 /// drag pans; a hold reads. Two fingers move and zoom around their own
 /// centroid. Starting at the leading edge leaves the system back gesture.

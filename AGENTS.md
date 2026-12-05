@@ -185,8 +185,8 @@ native, and smooth enough to impress.
   minute unless the second matters.
 - **Feel.** Data glides in and never jumps. Numbers change with
   `.contentTransition(.numericText(value:))`, new points animate in, and
-  everything that moves uses one spring, `Theme.spring`. The car row on
-  Now zooms into the car view (`navigationTransition(.zoom)`).
+  everything that moves uses one spring, `Theme.spring`. The car's corner
+  on Now zooms into the car view (`navigationTransition(.zoom)`).
 - **The flow is a ring of light** (Ring / Quiet, chosen by Fredrik on 24
   Oct 2026 from the design canvas; it replaces the beams of 13 Oct). The
   home's use sits in the middle; each node has the quarter of the ring
@@ -214,7 +214,17 @@ native, and smooth enough to impress.
   drops to 20 fps. A node at 42 W or less lights nothing; only its
   quarter's track shows.
   The corner labels sit as close to the ring as clears it by 10 pt
-  (`RingGeometry`), and the car's goal and level are one row under it.
+  (`RingGeometry`). The car's corner holds its name, power and state, and
+  under them its level in a 10-cell meter with a chevron (`CarMeter`;
+  HannesB's design, Fredrik 5 Dec 2026); its goal is one tap away in the
+  car view. The cells take the car's colour while its node is live and
+  FTW reads the level, and ink when FTW assumes it. While the box
+  confirms the car charging live, light streams in ("Ljus strömmar in",
+  Fredrik, 5 Dec 2026): every 1.8 s a band of light runs over the lit
+  cells to the cell that fills next, which brightens as the light reaches
+  it. It runs only while Now is on screen in an active app; under Reduce
+  Motion it holds still with that cell at half strength, and in Low Power
+  Mode it drops to 20 fps.
   The live curve glides over each second, except under Reduce Motion or
   in Low Power Mode.
 - **Four tabs** (Ring / Quiet step 3, 24 Oct 2026), the system's
@@ -228,27 +238,61 @@ native, and smooth enough to impress.
   car, away, had no way to its goal).
   History opens with a header of Day, Week, Month and Year (HannesB,
   21 Nov 2026; Fredrik chose the first three first, and Year from a
-  community design on 29 Nov 2026). Each opens on its newest, today,
-  the last seven days, this month and this year, and arrows over the rows
+  community design on 29 Nov 2026), and HannesB's design of December
+  orders the page under it (Fredrik, 5 Dec 2026): the period between its
+  arrows ("WEEK 49 · 30 NOV–6 DEC", "DECEMBER 2026", "TODAY · SAT 5 DEC"),
+  what it saved, then a block per kind. Each span opens on its newest,
+  today, this calendar week, this month and this year, and the arrows
   step it back as far as the box's record goes and on to the newest
-  (HannesB, 29 Nov 2026: Day and Week had no way back). Under it come the
-  savings for that span, with the period before it on a mono line (the last seven
-  days against the seven before, the month so far against the same days
-  of the month before, a month that is over against the whole month
-  before, the year so far against the same days of the year before and a
-  year that is over against the whole year before; without that year
-  whole, the year's mean per month), then a row per node with its energy
-  in Today's words. Today's row opens the node's view on Today; any other
-  day, week, month or year opens the node over the same days
+  (HannesB, 29 Nov 2026: Day and Week had no way back). The header names
+  the period alone, never "so far". Under it come the savings for that
+  span, with the period before it on a mono line (the week so far
+  against the same days of the week before and a week that is over
+  against the whole week before, by its number, "8 % MORE THAN WEEK 48";
+  the month so far against the same days of the month before, a month
+  that is over against the whole month before, the year so far against
+  the same days of the year before and a year that is over against the
+  whole year before; without that year whole, the year's mean per
+  month). Then the blocks, in the order a day is told: the savings, the
+  sun, the home's use, the battery, the grid, the peak hour and, in a
+  home with a charger, the car. Each has its mark and name, its energy in
+  Today's words, its strip and, under the strip, its own hours or days
+  (00 06 12 18; M T W T F S S; 1 8 15 22 29; J F M …). When the period
+  changes the strips draw in from the line on the one spring, each block
+  a beat after the one over it, and the figures roll; under Reduce Motion
+  they stand at once. The savings block draws the box's own saving per
+  day, or per month of a year, in ink, since no energy colour is money
+  and green says live: over the line what it saved, under it what it
+  cost more, the line as low as those days leave room for. Its words are
+  the box's: what the span cost and what it would have cost with no
+  solar or battery. Under Day it has its words alone, since the box
+  counts a day's saving once the day is over. The battery's and the
+  grid's bars share one scale both ways, and their line sits as low as
+  the way under it needs, between the middle and nine tenths down.
+  Today's block opens the node's view on Today; any other day, week,
+  month or year opens the node's History over the same days
   (`NodeHistoryView`, Fredrik, 30 Nov 2026: from a month or a year the
-  node opened on today, two days from the past). It has no span picker:
-  its arrows step the span it came with, as the tab's do; a tap on a bar
-  opens that month of a year or that day, and Back goes up a level; a day
-  draws its line from the box's tiles in the timeline's material. It asks
-  for its own days beside the tab's, so the tab is as it was on the way
-  back. Today draws the day midnight to midnight
-  on one shared axis from the tiles; a day before today draws its own day
-  from the box's tiles for it (`PastDayModel`: five minutes for four
+  node opened on today, two days from the past). Its arrows step the span
+  it came with, as the tab's do, and its Day, Week, Month and Year open
+  the newest of each, Day on yesterday since today is the node's Today
+  (HannesB's design, Fredrik 5 Dec 2026); a tap on a bar opens that month
+  of a year or that day, and Back goes up a level; a day draws its line
+  from the box's tiles in the timeline's material. Under the chart three
+  rings hold the period against the one before: a day against the day
+  before, a week, a month or a year against the one before, as far in
+  while it runs, each from the box's record alone. The sun and the home
+  ring their total, their top and their mean, or per day or per month
+  over a week, a month or a year, where the daily ledger holds no power
+  and the top is the biggest day or month in kWh; the battery and the
+  grid ring their two ways and their top; the car its total. A ring
+  counts only the time the box recorded whole in both periods: an hour
+  or a day it missed on either side, or a day with gaps, counts on
+  neither, and a month that is over keeps its extra days against the
+  whole month before. A ring stands only when the box recorded both
+  periods, and none while either is on its way. It asks for its own days and the ones before beside the
+  tab's, so the tab is as it was on the way back. Today draws the day
+  midnight to midnight from the tiles; a day before today draws its own
+  day from the box's tiles for it (`PastDayModel`: five minutes for four
   weeks, then hours), held for the launch once the day is over. Under
   today, on a box that forecasts it (srcfl/ftw#2135), the savings say
   where the day lands at midnight if the plan holds, with yesterday's
@@ -256,22 +300,24 @@ native, and smooth enough to impress.
   the battery carries over midnight, which that figure leaves out
   (Fredrik, 29 Nov 2026); a box without the forecast says yesterday's,
   since a day's saving is known once the day is over. A day before today
-  says its own, and a week before
-  sums its days from the months the box names, held against the seven
-  days before it. A row says what is missing beside its name and keeps
-  one line for its words, so no row moves when a span or a step changes
-  what is told. A figure says when it is from (`AS OF 14:20`) only once it
-  is a quarter hour old or kept on this phone (HannesB and Fredrik,
-  29 Nov 2026). History has no price row: the price is one tap from Now
-  and Plan (Fredrik, 29 Nov 2026). Week (the last seven days on the
-  household's clock, today last) and Month (a calendar month, this one
-  first; its arrows go back to where the box's record begins and on to
-  this month) draw a bar per day from the box's daily ledger
+  says its own; this week sums its own days so far from the last seven
+  days the box names, and a week before sums its days from the months the
+  box names, each held against the week before it. A block says what is
+  missing beside its name and keeps one line for its words, so no block
+  moves when a step changes what is told. A figure says when it is from
+  (`AS OF 14:20`) only once it is a quarter hour old or kept on this
+  phone (HannesB and Fredrik, 29 Nov 2026). History has no price row: the
+  price is one tap from Now and Plan (Fredrik, 29 Nov 2026). Week (a
+  calendar week, Monday to Sunday on the household's clock, numbered as
+  ISO 8601 numbers it, this one first; HannesB's design, Fredrik 5 Dec
+  2026, where it was the last seven days) and Month (a calendar month,
+  this one first; its arrows go back to where the box's record begins
+  and on to this month) draw a bar per day from the box's daily ledger
   (`GET /api/energy/daily`, the car from its energy ledger a day at a
-  time). Used is the house without the car in every span, as Core's
-  tiles and daily ledger both count it; the car has its own row. Today's
-  bar is hatched and the header says "so far"; a day with
-  gaps is fainter and named; a day the box has no record of is a dotted
+  time); the days still to come stand empty. Used is the house without
+  the car in every span, as Core's tiles and daily ledger both count it;
+  the car has its own block. Today's bar is hatched; a day with gaps is
+  fainter and named; a day the box has no record of is a dotted
   baseline. A day the box answered once it was over is kept in
   `periods-<site>` and never asked for again; the open day is asked for by
   the quarter hour while someone looks (`PeriodEnergyModel`). Year (a
@@ -284,18 +330,26 @@ native, and smooth enough to impress.
   only once the shown year's January is whole and priced, since a box that
   began later has no year before to hold it against. Months more than 90 days back
   on a box before Core 0.164 wait for an update too. Under the grid sits
-  the peak row (`PeakModel`, `GET /api/energy/peaks?month=`): each day's
+  the peak hour (`PeakModel`, `GET /api/energy/peaks?month=`): each day's
   highest counted hour of grid import as a bar, a year's months as each
   month's basis. With a demand tariff on the box the month's top hours
-  stand in full colour, the basis is a dashed line, and under the bars the
-  basis, its rule, its hours and, while the month runs, the hour that
-  would raise it. Without a tariff each day's highest hour is a plain
-  fact. A box that answers 404 shows no peak row. The row opens the peak
-  hours over the same days, a day's over its month (`PeakHistoryView`,
-  Fredrik, 30 Nov 2026: it opened the grid): the period's highest hour,
-  or a year's highest basis, a bar per day or month with the basis
-  dashed across, and the fee's words under them; its arrows step as the
-  tab's, a month's bar opens the month and a day's bar the grid that day.
+  stand in full colour and the basis is a dashed line named at its end
+  ("BASIS 7.6 KW", a year's "MEAN"). Under the block one line, "PEAK FEE
+  7.6 kW 475 kr", opens to the basis, its rule, its sum, its hours and,
+  while the month runs, the hour that would raise it (HannesB's design,
+  Fredrik 5 Dec 2026). The money is the basis times the box's own price
+  per kW with VAT (`tariff.price_per_kw` without VAT, in minor units, and
+  `tariff.vat_percent`), and says so; a year's is the sum of its months'
+  while every month with a basis has a price. A box that sends no price
+  shows the basis in kW alone. Without a tariff each day's highest hour
+  is a plain fact. A box that answers 404 shows no peak block. The block
+  opens the peak hours over the same days, a day's over its month
+  (`PeakHistoryView`, Fredrik, 30 Nov 2026: it opened the grid): the
+  period's highest hour, or a year's highest basis, a bar per day or
+  month with the basis dashed across, and the fee's words under them;
+  its arrows step as the tab's, a month's bar opens the month and a day's
+  bar the grid that day. The savings block opens the savings view, whose
+  own Week is still the last seven days.
   The grid's own History on a day marks that day's peak hour, a faint
   band in the grid's colour with its figure, and names it beside the
   figure (Fredrik, 30 Nov 2026). Core counts peaks from its hourly record,
@@ -336,19 +390,30 @@ native, and smooth enough to impress.
   longer one, or one the box confirms empty, breaks the line, and no
   "no data" ever sits over a joined span. What this phone did not see
   live is drawn in ink on the same curve. No dot travels along a line.
-- **A node has one timeline** (Fredrik, 18 and 24 Oct 2026). No
-  Live/Today/48 h/Ahead picker. It opens on today, midnight to midnight
-  on the household's clock, from the phone's cached box history; the live
-  readings build on that history at now, and the box's plan or forecast
-  carries on after it. Drag to move through time (two days back, one
-  ahead), pinch around the fingers to zoom (5 min to 72 h), and hold to
-  read: the finger runs on across now into the plan. A window with now in
-  it follows now, so a view pinched in on the last minutes is live; one
-  dragged off now stays put while data lands; "Today" goes back. Under it,
-  two lines: what the window shows ("Today", "Yesterday 18:00 – Today
-  06:00") and what its past adds up to. Compact and enlarged share it,
-  and the car view draws the car on it too, opening on the six hours
-  behind and eighteen ahead, since the night's charge is the point there.
+- **A node's own view: Today and History** (HannesB's design, Fredrik
+  5 Dec 2026). It reverses "A node has one timeline … No Live/Today
+  picker" (Fredrik, 18 and 24 Oct 2026): a node's view, from Now or from
+  History, has Today and History at the top, and Today has "Whole day"
+  and "Live 2 min". Today is one timeline. "Whole day" is today, midnight
+  to midnight on the household's clock, from the phone's cached box
+  history; the live readings build on that history at now, and the box's
+  plan or forecast carries on after it. "Live 2 min" is the last two
+  minutes, following now at the right edge. Drag to move through time
+  (two days back, one ahead), pinch around the fingers to zoom (2 min to
+  72 h), and hold to read: the finger runs on across now into the plan.
+  A window with now in it follows now, so a view pinched in on the last
+  minutes is live; one dragged off now stays put while data lands, and
+  then neither setting is marked; either one goes back. Under it, two
+  lines: what the window shows ("Today", "Yesterday 18:00 – Today 06:00")
+  and what its past adds up to, and then three rings: today so far
+  against yesterday at the same time, each summed only over the steps
+  that are over and recorded in both days (the car's hours that are over),
+  none while a step is on its way or when either day has no record. Both
+  sides scroll; a swipe up or down that starts on a chart moves the page,
+  and the page holds still while a finger reads. Compact and enlarged share the window, and the car view draws
+  the car on it too, opening on the six hours behind and eighteen ahead,
+  since the night's charge is the point there. History is the node over
+  a day, a week, a month or a year, as History's blocks open it.
 - **Keep the evidence distinct.** Closed history means keep the interval
   the box returned; the car's ledger means stay hourly. An unfinished bucket is not
   instantaneous power: wait for it to close, with actual source readings
@@ -383,7 +448,8 @@ native, and smooth enough to impress.
 - **A window wider than it is high** (the iPhone app on an iPad on its
   side, a tester's iPad, 10 Nov 2026): Now puts the flow and the plan side
   by side (`NowColumn`), and the car view's buttons take one line each.
-  How to review it on iPhone is in
+  A window too short for Now's two cards at their least scrolls them in
+  their own column, and the flow keeps its place. How to review it on iPhone is in
   [Feel and speed on iPhone](appleApp/AGENTS.md#feel-and-speed-on-iphone).
 - **The app opens dark** (Fredrik, 26 Oct 2026). Settings' Appearance row
   picks Light or Match iPhone, kept on this phone; the launch screen is
@@ -459,12 +525,14 @@ The rules below put these into practice.
   dearer. Every price bar, tick and glyph reads one `PriceScale`: zero at
   the foot and a round top just over the dearest (1, 1.5, 2, 2.5, 3, 4, 5,
   6 or 8 times a power of ten), with grid lines and figures at half the
-  top and the top where there is room. Now's strip carries the price now
-  on as a dashed line. A price below zero hangs under the zero line.
-  Over the strip, the price now holds the header's one chevron and opens
-  the price view; the strip under it opens the plan (xorath, 11 Nov 2026:
-  the chevron beside the price's name opened the plan, and the price that
-  opened the price looked like plain text).
+  top and the top where there is room. A price below zero hangs under
+  the zero line. On Now the price stands in a card, and the pass in a
+  second card under it, on the raised ground with a hairline round them
+  as under the plan's dial (HannesB's design, Fredrik 5 Dec 2026): the
+  price now and its quarter in the head, and "Details" with the card's
+  one chevron. The whole price card opens the price view; the pass card
+  opens the plan (xorath, 11 Nov 2026: the price that opened the price
+  looked like plain text).
   Which price is a choice on the phone (Settings › Price shown, Fredrik,
   1 Nov 2026): with or without the grid fee and tax, with or without VAT
   (`PriceShown`, from `spotMinor`, `totalMinor` and the box's
@@ -492,7 +560,7 @@ The rules below put these into practice.
   and the cheapest two hours bracketed and named under it. HannesB's
   drawing put the scale's foot at the lowest price less 50 öre; the
   chart stands on zero all the same. Its steps take the colour of what
-  the plan does then, as Now's strip, stronger the dearer
+  the plan does then, as Now's price card, stronger the dearer
   (`PriceChart.planned`), and ink by thirds where the plan does nothing;
   what has gone by is fainter, and a line per run under the chart names
   each in its colour (Erik and xorath, 21 Nov 2026: the chart Now's price
@@ -533,7 +601,7 @@ The rules below put these into practice.
   power are both warm, and a tester read one as the other, so the battery
   runs in cyan both ways wherever a trace is drawn, as the grid runs in
   magenta both ways: the side of zero and the word say which way it goes.
-  Gold keeps the battery on Now's ring and strip, the plan's lanes and the
+  Gold keeps the battery on Now's ring and price card, the plan's lanes and the
   widgets, where no sun curve is drawn beside it, and on the dial, where
   the sun is a thin arc inside the band and the battery gives power mostly
   once the sun is gone (round 3, 1 Nov 2026). In History's rows the way under
@@ -543,9 +611,10 @@ The rules below put these into practice.
 - **Space, not boxes.** No cards and no borders: 24 to 32 pt between
   groups, and a hairline only where two lists meet. `Card` keeps its
   spacing and draws nothing. One exception: under the plan's dial the
-  pass, the price, the car and the mode stand in cards on the raised
-  ground with a hairline round them (HannesB's lower part; Fredrik,
-  29 Nov 2026).
+  pass, today's money, the price and the mode stand in cards on the
+  raised ground with a hairline round them (HannesB's lower part; Fredrik,
+  29 Nov 2026; today's money in place of the car from HannesB's design,
+  Fredrik 5 Dec 2026).
 - **Type.** Figures are SF Pro with even digits (`Theme.figure`), never
   mono. `Theme.mono` (SF Mono) is the terminal layer alone: the status
   line, kickers, axis labels, footers, receipts and the scrub tag. Sizes
@@ -559,7 +628,7 @@ The rules below put these into practice.
   | Mono status line, `● LIVE · FTW IN CONTROL` | Under every title | Whether this is now, and who controls the home |
   | 8-step block price bars (▁▂▃▄▅▆▇█), from zero | Lock-screen widget, watch | Price per slot at a glance |
   | Lock-on: corner brackets and an inverse-video tag | Under a finger, on a pressed node | What the finger is on, and its value |
-  | 10-cell meter | A grid phase against its fuse | Share in tenths, readable at 4 pt |
+  | 10-cell meter | A grid phase against its fuse; the car's level on Now, where light streams in while the box confirms it charging live | Share in tenths, readable at 4 pt |
   | Receipt log `SENT ▸ ACCEPTED ▸ MEASURED ▸ CONFIRMED` | Car commands | How far the box has confirmed a command |
   | Phosphor ignite and decay | The ring's arcs, the trace's head, the status dot | When live starts and when it stops |
 
@@ -605,7 +674,7 @@ never their graphics or brands.
 | Pattern | From | Where in FTW |
 |---|---|---|
 | Scrub a chart: the header gives way to the value under the finger, and comes back on release | Stocks | Every chart: price, node history, ahead |
-| Hourly strip with a now marker | Weather | Now's plan strip, the price chart |
+| Hourly strip with a now marker | Weather | Now's price card, the price chart |
 | A level that fills with a spring, one hue per kind | Fitness | Battery and car levels, as a ring (`LevelRing`) with the car's goal marked |
 | Big state, three fixed controls, receipt under them | Tesla, Rivian | The car view's Plan · Charge now · Pause bar and its receipt log |
 | A plain "what happens next" timeline with times | Flighty | Now's plan sentence, plan view, plan widget |
@@ -649,7 +718,7 @@ the disc, the two lines in the middle and the figures outside the rim):
    matter.
 2. The battery's runs are one band over a faint track round the turn.
    Its colour is what the plan does with the battery: `Theme.stores` where
-   it charges, `Theme.gives` where it discharges, as on Now's strip.
+   it charges, `Theme.gives` where it discharges, as on Now's price card.
    The colour grows stronger quarter by quarter with the planned
    power against the most the battery moves in the turn (at least 1 kW),
    from four tenths to whole, and each run's round ends stay inside its
@@ -662,19 +731,33 @@ the disc, the two lines in the middle and the figures outside the rim):
    box's forecast expects more, with an orb where it expects the most; a
    finger on a quarter with sun carries the orb there. In the dark the orb
    is a still warm halo, in light a plain disc.
-3. A dotted arc in `Theme.car` between the band and the sun marks when
-   the car charges, with its goal just past its end.
+3. On the widgets and the watch a dotted arc in `Theme.car` between the
+   band and the sun marks when the car charges, with its goal just past
+   its end. On the phone a filter at the dial's foot switches on rings
+   outside the hours instead (HannesB's design, Fredrik 5 Dec 2026): the
+   car's charging in `Theme.car` and the heat the box writes in `ink2`, a
+   light ghost in both looks (no palette role holds the drawing's hue,
+   and the home is ink), both off at first and kept on this phone. Each
+   ring is arcs only where the plan runs it, over a faint track, and
+   grows stronger with its power, as the band's: the car's from its
+   windows' energy over their length, the heat's from the energy the box
+   plans for its zones (srcfl/ftw#2184) against the turn's most. Both
+   are plans, so neither glows. Heat the box only watches
+   (`write: false`) is never drawn. The filter offers the car where the
+   home has a charger and the heat where the box writes a zone; with a
+   ring on, the clock draws smaller to make room.
 4. A hand marks now, from the disc to the price ring, with a knob where
-   it meets the rim. The scale, the rim and the price ring stop about ten
+   it meets the rim; with rings on, out to the outermost ring, with the
+   knob there. The scale, the rim and the price ring stop about ten
    minutes either side of the seam, so the knob sits in a gap; the band
    and the sun stop 1° either side of it. The seam is at now's place on
    the ring on every turn. A finger's quarter has a short arc in ink just
    outside the band.
 5. The price is a thin ring outside the band in three inks by the thirds
-   of the turn's prices, the dearer the stronger, as Now's strip reads
-   the same twelve hours (Fredrik, 29 Nov 2026: grey, not the
-   battery's colours). Its figures stand on zero in Now's strip and in the
-   price view, which the price card under the dial opens.
+   of the turn's prices, the dearer the stronger (Fredrik, 29 Nov 2026:
+   grey, not the battery's colours). Its figures stand on zero in Now's
+   price card and in the price view, which the price card under the dial
+   opens.
 6. The sun's arc comes from the box's own solar forecast, never from
    astronomy or the phone's location, from now on. No forecast, no arc and
    no orb. While the plan has sun, the legend under the dial names it.
@@ -683,7 +766,10 @@ the disc, the two lines in the middle and the figures outside the rim):
    it: with no finger down, what the battery does now and what it does
    next and from when ("NOW CHARGES", "NEXT WAITS 15:15"); under a finger,
    what the plan does then with the battery's level, and the car's
-   charging or the sun the forecast expects. Over the price, a line kept
+   charging or the sun the forecast expects. On the phone the second line
+   under a finger is the sun's, and each ring adds a line: its power now
+   or from when ("CAR FROM 22:30"), and under a finger its power then.
+   Over the price, a line kept
    for the day: a time tomorrow says so there, never cut to fit beside it
    (Hannes, 2 Nov 2026). No battery ring; the widget keeps a dark ground
    so it reads on any wallpaper.
@@ -699,8 +785,9 @@ the disc, the two lines in the middle and the figures outside the rim):
 and the rule for a finger; `FTWCharts/PlanDialFace.swift` draws. The
 phone's plan view, its `energy.ftw.plan-dial` widget (StandBy small and
 the lock screen's circle), the watch app and the watch's complication all
-draw that one face. The plan view opens on the dial; the lanes are one
-tap away in the toolbar, and the phone keeps the viewer's choice. The
+draw that one face. The plan view, "Plan ahead", opens on the dial; the
+lanes are one tap away in the toolbar's Clock and Bars toggle (HannesB's
+design, Fredrik 5 Dec 2026), and the phone keeps the viewer's choice. The
 lanes put Now's strip over the whole plan, with the battery's level in a
 row of its own. The dial has no strip under it (Fredrik, 30 Nov 2026:
 the price chart stood on Now and on Plan, and the price card opens the
@@ -711,22 +798,47 @@ hours of the whole plan ahead, the ones Now's and the lanes' sentence
 name, marked on the face of the turn that holds them. HannesB drew the
 rest to match the clock on 29 Nov 2026, and Fredrik took it: cards
 follow, the pass the dial opens on, its three figures between hairlines
-with a bar for the level it moves, and at its foot when the box planned
-and what the plan is worth; the price; the car; and the mode, "Plan ·
-Careful", with the planning style's scale in the sun's gold. The pass
+with a bar for the level it moves, and at its foot when the box planned;
+today's money; the price; and the mode, "Plan · Careful", with the
+planning style's scale in the sun's gold. HannesB's design (Fredrik,
+5 Dec 2026) put today's money where the car's card stood, and the
+plan's own worth left the pass's foot for it (the lanes keep it). Today's
+money is the box's own row for today (`GET /api/savings/daily`): what
+the day has cost so far beside a home with no solar or battery, and the
+saving where the box's forecast puts it at midnight, or nothing until
+midnight from a box without the forecast. The box gives no forecast of
+the day's cost, so the cost says "so far". The card stands from the
+first frame, redacted until today's row comes, and shows no other day's
+figures, so the price and the mode under it never move. A copy kept on
+this phone, or a quarter hour old, says when at its foot, as the savings
+screen does, in a line that holds its room while fresh. The card opens
+what the home saved. The pass's foot names no replan cadence: the box replans on its
+own interval, which the owner sets, and as the day turns out. The pass
 card keeps the pass while the batteries stray from the plan; the block
 over it says what they do now (HannesB, 30 Nov 2026: the card flipped
 to the sentence and back). A drag round the
 ring costs one lookup per event, and only a change of quarter redraws,
 and then only the hand, the orb and the middle; the face redraws when the finger
-crosses the seam. Now keeps its straight
-strip, with gold for the battery giving power. Each battery run and car
-window on it is a pass (`PlanPass`, proposal 5, picked by Fredrik on
-1 Nov 2026): a tap chooses one, which then stands in full colour over a
-faint column of its colour, with the bars under it in that colour, and
-three figures under the strip say when it runs, what it does to the
-level and the price it meets. The strip opens on the battery's run under
-way or next; with no pass, the sentence stays.
+crosses the seam.
+
+Now has a straight price card under its ring (HannesB's design, Fredrik
+5 Dec 2026; `NowPrice`, tested). It shows a day of quarters: from
+midnight until noon, then from twelve hours before the hour now runs in,
+so eleven hours or more always lie ahead. The price is a staircase from
+zero, in ink by its thirds where it has gone by and in the plan's colours
+from now on, with gold for the battery giving power; the battery's runs
+from now on form a band over it, and the hours every six stand under it
+with NOW marked. A finger reads each quarter in the card's head: its
+span, its price and what the plan does then, in the battery's word pair.
+Each battery run in the band is a pass (`PlanPass`, proposal 5, picked by
+Fredrik on 1 Nov 2026): a tap chooses one, which then stands in full
+colour over a faint column of its colour. The pass card under the price
+card gives its three figures, Battery, Level and Top price: when it runs,
+what it does to the level, and the dearest price it meets. It opens on
+the battery's run under way or next; with no pass, the sentence stays.
+The car's windows colour the steps violet but have no lane in the band,
+so on Now they are not passes. A new plan fades in only where it moved
+the band or the steps' colour (`NowPrice.moved`).
 
 ## Non-negotiable invariants
 

@@ -30,14 +30,14 @@ import FTWShared
         #expect(!before.isOpen)
         #expect(before.id != this.id)
         AppWords.$language.withValue(.en) {
-            #expect(before.title(nowMs: now, calendar: Self.calendar) == "16–22 NOV")
-            #expect(before.axis(calendar: Self.calendar).map(\.text) == ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"])
-            #expect(PeriodEnergyModel.dayTitle(back: 0, nowMs: now, calendar: Self.calendar) == "TODAY")
-            #expect(PeriodEnergyModel.dayTitle(back: 1, nowMs: now, calendar: Self.calendar) == "YESTERDAY")
+            #expect(before.title(nowMs: now, calendar: Self.calendar) == "WEEK 47 · 16–22 NOV")
+            #expect(before.axis(calendar: Self.calendar).map(\.text) == ["M", "T", "W", "T", "F", "S", "S"])
+            #expect(PeriodEnergyModel.dayTitle(back: 0, nowMs: now, calendar: Self.calendar) == "TODAY · SUN 29 NOV")
+            #expect(PeriodEnergyModel.dayTitle(back: 1, nowMs: now, calendar: Self.calendar) == "YESTERDAY · SAT 28 NOV")
             #expect(PeriodEnergyModel.dayTitle(back: 3, nowMs: now, calendar: Self.calendar) == "THU 26 NOV")
         }
         AppWords.$language.withValue(.sv) {
-            #expect(PeriodEnergyModel.dayTitle(back: 0, nowMs: now, calendar: Self.calendar) == "I DAG")
+            #expect(PeriodEnergyModel.dayTitle(back: 0, nowMs: now, calendar: Self.calendar) == "I DAG · SÖN 29 NOV")
             #expect(PeriodEnergyModel.dayTitle(back: 3, nowMs: now, calendar: Self.calendar) == "TOR 26 NOV")
             #expect(HistorySpan.today.label == "Dag")
         }
@@ -95,7 +95,7 @@ import FTWShared
             let w = SavingsGlance.history(.week, month: current, current: current, pastWeek: week, week: nil, monthSoFar: nil, months: months, problem: nil, nowMs: now, currency: "SEK")
             #expect(w.reading.figure == "78.40")
             #expect(w.reading.word == "Saved 23–29 Nov")
-            #expect(w.compare == "12\u{00A0}% MORE THAN 16–22 NOV")
+            #expect(w.compare == "12\u{00A0}% MORE THAN WEEK 47")
             #expect(w.footer == " ")
         }
     }
@@ -166,7 +166,8 @@ import FTWShared
         await w.run(3_000)
         let p = try #require(m.period(nowMs: w.scheduler.nowMs))
         #expect(!p.isOpen)
-        #expect(reads(w, "/api/energy/daily").last == "GET /api/energy/daily days=14")
+        // Monday 12 Oct: the week before began eight days ago.
+        #expect(reads(w, "/api/energy/daily").last == "GET /api/energy/daily days=8")
         let home = AppWords.$language.withValue(.en) { m.row(.home, period: p, nowMs: w.scheduler.nowMs) }
         #expect(home.known)
         #expect(!home.bars.contains { $0.kind == .soFar })

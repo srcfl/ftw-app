@@ -1,7 +1,7 @@
 import FTWKit
 import SwiftUI
 
-/// The three figures for the pass a tap chose, under Now's strip and under
+/// The three figures for the pass a tap chose, in Now's pass card and under
 /// the plan: when it runs, what it does to the level, and the price it
 /// meets. Each a mono title, a figure and a line, with space between them
 /// and no borders. The first title takes the pass's colour; a plan that is

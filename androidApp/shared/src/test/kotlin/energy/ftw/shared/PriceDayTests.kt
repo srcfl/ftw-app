@@ -3,13 +3,11 @@ package energy.ftw.shared
 import energy.ftw.shared.charts.CGPoint
 import energy.ftw.shared.charts.PriceChart
 import energy.ftw.shared.charts.PriceScale
-import energy.ftw.shared.charts.PriceWord
 import energy.ftw.shared.charts.TimelineWindow
 import energy.ftw.shared.charts.TouchIntent
 import energy.ftw.shared.charts.ZoneClock
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -17,9 +15,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * History's price row, the window a day's prices are drawn in, and the
- * finger that moves a chart through time. In English unless a test says
- * otherwise. Ported from FTWSharedTests/PriceDayTests.swift.
+ * The window a day's prices are drawn in, and the finger that moves a
+ * chart through time. In English unless a test says otherwise. Ported from
+ * FTWSharedTests/PriceDayTests.swift, which srcfl/ftw-app#243 deleted with
+ * History's price row. The tests of the row went with it; these test code
+ * both apps still have, so they stay here until the iPhone has them again.
  */
 class PriceDayTests {
     companion object {
@@ -37,114 +37,6 @@ class PriceDayTests {
                 PriceSlot(startMs = local(day, hour) + q * 900_000.0, durationMs = 900_000.0, spotMinor = total(hour) * 0.6, totalMinor = total(hour))
             }
         }
-
-        fun day(slots: List<PriceSlot>, day: Int = 20): PriceDay =
-            PriceDay.make(slots, fromMs = local(day, 0), toMs = local(day + 1, 0), currency = "SEK", clock = stockholm)
-    }
-
-    @Test
-    fun aWholeDayAveragesByHowLongEachPriceHeld() = Words.withLanguage(Words.Language.EN) {
-        // 50 öre until 06, 150 after it: a quarter of the day cheap.
-        val d = day(quarters(20) { if (it < 6) 50.0 else 150.0 })
-        assertTrue(d.known)
-        assertEquals(125.0, d.meanMinor)
-        assertEquals(50.0, d.lowMinor)
-        assertEquals(local(20, 0), d.lowAtMs)
-        assertEquals(150.0, d.highMinor)
-        assertEquals(1.0, d.covered)
-        assertNull(d.note)
-        assertEquals(96, d.bars.size)
-        // The whole day, midnight to midnight, each quarter a 96th of it.
-        assertTrue(abs(d.bars[0].at) < 1e-9)
-        assertTrue(abs(d.bars[0].width - 1.0 / 96) < 1e-9)
-        assertTrue(abs((d.bars.last().at + d.bars.last().width) - 1) < 1e-9)
-        // Ink by the day's own thirds: 50 is cheap, 150 dear.
-        assertEquals(PriceChart.Third.CHEAP, d.bars[0].third)
-        assertEquals(PriceChart.Third.DEAR, d.bars.last().third)
-    }
-
-    /**
-     * The Swedish of every price word is checked with the word tables; the
-     * figures here take the running language's decimal mark. Swift reads
-     * `Price.strings` from its bundle; here its twin is `PriceWord.sv`.
-     */
-    @Test
-    fun theWordsGiveTheAverageAndTheCheapestSlotWithItsTime() = Words.withLanguage(Words.Language.EN) {
-        val d = day(quarters(20) { if (it == 3) 11.0 else 100.0 })
-        assertEquals("Average ${Words.decimal("96.3")} öre · lowest ${Words.decimal("11.0")} at 03:00", d.line)
-        assertEquals("Snitt %@ · lägst %@ kl %@", PriceWord.sv["Average %@ · lowest %@ at %@"])
-        assertEquals("%@ utan pris", PriceWord.sv["%@ with no price"])
-    }
-
-    /**
-     * A day the box only partly fetched. The hours it has no price for
-     * weigh nothing in the average, draw no bar, and are said in words — a
-     * hole is never a day that cost nothing.
-     */
-    @Test
-    fun holesAreHolesAndNeverZero() = Words.withLanguage(Words.Language.EN) {
-        val d = day(quarters(20, hours = 0 until 6) { 40.0 } + quarters(20, hours = 12 until 24) { 100.0 })
-        assertEquals(80.0, d.meanMinor)
-        assertEquals(72, d.bars.size)
-        // Nothing is drawn between 06:00 and 12:00.
-        assertFalse(d.bars.any { it.at > 6.0 / 24 && it.at < 11.9 / 24 })
-        assertTrue(abs(d.covered - 0.75) < 1e-9)
-        assertEquals("6 h with no price", d.note)
-    }
-
-    @Test
-    fun aDayTheBoxHasNoPriceForSaysSo() = Words.withLanguage(Words.Language.EN) {
-        val d = day(emptyList())
-        assertFalse(d.known)
-        assertNull(d.meanMinor)
-        assertTrue(d.bars.isEmpty())
-        assertEquals("No prices for this day", d.line)
-        assertNull(d.note)
-        assertEquals(0.0, d.covered)
-        // Before the box has said anything the row holds this shape, and
-        // the view redacts it.
-        assertEquals("Average 0 öre · lowest 0 at 00:00", PriceDay.shape(currency = "SEK"))
-    }
-
-    @Test
-    fun aSlotAcrossMidnightWeighsOnlyThePartInsideTheDay() = Words.withLanguage(Words.Language.EN) {
-        // One hour slot from 23:30 the day before, and one from 23:30 this
-        // day: each gives the day half an hour.
-        val slots = listOf(
-            PriceSlot(startMs = local(19, 23, 30), durationMs = 3_600_000.0, spotMinor = 0.0, totalMinor = 0.0),
-            PriceSlot(startMs = local(20, 0, 30), durationMs = 23 * 3_600_000.0, spotMinor = 60.0, totalMinor = 100.0),
-            PriceSlot(startMs = local(20, 23, 30), durationMs = 3_600_000.0, spotMinor = 120.0, totalMinor = 200.0),
-        )
-        val d = day(slots)
-        // 0.5 h at 0, 23 h at 100, 0.5 h at 200: the ends cancel.
-        assertEquals(100.0, d.meanMinor)
-        assertEquals(1.0, d.covered)
-        assertTrue(abs(d.bars[0].width - 0.5 / 24) < 1e-9)
-        assertTrue(abs((d.bars.last().at + d.bars.last().width) - 1) < 1e-9)
-    }
-
-    /**
-     * The figures carry no minus sign, as nothing in the app does, so the
-     * words beside them say the market went below zero. Without that,
-     * "lowest 13,0" reads as a cost — and the row hands the same string to
-     * a screen reader.
-     */
-    @Test
-    fun belowZeroIsSaidInWordsBesideTheUnsignedFigures() = Words.withLanguage(Words.Language.EN) {
-        val d = day(quarters(20) { if (it == 2) -13.0 else 90.0 })
-        assertEquals(-13.0, d.lowMinor)
-        assertEquals(PriceChart.Third.CHEAP, d.bars.firstOrNull { it.minor < 0 }?.third)
-        assertEquals("Average ${Words.decimal("85.7")} öre · lowest ${Words.decimal("13.0")} at 02:00", d.line)
-        assertEquals("Below zero: you are paid to use power", d.note)
-
-        // A whole day below zero says it too, from the average alone.
-        val paid = day(quarters(20) { -4.0 })
-        assertEquals("Below zero: you are paid to use power", paid.note)
-        // A day that never went below zero says nothing.
-        assertNull(day(quarters(20) { 90.0 }).note)
-        // Both at once, in one line.
-        val both = day(quarters(20, hours = 0 until 12) { if (it == 2) -13.0 else 90.0 })
-        assertEquals("Below zero: you are paid to use power · 12 h with no price", both.note)
     }
 
     // The window a day is drawn in
@@ -289,7 +181,7 @@ class PriceDayTests {
 /**
  * The price view's y axis: three to five round prices from zero to the
  * round top, four when they can be (xorath, 11 Nov 2026). The second suite
- * of PriceDayTests.swift.
+ * of PriceDayTests.swift, deleted with it.
  */
 class PriceScaleTicksTests {
     @Test

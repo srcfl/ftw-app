@@ -60,6 +60,10 @@ public final class SimulatedBox {
     /// `priced_coverage_pct`. Below 0.95 the grid widget marks its cost
     /// partial.
     public var pricedShare: Double = 1
+    /// The share of each day the box knew the home's use, as
+    /// `history_coverage_pct`. Core compares only that time
+    /// (srcfl/ftw#2144), so the priced share never passes it.
+    public var homeKnownShare: Double = 1
     /// The hour tomorrow's prices publish, local. 24 holds them back all
     /// day, as on a day the market is late.
     public var publishHour: Double = 13
@@ -1289,9 +1293,12 @@ extension SimulatedBox {
         }
         // For the grid widget: `-FTWDemoSunny YES` makes today a long
         // summer's day that sells more than it buys, and
-        // `-FTWDemoPartial YES` leaves a fifth of it unpriced.
+        // `-FTWDemoPartial YES` leaves a fifth of it unpriced. For the
+        // savings: `-FTWDemoHomeUnknown 0.62` has the box know the home's
+        // use for that share of each day.
         if UserDefaults.standard.bool(forKey: "FTWDemoSunny") { box.house.sunny = true }
         if UserDefaults.standard.bool(forKey: "FTWDemoPartial") { box.pricedShare = 0.8 }
+        if UserDefaults.standard.object(forKey: "FTWDemoHomeUnknown") != nil { box.homeKnownShare = UserDefaults.standard.double(forKey: "FTWDemoHomeUnknown") }
         // For the plan's pictures: `-FTWDemoUnpublished YES` holds
         // tomorrow's prices back, and `-FTWDemoSafetyK 0.6` starts on
         // another planning style.
