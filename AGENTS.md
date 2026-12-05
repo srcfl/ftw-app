@@ -411,7 +411,8 @@ His standing rules from that day outlive the release:
    does. Never a big banner.
 5. Charts are never angular and never hairlines; they have volume. On/off
    loads (0 ↔ 1 kW) draw as bucket means with a range, and the scrub still
-   gives exact values.
+   gives exact values. One exception: a price holds for its whole slot, so
+   prices are drawn as steps (Fredrik, 5 Dec 2026).
 6. The flow on Now is small and smooth: continuous light, not jumping dots.
    Since 24 Oct 2026 it is the ring (Ring / Quiet).
 7. TUI and retro are welcome, never bloated: Swedish simplicity.
@@ -482,6 +483,8 @@ The rules below put these into practice.
   month the box holds part of is fainter and says so under a finger; one
   it holds nothing for is a dotted baseline, never a value. A box without
   the summary says it needs an update.
+  The line is stepped, since a price holds for its whole slot or day; it
+  is the one angular chart (Fredrik, 5 Dec 2026).
   The chart reads like an instrument: dashed lines at three to five round
   prices (`PriceScale.ticks`) with their figures in the right gutter, the
   average as a dotted rule with its word and figure there, a thin rule
