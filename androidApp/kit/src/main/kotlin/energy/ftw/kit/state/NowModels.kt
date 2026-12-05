@@ -15,9 +15,7 @@ import energy.ftw.kit.support.long
 import energy.ftw.kit.support.optString
 import energy.ftw.kit.support.present
 import energy.ftw.kit.swiftOrder
-import energy.ftw.shared.PriceDay
 import energy.ftw.shared.PriceEntry
-import energy.ftw.shared.charts.ZoneClock
 import energy.ftw.shared.PriceSlot
 import energy.ftw.shared.Prices
 import energy.ftw.shared.SessionPhase
@@ -319,10 +317,6 @@ public class PriceModel(
         }
         return byStart.values.sortedBy { it.startMs }
     }
-
-    /** One day as History's price row tells it, out of every slot the phone holds. */
-    public fun day(fromMs: Double, toMs: Double, clock: ZoneClock = ZoneClock.of(zone)): PriceDay =
-        PriceDay.make(slots(fromMs, toMs), fromMs = fromMs, toMs = toMs, currency = currency, clock = clock)
 
     private fun take(next: Stamped<PriceEntry>) {
         Stamped.taking(next, over = window)?.let { window = it }
