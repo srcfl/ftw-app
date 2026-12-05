@@ -94,7 +94,8 @@ final class NowFitsTests: XCTestCase {
         scroll(app) { pair.exists }
         XCTAssertTrue(pair.exists, "no Pair a home in Settings")
         let about = app.buttons["About FTW"]
-        let build = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'FTW 0.'")).firstMatch
+        // "FTW 1.2 (1)": the app's version and build, whatever they are.
+        let build = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", #"FTW [0-9.]+ \([0-9]+\)"#)).firstMatch
         scroll(app) { build.exists && about.exists && about.isHittable }
         XCTAssertTrue(about.isHittable, "About is out of reach at the foot of Settings")
         XCTAssertTrue(app.buttons["Privacy"].exists || app.links["Privacy"].exists)
