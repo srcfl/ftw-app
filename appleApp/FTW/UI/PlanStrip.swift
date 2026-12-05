@@ -196,6 +196,7 @@ struct PlanStripView: View, Equatable {
         .accessibilityLabel(PlanGlance.title)
         .accessibilityValue(sentence)
         .accessibilityHint(opensPlan ? L("Opens the plan.") : "")
+        .accessibilityIdentifier("plan.strip")
         #if DEBUG
         .task { await autoScrub() }
         #endif

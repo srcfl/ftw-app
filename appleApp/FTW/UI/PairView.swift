@@ -34,10 +34,15 @@ struct PairView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.large)
             .safeAreaBar(edge: .bottom) {
+                // The foot stops growing at the first accessibility size,
+                // as the system's own bars do: at the largest it took more
+                // than half the screen and covered the code field. The page
+                // above it follows the text size in full.
                 VStack(spacing: 8) { actions }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
                     .frame(maxWidth: 520)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .animation(Theme.spring, value: model.stage)
             }
         }

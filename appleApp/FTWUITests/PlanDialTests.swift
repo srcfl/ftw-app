@@ -60,17 +60,24 @@ final class PlanDialTests: XCTestCase {
     }
 
     /// A car topped up for a quarter now and charged in the night toward
-    /// one goal (Erik, 31 Oct 2026): the story says the goal is still ahead
-    /// after the quarter, and when, not "to 100 %" as if the quarter got
-    /// the car there.
+    /// one goal (Erik, 31 Oct 2026): the plan's sentence says the goal is
+    /// still ahead after the quarter, and when, not "to 100 %" as if the
+    /// quarter got the car there. The story under the dial went in #140;
+    /// the lanes' strip reads the sentence, so the test reads it there.
     @MainActor
     func testAWindowOnTheWaySaysTheGoalIsAhead() throws {
-        let app = launch(["-FTWPlanStyle", "dial", "-FTWDemoCar", "steps"])
-        let story = app.descendants(matching: .any)["plan.story"].firstMatch
-        XCTAssertTrue(story.waitForExistence(timeout: 15), "no story under the dial")
-        let ahead = NSPredicate(format: "label CONTAINS 'and later, toward 100' AND label CONTAINS '17:00'")
-        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: ahead, evaluatedWith: story)], timeout: 10), .completed, "the story reads: \(story.label)")
-        XCTAssertFalse(story.label.contains("to 100"), "a window on the way says it reaches the goal: \(story.label)")
+        let app = launch(["-FTWPlanStyle", "lanes", "-FTWDemoCar", "steps"])
+        let strip = app.descendants(matching: .any)["plan.strip"].firstMatch
+        XCTAssertTrue(strip.waitForExistence(timeout: 15), "no strip on the lanes")
+        let ahead = NSPredicate(format: "value CONTAINS 'and later, toward'")
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: ahead, evaluatedWith: strip)], timeout: 10), .completed, "the sentence reads: \(strip.value ?? "")")
+        // The car's first window is the one on the way: it names the goal
+        // as ahead and by when, never ", to" as if it got there.
+        let sentence = strip.value as? String ?? ""
+        let car = try XCTUnwrap(sentence.range(of: "car charges", options: .caseInsensitive), "no car in: \(sentence)")
+        let window = sentence[car.upperBound...].prefix { $0 != "." }
+        XCTAssertTrue(window.contains("and later, toward") && window.contains(" by "), "the window does not say the goal is ahead: \(window)")
+        XCTAssertFalse(window.contains(", to "), "a window on the way says it reaches the goal: \(window)")
     }
 
     /// The lanes are one tap away, and the phone remembers the choice: a
