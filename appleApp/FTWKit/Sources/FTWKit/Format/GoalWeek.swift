@@ -79,6 +79,12 @@ public struct GoalWeek: Equatable, Sendable {
         for d in chosen where (0..<7).contains(d) { days[d] = nil }
     }
 
+    /// Sets the goal for the next departure alone (Fredrik, 5 Dec 2026):
+    /// the weekdays stay. A goal that ran to the car's own limit keeps that.
+    public mutating func setOnce(readyByMin: Int, targetPermille: Int) {
+        once = Car.Goal(targetPermille: targetPermille, readyByMin: readyByMin, days: 0, finishAtLimit: once?.finishAtLimit ?? false)
+    }
+
     /// The goal a selection shows: its first day's, or nil when that day
     /// has none.
     public func first(_ chosen: [Int]) -> Day? {
@@ -170,6 +176,13 @@ public struct GoalWeek: Equatable, Sendable {
         }
     }
 
+    /// The day of a goal's next departure, and "only next time" when the
+    /// goal is for that departure alone.
+    public static func departure(_ g: Car.Goal, ms: Double, nowMs: Double, zone: TimeZone) -> String {
+        let when = day(ms, nowMs: nowMs, zone: zone)
+        return g.days & 0x7F == 0 ? CarWords.format("%@ · only next time", when) : when
+    }
+
     /// The next departure of a goal, on the household clock: Core's
     /// `NextDeadlineUTC`.
     public static func nextMs(_ g: Car.Goal, nowMs: Double, zone: TimeZone) -> Double {
@@ -181,7 +194,7 @@ public struct GoalWeek: Equatable, Sendable {
         CarWords.text(weekdays7[min(6, max(0, d))])
     }
 
-    static var locale: Locale { Locale(identifier: AppWords.language == .sv ? "sv_SE" : "en_GB") }
+    public static var locale: Locale { Locale(identifier: AppWords.language == .sv ? "sv_SE" : "en_GB") }
 
     static let weekdays7 = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 }

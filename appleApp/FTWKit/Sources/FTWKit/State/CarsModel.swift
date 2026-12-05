@@ -602,22 +602,38 @@ public final class CarsModel: Activatable {
     }
 
     /// The level of the car's next goal, as a finger left it on the clock:
-    /// one command on lift. On a box that keeps goals per day, that goal in
-    /// the list moves and the others stay; on one without, the one goal
-    /// keeps its time and days.
+    /// one command on lift. On a box that keeps goals per day it sets the
+    /// next departure alone (Fredrik, 5 Dec 2026): a goal for next time, no
+    /// days, beside the weekly goals, which stay. On one without, the one
+    /// goal keeps its time and days.
     public func setGoalTarget(_ car: Car, pct: Double) async {
         guard let goal = car.goal else { return }
         let permille = Int((min(100, max(10, pct)) * 10).rounded())
-        if keepsGoals, !car.goals.isEmpty {
-            var list = car.goals
-            let i = list.firstIndex(of: goal) ?? list.firstIndex { $0.readyByMin == goal.readyByMin && $0.days & goal.days != 0 }
-            guard let i else { return }
-            list[i].targetPermille = permille
-            list[i].finishAtLimit = false
-            await saveGoals(car, GoalWeek(list).goals)
+        if keepsGoals {
+            guard let once = Self.onceGoal(for: goal, permille: permille, nowMs: site.scheduler.nowMs, zone: zone) else { return }
+            await saveGoal(car, socPct: Double(once.targetPermille) / 10, clock: once.readyByMin, recurring: false, days: 0)
         } else {
             await saveGoal(car, socPct: Double(permille) / 10, clock: goal.readyByMin, recurring: goal.days != 0, days: goal.days)
         }
+    }
+
+    /// Whether the clock's goal drags: always on a box without goals per
+    /// day, else when a goal for next time can stand for the next
+    /// departure.
+    public func dragsGoal(_ car: Car) -> Bool {
+        guard keepsGoals else { return true }
+        guard let goal = car.goal else { return false }
+        return Self.onceGoal(for: goal, permille: goal.targetPermille, nowMs: site.scheduler.nowMs, zone: zone) != nil
+    }
+
+    /// The goal for next time that sets the departure of `goal` to a new
+    /// level: at its ready time, with no days. A goal for next time runs at
+    /// the next time its ready time comes, so a departure more than a day
+    /// away has none (docs/cars.md in srcfl/ftw).
+    public nonisolated static func onceGoal(for goal: Car.Goal, permille: Int, nowMs: Double, zone: TimeZone) -> Car.Goal? {
+        let once = Car.Goal(targetPermille: permille, readyByMin: goal.readyByMin, days: 0, finishAtLimit: false)
+        guard goal.days & 0x7F == 0 || GoalWeek.nextMs(once, nowMs: nowMs, zone: zone) == GoalWeek.nextMs(goal, nowMs: nowMs, zone: zone) else { return nil }
+        return once
     }
 
     /// A goal's days on the wire: 0 once, 127 every day, else the mask.

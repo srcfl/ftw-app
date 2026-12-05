@@ -168,7 +168,7 @@ struct CarView: View {
         .sheet(isPresented: $editingGoal) {
             if let car {
                 if cars.keepsGoals {
-                    GoalWeekSheet(cars: cars, car: car, zone: model.zone)
+                    GoalWeekSheet(cars: cars, car: car, zone: model.zone, mode: Self.sheetMode)
                 } else {
                     GoalEditor(cars: cars, car: car, zone: model.zone)
                 }
@@ -178,12 +178,25 @@ struct CarView: View {
         }
         #if DEBUG
         // For screenshots: `-FTWGoalSheet YES` opens Change once the car
-        // has its goals.
+        // has its goals; `week` or `once` opens it on that choice.
         .task {
-            guard UserDefaults.standard.bool(forKey: "FTWGoalSheet") else { return }
-            try? await Task.sleep(for: .seconds(3))
+            guard let open = UserDefaults.standard.string(forKey: "FTWGoalSheet"), !open.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(UserDefaults.standard.object(forKey: "FTWGoalDrag") == nil ? 3 : 9))
             if canEditGoal { editingGoal = true }
         }
+        #endif
+    }
+
+    /// The sheet's choice on open: its own unless a screenshot asks.
+    private static var sheetMode: GoalWeekSheet.Mode? {
+        #if DEBUG
+        switch UserDefaults.standard.string(forKey: "FTWGoalSheet") {
+        case "week": return .week
+        case "once": return .once
+        default: return nil
+        }
+        #else
+        return nil
         #endif
     }
 }
@@ -309,7 +322,9 @@ private struct CarClock: View {
                 goalAt: goalAt,
                 watts: watts.map(Flow.quantised),
                 live: live,
-                setGoal: canGoal && goalPct != nil ? { pct in
+                // The drag sets the next departure alone: off where no once
+                // goal can stand for it.
+                setGoal: canGoal && goalPct != nil && (car.map { cars.dragsGoal($0) } ?? true) ? { pct in
                     Task {
                         if let car {
                             await cars.setGoalTarget(car, pct: pct)
@@ -477,7 +492,7 @@ private struct GoalCard: View {
                                 .font(.title3.weight(.semibold))
                                 .foregroundStyle(Theme.ink)
                                 .accessibilityIdentifier("car.goal")
-                            Text(GoalWeek.day(EVText.nextDeadlineMs(s, nowMs: site.minuteMs, zone: zone), nowMs: site.minuteMs, zone: zone))
+                            Text(GoalWeek.departure(goal, ms: EVText.nextDeadlineMs(s, nowMs: site.minuteMs, zone: zone), nowMs: site.minuteMs, zone: zone))
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.ink2)
                         }

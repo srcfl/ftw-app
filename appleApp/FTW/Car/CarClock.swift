@@ -85,6 +85,7 @@ struct CarDialCard: View {
         .accessibilityIdentifier("car.dial")
         #if DEBUG
         .task { await autoScrub() }
+        .task { await autoDrag() }
         #endif
     }
 
@@ -235,6 +236,26 @@ struct CarDialCard: View {
             try? await Task.sleep(for: .milliseconds(8))
         }
         withAnimation(Theme.spring) { scrub.lift() }
+    }
+
+    /// With `-FTWGoalDrag 90`, a finger takes the goal's mark to 90 % in
+    /// steps of five, holds it four seconds and lets go, as a touch does.
+    private func autoDrag() async {
+        let target = UserDefaults.standard.double(forKey: "FTWGoalDrag")
+        guard target > 0 else { return }
+        try? await Task.sleep(for: .seconds(2))
+        guard setGoal != nil, let from = goalPct else { return }
+        holds = true
+        var at = from
+        while at != target {
+            at = target > at ? min(target, at + 5) : max(target, at - 5)
+            dragged = at
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+        try? await Task.sleep(for: .seconds(4))
+        if at != goalPct { setGoal?(at) }
+        withAnimation(Theme.spring) { dragged = nil }
+        holds = false
     }
     #endif
 }

@@ -721,9 +721,12 @@ and the charger's controls. Its words are in Swedish and English.
    level the box expects at the plan's end (`socPermille`); without the
    box's estimate there is no dashed part. The goal is a badge on the
    ring at its level. A finger drags it in steps of 5 %, from 10 to 100,
-   and the lift sends one `car.goal.set`: on a box with `car.goals` the
-   list with that goal changed, else the one goal with its time and
-   days.
+   and the lift sends one `car.goal.set`. On a box with `car.goals` the
+   drag sets the next departure alone (Fredrik, 5 Dec 2026): a once goal
+   (no `days`) at that departure's time, beside the weekly goals, which
+   stay. A once goal runs at the next time of day it names, so it stands
+   for a departure within a day; past that the badge does not drag. A
+   box without `car.goals` gets the one goal with its time and days.
 4. The middle says the level ("BATTERY 20 %", with ≈ for an estimate or
    a guess), the car's power, and two lines: what the car does now and
    the goal's time, or what it does next and from when ("NOW WAITS",
@@ -740,14 +743,19 @@ log of the old buttons. The line under it speaks only when something is
 off (`EVText.statusNote`): the car stopped asking, the meter is silent,
 the fuse holds it, a choice waits.
 
-The goal card says "80 % by 07:00" and the day ("tomorrow Tuesday"), with
-the level as a bar and the goal marked on it, "Only spare solar" and
-Change. On a box with `car.goals` (srcfl/ftw#2186) Change opens the goals
-per day: seven days in a row, each with its time and level or "off";
-Weekdays, Weekend and Every day choose a group; two wheels set the time
-and − and + the level; Done sends the whole list as one command. A goal
-for next time alone stays as it was and is named there. A box without
-`car.goals` opens the one goal's editor.
+The goal card says "80 % by 07:00" and the day ("tomorrow Tuesday"), and
+"only next time" after the day when the next departure's goal is a once
+goal, with the level as a bar and the goal marked on it, "Only spare
+solar" and Change. On a box with `car.goals` (srcfl/ftw#2186) Change
+opens the goals per day: seven days in a row, each with its time and
+level or "off"; Weekdays, Weekend and Every day choose a group; two wheels
+set the time and − and + the level; Done sends the whole list as one
+command. Above the days, "Every week" | "Only next time" (Fredrik, 5 Dec
+2026): the second sets a once goal for the next departure with the same
+wheels and level, names that departure's day, and leaves the week as it
+was. The sheet opens there when the next goal is a once goal; its switch
+removes it, and on "Every week" the once goal is named with Remove. A box
+without `car.goals` opens the one goal's editor.
 
 The estimated total is the box's `costMinor` for the car's plan, with the
 energy and the price per kWh, in a dashed card; a box that sends no cost

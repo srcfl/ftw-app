@@ -6,9 +6,15 @@ import SwiftUI
 /// row, each with its time and level or "off"; a tap chooses a day, and
 /// Weekdays, Weekend and Every day choose a group. The departure and the
 /// level set every chosen day at once. Done sends the whole list, one
-/// command; nothing is sent while it is open. A goal for the next
-/// departure alone, set elsewhere, is kept as it was.
+/// command; nothing is sent while it is open.
+///
+/// "Only next time" (Fredrik, 5 Dec 2026) sets a goal for the next
+/// departure alone, a once goal beside the week, which stays. The sheet
+/// opens there when the next departure's goal is one, shows it, and its
+/// switch removes it.
 struct GoalWeekSheet: View {
+    enum Mode: Hashable { case week, once }
+
     let cars: CarsModel
     let car: Car
     let zone: TimeZone
@@ -20,9 +26,10 @@ struct GoalWeekSheet: View {
     @State private var hour: Int
     @State private var minute: Int
     @State private var pct: Int
+    @State private var mode: Mode
     @State private var saving = false
 
-    init(cars: CarsModel, car: Car, zone: TimeZone) {
+    init(cars: CarsModel, car: Car, zone: TimeZone, mode: Mode? = nil) {
         self.cars = cars
         self.car = car
         self.zone = zone
@@ -37,11 +44,17 @@ struct GoalWeekSheet: View {
         let weekday = next.map { (cal.component(.weekday, from: Date(timeIntervalSince1970: $0 / 1000)) + 5) % 7 }
         let start = weekday.map { GoalWeek.weekend.contains($0) ? GoalWeek.weekend : GoalWeek.weekdays } ?? GoalWeek.weekdays
         _chosen = State(initialValue: Set(start))
-        let day = week.first(start)
-        let clock = day?.readyByMin ?? EVText.suggestedGoal.clock
+        let opens = mode ?? (car.goal.map { $0.days & 0x7F == 0 } == true ? .once : .week)
+        _mode = State(initialValue: opens)
+        // The once goal's time and level in its own mode, else the first
+        // chosen day's.
+        let shown: (min: Int, permille: Int, limit: Bool)? = opens == .once
+            ? week.once.map { ($0.readyByMin, $0.targetPermille, $0.finishAtLimit) }
+            : week.first(start).map { ($0.readyByMin, $0.targetPermille, $0.finishAtLimit) }
+        let clock = shown?.min ?? EVText.suggestedGoal.clock
         _hour = State(initialValue: clock / 60)
         _minute = State(initialValue: clock % 60)
-        _pct = State(initialValue: day.map { $0.targetPermille / 10 } ?? Int(EVText.suggestedGoal.socPct))
+        _pct = State(initialValue: shown.map { $0.limit ? 100 : $0.permille / 10 } ?? Int(EVText.suggestedGoal.socPct))
     }
 
     private var failure: String? {
@@ -49,31 +62,55 @@ struct GoalWeekSheet: View {
         return nil
     }
 
-    /// The chosen days have a goal: the first one's, as the controls show.
-    private var on: Bool { week.first(Array(chosen)) != nil }
+    /// The controls show a goal: the first chosen day's, or the once goal.
+    private var on: Bool {
+        mode == .once ? week.once != nil : week.first(Array(chosen)) != nil
+    }
+
+    /// Nothing to set: no day chosen in the week.
+    private var idle: Bool { mode == .week && chosen.isEmpty }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    days
-                    groups
+                    Picker(C("Charging goal"), selection: $mode) {
+                        Text(C("Every week")).tag(Mode.week)
+                        Text(C("Only next time")).tag(Mode.once)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("goals.mode")
+                    if mode == .week {
+                        days
+                        groups
+                    }
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(GoalWeek.range(Array(chosen)))
+                        Text(mode == .week ? GoalWeek.range(Array(chosen)) : nextDay)
                             .font(Theme.mono(.footnote, weight: .semibold))
                             .foregroundStyle(Theme.ink2)
                             .accessibilityIdentifier("goals.range")
-                        Toggle(C("Goal on these days"), isOn: Binding(get: { on }, set: { turn($0) }))
+                        Toggle(mode == .week ? C("Goal on these days") : C("Goal for next time"), isOn: Binding(get: { on }, set: { turn($0) }))
                             .tint(Theme.live)
-                            .disabled(chosen.isEmpty)
+                            .disabled(idle)
                             .accessibilityIdentifier("goals.on")
                     }
                     departure
                     level
-                    if let once = week.once {
-                        Text(CarWords.format("Only next time: %@", GoalWeek.line(once)))
-                            .font(.footnote)
-                            .foregroundStyle(Theme.ink2)
+                    if mode == .week, let once = week.once {
+                        // The once goal stays beside the week; here it can go.
+                        HStack(spacing: 12) {
+                            Text(CarWords.format("Only next time: %@", GoalWeek.line(once)))
+                                .font(.footnote)
+                                .foregroundStyle(Theme.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            Button(C("Remove")) {
+                                withAnimation(Theme.spring) { week.once = nil }
+                            }
+                            .font(.footnote.weight(.semibold))
+                            .buttonStyle(.glass)
+                            .accessibilityIdentifier("goals.once.remove")
+                        }
                     }
                     if let failure {
                         Text(failure)
@@ -85,6 +122,7 @@ struct GoalWeekSheet: View {
                 .padding(20)
             }
             .background(Theme.ground)
+            .onChange(of: mode) { load() }
             .accessibilityIdentifier("goals.sheet")
             .navigationTitle(C("Charging goal"))
             .navigationBarTitleDisplayMode(.inline)
@@ -192,7 +230,7 @@ struct GoalWeekSheet: View {
             }
             .pickerStyle(.wheel)
             .frame(maxHeight: 150)
-            .disabled(chosen.isEmpty)
+            .disabled(idle)
             .opacity(on ? 1 : 0.4)
         }
     }
@@ -221,10 +259,19 @@ struct GoalWeekSheet: View {
                     .accessibilityLabel(AppWords.format("Set %@", AppWords.percent(Double(min(100, pct + 5)))))
             }
             .frame(maxWidth: .infinity)
-            .disabled(chosen.isEmpty)
+            .disabled(idle)
             .opacity(on ? 1 : 0.4)
         }
         .sensoryFeedback(.selection, trigger: pct)
+    }
+
+    /// "TOMORROW TUESDAY 07:00": the departure a once goal at the wheels'
+    /// time stands for, the next time the clock shows it.
+    private var nextDay: String {
+        let at = hour * 60 + minute
+        let nowMs = Date().timeIntervalSince1970 * 1000
+        let ms = GoalWeek.nextMs(Car.Goal(targetPermille: pct * 10, readyByMin: at, days: 0, finishAtLimit: false), nowMs: nowMs, zone: zone)
+        return "\(GoalWeek.day(ms, nowMs: nowMs, zone: zone)) \(AppWords.clock(minute: at))".uppercased(with: GoalWeek.locale)
     }
 
     // MARK: Editing
@@ -234,31 +281,47 @@ struct GoalWeekSheet: View {
         load()
     }
 
-    /// The controls show the first chosen day's goal; a day without one
-    /// keeps what they showed.
+    /// The controls show the first chosen day's goal, or the once goal; a
+    /// day without one keeps what they showed.
     private func load() {
-        guard let day = week.first(Array(chosen)) else { return }
-        hour = day.readyByMin / 60
-        minute = day.readyByMin % 60
-        pct = day.finishAtLimit ? 100 : day.targetPermille / 10
+        let shown: (min: Int, permille: Int, limit: Bool)? = mode == .once
+            ? week.once.map { ($0.readyByMin, $0.targetPermille, $0.finishAtLimit) }
+            : week.first(Array(chosen)).map { ($0.readyByMin, $0.targetPermille, $0.finishAtLimit) }
+        guard let shown else { return }
+        hour = shown.min / 60
+        minute = shown.min % 60
+        pct = shown.limit ? 100 : shown.permille / 10
     }
 
-    /// A change by hand sets every chosen day, and turns their goal on.
+    /// A change by hand sets every chosen day, or the once goal, and turns
+    /// it on.
     private func apply() {
         withAnimation(Theme.spring) {
-            week.set(Array(chosen), readyByMin: hour * 60 + minute, targetPermille: pct * 10)
+            switch mode {
+            case .week: week.set(Array(chosen), readyByMin: hour * 60 + minute, targetPermille: pct * 10)
+            case .once: week.setOnce(readyByMin: hour * 60 + minute, targetPermille: pct * 10)
+            }
         }
     }
 
     private func setPct(_ next: Int) {
         pct = min(100, max(10, next))
         apply()
-        for d in chosen { week.days[d]?.finishAtLimit = false }
+        switch mode {
+        case .week: for d in chosen { week.days[d]?.finishAtLimit = false }
+        case .once: week.once?.finishAtLimit = false
+        }
     }
 
     private func turn(_ on: Bool) {
         withAnimation(Theme.spring) {
-            if on { apply() } else { week.clear(Array(chosen)) }
+            if on {
+                apply()
+            } else if mode == .week {
+                week.clear(Array(chosen))
+            } else {
+                week.once = nil
+            }
         }
     }
 

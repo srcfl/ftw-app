@@ -544,14 +544,24 @@ import FTWShared
             // The plugged car's charger plans for the next departure.
             #expect(box.house.schedule?.socFraction == 0.8)
 
-            // The goal dragged on the clock moves its own entry alone.
+            // The goal dragged on the clock sets the next departure alone
+            // (Fredrik, 5 Dec 2026): a once goal at Tuesday's time, beside
+            // the week, which stays.
             let now = try #require(home.cars.car(tesla.id))
+            #expect(home.cars.dragsGoal(now))
             await rig.settle { await home.cars.setGoalTarget(now, pct: 90) }
+            #expect(box.receivedCommands.last == Contract.opCarGoalSet)
             await rig.settle { try? await home.cars.load() }
             let after = try #require(home.cars.car(tesla.id))
-            #expect(after.goals.first == Car.Goal(targetPermille: 900, readyByMin: 420, days: 0b0011011, finishAtLimit: false))
-            #expect(after.goals.contains(Car.Goal(targetPermille: 700, readyByMin: 480, days: 0b0000100, finishAtLimit: false)))
+            let onceGoal = Car.Goal(targetPermille: 900, readyByMin: 420, days: 0, finishAtLimit: false)
+            #expect(after.goals == week.goals + [onceGoal])
+            #expect(after.goal == onceGoal)
             #expect(box.house.schedule?.socFraction == 0.9)
+            #expect(box.house.schedule?.recurring == false)
+            // A second drag moves the once goal, still beside the week.
+            await rig.settle { await home.cars.setGoalTarget(after, pct: 70) }
+            await rig.settle { try? await home.cars.load() }
+            #expect(home.cars.car(tesla.id)?.goals == week.goals + [Car.Goal(targetPermille: 700, readyByMin: 420, days: 0, finishAtLimit: false)])
 
             // What the box would refuse is said here and never sent.
             let sent = box.receivedCommands.count

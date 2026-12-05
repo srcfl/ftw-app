@@ -46,6 +46,40 @@ import Testing
         #expect(limit.goals == [Car.Goal(targetPermille: 1000, readyByMin: 450, days: 1, finishAtLimit: true)])
     }
 
+    /// "Only next time" (Fredrik, 5 Dec 2026): a goal for the next
+    /// departure alone, beside the week, which stays as it was.
+    @Test func aGoalForNextTimeLeavesTheWeek() {
+        var week = GoalWeek([weekdays, weekend])
+        week.setOnce(readyByMin: 390, targetPermille: 950)
+        #expect(week.goals == [weekdays, weekend, Car.Goal(targetPermille: 950, readyByMin: 390, days: 0, finishAtLimit: false)])
+        // A second one replaces the first.
+        week.setOnce(readyByMin: 360, targetPermille: 900)
+        #expect(week.goals == [weekdays, weekend, once])
+        week.once = nil
+        #expect(week.goals == [weekdays, weekend])
+        // "To the car's limit" stays with it.
+        var limit = GoalWeek([Car.Goal(targetPermille: 1000, readyByMin: 360, days: 0, finishAtLimit: true)])
+        limit.setOnce(readyByMin: 420, targetPermille: 1000)
+        #expect(limit.once == Car.Goal(targetPermille: 1000, readyByMin: 420, days: 0, finishAtLimit: true))
+    }
+
+    /// The clock's drag sets the next departure alone, as a once goal at
+    /// that departure's time. A once goal runs at the next time of day it
+    /// names, so it can stand only for a departure within a day; past that
+    /// the drag is off.
+    @Test func theDragIsAOnceGoalForTheNextDepartureAlone() {
+        let zone = CarTextTests.stockholm, t = CarTextTests.t
+        // Monday noon: Tuesday 07:00 is the next weekday departure.
+        let next = CarsModel.onceGoal(for: weekdays, permille: 900, nowMs: t, zone: zone)
+        #expect(next == Car.Goal(targetPermille: 900, readyByMin: 420, days: 0, finishAtLimit: false))
+        #expect(GoalWeek.nextMs(next!, nowMs: t, zone: zone) == GoalWeek.nextMs(weekdays, nowMs: t, zone: zone))
+        // Saturday 09:30 is five days off: a once goal at 09:30 would run
+        // on Tuesday.
+        #expect(CarsModel.onceGoal(for: weekend, permille: 700, nowMs: t, zone: zone) == nil)
+        // A once goal moves as itself.
+        #expect(CarsModel.onceGoal(for: once, permille: 700, nowMs: t, zone: zone)?.targetPermille == 700)
+    }
+
     @Test func whatTheBoxRefusesIsSaidFirst() {
         AppWords.$language.withValue(.en) {
             #expect(GoalWeek.fault([weekdays, weekend, once]) == nil)
@@ -86,11 +120,15 @@ import Testing
             #expect(GoalWeek.day(t + 10 * 86_400_000, nowMs: t, zone: zone) == "22 Oct")
             // Monday noon: the weekday goal is next at 07:00 tomorrow.
             #expect(GoalWeek.nextMs(weekdays, nowMs: t, zone: zone) == t + 19 * 3_600_000)
+            // The goal card names a goal for that departure alone.
+            #expect(GoalWeek.departure(weekdays, ms: t + 19 * 3_600_000, nowMs: t, zone: zone) == "tomorrow Tuesday")
+            #expect(GoalWeek.departure(once, ms: t + 18 * 3_600_000, nowMs: t, zone: zone) == "tomorrow Tuesday · only next time")
         }
         AppWords.$language.withValue(.sv) {
             #expect(GoalWeek.range(GoalWeek.weekdays) == "MÅN–FRE")
             #expect(GoalWeek.line(weekdays) == "80\u{00A0}% till 07:00")
             #expect(GoalWeek.day(CarTextTests.t + 20 * 3_600_000, nowMs: CarTextTests.t, zone: CarTextTests.stockholm) == "i morgon tisdag")
+            #expect(GoalWeek.departure(once, ms: CarTextTests.t + 18 * 3_600_000, nowMs: CarTextTests.t, zone: CarTextTests.stockholm) == "i morgon tisdag · bara nästa gång")
         }
     }
 }
