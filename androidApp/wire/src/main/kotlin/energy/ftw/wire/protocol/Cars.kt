@@ -48,6 +48,7 @@ public enum class CarField(
     GOAL_READY_BY_MIN("goal.readyByMin"),
     GOAL_DAYS("goal.days"),
     GOAL_FINISH_AT_LIMIT("goal.finishAtLimit"),
+    GOALS("goals"),
     SURPLUS_ONLY("surplusOnly"),
     IDENTIFIERS("identifiers"),
     SOURCES("sources"),

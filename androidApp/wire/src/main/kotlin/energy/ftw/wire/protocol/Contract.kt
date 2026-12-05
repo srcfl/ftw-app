@@ -117,7 +117,7 @@ public object Contract {
         "cmd.lease", "cmd.precondition", "cmd.readback",
         "der.battery", "der.ev", "der.v2x",
         "plan.dispatch", "net.webrtc", "price.spot", "api.passthrough",
-        "cloud.link", "cloud.tun", "cmd.exchange", "access.agents", "access.invites", "der.car",
+        "cloud.link", "cloud.tun", "cmd.exchange", "access.agents", "access.invites", "der.car", "car.goals",
     )
 
     public const val CAP_HISTORY_5M: String = "history.5m"
@@ -277,6 +277,14 @@ public object Contract {
     public const val CAP_DER_CAR: String = "der.car"
 
     /**
+     * A car keeps goals per day, and `car.goal.set` takes `goals`. Absent,
+     * one goal per car: such a box ignores `goals` and answers applied, so
+     * the app sends them only to a box that lists this. The name only for
+     * now: Android's goals per day are still owed (srcfl/ftw-app#270).
+     */
+    public const val CAP_CAR_GOALS: String = "car.goals"
+
+    /**
      * A car's names on the wire, from the registry's `car_fields`: a dotted
      * name is a field of the object before the dot. The box spells each
      * one in snake_case on its HTTP routes.
@@ -284,7 +292,7 @@ public object Contract {
     public val CAR_FIELDS: List<String> = listOf(
         "id", "boxMinted", "ownerId", "name", "make", "vin", "capacityWh", "maxW", "phases",
         "socPermille", "socSource", "socAgeS", "energySinceWh", "socEstimate", "chargeLimitPermille",
-        "goal", "goal.targetPermille", "goal.readyByMin", "goal.days", "goal.finishAtLimit",
+        "goal", "goal.targetPermille", "goal.readyByMin", "goal.days", "goal.finishAtLimit", "goals",
         "surplusOnly", "identifiers", "sources",
     )
 
