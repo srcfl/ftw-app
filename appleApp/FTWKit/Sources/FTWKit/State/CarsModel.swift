@@ -71,6 +71,10 @@ public final class CarsModel: Activatable {
     @ObservationIgnored private var active = 0
     @ObservationIgnored private var reading: Task<Void, Error>?
     @ObservationIgnored private var token = 0
+    /// Goal writes on a box with goals per day, counted, and the cars whose
+    /// list a write changed with no read since: the write each waits on.
+    @ObservationIgnored private var goalWrites = 0
+    @ObservationIgnored private var unreadGoals: [String: Int] = [:]
     @ObservationIgnored private var levelSending: Set<String> = []
     @ObservationIgnored private var clearing: [String: Cancellable] = [:]
     /// Bumped each time the session starts streaming: the list is read
@@ -118,6 +122,10 @@ public final class CarsModel: Activatable {
     /// The box keeps cars apart from chargers. Before hello this is what
     /// the box said last time, from the home file.
     public var keepsCars: Bool { site.session.caps.contains(Contract.capDerCar) }
+    /// The box keeps a goal per weekday (`car.goals`). One without it
+    /// ignores a list and answers applied, so the list goes only to a box
+    /// that says this; others get one goal.
+    public var keepsGoals: Bool { keepsCars && site.session.caps.contains(Contract.capCarGoals) }
 
     /// This phone may keep the owner's list: add, rename, remove.
     public var canEdit: Bool {
@@ -169,11 +177,14 @@ public final class CarsModel: Activatable {
     private func read() async throws {
         token += 1
         let mine = token
+        let after = goalWrites
         do {
             let wire = try await site.callBox(.get, "/api/cars")
             guard mine == token else { return }
             let list = (wire?["cars"]?.array ?? []).compactMap(Car.init)
             take(Stamped(list, asOfMs: site.scheduler.nowMs, origin: .relay))
+            // A read begun after a write brings that write's list.
+            if !unreadGoals.isEmpty { unreadGoals = unreadGoals.filter { $0.value > after } }
             if !loaded { loaded = true }
             if error != nil { error = nil }
         } catch {
@@ -501,7 +512,7 @@ public final class CarsModel: Activatable {
             case .unconfirmed: result = .unconfirmed(note: r.errorCode == nil ? nil : CarText.refusal(r))
             case .rejected, .expired: result = .refused(CarText.refusal(r))
             }
-            if let car = r.car { patch(car) }
+            if let car = r.car { patch(car, goals: nil) }
         } catch {
             result = .refused(EVText.failure(error))
         }
@@ -543,8 +554,9 @@ public final class CarsModel: Activatable {
     }
 
     /// A car as a `cmd.result` gave it, in brief: its level, goal and
-    /// surplus choice now. The rest stays as last read.
-    private func patch(_ brief: Car) {
+    /// surplus choice now, and the list of goals when the write said it
+    /// whole. The rest stays as last read.
+    private func patch(_ brief: Car, goals: [Car.Goal]?) {
         guard var s = stamp, let i = s.value.firstIndex(where: { $0.id == brief.id }) else { return }
         let now = site.scheduler.nowMs
         let shift = (now - s.asOfMs) / 1000
@@ -562,6 +574,7 @@ public final class CarsModel: Activatable {
             out.socEstimate = brief.socEstimate
             out.chargeLimitPermille = brief.chargeLimitPermille ?? car.chargeLimitPermille
             out.goal = brief.goal
+            if let goals { out.goals = goals }
             out.surplusOnly = brief.surplusOnly
             return out
         }
@@ -580,12 +593,78 @@ public final class CarsModel: Activatable {
         guard (0..<1440).contains(clock) else { goalSave[car.id] = .failed(AppWords.text("Choose a valid ready time.")); return }
         guard (10...100).contains(socPct) else { goalSave[car.id] = .failed(AppWords.text("Choose a charge target from 10 to 100 %.")); return }
         guard !recurring || days & 0x7F != 0 else { goalSave[car.id] = .failed(AppWords.text("Choose at least one day.")); return }
-        await goalOp(car, [("target", .number(socPct / 100)), ("ready_by_min", .int(clock)), ("days", .int(Self.goalDays(recurring: recurring, days: days))),
-                           ("finish_at_limit", .bool(finishAtLimit))], removing: false)
+        let wireDays = Self.goalDays(recurring: recurring, days: days)
+        // On a box with goals per day, a goal with no days replaces the
+        // goal for next time alone.
+        let list: [Car.Goal]? = keepsGoals && wireDays == 0
+            ? (self.car(car.id) ?? car).goals.filter { $0.days & 0x7F != 0 } + [Car.Goal(targetPermille: Int((socPct * 10).rounded()), readyByMin: clock, days: 0, finishAtLimit: finishAtLimit)]
+            : nil
+        await goalOp(car, [("target", .number(socPct / 100)), ("ready_by_min", .int(clock)), ("days", .int(wireDays)),
+                           ("finish_at_limit", .bool(finishAtLimit))], removing: false, list: list)
     }
 
     public func removeGoal(_ car: Car) async {
-        await goalOp(car, [("clear", .bool(true))], removing: true)
+        await goalOp(car, [("clear", .bool(true))], removing: true, list: [])
+    }
+
+    /// The car's whole list of goals (`car.goal.set` with `goals`), which
+    /// replaces the one the box keeps; an empty list removes every goal.
+    /// Only to a box that keeps goals per day.
+    ///
+    /// `car` is the car the list was made from. The list replaces the
+    /// box's whole list, so one made from a list a write has changed since
+    /// would undo that write: after a write the list is read first, and a
+    /// list made from another is never sent.
+    public func saveGoals(_ car: Car, _ goals: [Car.Goal]) async {
+        guard keepsGoals else { goalSave[car.id] = .failed(CarWords.text("FTW could not take that.")); return }
+        if let fault = GoalWeek.fault(goals) { goalSave[car.id] = .failed(fault); return }
+        if unreadGoals[car.id] != nil {
+            goalSave[car.id] = .saving
+            guard (try? await load()) != nil, unreadGoals[car.id] == nil else {
+                goalSave[car.id] = .failed(AppWords.text("Not up to date — your box is out of reach"))
+                return
+            }
+        }
+        if let now = self.car(car.id), now.goals != car.goals {
+            goalSave[car.id] = .failed(CarWords.text("The goals changed on the box. Open them again."))
+            return
+        }
+        await goalOp(car, [("goals", GoalWeek.wire(goals))], removing: goals.isEmpty, list: GoalWeek(goals).goals)
+    }
+
+    /// The level of the car's next goal, as a finger left it on the clock:
+    /// one command on lift. On a box that keeps goals per day it sets the
+    /// next departure alone (Fredrik, 5 Dec 2026): a goal for next time, no
+    /// days, beside the weekly goals, which stay. On one without, the one
+    /// goal keeps its time and days.
+    public func setGoalTarget(_ car: Car, pct: Double) async {
+        guard let goal = car.goal else { return }
+        let permille = Int((min(100, max(10, pct)) * 10).rounded())
+        if keepsGoals {
+            guard let once = Self.onceGoal(for: goal, permille: permille, nowMs: site.scheduler.nowMs, zone: zone) else { return }
+            await saveGoal(car, socPct: Double(once.targetPermille) / 10, clock: once.readyByMin, recurring: false, days: 0)
+        } else {
+            await saveGoal(car, socPct: Double(permille) / 10, clock: goal.readyByMin, recurring: goal.days != 0, days: goal.days)
+        }
+    }
+
+    /// Whether the clock's goal drags: always on a box without goals per
+    /// day, else when a goal for next time can stand for the next
+    /// departure.
+    public func dragsGoal(_ car: Car) -> Bool {
+        guard keepsGoals else { return true }
+        guard let goal = car.goal else { return false }
+        return Self.onceGoal(for: goal, permille: goal.targetPermille, nowMs: site.scheduler.nowMs, zone: zone) != nil
+    }
+
+    /// The goal for next time that sets the departure of `goal` to a new
+    /// level: at its ready time, with no days. A goal for next time runs at
+    /// the next time its ready time comes, so a departure more than a day
+    /// away has none (docs/cars.md in srcfl/ftw).
+    public nonisolated static func onceGoal(for goal: Car.Goal, permille: Int, nowMs: Double, zone: TimeZone) -> Car.Goal? {
+        let once = Car.Goal(targetPermille: permille, readyByMin: goal.readyByMin, days: 0, finishAtLimit: false)
+        guard goal.days & 0x7F == 0 || GoalWeek.nextMs(once, nowMs: nowMs, zone: zone) == GoalWeek.nextMs(goal, nowMs: nowMs, zone: zone) else { return nil }
+        return once
     }
 
     /// A goal's days on the wire: 0 once, 127 every day, else the mask.
@@ -595,13 +674,19 @@ public final class CarsModel: Activatable {
         return m == 0 ? Car.Goal.everyDay : m
     }
 
-    private func goalOp(_ car: Car, _ args: [(String, CBOR)], removing: Bool) async {
+    /// `list`: the goals the box keeps after the write, when it says them
+    /// whole. Until a read brings the list, it is unread.
+    private func goalOp(_ car: Car, _ args: [(String, CBOR)], removing: Bool, list: [Car.Goal]?) async {
         goalSave[car.id] = .saving
         do {
             let r = try await site.core.command(Contract.opCarGoalSet, args: [("id", .text(car.id))] + args)
             switch r.state {
             case .applied:
-                if let brief = r.car { patch(brief) }
+                if keepsGoals {
+                    goalWrites += 1
+                    unreadGoals[car.id] = goalWrites
+                }
+                if let brief = r.car { patch(brief, goals: keepsGoals ? list : nil) }
                 goalSave[car.id] = removing ? .removed : .saved
             case .unconfirmed:
                 goalSave[car.id] = .failed(AppWords.text("FTW received it but has not confirmed the result yet."))
@@ -616,7 +701,7 @@ public final class CarsModel: Activatable {
 
     /// The goal as the car view's sentences read it: the car's goal in a
     /// charger's schedule, on the household clock.
-    public static func schedule(_ goal: Car.Goal, nowMs: Double, zone: TimeZone) -> Loadpoint.Schedule {
+    public nonisolated static func schedule(_ goal: Car.Goal, nowMs: Double, zone: TimeZone) -> Loadpoint.Schedule {
         let at = Date(timeIntervalSince1970: nowMs / 1000)
         let everyDay = goal.days & 0x7F == 0x7F
         return Loadpoint.Schedule(

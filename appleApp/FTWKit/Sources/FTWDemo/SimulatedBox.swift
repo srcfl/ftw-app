@@ -40,6 +40,9 @@ public final class SimulatedBox {
     /// then sends it, as a slow box would: the app bridges the gap with an
     /// estimate meanwhile and the data grows into it. 0 sends all at once.
     public var holdTileMs: Double = 0
+    /// `GET /api/cars` fails while the rest answers, as a read lost on the
+    /// way does.
+    public var carReadsFail = false
     /// History-only failures for native UI checks. Live keeps running.
     public var historyOnlyMissing = false
     public var historyUnavailable = false
@@ -180,6 +183,12 @@ public final class SimulatedBox {
     /// srcfl/ftw#1650): the cars it keeps. Nil is a box from before cars,
     /// whose charger is the car.
     public var cars: [SimulatedCar]?
+    /// The plan carries each charger's slots, cost and level
+    /// (srcfl/ftw#2185). False is a box from before, which sends windows.
+    public var slotsInPlan = true
+    /// A Core that keeps a goal per weekday (`car.goals`, srcfl/ftw#2186)
+    /// beside its cars. False is a box from before, which keeps one goal.
+    public var keepsGoals = true
     /// The garage charger's plug-in on a box that keeps cars.
     public var garage: SimulatedSession?
     /// A box linked to FTW Cloud: hello carries its session information,
@@ -343,7 +352,7 @@ public final class SimulatedBox {
             ("mode", .text(booting ? "booting" : "full")),
             ("box", .map([("id", .text("demo-box")), ("build", .text(update.current)), ("tz", .text(house.timeZone.identifier))])),
             ("clock", .map([("source", .text("ntp")), ("syncedAtMs", .number(scheduler.nowMs - 60_000)), ("uptimeMs", .number(uptimeMs))])),
-            ("caps", .array((Self.caps.filter { summarizesPrices || $0 != Contract.capPriceSummary } + [Contract.capCloudLink] + moreCaps + (cars == nil ? [] : [Contract.capDerCar])).map { .text($0) })),
+            ("caps", .array((Self.caps.filter { summarizesPrices || $0 != Contract.capPriceSummary } + [Contract.capCloudLink] + moreCaps + (cars == nil ? [] : [Contract.capDerCar] + (keepsGoals ? [Contract.capCarGoals] : []))).map { .text($0) })),
             ("capsHash", .text("demo")),
             ("modes", .array(Self.modes.map { .map([("key", .text($0.key)), ("label", .text($0.label)), ("tooltip", .text($0.tooltip)), ("tier", .text($0.tier))]) })),
             ("role", .text(Contract.roleOwner)),
@@ -930,6 +939,7 @@ public final class SimulatedBox {
             return (200, ["enabled": true, "loadpoints": [loadpointJSON()]])
         case ("GET", "/api/cars"):
             // A box from before cars has no such route.
+            if carReadsFail { return (503, ["code": "E_UNAVAILABLE"]) }
             return cars == nil ? (404, [:]) : (200, carsJSON())
         case ("GET", "/api/planner/prefs"):
             let mapped = house.batteryExport == "allowed" ? "planner_arbitrage" : "planner_passive_arbitrage"
@@ -1357,8 +1367,47 @@ extension SimulatedBox {
             car.windows = windows.map { Loadpoint.Window(fromMs: $0.startMs.rounded(), toMs: $0.endMs.rounded(), peakW: nil, energyWh: $0.wh) }
             car.totalWh = windows.map(\.wh).reduce(0, +)
             car.shortfallWh = pending ? nil : p.shortfallWh
+            if slotsInPlan { (car.slots, car.costMinor, car.socEstimate) = carSlots(windows) }
         }
         return car
+    }
+
+    /// The car's windows slot by slot, as srcfl/ftw#2185 sends them: a run
+    /// of quarters with the same power and the same share bought is one
+    /// slot, and only slots with power come. The site's own power is the
+    /// demo's spare sun, in steps of half a kilowatt; what it costs is the
+    /// grid at the import price and own power at the demo's export price,
+    /// six tenths of it. The level rides along while the box knows the
+    /// car's level and size.
+    func carSlots(_ windows: [(startMs: Double, endMs: Double, wh: Double)]) -> ([PlanCharger.Slot], Double, Bool) {
+        let quarter = 900_000.0
+        let estimate = house.carSocSource != "assumed" && house.carCapacityWh > 0
+        var level = house.carSocFraction * 1000
+        var slots = [PlanCharger.Slot]()
+        var cost = 0.0
+        for w in windows where w.endMs > w.startMs && w.wh > 0 {
+            let power = (w.wh / ((w.endMs - w.startMs) / 3_600_000)).rounded()
+            var t = w.startMs
+            while t < w.endMs {
+                let end = min(w.endMs, ((t / quarter).rounded(.down) + 1) * quarter)
+                let mid = (t + end) / 2
+                let spare = ((max(0, -house.pvAt(mid) - house.baseLoadAt(mid))) / 500).rounded(.down) * 500
+                let grid = max(0, power - spare)
+                let hours = (end - t) / 3_600_000
+                let price = house.priceAt(mid)
+                cost += grid * hours / 1000 * price + (power - grid) * hours / 1000 * price * 0.6
+                level = min(1000, level + power * hours * SimulatedHouse.chargeEfficiency / house.carCapacityWh * 1000)
+                if var last = slots.last, last.endMs == t, last.w == power, last.gridW == grid {
+                    last.durationMs = end - last.startMs
+                    last.socPermille = estimate ? level.rounded() : nil
+                    slots[slots.count - 1] = last
+                } else {
+                    slots.append(PlanCharger.Slot(startMs: t.rounded(), durationMs: (end - t).rounded(), w: power, gridW: grid, socPermille: estimate ? level.rounded() : nil))
+                }
+                t = end
+            }
+        }
+        return (slots, cost.rounded(), estimate)
     }
 
     /// Moves when the goal or solar-only choice does, as Core's does.

@@ -1098,17 +1098,21 @@ final class DemoRig {
 // MARK: Tabs and History's day
 
 @Suite struct HomeTabTests {
-    /// The tab bar reads Now, Plan, History, Settings. The last one holds
-    /// settings, and named Home it read as the start page (xorath, 11 Nov
-    /// 2026).
+    /// The tab bar reads Now, Charging, Plan, History, Settings, and
+    /// Charging only in a home with a charger (HannesB's design, Fredrik,
+    /// 5 Dec 2026). The last one holds settings, and named Home it read as
+    /// the start page (xorath, 11 Nov 2026).
     @Test func theTabsInBothLanguages() {
-        #expect(HomeTab.allCases == [.now, .plan, .history, .home])
+        #expect(HomeTab.allCases == [.now, .car, .plan, .history, .home])
+        #expect(HomeTab.shown(charger: true) == HomeTab.allCases)
+        #expect(HomeTab.shown(charger: false) == [.now, .plan, .history, .home])
         AppWords.$language.withValue(.en) {
-            #expect(HomeTab.allCases.map(\.title) == ["Now", "Plan", "History", "Settings"])
+            #expect(HomeTab.allCases.map(\.title) == ["Now", "Charging", "Plan", "History", "Settings"])
             #expect(HomeTab.home.symbol == "gearshape")
+            #expect(HomeTab.car.symbol == "ev.charger")
         }
         AppWords.$language.withValue(.sv) {
-            #expect(HomeTab.allCases.map(\.title) == ["Nu", "Plan", "Historik", "Inställningar"])
+            #expect(HomeTab.allCases.map(\.title) == ["Nu", "Laddning", "Plan", "Historik", "Inställningar"])
             #expect(EnergyNode.home.title != HomeTab.home.title)
         }
     }

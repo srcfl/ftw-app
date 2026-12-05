@@ -18,6 +18,7 @@ public enum CarField: String, CaseIterable, Sendable {
     case goalReadyByMin = "goal.readyByMin"
     case goalDays = "goal.days"
     case goalFinishAtLimit = "goal.finishAtLimit"
+    case goals
     case surplusOnly, identifiers, sources
 
     /// The name on the session: the part after the dot.
@@ -119,7 +120,13 @@ public struct Car: Equatable, Sendable, Identifiable, Codable {
     public var socEstimate: Bool
     /// The charge limit the car reported with its level.
     public var chargeLimitPermille: Int?
+    /// The goal for the car's next departure.
     public var goal: Goal?
+    /// Every goal the car keeps, from a box that lists `car.goals`: at most
+    /// eight, seven weekly goals and one for next time, listed last; no
+    /// weekday in two. Empty from an older box and from a `cmd.result`,
+    /// which carries `goal` alone.
+    public var goals: [Goal]
     public var surplusOnly: Bool
     public var identifiers: [String]
     /// The vehicle drivers on this box that report the car's level.
@@ -127,7 +134,7 @@ public struct Car: Equatable, Sendable, Identifiable, Codable {
 
     public init(id: String, name: String, boxMinted: Bool = false, make: String = "", vin: String = "", capacityWh: Double = 0, maxW: Double = 0, phases: Int = 0,
                 socPermille: Int? = nil, socSource: String = "", socAgeS: Double? = nil, energySinceWh: Double = 0, socEstimate: Bool = false,
-                chargeLimitPermille: Int? = nil, goal: Goal? = nil, surplusOnly: Bool = false, identifiers: [String] = [], sources: [String] = []) {
+                chargeLimitPermille: Int? = nil, goal: Goal? = nil, goals: [Goal] = [], surplusOnly: Bool = false, identifiers: [String] = [], sources: [String] = []) {
         self.id = id
         self.boxMinted = boxMinted
         self.name = name
@@ -143,6 +150,7 @@ public struct Car: Equatable, Sendable, Identifiable, Codable {
         self.socEstimate = socEstimate
         self.chargeLimitPermille = chargeLimitPermille
         self.goal = goal
+        self.goals = goals
         self.surplusOnly = surplusOnly
         self.identifiers = identifiers
         self.sources = sources
@@ -156,7 +164,9 @@ public struct Car: Equatable, Sendable, Identifiable, Codable {
             flag: { f in w[f.http]?.bool },
             list: { f in w[f.http]?.array?.compactMap(\.string) },
             goal: { w[CarField.goal.http].flatMap { g in g.object == nil ? nil : CarRead(
-                num: { f in g[f.http]?.number }, text: { _ in nil }, flag: { f in g[f.http]?.bool }, list: { _ in nil }, goal: { nil }) } }
+                num: { f in g[f.http]?.number }, text: { _ in nil }, flag: { f in g[f.http]?.bool }, list: { _ in nil }, goal: { nil }, goals: { [] }) } },
+            goals: { (w[CarField.goals.http]?.array ?? []).compactMap { g in g.object == nil ? nil : CarRead(
+                num: { f in g[f.http]?.number }, text: { _ in nil }, flag: { f in g[f.http]?.bool }, list: { _ in nil }, goal: { nil }, goals: { [] }) } }
         ))
     }
 
@@ -169,7 +179,9 @@ public struct Car: Equatable, Sendable, Identifiable, Codable {
             flag: { f in c[f.wire]?.bool },
             list: { f in c[f.wire]?.array?.compactMap(\.string) },
             goal: { c[CarField.goal.wire].flatMap { g in g.entries == nil ? nil : CarRead(
-                num: { f in g[f.wire]?.double }, text: { _ in nil }, flag: { f in g[f.wire]?.bool }, list: { _ in nil }, goal: { nil }) } }
+                num: { f in g[f.wire]?.double }, text: { _ in nil }, flag: { f in g[f.wire]?.bool }, list: { _ in nil }, goal: { nil }, goals: { [] }) } },
+            goals: { (c[CarField.goals.wire]?.array ?? []).compactMap { g in g.entries == nil ? nil : CarRead(
+                num: { f in g[f.wire]?.double }, text: { _ in nil }, flag: { f in g[f.wire]?.bool }, list: { _ in nil }, goal: { nil }, goals: { [] }) } }
         ))
     }
 
@@ -189,18 +201,21 @@ public struct Car: Equatable, Sendable, Identifiable, Codable {
         energySinceWh = r.num(.energySinceWh) ?? 0
         socEstimate = r.flag(.socEstimate) ?? false
         chargeLimitPermille = r.num(.chargeLimitPermille).flatMap { (1...1000).contains($0) ? Int($0.rounded()) : nil }
-        if let g = r.goal(), let target = whole(g.num(.goalTargetPermille)), let ready = whole(g.num(.goalReadyByMin)) {
-            goal = Goal(targetPermille: target, readyByMin: ready, days: (whole(g.num(.goalDays)) ?? 0) & 0x7F,
-                        finishAtLimit: g.flag(.goalFinishAtLimit) ?? false)
-        } else {
-            goal = nil
-        }
+        goal = r.goal().flatMap(Car.goal(from:))
+        goals = Array(r.goals().compactMap(Car.goal(from:)).prefix(8))
         surplusOnly = r.flag(.surplusOnly) ?? false
         identifiers = r.list(.identifiers) ?? []
         sources = r.list(.sources) ?? []
     }
 
     public var source: CarSocSource? { CarSocSource(rawValue: socSource) }
+
+    /// One goal from its fields, or nil without a level and a time.
+    private static func goal(from g: CarRead) -> Goal? {
+        guard let target = whole(g.num(.goalTargetPermille)), let ready = whole(g.num(.goalReadyByMin)) else { return nil }
+        return Goal(targetPermille: target, readyByMin: ready, days: (whole(g.num(.goalDays)) ?? 0) & 0x7F,
+                    finishAtLimit: g.flag(.goalFinishAtLimit) ?? false)
+    }
 
     /// A new car's id, minted on the phone: 128 random bits as 32 lowercase
     /// hex digits, the same on every box its owner has.
@@ -212,6 +227,23 @@ public struct Car: Equatable, Sendable, Identifiable, Codable {
     /// Whether an id is one a car can have.
     public static func isID(_ id: String) -> Bool {
         id.count == 32 && id.allSatisfy { $0.isHexDigit && !$0.isUppercase }
+    }
+}
+
+extension Car {
+    /// From this phone's cache. A cache written before `goals` has none,
+    /// and still opens.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(id: c.decode(String.self, forKey: .id), name: c.decode(String.self, forKey: .name), boxMinted: c.decode(Bool.self, forKey: .boxMinted),
+                      make: c.decode(String.self, forKey: .make), vin: c.decode(String.self, forKey: .vin), capacityWh: c.decode(Double.self, forKey: .capacityWh),
+                      maxW: c.decode(Double.self, forKey: .maxW), phases: c.decode(Int.self, forKey: .phases),
+                      socPermille: c.decodeIfPresent(Int.self, forKey: .socPermille), socSource: c.decode(String.self, forKey: .socSource),
+                      socAgeS: c.decodeIfPresent(Double.self, forKey: .socAgeS), energySinceWh: c.decode(Double.self, forKey: .energySinceWh),
+                      socEstimate: c.decode(Bool.self, forKey: .socEstimate), chargeLimitPermille: c.decodeIfPresent(Int.self, forKey: .chargeLimitPermille),
+                      goal: c.decodeIfPresent(Goal.self, forKey: .goal), goals: c.decodeIfPresent([Goal].self, forKey: .goals) ?? [],
+                      surplusOnly: c.decode(Bool.self, forKey: .surplusOnly), identifiers: c.decode([String].self, forKey: .identifiers),
+                      sources: c.decode([String].self, forKey: .sources))
     }
 }
 
@@ -229,6 +261,7 @@ private struct CarRead {
     let flag: (CarField) -> Bool?
     let list: (CarField) -> [String]?
     let goal: () -> CarRead?
+    let goals: () -> [CarRead]
 }
 
 /// What a charger says about the car on it. Empty while nothing is plugged
