@@ -74,6 +74,7 @@ public enum WatchWord: String, CaseIterable, Sendable {
     case noPlan = "No plan"
     case carCharges = "car charges"
     case carGoal = "car %@"
+    case heat = "heat %@"
     case cheapestMark = "cheapest"
     case noPriceYet = "No price yet"
     case turnTheCrown = "Turn the Crown to step through the plan"

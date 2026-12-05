@@ -521,9 +521,10 @@ The rules below put these into practice.
 - **Space, not boxes.** No cards and no borders: 24 to 32 pt between
   groups, and a hairline only where two lists meet. `Card` keeps its
   spacing and draws nothing. One exception: under the plan's dial the
-  pass, the price, the car and the mode stand in cards on the raised
-  ground with a hairline round them (HannesB's lower part; Fredrik,
-  29 Nov 2026).
+  pass, today's money, the price and the mode stand in cards on the
+  raised ground with a hairline round them (HannesB's lower part; Fredrik,
+  29 Nov 2026; today's money in place of the car from HannesB's design,
+  Fredrik 5 Dec 2026).
 - **Type.** Figures are SF Pro with even digits (`Theme.figure`), never
   mono. `Theme.mono` (SF Mono) is the terminal layer alone: the status
   line, kickers, axis labels, footers, receipts and the scrub tag. Sizes
@@ -639,10 +640,24 @@ the disc, the two lines in the middle and the figures outside the rim):
    box's forecast expects more, with an orb where it expects the most; a
    finger on a quarter with sun carries the orb there. In the dark the orb
    is a still warm halo, in light a plain disc.
-3. A dotted arc in `Theme.car` between the band and the sun marks when
-   the car charges, with its goal just past its end.
+3. On the widgets and the watch a dotted arc in `Theme.car` between the
+   band and the sun marks when the car charges, with its goal just past
+   its end. On the phone a filter at the dial's foot switches on rings
+   outside the hours instead (HannesB's design, Fredrik 5 Dec 2026): the
+   car's charging in `Theme.car` and the heat the box writes in `ink2`, a
+   light ghost in both looks (no palette role holds the drawing's hue,
+   and the home is ink), both off at first and kept on this phone. Each
+   ring is arcs only where the plan runs it, over a faint track, and
+   grows stronger with its power, as the band's: the car's from its
+   windows' energy over their length, the heat's from the energy the box
+   plans for its zones (srcfl/ftw#2184) against the turn's most. Both
+   are plans, so neither glows. Heat the box only watches
+   (`write: false`) is never drawn. The filter offers the car where the
+   home has a charger and the heat where the box writes a zone; with a
+   ring on, the clock draws smaller to make room.
 4. A hand marks now, from the disc to the price ring, with a knob where
-   it meets the rim. The scale, the rim and the price ring stop about ten
+   it meets the rim; with rings on, out to the outermost ring, with the
+   knob there. The scale, the rim and the price ring stop about ten
    minutes either side of the seam, so the knob sits in a gap; the band
    and the sun stop 1° either side of it. The seam is at now's place on
    the ring on every turn. A finger's quarter has a short arc in ink just
@@ -660,7 +675,10 @@ the disc, the two lines in the middle and the figures outside the rim):
    it: with no finger down, what the battery does now and what it does
    next and from when ("NOW CHARGES", "NEXT WAITS 15:15"); under a finger,
    what the plan does then with the battery's level, and the car's
-   charging or the sun the forecast expects. Over the price, a line kept
+   charging or the sun the forecast expects. On the phone the second line
+   under a finger is the sun's, and each ring adds a line: its power now
+   or from when ("CAR FROM 22:30"), and under a finger its power then.
+   Over the price, a line kept
    for the day: a time tomorrow says so there, never cut to fit beside it
    (Hannes, 2 Nov 2026). No battery ring; the widget keeps a dark ground
    so it reads on any wallpaper.
@@ -676,8 +694,9 @@ the disc, the two lines in the middle and the figures outside the rim):
 and the rule for a finger; `FTWCharts/PlanDialFace.swift` draws. The
 phone's plan view, its `energy.ftw.plan-dial` widget (StandBy small and
 the lock screen's circle), the watch app and the watch's complication all
-draw that one face. The plan view opens on the dial; the lanes are one
-tap away in the toolbar, and the phone keeps the viewer's choice. The
+draw that one face. The plan view, "Plan ahead", opens on the dial; the
+lanes are one tap away in the toolbar's Clock and Bars toggle (HannesB's
+design, Fredrik 5 Dec 2026), and the phone keeps the viewer's choice. The
 lanes put Now's strip over the whole plan, with the battery's level in a
 row of its own. The dial has no strip under it (Fredrik, 30 Nov 2026:
 the price chart stood on Now and on Plan, and the price card opens the
@@ -688,9 +707,22 @@ hours of the whole plan ahead, the ones Now's and the lanes' sentence
 name, marked on the face of the turn that holds them. HannesB drew the
 rest to match the clock on 29 Nov 2026, and Fredrik took it: cards
 follow, the pass the dial opens on, its three figures between hairlines
-with a bar for the level it moves, and at its foot when the box planned
-and what the plan is worth; the price; the car; and the mode, "Plan ·
-Careful", with the planning style's scale in the sun's gold. The pass
+with a bar for the level it moves, and at its foot when the box planned;
+today's money; the price; and the mode, "Plan · Careful", with the
+planning style's scale in the sun's gold. HannesB's design (Fredrik,
+5 Dec 2026) put today's money where the car's card stood, and the
+plan's own worth left the pass's foot for it (the lanes keep it). Today's
+money is the box's own row for today (`GET /api/savings/daily`): what
+the day has cost so far beside a home with no solar or battery, and the
+saving where the box's forecast puts it at midnight, or nothing until
+midnight from a box without the forecast. The box gives no forecast of
+the day's cost, so the cost says "so far". The card stands from the
+first frame, redacted until today's row comes, and shows no other day's
+figures, so the price and the mode under it never move. A copy kept on
+this phone, or a quarter hour old, says when at its foot, as the savings
+screen does, in a line that holds its room while fresh. The card opens
+what the home saved. The pass's foot names no replan cadence: the box replans on its
+own interval, which the owner sets, and as the day turns out. The pass
 card keeps the pass while the batteries stray from the plan; the block
 over it says what they do now (HannesB, 30 Nov 2026: the card flipped
 to the sentence and back). A drag round the

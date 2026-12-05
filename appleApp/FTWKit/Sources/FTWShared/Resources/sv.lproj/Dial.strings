@@ -13,6 +13,8 @@
 "NEXT" = "NÄSTA";
 "PLAN" = "PLAN";
 "SUN" = "SOL";
+"HEAT" = "VÄRME";
+"FROM %@" = "FRÅN %@";
 "+%@ H" = "+%@ H";
 "NO PRICE YET" = "INGET PRIS ÄN";
 "PLANNED %@" = "PLANERAD %@";

@@ -60,6 +60,7 @@
 "Battery waits" = "Batteriet vilar";
 "No plan" = "Ingen plan";
 "car charges" = "bilen laddar";
+"heat %@" = "värme %@";
 "car %@" = "bilen %@";
 "cheapest" = "billigast";
 "No price yet" = "Inget pris än";

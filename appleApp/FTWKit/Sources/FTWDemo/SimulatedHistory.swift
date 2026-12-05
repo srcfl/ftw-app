@@ -236,6 +236,7 @@ extension SimulatedBox {
         // The charger's share as it stands, pending or not, as Core reads it
         // each time it sends.
         plan.chargers = pushesPlan ? [planCharger(nowMs: scheduler.nowMs)] : nil
+        plan.heat = house.heatPlan(nowMs: scheduler.nowMs)
         return plan
     }
 
