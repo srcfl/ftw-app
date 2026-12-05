@@ -517,7 +517,7 @@ private struct GoalCard: View {
                 .buttonStyle(.plain)
                 .disabled(!canControl)
                 .accessibilityHint(canControl ? C("Change the goal") : "")
-                LevelBar(pct: level?.pct, guessed: level?.guessed ?? true, goalPct: goalPct)
+                CarLevelBar(pct: level?.pct, guessed: level?.guessed ?? true, goalPct: goalPct)
                 if car != nil, cars.fromCache, let at = cars.readAtMs {
                     Hint(AppWords.format("Last known %@.", AppWords.clock(at, zone: zone)), tone: Theme.ink2)
                 }
@@ -600,7 +600,7 @@ private struct GoalCard: View {
 
 /// The car's level as a bar, in the car's colour as a fact, in ink when
 /// FTW guessed it, with the goal marked across it.
-private struct LevelBar: View {
+private struct CarLevelBar: View {
     let pct: Double?
     let guessed: Bool
     let goalPct: Double?
