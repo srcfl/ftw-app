@@ -125,7 +125,7 @@ final class NowFitsTests: XCTestCase {
             let periods = app.segmentedControls["savings.period"]
             let footer = app.staticTexts["savings.footer"]
             XCTAssertTrue(footer.waitForExistence(timeout: 5))
-            XCTAssertEqual(app.scrollViews.count, 0, "Savings scrolls at \(text)")
+            assertPagesFit(app, at: text)
             let top = hero.frame.minY
             for name in ["Day", "Week", "Month"] {
                 let b = periods.buttons[name]
@@ -407,7 +407,7 @@ final class NowFitsTests: XCTestCase {
                 XCTAssertTrue(footer.waitForExistence(timeout: 5))
                 Thread.sleep(forTimeInterval: 1.5)
                 let window = app.windows.firstMatch.frame
-                XCTAssertEqual(app.scrollViews.count, 0, "\(node) scrolls at \(text)")
+                assertPagesFit(app, at: "\(node) at \(text)")
                 XCTAssertTrue(window.contains(footer.frame), "\(node)'s footer is off screen at \(text)")
                 XCTAssertFalse(app.staticTexts["node.status"].exists, "\(node) has a second status line")
                 // A pan or zoom changes time, not the surrounding layout.
