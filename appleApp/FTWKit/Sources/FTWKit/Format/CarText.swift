@@ -79,6 +79,7 @@ public enum CarWords {
         "set by hand": "satt för hand",
         "set by hand %@ + %@": "satt för hand %@ + %@",
         "assumed at plug-in": "antagen vid inkoppling",
+        "Level %@": "Nivå %@",
         "yesterday %@": "i går %@",
         "The car stops at %@, under its goal.": "Bilen stannar vid %@, under målet.",
         "Plug it in, and it is charged by %@.": "Koppla in den, så är den laddad senast %@.",

@@ -487,6 +487,8 @@ struct CarDialLegend: View {
         }
         .font(Theme.mono(.caption2))
         .foregroundStyle(Theme.ink2)
+        // Mono stops growing at accessibility1.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
@@ -494,7 +496,7 @@ struct CarDialLegend: View {
     private func item<Mark: View>(_ text: String, @ViewBuilder mark: () -> Mark) -> some View {
         HStack(spacing: 6) {
             mark()
-            Text(text.uppercased()).lineLimit(1)
+            Text(text.uppercased()).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

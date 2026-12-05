@@ -58,6 +58,7 @@ struct CarView: View {
         let car = self.car
         let lp = self.lp
         let editGoal: (() -> Void)? = canEditGoal ? { editingGoal = true } : nil
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let lp, cars.keepsCars, lp.chargerCar?.asking == true {
@@ -85,9 +86,11 @@ struct CarView: View {
                     GoalCard(car: car, lp: lp, home: home, editing: $editingGoal)
                         .padding(.horizontal, 20)
                         .padding(.top, 20)
+                        .id("goal")
                     ManualLevel(car: car, lp: lp, home: home)
                         .padding(.horizontal, 20)
                         .padding(.top, 12)
+                        .id("level")
                     if let lp, lp.pluggedIn, home.site.canConfigure {
                         ChargeControls(lp: lp, model: model, surplusOnly: car.map { cars.surplusOnly($0) } ?? model.surplusOnly(lp), hasBattery: home.site.socPercent != nil, nowMs: home.site.minuteMs)
                             .disabled(!home.site.heardFromBox)
@@ -114,6 +117,15 @@ struct CarView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDisabled(clockHolds)
+        #if DEBUG
+        // For screenshots: `-FTWCarScroll goal` or `level` scrolls there.
+        .task {
+            guard let to = UserDefaults.standard.string(forKey: "FTWCarScroll") else { return }
+            try? await Task.sleep(for: .seconds(2))
+            proxy.scrollTo(to, anchor: .top)
+        }
+        #endif
+        }
         // Every touch, beside the scroll, for the clock: a finger on its
         // ring or its goal stops the page scrolling.
         .simultaneousGesture(
@@ -141,6 +153,9 @@ struct CarView: View {
             cars.activate()
             model.watchPlan()
             home.prices.activate()
+            // The clock draws the plan's prices and each charger's slots,
+            // which come with the box's plan.
+            home.nodes.plan.activate()
             LaunchClock.mark("first content")
         }
         .onDisappear {
@@ -148,6 +163,7 @@ struct CarView: View {
             model.deactivate()
             cars.deactivate()
             home.prices.deactivate()
+            home.nodes.plan.deactivate()
         }
         .sheet(isPresented: $editingGoal) {
             if let car {
@@ -160,6 +176,15 @@ struct CarView: View {
                 GoalEditor(model: model, lp: lp)
             }
         }
+        #if DEBUG
+        // For screenshots: `-FTWGoalSheet YES` opens Change once the car
+        // has its goals.
+        .task {
+            guard UserDefaults.standard.bool(forKey: "FTWGoalSheet") else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if canEditGoal { editingGoal = true }
+        }
+        #endif
     }
 }
 
@@ -192,6 +217,7 @@ private struct CarPill: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .fixedSize()
         if many {
             Menu {
                 if cars.keepsCars {
@@ -337,7 +363,7 @@ private struct CarNotes: View {
         let zone = model.zone
         VStack(alignment: .leading, spacing: 4) {
             if let car {
-                Text(cars.level(car).map { CarText.origin($0, nowMs: site.minuteMs, zone: zone) } ?? C("Level unknown"))
+                Text(cars.level(car).map { CarWords.format("Level %@", CarText.percent($0)) + " · " + CarText.origin($0, nowMs: site.minuteMs, zone: zone) } ?? C("Level unknown"))
                     .accessibilityIdentifier("car.origin")
                 let goalPct = car.goal.map { CarsModel.schedule($0, nowMs: site.minuteMs, zone: zone) }.flatMap(CarText.goalPct)
                 if let limit = CarText.limit(car, goalPct: goalPct) { Text(limit) }
@@ -408,6 +434,7 @@ private struct GoalCard: View {
     let lp: Loadpoint?
     let home: HomeModels
     @Binding var editing: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let model = home.loadpoints
@@ -429,6 +456,7 @@ private struct GoalCard: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .overlay(Capsule().stroke(goal == nil ? Theme.hairline : Theme.ink2, lineWidth: 1))
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
             if model.fromCache && car == nil {
                 // The cache keeps no charger goal; say nothing rather than
@@ -440,7 +468,10 @@ private struct GoalCard: View {
                 let s = CarsModel.schedule(goal, nowMs: site.minuteMs, zone: zone)
                 let goalPct = CarText.goalPct(s)
                 Button { editing = true } label: {
-                    HStack(alignment: .center, spacing: 8) {
+                    // Side by side; at the accessibility sizes Change goes
+                    // under the goal, so no word breaks.
+                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+                    layout {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(GoalWeek.line(goal))
                                 .font(.title3.weight(.semibold))
@@ -450,9 +481,9 @@ private struct GoalCard: View {
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.ink2)
                         }
-                        Spacer(minLength: 8)
+                        if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                         if canControl {
-                            Text(L("Change"))
+                            Text(AppWords.text("Change"))
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Theme.ink)
                                 .padding(.horizontal, 12)
@@ -501,7 +532,7 @@ private struct GoalCard: View {
                         }
                         .buttonStyle(.glassProminent)
                         .tint(Theme.ink)
-                        Button(L("Change")) { editing = true }
+                        Button(AppWords.text("Change")) { editing = true }
                             .buttonStyle(.glass)
                     }
                     .controlSize(.large)
@@ -599,8 +630,8 @@ private struct EstimatedTotal: View {
             Text(detail)
                 .font(Theme.mono(.caption, weight: .medium))
                 .foregroundStyle(Theme.ink2)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

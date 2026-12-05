@@ -90,6 +90,21 @@ import FTWDemo
         #expect(home.loadpoints.clockCost(try #require(home.loadpoints.points.first)) == nil)
     }
 
+    /// Charging opens before any push: the plan it asks for brings each
+    /// charger's slots and cost, as a pushed one does.
+    @Test func theAskedPlanBringsTheSlotsAndTheCost() async throws {
+        let rig = Rig()
+        rig.app.startDemo()
+        let home = try #require(rig.app.home)
+        home.loadpoints.activate()
+        home.nodes.plan.activate()
+        await rig.run(3_000)
+        let lp = try #require(home.loadpoints.points.first)
+        #expect(!home.loadpoints.clockSlots(lp).fromWindows)
+        let cost = try #require(home.loadpoints.clockCost(lp))
+        #expect(cost.minor > 0 && cost.wh > 0)
+    }
+
     @Test func aPushedPlanMovesTheCarsWindowsWithoutARead() async throws {
         let rig = Rig()
         rig.app.startDemo()
