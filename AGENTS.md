@@ -703,8 +703,12 @@ money is the box's own row for today (`GET /api/savings/daily`): what
 the day has cost so far beside a home with no solar or battery, and the
 saving where the box's forecast puts it at midnight, or nothing until
 midnight from a box without the forecast. The box gives no forecast of
-the day's cost, so the cost says "so far". The card opens what the home
-saved. The pass's foot names no replan cadence: the box replans on its
+the day's cost, so the cost says "so far". The card stands from the
+first frame, redacted until today's row comes, and shows no other day's
+figures, so the price and the mode under it never move. A copy kept on
+this phone, or a quarter hour old, says when at its foot, as the savings
+screen does, in a line that holds its room while fresh. The card opens
+what the home saved. The pass's foot names no replan cadence: the box replans on its
 own interval, which the owner sets, and as the day turns out. The pass
 card keeps the pass while the batteries stray from the plan; the block
 over it says what they do now (HannesB, 30 Nov 2026: the card flipped

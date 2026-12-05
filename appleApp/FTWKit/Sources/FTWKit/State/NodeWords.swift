@@ -317,6 +317,8 @@ public enum NodeWords {
         "COST MORE TODAY": "MERKOSTNAD I DAG",
         "forecast to midnight": "prognos till midnatt",
         "known after midnight": "klar efter midnatt",
+        "not counted yet": "inte räknat än",
+        "no price today": "inget pris i dag",
         "Show the plan as": "Visa planen som",
         "Swipe up or down to move an hour.": "Svep uppåt eller nedåt för att flytta en timme.",
         "Battery charges": "Batteriet laddar",

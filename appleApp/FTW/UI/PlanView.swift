@@ -252,7 +252,9 @@ private struct PlanBody: View {
     /// what they do now, and the card flipped to the sentence and back each
     /// time the check changed its mind (HannesB, 30 Nov 2026). The plan's
     /// own worth gave way to today's money (HannesB's design, Fredrik
-    /// 5 Dec 2026); the lanes keep it.
+    /// 5 Dec 2026); the lanes keep it. The money's card stands from the
+    /// first frame, redacted until today's row comes, so the price and the
+    /// mode under it never move.
     @ViewBuilder private func cards(strip: PlanStrip, chosen: PlanPass?, moment: PlanGlance.Moment, entry: PlanEntry, minute: Double, offPlan: Bool) -> some View {
         MovedLine(text: models.planShare.moved)
         PassCard(pass: chosen,
@@ -261,9 +263,7 @@ private struct PlanBody: View {
                  planned: plannedLine(moment, zone: moment.timeZone), alarm: moment.state == .boxStale,
                  site: site)
             .padding(.top, 8)
-        if let money = TodayMoney.make(savings.week?.value, nowMs: minute, currency: entry.currency) {
-            TodayCard(money: money)
-        }
+        TodayCard(money: TodayMoney.make(savings.week, problem: savings.problem, nowMs: minute, currency: entry.currency))
     }
 
     /// What the batteries do now, when it is not what the plan said. On
@@ -620,40 +620,62 @@ private struct PassCard: View {
 /// 5 Dec 2026): the cost so far beside a home with no solar or battery,
 /// and the saving where the box's forecast puts it at midnight. Two
 /// columns with a hairline between them, or one under the other where they
-/// do not fit. A tap opens what the home saved, where the rest is said.
+/// do not fit. A copy kept on this phone or a quarter hour old says when
+/// at the foot, in a line that holds its room while fresh, so the card
+/// keeps its height. A tap opens what the home saved, where the rest is
+/// said.
 private struct TodayCard: View {
     let money: TodayMoney
     @ScaledMetric(relativeTo: .title3) private var figure: CGFloat = 19
 
     var body: some View {
         NavigationLink(value: HomeRoute.savings) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 0) {
-                    column(money.cost)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
-                    Rectangle().fill(Theme.hairline).frame(width: 1)
-                    column(money.saving)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
+            VStack(alignment: .leading, spacing: 0) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 0) {
+                        column(money.cost)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding([.horizontal, .top], 14)
+                            .padding(.bottom, 10)
+                        Rectangle().fill(Theme.hairline).frame(width: 1)
+                        column(money.saving)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding([.horizontal, .top], 14)
+                            .padding(.bottom, 10)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 0) {
+                        column(money.cost)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                        Rectangle().fill(Theme.hairline).frame(height: 1)
+                        column(money.saving)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding([.horizontal, .top], 14)
+                            .padding(.bottom, 10)
+                    }
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: 0) {
-                    column(money.cost)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
-                    Rectangle().fill(Theme.hairline).frame(height: 1)
-                    column(money.saving)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
+                .redacted(reason: money.placeholder ? .placeholder : [])
+                .accessibilityHidden(money.placeholder)
+                // The widest the line gets holds its room, so the card
+                // keeps its height when the box's word replaces the kept
+                // copy.
+                ZStack(alignment: .topLeading) {
+                    footer(TodayMoney.widestFooter).hidden()
+                    footer(money.footer)
+                        .contentTransition(.opacity)
                 }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 12)
             }
             .contentShape(Rectangle())
             .modifier(PlanCard())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(L("Reading the savings from your box…")), isEnabled: money.placeholder)
         .accessibilityIdentifier("plan.today")
+        .animation(.easeOut(duration: 0.2), value: money)
     }
 
     private func column(_ c: TodayMoney.Column) -> some View {
@@ -677,6 +699,17 @@ private struct TodayCard: View {
                 .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// `SAVED ON THIS PHONE · AS OF 14:10`, mono, as under the savings.
+    private func footer(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.mono())
+            .tracking(0.5)
+            .foregroundStyle(Theme.ink3)
+            .fixedSize(horizontal: false, vertical: true)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
