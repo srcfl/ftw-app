@@ -736,6 +736,11 @@ and the charger's controls. Its words are in Swedish and English.
 5. Only a charge the box confirms live glows: in the dark the level's
    lit arc breathes while the car draws power on a live reading; none in
    light or under Reduce Transparency, and still under Reduce Motion.
+   The power, the word "charging" and the pill take the stream's EV
+   field while it is live, at 0 W too, else the charger's own figure,
+   live only while its read stands, as Now marks it
+   (`LoadpointsModel.carPower`). A figure that is not live is grey and
+   never says charging.
 
 Under the clock, Plan · Charge now · Pause is one segmented bar with the
 chosen segment in ink. It keeps the commands, confirmations and receipt

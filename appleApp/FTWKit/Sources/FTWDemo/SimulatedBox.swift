@@ -40,6 +40,9 @@ public final class SimulatedBox {
     /// then sends it, as a slow box would: the app bridges the gap with an
     /// estimate meanwhile and the data grows into it. 0 sends all at once.
     public var holdTileMs: Double = 0
+    /// `GET /api/cars` fails while the rest answers, as a read lost on the
+    /// way does.
+    public var carReadsFail = false
     /// History-only failures for native UI checks. Live keeps running.
     public var historyOnlyMissing = false
     public var historyUnavailable = false
@@ -913,6 +916,7 @@ public final class SimulatedBox {
             return (200, ["enabled": true, "loadpoints": [loadpointJSON()]])
         case ("GET", "/api/cars"):
             // A box from before cars has no such route.
+            if carReadsFail { return (503, ["code": "E_UNAVAILABLE"]) }
             return cars == nil ? (404, [:]) : (200, carsJSON())
         case ("GET", "/api/planner/prefs"):
             let mapped = house.batteryExport == "allowed" ? "planner_arbitrage" : "planner_passive_arbitrage"

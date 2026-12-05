@@ -48,6 +48,11 @@ struct CarDialCard: View {
     @State private var spoken: Int?
 
     var body: some View {
+        // The touch's handlers outlive this body, as on the plan's dial:
+        // they read the clock, the goal and its lift from the finger,
+        // which each body brings up to date, so a car that loads after the
+        // tab appears is the one a drag sets.
+        let _ = finger.keep(dial: dial, goalPct: goalPct, setGoal: setGoal)
         let goal = dragged ?? goalPct
         ZStack {
             PlanDialFace(dial: dial.time)
@@ -116,7 +121,7 @@ struct CarDialCard: View {
             return
         }
         // The goal's mark takes the finger at once.
-        if setGoal != nil, let goalPct, hypot(at.x - goalPoint(goalPct).x, at.y - goalPoint(goalPct).y) <= max(22, side * 0.06) {
+        if finger.setGoal != nil, let goalPct = finger.goalPct, hypot(at.x - goalPoint(goalPct).x, at.y - goalPoint(goalPct).y) <= max(22, side * 0.06) {
             finger.goal = true
             finger.decision = .scrub
             holds = true
@@ -176,7 +181,7 @@ struct CarDialCard: View {
         finger.last = nil
         if finger.goal {
             finger.goal = false
-            if let dragged, dragged != goalPct { setGoal?(dragged) }
+            if let dragged, dragged != finger.goalPct { finger.setGoal?(dragged) }
             withAnimation(Theme.spring) { dragged = nil }
         }
         if mine, holds { holds = false }
@@ -185,6 +190,7 @@ struct CarDialCard: View {
 
     private func follow(_ p: CGPoint) {
         guard side > 0 else { return }
+        let dial = finger.dial ?? dial
         let i = dial.index(x: p.x - centre.x, y: p.y - centre.y)
         guard i != scrub.index else { return }
         scrub.move(to: i, landmark: i == dial.next)
@@ -196,7 +202,7 @@ struct CarDialCard: View {
         var a = atan2(Double(p.x - centre.x), Double(centre.y - p.y))
         if a < 0 { a += 2 * .pi }
         var pct = a / (2 * .pi) * 100
-        let was = dragged ?? goalPct ?? 50
+        let was = dragged ?? finger.goalPct ?? 50
         if was > 75, pct < 25 { pct = 100 }
         if was < 25, pct > 75 { pct = 10 }
         let next = min(100, max(10, (pct / 5).rounded() * 5))
@@ -231,7 +237,7 @@ struct CarDialCard: View {
         while ContinuousClock.now - began < .seconds(10) {
             let t = (ContinuousClock.now - began) / .milliseconds(5_000)
             let along = t < 1 ? t : 2 - t
-            let a = dial.time.seam + 0.01 + along * 2 * .pi * 0.98
+            let a = (finger.dial ?? dial).time.seam + 0.01 + along * 2 * .pi * 0.98
             follow(CGPoint(x: centre.x + r * sin(a), y: centre.y - r * cos(a)))
             try? await Task.sleep(for: .milliseconds(8))
         }
@@ -244,7 +250,7 @@ struct CarDialCard: View {
         let target = UserDefaults.standard.double(forKey: "FTWGoalDrag")
         guard target > 0 else { return }
         try? await Task.sleep(for: .seconds(2))
-        guard setGoal != nil, let from = goalPct else { return }
+        guard finger.setGoal != nil, let from = finger.goalPct else { return }
         holds = true
         var at = from
         while at != target {
@@ -253,7 +259,7 @@ struct CarDialCard: View {
             try? await Task.sleep(for: .milliseconds(150))
         }
         try? await Task.sleep(for: .seconds(4))
-        if at != goalPct { setGoal?(at) }
+        if at != finger.goalPct { finger.setGoal?(at) }
         withAnimation(Theme.spring) { dragged = nil }
         holds = false
     }
@@ -272,6 +278,16 @@ private final class CarFinger {
     /// The touch holds the goal's mark.
     var goal = false
     var frame: CGRect = .zero
+    /// The clock, the goal and its lift as the last body had them.
+    private(set) var dial: CarDial?
+    private(set) var goalPct: Double?
+    private(set) var setGoal: ((Double) -> Void)?
+
+    func keep(dial: CarDial, goalPct: Double?, setGoal: ((Double) -> Void)?) {
+        self.dial = dial
+        self.goalPct = goalPct
+        self.setGoal = setGoal
+    }
 }
 
 /// The car's marks on the plan dial's face: its planned charge as one band

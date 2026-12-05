@@ -568,12 +568,51 @@ import FTWShared
             await rig.settle { await home.cars.saveGoals(after, [weekdays, weekdays]) }
             #expect(home.cars.goalSave[tesla.id] == .failed("A day can have one goal."))
             #expect(box.receivedCommands.count == sent)
+            // A list made before the second drag would undo it: never sent.
+            await rig.settle { await home.cars.saveGoals(after, week.goals) }
+            #expect(home.cars.goalSave[tesla.id] == .failed("The goals changed on the box. Open them again."))
+            #expect(box.receivedCommands.count == sent)
+
+            // A write whose read is lost: the list the write said is kept,
+            // and the next list waits for a read.
+            box.carReadsFail = true
+            let fresh = try #require(home.cars.car(tesla.id))
+            var next = GoalWeek(car: fresh)
+            next.once = nil
+            await rig.settle { await home.cars.saveGoals(fresh, next.goals) }
+            #expect(home.cars.goalSave[tesla.id] == .saved)
+            #expect(home.cars.car(tesla.id)?.goals == week.goals)
+            let opened = try #require(home.cars.car(tesla.id))
+            let writes = box.receivedCommands.count
+            await rig.settle { await home.cars.saveGoals(opened, []) }
+            #expect(home.cars.goalSave[tesla.id] == .failed("Not up to date — your box is out of reach"))
+            #expect(box.receivedCommands.count == writes)
+            box.carReadsFail = false
 
             // An empty list removes every goal.
-            await rig.settle { await home.cars.saveGoals(after, []) }
+            await rig.settle { await home.cars.saveGoals(opened, []) }
             await rig.settle { try? await home.cars.load() }
             #expect(home.cars.car(tesla.id)?.goals.isEmpty == true)
             #expect(home.cars.car(tesla.id)?.goal == nil)
+        }
+    }
+
+    /// Saturday afternoon: the next departure is Sunday's weekend goal,
+    /// and the drag makes a goal for that morning alone.
+    @Test func aDragOnSaturdaySetsSundayAlone() async throws {
+        try await AppWords.$language.withValue(.en) {
+            let saturday = CarTextTests.t + 5 * 86_400_000 + 4 * 3_600_000 + 24 * 60_000
+            let rig = Rig(.one, car: .estimated, nowMs: saturday)
+            let (home, box) = try rig.start()
+            await rig.run(2_000)
+            let tesla = try #require(home.cars.car(DemoCars.modelY))
+            #expect(tesla.goal?.targetPermille == 600)
+            #expect(home.cars.dragsGoal(tesla))
+            await rig.settle { await home.cars.setGoalTarget(tesla, pct: 95) }
+            let once = Car.Goal(targetPermille: 950, readyByMin: 570, days: 0, finishAtLimit: false)
+            #expect(home.cars.car(tesla.id)?.goal == once)
+            #expect(home.cars.car(tesla.id)?.goals.last == once)
+            #expect(box.house.schedule?.socFraction == 0.95)
         }
     }
 
@@ -611,6 +650,13 @@ import FTWShared
             Car.Goal(targetPermille: 600, readyByMin: 570, days: 96, finishAtLimit: false),
             Car.Goal(targetPermille: 1000, readyByMin: 360, days: 0, finishAtLimit: true),
         ])
+        // A full week and a goal for next time: eight, the once goal last,
+        // as the box keeps them. A ninth is past what the box sends.
+        let week = (0..<7).map { #"{"target_permille":800,"ready_by_min":\#(420 + $0),"days":\#(1 << $0)}"# }
+        let eight = #"{"id":"b","name":"B","goals":["# + (week + [#"{"target_permille":900,"ready_by_min":360}"#, #"{"target_permille":500,"ready_by_min":300}"#]).joined(separator: ",") + "]}"
+        let full = try #require(Car(try JSON(parsing: Array(eight.utf8))))
+        #expect(full.goals.count == 8)
+        #expect(full.goals.last == Car.Goal(targetPermille: 900, readyByMin: 360, days: 0, finishAtLimit: false))
         var cached = try JSONSerialization.jsonObject(with: JSONEncoder().encode(car)) as! [String: Any]
         cached["goals"] = nil
         let old = try JSONDecoder().decode(Car.self, from: JSONSerialization.data(withJSONObject: cached))

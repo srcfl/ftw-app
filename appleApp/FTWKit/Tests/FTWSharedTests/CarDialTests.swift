@@ -160,6 +160,9 @@ import Testing
         #expect(CarDial.cost(minor: -500, wh: 5_000, currency: "SEK")?.total == "≈\u{00A0}−5\u{00A0}kr")
         #expect(CarDial.cost(minor: nil, wh: 50_000, currency: "SEK") == nil)
         #expect(CarDial.cost(minor: 100, wh: 0, currency: "SEK") == nil)
+        // A figure past any charge says nothing, and never traps.
+        #expect(CarDial.cost(minor: 1e300, wh: 50_000, currency: "SEK") == nil)
+        #expect(CarDial.cost(minor: -1e20, wh: 50_000, currency: "SEK") == nil)
     }
 
     /// Every word has Swedish, with as many blanks as the English.

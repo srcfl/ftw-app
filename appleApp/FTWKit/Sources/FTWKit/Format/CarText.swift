@@ -135,6 +135,7 @@ public enum CarWords {
         // The Charging tab and its goal sheet (HannesB's design, 5 Dec 2026).
         "A car keeps at most eight goals.": "En bil har högst åtta mål.",
         "Only one goal can be for next time.": "Bara ett mål kan gälla nästa gång.",
+        "The goals changed on the box. Open them again.": "Målen ändrades i boxen. Öppna dem igen.",
         "A day can have one goal.": "En dag kan ha ett mål.",
         "No day chosen": "Ingen dag vald",
         "The car's limit by %@": "Bilens gräns till %@",

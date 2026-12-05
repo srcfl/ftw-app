@@ -123,8 +123,9 @@ public struct Car: Equatable, Sendable, Identifiable, Codable {
     /// The goal for the car's next departure.
     public var goal: Goal?
     /// Every goal the car keeps, from a box that lists `car.goals`: at most
-    /// seven, no weekday in two. Empty from an older box and from a
-    /// `cmd.result`, which carries `goal` alone.
+    /// eight, seven weekly goals and one for next time, listed last; no
+    /// weekday in two. Empty from an older box and from a `cmd.result`,
+    /// which carries `goal` alone.
     public var goals: [Goal]
     public var surplusOnly: Bool
     public var identifiers: [String]
@@ -201,7 +202,7 @@ public struct Car: Equatable, Sendable, Identifiable, Codable {
         socEstimate = r.flag(.socEstimate) ?? false
         chargeLimitPermille = r.num(.chargeLimitPermille).flatMap { (1...1000).contains($0) ? Int($0.rounded()) : nil }
         goal = r.goal().flatMap(Car.goal(from:))
-        goals = Array(r.goals().compactMap(Car.goal(from:)).prefix(7))
+        goals = Array(r.goals().compactMap(Car.goal(from:)).prefix(8))
         surplusOnly = r.flag(.surplusOnly) ?? false
         identifiers = r.list(.identifiers) ?? []
         sources = r.list(.sources) ?? []

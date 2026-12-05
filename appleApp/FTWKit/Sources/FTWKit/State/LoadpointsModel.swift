@@ -257,13 +257,35 @@ public final class LoadpointsModel: Activatable {
         shareOutside()
     }
 
-    /// What the car on a charger does now, as its clock's middle says it:
-    /// not plugged in, paused, charging while the charger or the stream
-    /// shows more than `Flow.idleW`, else waiting for the plan.
-    public nonisolated static func clockNow(_ lp: Loadpoint?, drawingW: Double?) -> CarDial.Now {
+    /// What the car on a charger does now, as its clock's middle and the
+    /// pill say it: not plugged in, paused, charging while a live reading
+    /// (`livePowerW`, nil without one) shows more than `Flow.idleW`, else
+    /// waiting. A figure that is not live never says charging.
+    public nonisolated static func clockNow(_ lp: Loadpoint?, livePowerW: Double?) -> CarDial.Now {
         guard let lp, lp.pluggedIn else { return .unplugged }
         if EVText.isPaused(lp) { return .paused }
-        return max(lp.powerW, drawingW ?? 0) > Flow.idleW ? .charging : .waits
+        return (livePowerW ?? 0) > Flow.idleW ? .charging : .waits
+    }
+
+    /// The car's power on a charger as its clock and pill show it, and
+    /// whether a live reading carries it, as Now marks it: the stream's EV
+    /// field while it is live and one charger carries it, at 0 W too; else
+    /// the charger's own figure, live only while this session's read
+    /// stands. Nil without a charger.
+    public func carPower(_ lp: Loadpoint?) -> (watts: Double, live: Bool)? {
+        guard let lp else { return nil }
+        return Self.carPower(
+            lp,
+            chargers: points.count,
+            streamW: site.session.fields[Contract.FID.evW],
+            streamLive: site.freshness(fid: Contract.FID.evW).live,
+            readLive: freshness.live
+        )
+    }
+
+    public nonisolated static func carPower(_ lp: Loadpoint, chargers: Int, streamW: Double?, streamLive: Bool, readLive: Bool) -> (watts: Double, live: Bool) {
+        if chargers == 1, let streamW, streamW.isFinite, streamLive { return (max(0, streamW), true) }
+        return (lp.powerW, readLive)
     }
 
     /// The car's plan on a charger as its clock draws it: the box's slots

@@ -31,11 +31,19 @@ struct CarView: View {
     private var model: LoadpointsModel { home.loadpoints }
     private var cars: CarsModel { home.cars }
 
+    /// The pick while it names a car or a charger the box still has: a
+    /// pick of a car since removed is none, so the view falls back.
+    private var known: String? {
+        guard let pick, cars.car(pick) != nil || model.points.contains(where: { $0.id == pick }) else { return nil }
+        return pick
+    }
+
     /// On a box that keeps cars, the car this view is about: the one named,
     /// the one on the charger named, or the first, unless a charger asks
     /// which car is on it. Nil for a plug-in the box cannot name.
     private var car: Car? {
         guard cars.keepsCars else { return nil }
+        let pick = known
         if let c = cars.car(pick) { return c }
         if let pick, let lp = model.points.first(where: { $0.id == pick }) { return cars.car(on: lp) }
         guard pick == nil, cars.asking.isEmpty else { return nil }
@@ -47,8 +55,8 @@ struct CarView: View {
     /// first, as before cars.
     private var lp: Loadpoint? {
         if let car { return cars.charger(of: car) }
-        if cars.keepsCars, pick == nil, let asking = cars.asking.first { return asking }
-        return pick.flatMap { want in model.points.first { $0.id == want } } ?? model.points.first
+        if cars.keepsCars, known == nil, let asking = cars.asking.first { return asking }
+        return known.flatMap { want in model.points.first { $0.id == want } } ?? model.points.first
     }
 
     /// Whoever may change the goal: the car's, or the charger's schedule.
@@ -181,7 +189,7 @@ struct CarView: View {
         // has its goals; `week` or `once` opens it on that choice.
         .task {
             guard let open = UserDefaults.standard.string(forKey: "FTWGoalSheet"), !open.isEmpty else { return }
-            try? await Task.sleep(for: .seconds(UserDefaults.standard.object(forKey: "FTWGoalDrag") == nil ? 3 : 9))
+            try? await Task.sleep(for: .seconds(UserDefaults.standard.object(forKey: "FTWGoalDrag") == nil ? 3 : 13))
             if canEditGoal { editingGoal = true }
         }
         #endif
@@ -263,7 +271,8 @@ private struct CarPill: View {
     private var text: String {
         let name = car?.shownName ?? lp.map(CarText.chargerName) ?? C("Car")
         let state: String
-        switch LoadpointsModel.clockNow(lp, drawingW: nil) {
+        let power = model.carPower(lp)
+        switch LoadpointsModel.clockNow(lp, livePowerW: power.flatMap { $0.live ? $0.watts : nil }) {
         case .unplugged: state = C("Not plugged in")
         case .paused: state = C("Paused")
         case .charging: state = C("Charging")
@@ -297,18 +306,13 @@ private struct CarClock: View {
         let schedule = car?.goal.map { CarsModel.schedule($0, nowMs: minute, zone: zone) } ?? (car == nil ? lp?.schedule : nil)
         let goalPct = schedule.flatMap(CarText.goalPct)
         let goalAt = schedule.map { AppWords.clock(minute: EVText.goalClock($0, at: Date(timeIntervalSince1970: minute / 1000), zone: zone)) }
-        // The car's power: the stream's while one charger carries it, else
-        // what the charger last said, which is never live.
-        let reading = NowFlow.readings(
-            fields: Flow.withLoadpointEV(site.session.fields, evW: model.stale ? 0 : Flow.loadpointChargeW(model.points)),
-            freshness: { site.freshness(fid: $0) },
-            carLevel: nil,
-            hasCar: true
-        ).first { $0.node == .car }
-        let one = model.points.count == 1
-        let live = one && lp?.pluggedIn == true && (reading?.freshness.live ?? false)
-        let watts: Double? = lp.map { lp in one ? (reading?.watts ?? lp.powerW) : lp.powerW }
-        let now = LoadpointsModel.clockNow(lp, drawingW: one ? reading?.watts : nil)
+        // The car's power, as Now marks it: the stream's while it is live,
+        // else the charger's own figure, live only while its read stands.
+        // Only a live reading lights the clock and says charging.
+        let power = model.carPower(lp)
+        let live = lp?.pluggedIn == true && power?.live == true
+        let watts: Double? = power?.watts
+        let now = LoadpointsModel.clockNow(lp, livePowerW: power.flatMap { $0.live ? $0.watts : nil })
         let clock: (slots: [CarDial.Slot], fromWindows: Bool) = lp.map { model.clockSlots($0) } ?? ([], false)
         let dial = memo.dial(home.nodes.planShare.entry, slots: clock.slots, fromWindows: clock.fromWindows, startPct: level?.pct, nowMs: minute)
         let canGoal = car.map { _ in cars.canControl && site.heardFromBox } ?? (site.canConfigure && site.heardFromBox && lp?.schedule != nil)

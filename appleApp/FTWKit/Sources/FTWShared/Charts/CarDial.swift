@@ -226,11 +226,13 @@ public struct CarDial: Equatable, Sendable {
     /// clock says it: "≈ 128 kr" over "50 kWh · 255 öre/kWh". Nil without
     /// the box's figure or with no energy planned. The box counts grid at
     /// the import price, own power at the export price it gives up and
-    /// spill as free, so the total may be below zero.
+    /// spill as free, so the total may be below zero. A figure no charge
+    /// could cost, a billion or more, is none.
     public static func cost(minor: Double?, wh: Double, currency: String) -> (total: String, detail: String)? {
         guard let minor, minor.isFinite, wh >= 100 else { return nil }
         let kwh = wh / 1000
         let major = (minor / 100).rounded()
+        guard abs(major) < 1_000_000_000 else { return nil }
         let unit = PriceUnits.unit(currency)
         let sign = major < 0 ? "−" : ""
         let total = "≈\u{00A0}\(sign)\(Int(abs(major)))\u{00A0}\(PlanSaving.major(currency).lowercased(with: Words.locale))"

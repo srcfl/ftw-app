@@ -139,13 +139,33 @@ import Testing
     func lp(_ json: String) throws -> Loadpoint { Loadpoint(try JSON(parsing: Array(json.utf8))) }
 
     @Test func theMiddleSaysWhatTheCarDoesNow() throws {
-        #expect(LoadpointsModel.clockNow(nil, drawingW: nil) == .unplugged)
-        #expect(LoadpointsModel.clockNow(try lp(#"{"id":"a","plugged_in":false}"#), drawingW: 7_000) == .unplugged)
-        #expect(LoadpointsModel.clockNow(try lp(#"{"id":"a","plugged_in":true,"manual_active":true,"manual_charge_w":0,"manual":{"state":"paused"}}"#), drawingW: nil) == .paused)
-        #expect(LoadpointsModel.clockNow(try lp(#"{"id":"a","plugged_in":true,"current_power_w":7400}"#), drawingW: nil) == .charging)
-        // The stream says the car draws before the next read of the charger.
-        #expect(LoadpointsModel.clockNow(try lp(#"{"id":"a","plugged_in":true}"#), drawingW: 3_000) == .charging)
-        #expect(LoadpointsModel.clockNow(try lp(#"{"id":"a","plugged_in":true,"current_power_w":40}"#), drawingW: 30) == .waits)
+        #expect(LoadpointsModel.clockNow(nil, livePowerW: nil) == .unplugged)
+        #expect(LoadpointsModel.clockNow(try lp(#"{"id":"a","plugged_in":false}"#), livePowerW: 7_000) == .unplugged)
+        #expect(LoadpointsModel.clockNow(try lp(#"{"id":"a","plugged_in":true,"manual_active":true,"manual_charge_w":0,"manual":{"state":"paused"}}"#), livePowerW: nil) == .paused)
+        #expect(LoadpointsModel.clockNow(try lp(#"{"id":"a","plugged_in":true}"#), livePowerW: 7_400) == .charging)
+        // The charger's figure alone, with no live reading, never says
+        // charging.
+        #expect(LoadpointsModel.clockNow(try lp(#"{"id":"a","plugged_in":true,"current_power_w":7400}"#), livePowerW: nil) == .waits)
+        #expect(LoadpointsModel.clockNow(try lp(#"{"id":"a","plugged_in":true,"current_power_w":7400}"#), livePowerW: 30) == .waits)
+    }
+
+    /// Never fake live: the stream's EV field wins while it is live, at
+    /// 0 W too, over a charger figure under a minute old; the charger's
+    /// figure is live only while its read stands.
+    @Test func theCarsPowerIsLiveOnlyFromALiveReading() throws {
+        let seven = try lp(#"{"id":"a","plugged_in":true,"current_power_w":7000}"#)
+        let a = LoadpointsModel.carPower(seven, chargers: 1, streamW: 0, streamLive: true, readLive: true)
+        #expect(a.watts == 0 && a.live)
+        #expect(LoadpointsModel.clockNow(seven, livePowerW: a.live ? a.watts : nil) == .waits)
+        // The stream is quiet: the charger's figure, as live as its read.
+        let b = LoadpointsModel.carPower(seven, chargers: 1, streamW: 0, streamLive: false, readLive: false)
+        #expect(b.watts == 7_000 && !b.live)
+        #expect(LoadpointsModel.clockNow(seven, livePowerW: b.live ? b.watts : nil) == .waits)
+        let c = LoadpointsModel.carPower(seven, chargers: 1, streamW: nil, streamLive: false, readLive: true)
+        #expect(c.watts == 7_000 && c.live)
+        // Two chargers share the stream's field: each its own figure.
+        let d = LoadpointsModel.carPower(seven, chargers: 2, streamW: 11_000, streamLive: true, readLive: false)
+        #expect(d.watts == 7_000 && !d.live)
     }
 
     /// The clock already says plugged in, charging or waiting; the line
