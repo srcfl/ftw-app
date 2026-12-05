@@ -77,28 +77,22 @@ final class NowFitsTests: XCTestCase {
     @MainActor
     func testTheFootOfNowIsTappableWithoutScrolling() throws {
         let app = launchDemo()
-        let foot = app.buttons["now.plan"]
-        XCTAssertTrue(foot.waitForExistence(timeout: 5))
-        // On screen as laid out: inside the window, hittable, and with no
-        // scroll view on Now that could have carried it there.
-        XCTAssertTrue(app.windows.firstMatch.frame.contains(foot.frame), "\(foot.frame) is outside \(app.windows.firstMatch.frame)")
-        XCTAssertTrue(foot.isHittable)
-        XCTAssertEqual(app.scrollViews.count, 0, "Now scrolls at the standard text size")
-        for node in ["solar", "battery", "home", "grid", "car"] {
-            XCTAssertTrue(app.buttons["now.node.\(node)"].isHittable, "\(node) cannot be tapped")
-        }
+        assertNowFits(app, at: "the standard text size")
         // The mode and the planning style are changed in Plan alone.
         XCTAssertFalse(app.buttons["now.mode"].exists)
         XCTAssertTrue(app.buttons["status.line"].isHittable)
         // About, Privacy and the build live on the Settings tab.
         XCTAssertFalse(app.buttons["About FTW"].exists)
         app.tabBars.buttons["Settings"].tap()
-        XCTAssertTrue(app.buttons["Pair a home"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["settings.cars"].waitForExistence(timeout: 5))
         shoot(app, "home-tab")
         XCTAssertFalse(app.buttons["home.mode"].exists)
-        // Settings runs past the screen: About and the build sit at its
-        // foot, under the cars, assistants, notifications, homes, the price
-        // and the look.
+        // Settings runs past the screen: the homes sit under help (#262),
+        // and About and the build at its foot, under the cars, assistants,
+        // notifications, homes, the price and the look.
+        let pair = app.buttons["Pair a home"]
+        scroll(app) { pair.exists }
+        XCTAssertTrue(pair.exists, "no Pair a home in Settings")
         let about = app.buttons["About FTW"]
         let build = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'FTW 0.'")).firstMatch
         scroll(app) { build.exists && about.exists && about.isHittable }
@@ -157,15 +151,7 @@ final class NowFitsTests: XCTestCase {
     @MainActor
     func testAtTheLargestStandardTextSizeNowStillFits() throws {
         let app = launchDemo(text: Self.largest)
-        let foot = app.buttons["now.plan"]
-        XCTAssertTrue(foot.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.windows.firstMatch.frame.contains(foot.frame), "\(foot.frame) is outside \(app.windows.firstMatch.frame)")
-        XCTAssertTrue(foot.isHittable)
-        XCTAssertEqual(app.scrollViews.count, 0, "Now scrolls at the largest standard text size")
-        for node in ["solar", "battery", "home", "grid", "car"] {
-            XCTAssertTrue(app.buttons["now.node.\(node)"].isHittable, "\(node) cannot be tapped at the largest standard size")
-        }
-        XCTAssertTrue(app.buttons["status.line"].isHittable)
+        assertNowFits(app, at: "the largest standard text size")
         shoot(app, "now-xxxl")
     }
 
@@ -547,6 +533,54 @@ final class NowFitsTests: XCTestCase {
             list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
                 .press(forDuration: 0.1, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)), withVelocity: .slow, thenHoldForDuration: 0.3)
             Thread.sleep(forTimeInterval: 0.6)
+        }
+    }
+
+    /// Now fits as it is laid out at launch, with no swipe: the price
+    /// card and the pass card at the foot sit inside the window and take a
+    /// tap, as do the nodes and the status line, and the page is no taller
+    /// than the screen gives it.
+    @MainActor
+    private func assertNowFits(_ app: XCUIApplication, at size: String, file: StaticString = #filePath, line: UInt = #line) {
+        let window = app.windows.firstMatch.frame
+        for id in ["now.price", "now.plan"] {
+            let card = app.buttons[id]
+            XCTAssertTrue(card.waitForExistence(timeout: 5), "\(id) is missing at \(size)", file: file, line: line)
+            XCTAssertTrue(window.contains(card.frame), "\(id) at \(card.frame) is outside \(window) at \(size)", file: file, line: line)
+            XCTAssertTrue(card.isHittable, "\(id) cannot be tapped at \(size)", file: file, line: line)
+        }
+        for node in ["solar", "battery", "home", "grid", "car"] {
+            XCTAssertTrue(app.buttons["now.node.\(node)"].isHittable, "\(node) cannot be tapped at \(size)", file: file, line: line)
+        }
+        XCTAssertTrue(app.buttons["status.line"].isHittable, "the status line cannot be tapped at \(size)", file: file, line: line)
+        assertPagesFit(app, at: size, file: file, line: line)
+    }
+
+    /// No scroll view on screen holds more than its frame. PullPage puts a
+    /// page that fits in a scroll view exactly its size, for the pull
+    /// (#257), so a scroll view alone says nothing; its content's height
+    /// does. An element past the bottom of a scroll view still reports its
+    /// frame, so the lowest frame inside it says how far its content runs.
+    /// The pull's spinner sits above the page and is left out.
+    @MainActor
+    private func assertPagesFit(_ app: XCUIApplication, at size: String, file: StaticString = #filePath, line: UInt = #line) {
+        for page in app.scrollViews.allElementsBoundByIndex {
+            guard let tree = try? page.snapshot() else {
+                XCTFail("no snapshot of the page at \(size)", file: file, line: line)
+                continue
+            }
+            var lowest: (frame: CGRect, name: String)?
+            var stack = tree.children
+            while let node = stack.popLast() {
+                stack += node.children
+                let frame = node.frame
+                guard node.elementType != .activityIndicator, !frame.isEmpty, !frame.isInfinite, !frame.isNull else { continue }
+                if frame.maxY > (lowest?.frame.maxY ?? -.infinity) {
+                    lowest = (frame, node.identifier.isEmpty ? node.label : node.identifier)
+                }
+            }
+            let bottom = tree.frame.maxY
+            XCTAssertLessThanOrEqual(lowest?.frame.maxY ?? bottom, bottom + 0.5, "the page runs past its frame at \(size): \(lowest?.name ?? "") ends at \(lowest?.frame.maxY ?? 0), the frame at \(bottom)", file: file, line: line)
         }
     }
 
