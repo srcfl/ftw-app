@@ -19,12 +19,8 @@ public object Origin {
     public const val RP_ID: String = APP_HOST
     public const val RP_NAME: String = "FTW"
 
-    /**
-     * The repository. A fork changes this line, as LICENSING.md asks: the
-     * links in About FTW must lead to the fork's own source. [BuildSource]
-     * pins them to the build's commit.
-     */
-    public const val SOURCE_URL: String = "https://github.com/srcfl/ftw-app"
+    /** Earlier open versions retain their original licenses and exact history. */
+    public const val SOURCE_ARCHIVE_URL: String = "https://github.com/srcfl/ftw-app-source-archive"
 
     /**
      * The privacy policy, which a store review asks to be easy to find in

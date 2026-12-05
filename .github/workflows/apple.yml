@@ -3,8 +3,7 @@ name: Apple
 # On Sourceful's office Mac mini (org runner `mac-mini-m4`), never on
 # GitHub's machines (Fredrik, 10 and 11 November 2026: every build on the
 # Mac mini). Builds and tests run on Fredrik's Mac first; this is the check
-# on every push to main and every pull request while the repository is
-# private.
+# on every push to main and every pull request.
 
 on:
   push:
@@ -20,10 +19,6 @@ concurrency:
 jobs:
   apple:
     name: FTWKit and the iPhone app
-    # Only while the repository is private. A public repository's pull
-    # requests come from forks, and a fork's code must never run on the
-    # office machine; then builds and tests run on our own Macs alone.
-    if: github.event.repository.private
     runs-on: [self-hosted, macOS, mac-mini]
     timeout-minutes: 45
     steps:

@@ -12,10 +12,8 @@ public enum Origin {
     public static let rpID = appHost
     public static let rpName = "FTW"
 
-    /// The repository. A fork changes this line, as LICENSING.md asks: the
-    /// links in About FTW must lead to the fork's own source.
-    /// `BuildSource` pins them to the build's commit.
-    public static let sourceURL = URL(string: "https://github.com/srcfl/ftw-app")!
+    /// Earlier open versions retain their original licenses and exact history.
+    public static let sourceArchiveURL = URL(string: "https://github.com/srcfl/ftw-app-source-archive")!
 
     /// The privacy policy, which App Review asks to be easy to find in the
     /// app, and the support page beside it. Swedish where the app speaks it.

@@ -49,7 +49,6 @@ Apache-2.0 but the last two items (checked in each library's published POM,
 this list does not name.
 
 The Apache-2.0 text is retained in NOTICE. Android publishers must retain
-the notices from the resolved dependency artifacts. FTW's license does not
-replace any dependency's terms. LICENSE's app store permission lets the
-Google libraries above ship with FTW. These components are not linked into the
+the notices from the resolved dependency artifacts. This client license does
+not replace any dependency's terms. These components are not linked into the
 Apple build.
