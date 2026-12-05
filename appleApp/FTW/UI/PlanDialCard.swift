@@ -32,6 +32,11 @@ private let signposts = OSSignposter(subsystem: "energy.ftw.app", category: .poi
 /// The face never sees the finger: it reads only which turn the scrub
 /// model is on, so a drag redraws the hand and the middle alone, once per
 /// quarter, and the face only when the finger crosses the seam.
+///
+/// A filter at the dial's foot switches on rings outside the clock for the
+/// car's charging and the heat the box writes (HannesB's design, Fredrik
+/// 5 Dec 2026); the clock draws smaller to make room, and the middle gives
+/// each ring a line.
 struct PlanDialCard: View {
     /// The dial at its largest: the page's width on a phone (Fredrik,
     /// 30 Nov 2026: with the strip gone from under it, the dial takes the
@@ -49,6 +54,10 @@ struct PlanDialCard: View {
     @Binding var holds: Bool
     /// The page's touches, handed on.
     let touch: DialTouch
+    /// The rings outside the clock, innermost first.
+    var rings: [PlanDial.Ring] = []
+    /// The filter that switches them, at the dial's foot.
+    var filter: RingFilter?
 
     @State private var scrub = ScrubModel()
     /// The quarter the finger was last on, so a step past the seam reads
@@ -60,20 +69,20 @@ struct PlanDialCard: View {
 
     var body: some View {
         ZStack {
-            WoundFace(dial: dial, model: scrub, spoken: spoken, grey: grey, lit: lit)
+            WoundFace(dial: dial, model: scrub, spoken: spoken, grey: grey, lit: lit, rings: rings)
             if let fade {
                 MovedFade(fresh: fade.fresh, mask: QuarterWedges(dial: fade.old, quarters: fade.moved)) {
-                    PlanDialFace(dial: fade.old, grey: grey, lit: lit)
+                    PlanDialFace(dial: fade.old, grey: grey, lit: lit, rings: rings)
                         .equatable()
                 }
                 .id(fade.atMs)
             }
-            DialHand(dial: dial, model: scrub)
-            DialCentre(dial: dial, model: scrub, spoken: spoken)
+            DialHand(dial: dial, model: scrub, rings: rings.count)
+            DialCentre(dial: dial, model: scrub, spoken: spoken, rings: rings)
         }
+        .animation(Theme.spring, value: rings)
         .aspectRatio(1, contentMode: .fit)
         .frame(maxWidth: Self.most)
-        .frame(maxWidth: .infinity)
         // Where the dial is on the screen, for the page's touches: written
         // to a plain reference, so a scroll redraws nothing here.
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { finger.frame = $0 }
@@ -102,6 +111,9 @@ struct PlanDialCard: View {
         #if DEBUG
         .task { await autoScrub() }
         #endif
+        // Beside the dial, not in it: VoiceOver reaches the filter on its own.
+        .overlay(alignment: .bottomTrailing) { filter }
+        .frame(maxWidth: .infinity)
     }
 
     /// The dial's side and its centre in its own frame, which is the whole
@@ -121,7 +133,7 @@ struct PlanDialCard: View {
         finger.startAt = v.startLocation
         finger.startMs = ProcessInfo.processInfo.systemUptime * 1000
         finger.decision = nil
-        guard v.startLocation.x >= EdgeRule.edge, DialRing.contains(local(v.startLocation), in: CGRect(origin: .zero, size: finger.frame.size)) else {
+        guard v.startLocation.x >= EdgeRule.edge, DialRing.contains(local(v.startLocation), in: CGRect(origin: .zero, size: finger.frame.size), rings: rings.count) else {
             finger.decision = .pass
             return
         }
@@ -301,12 +313,13 @@ private struct WoundFace: View {
     let spoken: Int?
     let grey: Bool
     let lit: ClosedRange<Double>?
+    let rings: [PlanDial.Ring]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let shown = dial.wound(to: dial.offset(keeping: model.index ?? spoken ?? 0))
         ZStack {
-            PlanDialFace(dial: shown, grey: grey, lit: lit)
+            PlanDialFace(dial: shown, grey: grey, lit: lit, rings: rings)
                 .equatable()
                 .id(shown.offset)
                 .transition(reduceMotion ? AnyTransition.opacity : AnyTransition(.blurReplace))
@@ -321,9 +334,10 @@ private struct WoundFace: View {
 private struct DialHand: View {
     let dial: PlanDial
     let model: ScrubModel
+    let rings: Int
 
     var body: some View {
-        PlanDialHand(dial: dial.wound(to: dial.offset(keeping: model.index ?? 0)), selected: model.index)
+        PlanDialHand(dial: dial.wound(to: dial.offset(keeping: model.index ?? 0)), selected: model.index, rings: rings)
             .sensoryFeedback(.selection, trigger: model.ticks)
             .sensoryFeedback(.impact(weight: .light), trigger: model.bumps)
     }
@@ -339,12 +353,14 @@ private struct DialCentre: View {
     let dial: PlanDial
     let model: ScrubModel
     let spoken: Int?
+    let rings: [PlanDial.Ring]
 
     var body: some View {
         let i = model.index ?? spoken ?? 0
-        let rows = model.index == nil && spoken == nil ? dial.rest : dial.under[i]
+        let rows = dial.lines(model.index == nil && spoken == nil ? nil : i, rings: rings)
         GeometryReader { geo in
-            let side = min(geo.size.width, geo.size.height)
+            // The clock's own size: smaller with rings round it.
+            let side = DialGeometry(side: min(geo.size.width, geo.size.height), size: .app, rings: rings.count).clock
             let small = max(9, side * 0.028)
             VStack(spacing: side * 0.008) {
                 // Kept whether or not the time is tomorrow's, so nothing moves.
@@ -393,11 +409,48 @@ private struct DialCentre: View {
     }
 }
 
-/// Where a finger scrubs: the ring of ticks and the rim, not the middle.
+/// Where a finger scrubs: the ring of ticks, the rim and the rings
+/// outside it, not the middle.
 private enum DialRing {
-    static func contains(_ p: CGPoint, in rect: CGRect) -> Bool {
+    static func contains(_ p: CGPoint, in rect: CGRect, rings: Int = 0) -> Bool {
         let side = min(rect.width, rect.height)
         let r = hypot(p.x - rect.midX, p.y - rect.midY)
-        return r >= side * 0.26 && r <= side / 2
+        let g = DialGeometry(side: side, size: .app, rings: rings)
+        return r >= 109 * g.u && r <= side / 2
+    }
+}
+
+/// The filter at the dial's foot (HannesB's design, Fredrik 5 Dec 2026):
+/// which rings stand outside the clock. It offers only what the home has:
+/// the car's charging where there is a charger, the heat where the box
+/// writes a heat zone. Its edge is brighter while a ring is on.
+struct RingFilter: View {
+    @Binding var car: Bool
+    @Binding var heat: Bool
+    let offersCar: Bool
+    let offersHeat: Bool
+
+    var body: some View {
+        let on = (offersCar && car) || (offersHeat && heat)
+        Menu {
+            Section(L("Rings on the clock")) {
+                if offersCar {
+                    Toggle(isOn: $car.animation(Theme.spring)) { Label(L("Charging"), systemImage: "bolt.car") }
+                }
+                if offersHeat {
+                    Toggle(isOn: $heat.animation(Theme.spring)) { Label(L("Heat"), systemImage: "heat.waves") }
+                }
+            }
+        } label: {
+            Image(systemName: "line.3.horizontal.decrease")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Theme.raised))
+                .overlay(Circle().strokeBorder(on ? Theme.ink3 : Theme.hairline, style: StrokeStyle(lineWidth: 1, lineJoin: .round)))
+                .contentShape(Circle())
+        }
+        .accessibilityLabel(L("Rings on the clock"))
+        .accessibilityIdentifier("plan.rings")
     }
 }

@@ -25,6 +25,11 @@ import WidgetKit
 /// The pass a tap chose (`lit`) stands at full strength; the rest stay a
 /// ghost.
 ///
+/// On the phone the car's charging and the heat the box writes are rings
+/// outside the clock that the viewer switches on (`rings`; HannesB's
+/// design, Fredrik 5 Dec 2026), and the clock draws smaller to make room.
+/// The widgets and the watch keep the car's dotted arc inside the band.
+///
 /// On a clock the end of the twelve hours sits just behind the hand, where
 /// the eye looks for what has just been: at 23:30 tomorrow's sun read as
 /// sun that had just set (xorath, 6 Nov 2026). So the marks fade out over
@@ -49,15 +54,18 @@ struct PlanDialFace: View, Equatable {
     var size: Size = .app
     /// The time of the pass a tap chose, drawn at full strength.
     var lit: ClosedRange<Double>?
+    /// The rings outside the clock, innermost first. Nil draws the car as a
+    /// dotted arc inside the band, as the widgets and the watch do.
+    var rings: [PlanDial.Ring]?
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var renderingMode
 
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.dial == b.dial && a.grey == b.grey && a.size == b.size && a.lit == b.lit }
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.dial == b.dial && a.grey == b.grey && a.size == b.size && a.lit == b.lit && a.rings == b.rings }
 
     var body: some View {
         GeometryReader { geo in
-            let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: size)
+            let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: size, rings: rings?.count ?? 0)
             let plan = renderingMode == .fullColor ? Theme.plan(contrast) : 1
             let sunPlan = renderingMode == .fullColor ? Theme.planSun(contrast) : 1
             ZStack {
@@ -76,6 +84,12 @@ struct PlanDialFace: View, Equatable {
                 if size == .app {
                     g.ring(dial, radius: g.sun, gap: DialGeometry.gap)
                         .stroke(Theme.ink3.opacity(0.2), style: StrokeStyle(lineWidth: max(0.5, 1.5 * g.u), lineJoin: .round))
+                    // Each ring's track, stopping either side of the seam
+                    // where the knob sits on the outermost.
+                    ForEach(Array((rings ?? []).enumerated()), id: \.element) { k, _ in
+                        g.ring(dial, radius: g.ring(k), gap: PlanDial.rimGap)
+                            .stroke(Theme.ink3.opacity(0.16), style: StrokeStyle(lineWidth: g.ringWidth, lineCap: .butt, lineJoin: .round))
+                    }
                 }
                 marks(g, plan: plan, sunPlan: sunPlan)
                     .mask(TurnFade(dial: dial, on: size == .app))
@@ -104,12 +118,18 @@ struct PlanDialFace: View, Equatable {
             } else {
                 Band(g: g, dial: dial, strength: lit == nil ? band : band * 0.6, runs: runs(lit: false))
             }
-            carDots(g).fill(grey ? Theme.ink3 : Theme.car.opacity(plan))
-                .widgetAccentable()
-            // The goal sits at the end of the car's arc. On a watch that is
-            // where the hand's time and price are, so it shows only on a
-            // dial as large as the phone's.
-            if size == .app, g.side >= 200 { CarGoals(g: g, dial: dial, grey: grey) }
+            if let rings {
+                ForEach(Array(rings.enumerated()), id: \.element) { k, ring in
+                    OuterRing(g: g, dial: dial, ring: ring, radius: g.ring(k), strength: grey ? nil : band)
+                }
+            } else {
+                carDots(g).fill(grey ? Theme.ink3 : Theme.car.opacity(plan))
+                    .widgetAccentable()
+                // The goal sits at the end of the car's arc. On a watch that
+                // is where the hand's time and price are, so it shows only on
+                // a dial as large as the phone's.
+                if size == .app, g.side >= 200 { CarGoals(g: g, dial: dial, grey: grey) }
+            }
         }
     }
 
@@ -205,6 +225,35 @@ private struct Band: View {
     }
 }
 
+/// A ring outside the clock: the car's charging in its violet, or the heat
+/// the box writes in ink, as the home is ink. Each run a stroke with round
+/// ends inside its time, stronger with more power, as the band. A plan, so
+/// never a glow; `strength` nil draws an old plan in ink.
+private struct OuterRing: View {
+    let g: DialGeometry
+    let dial: PlanDial
+    let ring: PlanDial.Ring
+    let radius: CGFloat
+    let strength: Double?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let hue = ring == .car ? Theme.car : Theme.ink
+        let least = scheme == .light ? 0.75 : 0.4
+        ZStack {
+            ForEach(dial.runs(ring), id: \.first) { run in
+                let (path, from, to) = g.capped(dial, run, radius: radius, width: g.ringWidth, gap: PlanDial.rimGap)
+                let style = StrokeStyle(lineWidth: g.ringWidth, lineCap: .round, lineJoin: .round)
+                if let strength {
+                    path.stroke(g.shade(dial, run.first, run.last, from: from, to: to) { hue.opacity(strength * (least + (1 - least) * (dial.reach(ring, $0) ?? 0))) }, style: style)
+                } else {
+                    path.stroke(Theme.oldPlan, style: style)
+                }
+            }
+        }
+    }
+}
+
 /// The price as a thin ring in three inks, a run per third of the turn's
 /// prices, the dearer the stronger, each run a little short of the next so
 /// the steps read. No colour: a price is a level, never energy.
@@ -271,13 +320,16 @@ struct PlanDialHand: View {
     /// The quarter chosen; nil, or now's, points the hand at now.
     var selected: Int?
     var size: PlanDialFace.Size = .app
+    /// How many rings stand outside the clock: the hand runs out to the
+    /// outermost, and its knob sits there.
+    var rings = 0
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
         GeometryReader { geo in
-            let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: size)
+            let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: size, rings: rings)
             ZStack {
                 if size == .app {
                     if let i = dial.orb(selected: selected) { orb(g, i) }
@@ -300,9 +352,9 @@ struct PlanDialHand: View {
                 HandLine(along: along, seam: dial.seam, from: g.handFrom, to: g.handTo)
                     .stroke(Theme.ink, style: StrokeStyle(lineWidth: size == .app ? max(1.5, 2 * g.u) : 1.2, lineCap: .round, lineJoin: .round))
                 if size == .app {
-                    Knob(along: along, seam: dial.seam, radius: g.rim, size: max(4, 7 * g.u))
+                    Knob(along: along, seam: dial.seam, radius: g.knob, size: max(4, 7 * g.u))
                         .fill(Theme.ink)
-                    Knob(along: along, seam: dial.seam, radius: g.rim, size: max(4, 7 * g.u))
+                    Knob(along: along, seam: dial.seam, radius: g.knob, size: max(4, 7 * g.u))
                         .stroke(Theme.ground, style: StrokeStyle(lineWidth: max(1.5, 2.5 * g.u), lineJoin: .round))
                 }
             }
@@ -410,6 +462,12 @@ struct PlanDialView: View {
 struct DialGeometry {
     let side: CGFloat
     let size: PlanDialFace.Size
+    /// How many rings stand outside the clock, on the phone.
+    var rings = 0
+
+    /// The rings' middles in the drawing's units, innermost first, outside
+    /// the hours (HannesB's design, Fredrik 5 Dec 2026).
+    static let ringRadii: [CGFloat] = [208, 224]
 
     /// Half the marks' gap at the seam: 1° each side of where +12 h meets
     /// now. The scale, the rim and the price leave the wider
@@ -417,9 +475,22 @@ struct DialGeometry {
     static let gap = Double.pi / 180
 
     var centre: CGPoint { CGPoint(x: side / 2, y: side / 2) }
+    /// The drawing's units across: 420 for the clock, wider with rings, so
+    /// the clock draws smaller and the rings fit.
+    var span: CGFloat {
+        guard size == .app, rings > 0 else { return 420 }
+        return 2 * (Self.ringRadii[min(rings, Self.ringRadii.count) - 1] + 10)
+    }
     /// One unit of the drawing.
-    var u: CGFloat { side / 420 }
+    var u: CGFloat { side / span }
+    /// What the clock spans, without the rings.
+    var clock: CGFloat { 420 * u }
     private var half: CGFloat { side / 2 }
+    /// Ring `k`'s middle and the rings' width.
+    func ring(_ k: Int) -> CGFloat { Self.ringRadii[min(k, Self.ringRadii.count - 1)] * u }
+    var ringWidth: CGFloat { max(3, 10 * u) }
+    /// Where the knob sits: on the rim, or on the outermost ring.
+    var knob: CGFloat { size == .app && rings > 0 ? ring(rings - 1) : rim }
 
     /// The hours and the words at the seam.
     var labelRadius: CGFloat { 190 * u }
@@ -436,12 +507,12 @@ struct DialGeometry {
     /// The disc in the middle and the ring just inside its edge.
     var face: CGFloat { 96 * u }
     var faceInner: CGFloat { 88 * u }
-    var dot: CGFloat { max(1.4, side * 0.011) }
+    var dot: CGFloat { max(1.4, clock * 0.011) }
     /// The hand runs from the disc's edge to the price ring.
     var handFrom: CGFloat { size == .app ? 100 * u : sun - dot }
-    var handTo: CGFloat { size == .app ? 160 * u : rim }
+    var handTo: CGFloat { size == .app ? (rings > 0 ? knob : 160 * u) : rim }
     /// The hours' and the car goal's mono size.
-    var label: CGFloat { max(9, (side * 0.031).rounded()) }
+    var label: CGFloat { max(9, (clock * 0.031).rounded()) }
 
     /// A point `r` from the centre, `a` radians clockwise from the top.
     func point(_ a: Double, _ r: CGFloat) -> CGPoint {
@@ -467,9 +538,9 @@ struct DialGeometry {
     /// A run's arc, shortened by its round ends so the stroke covers the
     /// run's time and no more; a run too short for that is a dot at its
     /// middle. Also the arc's ends, round the turn from the seam.
-    func capped<V>(_ dial: PlanDial, _ run: PlanStrip.Run<V>, radius: CGFloat, width: CGFloat) -> (Path, Double, Double) {
+    func capped<V>(_ dial: PlanDial, _ run: PlanStrip.Run<V>, radius: CGFloat, width: CGFloat, gap: Double = Self.gap) -> (Path, Double, Double) {
         let span = dial.span(run.first, run.last)
-        let a0 = max(span.lowerBound, Self.gap), a1 = min(span.upperBound, 2 * .pi - Self.gap)
+        let a0 = max(span.lowerBound, gap), a1 = min(span.upperBound, 2 * .pi - gap)
         let cap = Double(width / 2 / radius)
         let mid = (a0 + a1) / 2
         let from = min(a0 + cap, mid), to = max(a1 - cap, mid)

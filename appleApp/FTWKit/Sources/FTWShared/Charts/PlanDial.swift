@@ -67,6 +67,24 @@ public struct PlanDial: Equatable, Sendable {
         /// What of the battery's discharge the plan expects the home to
         /// sell, in watts (`PlanEntry.Slot.soldW`). Zero otherwise.
         public var soldW: Double = 0
+        /// The car's mean charging power in the quarter, from its windows'
+        /// energy. Nil where it does not charge, or the box gave no energy.
+        public var carW: Double? = nil
+        /// The heat the box writes, as the mean electric watts its zones
+        /// are planned to draw. Nil where no zone it writes has a plan.
+        public var heatW: Double? = nil
+    }
+
+    /// The rings outside the clock a viewer can switch on (HannesB's
+    /// design, Fredrik 5 Dec 2026): the car's charging and the heat the
+    /// box writes. Never shadow heat, which the box only watches.
+    public enum Ring: String, CaseIterable, Sendable {
+        case car, heat
+
+        /// The rings in the order they stand outward from the clock.
+        public static func shown(car: Bool, heat: Bool) -> [Ring] {
+            allCases.filter { $0 == .car ? car : heat }
+        }
     }
 
     /// A whole hour on the face: where it sits and its label, "18".
@@ -162,6 +180,20 @@ public struct PlanDial: Equatable, Sendable {
     /// battery, and the car's charging or the sun the forecast expects.
     /// Made once, so a drag costs a subscript.
     public let under: [[Row]]
+    /// The sun's line per quarter, for a middle whose car has a ring.
+    let sunUnder: [Row]
+    /// The car's and the heat's lines per quarter, and with no finger down.
+    let carUnder: [Row]
+    let heatUnder: [Row]
+    let carRest: Row
+    let heatRest: Row
+    /// The box writes at least one heat zone: the heat ring is there to
+    /// switch on, planned or not.
+    public let hasHeat: Bool
+    /// The power at a ring's full strength: the most in all the quarters,
+    /// and at least `leastFullW`.
+    public let carFullW: Double
+    public let heatFullW: Double
 
     /// The dial at `nowMs`. Prices come from the price record where it has
     /// them, else from the plan's own. `untilMs` runs the quarters on past
@@ -202,6 +234,23 @@ public struct PlanDial: Equatable, Sendable {
             return power[k].w
         }
         func planned(_ q: Int) -> PlanEntry.Slot? { holding(battery, q, start: \.startMs, length: \.durationMs) }
+        // Heat the box writes, never shadow heat: the device runs that
+        // itself.
+        let written = (plan?.heat ?? []).filter(\.write)
+        let heatPlans = written.filter(\.planned)
+        func heatW(_ q: Int) -> Double? {
+            let a = max(grid.startMs(q), nowMs), b = grid.endMs(q)
+            let ws = heatPlans.compactMap { $0.meanW(fromMs: a, toMs: b) }
+            return ws.isEmpty ? nil : ws.reduce(0, +)
+        }
+        // The car's power from its windows: their energy over their length.
+        func carW(_ q: Int) -> Double? {
+            let a = max(grid.startMs(q), nowMs), b = grid.endMs(q)
+            let ws = charges.filter { $0.fromMs < b && $0.toMs > a && $0.toMs > $0.fromMs }.compactMap { c in
+                c.energyWh.map { $0 / (c.toMs - c.fromMs) * 3_600_000 }
+            }
+            return ws.isEmpty ? nil : ws.reduce(0, +)
+        }
 
         let minors = (0..<count).map { price($0) }
         let scale = PriceScale(minors.compactMap { $0 }, currency: currency)
@@ -228,6 +277,8 @@ public struct PlanDial: Equatable, Sendable {
             )
             q.sunW = sunW(i)
             q.soldW = slot?.soldW ?? 0
+            q.carW = q.car ? carW(i) : nil
+            q.heatW = heatW(i)
             return q
         }
 
@@ -256,6 +307,9 @@ public struct PlanDial: Equatable, Sendable {
         self.grid = grid
         self.quarters = quarters
         fullW = max(Self.leastFullW, quarters.compactMap { $0.batteryW.map(abs) }.max() ?? 0)
+        carFullW = max(Self.leastFullW, quarters.compactMap(\.carW).max() ?? 0)
+        heatFullW = max(Self.leastFullW, quarters.compactMap(\.heatW).max() ?? 0)
+        hasHeat = !written.isEmpty
         sunFullW = max(Self.leastFullW, power.map(\.w).max() ?? 0)
         hours = []
         self.nowMs = nowMs
@@ -315,6 +369,32 @@ public struct PlanDial: Equatable, Sendable {
             }
             return [Row(label: DialWord.plan.text, text: plan, tint: q.batteryW == nil ? .faint : Self.act(q).1), second]
         }
+        sunUnder = quarters.map { q in
+            guard let w = q.sunW, w >= Self.sunW else { return Row(label: DialWord.sun.text, text: "–", tint: .faint) }
+            return Row(label: DialWord.sun.text, text: "~" + kw(w), tint: .solar)
+        }
+        // A ring's line: its power while it runs, else nothing.
+        func carLine(_ q: Quarter) -> Row? {
+            guard q.car else { return nil }
+            return Row(label: DialWord.car.text, text: q.carW.map(kw) ?? DialWord.charges.text, tint: .car)
+        }
+        func heatLine(_ q: Quarter) -> Row? {
+            guard let w = q.heatW, w >= PlanGlance.idleW else { return nil }
+            return Row(label: DialWord.heat.text, text: kw(w), tint: .ink)
+        }
+        // With no plan for any zone the box writes, the heat line says so:
+        // "nothing planned" and "no plan" are different sentences.
+        let heatIdle = Row(label: DialWord.heat.text, text: heatPlans.isEmpty ? DialWord.noPlan.text : "–", tint: .faint)
+        carUnder = quarters.map { carLine($0) ?? Row(label: DialWord.car.text, text: "–", tint: .faint) }
+        heatUnder = quarters.map { heatLine($0) ?? heatIdle }
+        // With no finger down: the power now, or from when it starts.
+        func ringRest(_ label: DialWord, _ line: (Quarter) -> Row?, idle: Row, tint: Tint) -> Row {
+            if let now = line(quarters[0]) { return now }
+            guard let j = (1..<count).first(where: { line(quarters[$0]) != nil }) else { return idle }
+            return Row(label: label.text, text: DialWord.from.format(clock.label(grid.startMs(j))), tint: tint)
+        }
+        carRest = ringRest(.car, carLine, idle: Row(label: DialWord.car.text, text: "–", tint: .faint), tint: .car)
+        heatRest = ringRest(.heat, heatLine, idle: heatIdle, tint: .ink)
         figures = []
         self.scale = []
         startWord = ""
@@ -322,6 +402,15 @@ public struct PlanDial: Equatable, Sendable {
         startWordAngle = 0
         endWordAngle = 0
         placeFace()
+    }
+
+    /// The lines in the middle with `rings` shown: the battery's two, then
+    /// one per ring. Under a finger the second line is the sun's once the
+    /// car has its own.
+    public func lines(_ i: Int?, rings: [Ring]) -> [Row] {
+        guard let i else { return rest + rings.map { $0 == .car ? carRest : heatRest } }
+        let base = rings.contains(.car) ? [under[i][0], sunUnder[i]] : under[i]
+        return base + rings.map { $0 == .car ? carUnder[i] : heatUnder[i] }
     }
 
     /// What the battery does in a quarter, in a word, and its colour.
@@ -485,6 +574,24 @@ public struct PlanDial: Equatable, Sendable {
     /// The sun's runs: the inner arc.
     public var sunRuns: [PlanStrip.Run<Bool>] { runs { sunReach($0) == nil ? nil : true } }
 
+    /// How strong a ring stands in quarter `i`, 0 to 1: the power against
+    /// the most in all the quarters. Nil where it does not run. A car
+    /// window the box gave no energy for stands whole.
+    public func reach(_ ring: Ring, _ i: Int) -> Double? {
+        let q = quarters[i]
+        switch ring {
+        case .car:
+            guard q.car else { return nil }
+            return q.carW.map { min(1, $0 / carFullW) } ?? 1
+        case .heat:
+            guard let w = q.heatW, w >= PlanGlance.idleW else { return nil }
+            return min(1, w / heatFullW)
+        }
+    }
+
+    /// A ring's runs on the face.
+    public func runs(_ ring: Ring) -> [PlanStrip.Run<Bool>] { runs { reach(ring, $0) == nil ? nil : true } }
+
     /// Where quarters `first` to `last` begin and end on the face, as
     /// distances round the turn from the seam: from now in the quarter
     /// running now, and never a whole turn on.
@@ -637,6 +744,7 @@ public struct PlanDial: Equatable, Sendable {
         } else if q.car {
             parts.append(WatchWord.carCharges.text)
         }
+        if let w = q.heatW, w >= PlanGlance.idleW { parts.append(WatchWord.heat.format(Words.decimal(PowerFormat.text(w)))) }
         if let cheapest, cheapest.contains(i) { parts.append(WatchWord.cheapestMark.text) }
         if q.minor == nil { parts.append(WatchWord.noPriceYet.text.lowercased()) }
         return parts.joined(separator: " · ")
@@ -661,6 +769,8 @@ enum DialWord: String, CaseIterable {
     case next = "NEXT"
     case plan = "PLAN"
     case sun = "SUN"
+    case heat = "HEAT"
+    case from = "FROM %@"
     case hoursOn = "+%@ H"
     case noPrice = "NO PRICE YET"
     case planned = "PLANNED %@"
