@@ -2,8 +2,8 @@ import FTWKit
 import SwiftUI
 
 /// The way to About FTW, the privacy policy and removing this phone,
-/// at the foot of Now and of pairing. The client license remains reachable
-/// inside the app; App Review also asks for easy access
+/// at the foot of Now and of pairing. The license asks that its text and the
+/// source offer be reachable from inside the app; App Review asks the same
 /// of the privacy policy (5.1.1(i)) and of removing what the app set up.
 struct AboutLink: View {
     let app: AppModel

@@ -142,6 +142,8 @@ evidence a pull request stands on. No Apple build, test or release runs
 on GitHub's machines (Fredrik, 10 November 2026). The one workflow,
 `.github/workflows/apple.yml`, runs `swift test` and the simulator build on
 Sourceful's office Mac mini (org runner `mac-mini-m4`) for each push to main
-and each pull request (Fredrik, 11 November 2026: every build on the Mac
-mini). A release is `appleApp/scripts/release.sh` on this Mac
+and each pull request while the repository is private (Fredrik, 11 November
+2026: every build on the Mac mini). A public repository takes pull requests
+from forks, whose code must never run on that machine, so the job stands
+down then; the local build and test are the evidence. A release is `appleApp/scripts/release.sh` on this Mac
 ([RELEASING.md](RELEASING.md)).
