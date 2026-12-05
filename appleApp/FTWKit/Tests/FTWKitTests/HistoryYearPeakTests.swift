@@ -24,7 +24,7 @@ import FTWShared
         #expect(y.isYear)
         #expect(y.months.count == 11)
         AppWords.$language.withValue(.en) {
-            #expect(y.title(nowMs: now, calendar: Self.calendar) == "2026 · SO FAR")
+            #expect(y.title(nowMs: now, calendar: Self.calendar) == "2026")
             #expect(y.axis(calendar: Self.calendar).map(\.text).joined() == "JFMAMJJASOND")
         }
         let last = try #require(HistoryPeriod.year(2025, nowMs: now, calendar: Self.calendar))
@@ -264,23 +264,25 @@ extension HistoryYearTests {
         }
         #expect(row.fee == nil)
         #expect(row.basisKW == nil)
-        #expect(row.bars.map(\.kind) == [.measured, .measured, .measured, .measured, .measured, .measured, .soFar])
+        // Saturday 21 Nov: Sunday has not begun.
+        #expect(row.bars.map(\.kind) == [.measured, .measured, .measured, .measured, .measured, .soFar, .ahead])
         #expect(row.line == "Highest 5.0\u{00A0}kW · Fri 20 Nov 17–18")
     }
 
     /// A week across two months reads each day from its own month, and
     /// waits for a month not here yet.
     @Test func aWeekAcrossTwoMonthsReadsBoth() {
-        let now = Self.at(2026, 11, 3, 9)
+        // Sunday 1 Nov closes the week that began on 26 Oct.
+        let now = Self.at(2026, 11, 1, 9)
         let period = HistoryPeriod.week(nowMs: now, calendar: Self.calendar)
         #expect(period.months == [MonthKey(year: 2026, month: 10), MonthKey(year: 2026, month: 11)])
-        let nov = MonthPeaks(month: "2026-11", days: (1...3).map { Self.day($0, 4) })
+        let nov = MonthPeaks(month: "2026-11", days: [Self.day(1, 4)])
         let waiting = PeakRows.make(span: .week, period: period, nowMs: now, calendar: Self.calendar) { $0.description == "2026-11" ? nov : nil }
         #expect(!waiting.known)
-        let oct = MonthPeaks(month: "2026-10", days: (28...31).map { Self.day($0, 6, month: 10) })
+        let oct = MonthPeaks(month: "2026-10", days: (26...31).map { Self.day($0, 6, month: 10) })
         let both = PeakRows.make(span: .week, period: period, nowMs: now, calendar: Self.calendar) { ["2026-11": nov, "2026-10": oct][$0.description] }
         #expect(both.known)
-        #expect(both.bars.prefix(4).allSatisfy { $0.kw == 6 })
+        #expect(both.bars.prefix(6).allSatisfy { $0.kw == 6 })
     }
 
     /// Today has no bars: the day's highest hour in words, and the month's fee.

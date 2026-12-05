@@ -73,10 +73,14 @@ struct ScrubOverlay: View {
     /// without it reads on the move, as every chart always has.
     var onPan: ((Double, Double, Bool) -> Void)?
     var onPanEnded: (() -> Void)?
+    /// On a page that scrolls, the page's one drag: the chart's own
+    /// gesture would hold the page still.
+    var page: ScrubPage?
 
     @GestureState private var touching = false
     @State private var size: CGSize = .zero
     @State private var gate = FingerGate()
+    @State private var pageFinger = PageFinger()
     #if DEBUG
     /// The newest track, for the debug driver: its task keeps the view
     /// value it started with, often from before the data came.
@@ -107,28 +111,8 @@ struct ScrubOverlay: View {
         .animation(.easeOut(duration: down ? 0.08 : 0.15), value: down)
         .leavesTheEdge()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-        .gesture(
-            // Every touch at once: one finger scrubs, two hold a span, once
-            // the gate says it is no tap.
-            SpatialEventGesture()
-                .updating($touching) { _, state, _ in state = true }
-                .onChanged { events in
-                    gate.changed(events, pans: onPan != nil, scrub: { follow($0) }, pan: { anchor, to, began in
-                        let plot = frame.plot(in: size)
-                        guard plot.width > 0 else { return }
-                        onPan?(Double((anchor - plot.minX) / plot.width), Double((to - plot.minX) / plot.width), began)
-                    })
-                }
-                .onEnded { _ in
-                    let at = gate.downAt
-                    if gate.ended() {
-                        onTap?()
-                        if let at, let i = slot(at.x) { onTapSlot?(i) }
-                    }
-                    model.lift()
-                    onPanEnded?()
-                }
-        )
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pageFinger.frame = $0 }
+        .gesture(fingers, isEnabled: page == nil)
         // A gesture the system takes away ends without onEnded.
         .onChange(of: touching) { _, now in
             if !now {
@@ -137,12 +121,79 @@ struct ScrubOverlay: View {
                 onPanEnded?()
             }
         }
+        .onAppear {
+            page?.take(pageFinger, { pageChanged($0) }, { pageEnded() })
+        }
+        .onDisappear {
+            page?.release(pageFinger)
+            pageEnded()
+        }
         .sensoryFeedback(.selection, trigger: model.ticks)
         .sensoryFeedback(.impact(weight: .light), trigger: model.bumps)
         #if DEBUG
         .onChange(of: track, initial: true) { _, now in newest = now }
         .task { await autoScrub() }
         #endif
+    }
+
+    /// Every touch at once: one finger scrubs, two hold a span, once the
+    /// gate says it is no tap.
+    private var fingers: some Gesture {
+        SpatialEventGesture()
+            .updating($touching) { _, state, _ in state = true }
+            .onChanged { events in
+                gate.changed(events, pans: onPan != nil, scrub: { follow($0) }, pan: pan)
+            }
+            .onEnded { _ in finish() }
+    }
+
+    private func pan(_ anchor: CGFloat, _ to: CGFloat, _ began: Bool) {
+        let plot = frame.plot(in: size)
+        guard plot.width > 0 else { return }
+        onPan?(Double((anchor - plot.minX) / plot.width), Double((to - plot.minX) / plot.width), began)
+    }
+
+    /// Every finger lifted: a tap, or the end of a scrub.
+    private func finish() {
+        let at = gate.downAt
+        if gate.ended() {
+            onTap?()
+            if let at, let i = slot(at.x) { onTapSlot?(i) }
+        }
+        model.lift()
+        onPanEnded?()
+        hold(false)
+    }
+
+    /// The page's drag. A touch is the chart's only when it came down on
+    /// the chart, clear of the back swipe's edge; one that moves up or
+    /// down first is the page's.
+    private func pageChanged(_ v: DragGesture.Value) {
+        if pageFinger.startAt != v.startLocation {
+            // A new touch: one the system took away never ended.
+            pageEnded()
+            pageFinger.startAt = v.startLocation
+            pageFinger.mine = v.startLocation.x >= EdgeRule.edge && pageFinger.frame.contains(v.startLocation)
+        }
+        guard pageFinger.mine else { return }
+        let at = CGPoint(x: v.location.x - pageFinger.frame.minX, y: v.location.y - pageFinger.frame.minY)
+        gate.changed(at: at, pans: onPan != nil, passes: true, scrub: { x in
+            hold(true)
+            if let x { follow(x) } else { model.lift() }
+        }, pan: pan)
+    }
+
+    private func pageEnded() {
+        pageFinger.startAt = nil
+        guard pageFinger.mine else { return }
+        pageFinger.mine = false
+        finish()
+    }
+
+    /// The page holds still while the finger reads.
+    private func hold(_ on: Bool) {
+        guard let holds = page?.holds, holds.wrappedValue != on else { return }
+        holds.wrappedValue = on
     }
 
     private func follow(_ events: SpatialEventCollection) {
@@ -280,6 +331,26 @@ struct ScrubOverlay: View {
     #endif
 }
 
+/// A page that scrolls holds the one drag beside its scroll and hands it
+/// to the charts on it, since a chart's own gesture would hold the page
+/// still. `holds` is true while a finger reads, so the page holds still.
+struct ScrubPage {
+    var holds: Binding<Bool>
+    /// Hands the page's drag to an owner, and stops.
+    var take: @MainActor (AnyObject, @escaping (DragGesture.Value) -> Void, @escaping () -> Void) -> Void
+    var release: @MainActor (AnyObject) -> Void
+}
+
+/// The page's drag as one chart sees it: where the chart is on the screen
+/// and whether the finger came down on it. A plain reference, so a scroll
+/// redraws nothing.
+@MainActor
+final class PageFinger {
+    var frame: CGRect = .zero
+    var startAt: CGPoint?
+    var mine = false
+}
+
 /// A touch on a chart, held until `TouchIntent` says it is a scrub or a
 /// tap. Nothing that draws reads it, so a touch costs no redraw while it
 /// waits. A finger that rests is a scrub after 150 ms, with no event to
@@ -288,8 +359,8 @@ struct ScrubOverlay: View {
 final class FingerGate {
     private var intent: TouchIntent?
     private var hold: Task<Void, Never>?
-    private var last: SpatialEventCollection?
-    private var scrub: ((SpatialEventCollection) -> Void)?
+    /// Scrubs to the newest fingers.
+    private var scrub: (() -> Void)?
 
     private static func ms() -> Double { ProcessInfo.processInfo.systemUptime * 1000 }
 
@@ -303,14 +374,37 @@ final class FingerGate {
         pan: @escaping (CGFloat, CGFloat, Bool) -> Void = { _, _, _ in }
     ) {
         let down = events.filter { $0.phase == .active }
+        moved(down.first?.location, fingers: down.count, pans: pans, passes: false, scrub: { scrub(events) }, pan: pan)
+    }
+
+    /// One finger a page hands in, in the chart's frame, where the page
+    /// holds the drag; nil once it lifted. `passes`: a move up or down
+    /// that comes first is the page's.
+    func changed(
+        at point: CGPoint?,
+        pans: Bool = false,
+        passes: Bool = false,
+        scrub: @escaping (CGFloat?) -> Void,
+        pan: @escaping (CGFloat, CGFloat, Bool) -> Void = { _, _, _ in }
+    ) {
+        moved(point, fingers: point == nil ? 0 : 1, pans: pans, passes: passes, scrub: { scrub(point?.x) }, pan: pan)
+    }
+
+    private func moved(
+        _ first: CGPoint?,
+        fingers: Int,
+        pans: Bool,
+        passes: Bool,
+        scrub: @escaping () -> Void,
+        pan: (CGFloat, CGFloat, Bool) -> Void
+    ) {
         self.scrub = scrub
-        last = events
-        guard let first = down.first else {
-            if intent?.state == .scrub { scrub(events) }
+        guard let first else {
+            if intent?.state == .scrub { scrub() }
             return
         }
         if intent == nil {
-            intent = TouchIntent(at: first.location, ms: Self.ms(), pans: pans)
+            intent = TouchIntent(at: first, ms: Self.ms(), pans: pans, passes: passes)
             hold = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(Int(TouchIntent.holdMs)))
                 guard !Task.isCancelled else { return }
@@ -319,22 +413,29 @@ final class FingerGate {
         }
         guard var touch = intent else { return }
         let was = touch.state
-        touch.moved(to: first.location, atMs: Self.ms(), fingers: down.count)
+        touch.moved(to: first, atMs: Self.ms(), fingers: fingers)
         intent = touch
+        if touch.state == .pass {
+            if was == .waiting {
+                ScrubModel.log.debug("pass to the page: moved \(Double(touch.travel), format: .fixed(precision: 1)) pt")
+                hold?.cancel()
+            }
+            return
+        }
         if touch.state == .pan {
             if was == .waiting {
                 ScrubModel.log.debug("pan starts: moved \(Double(touch.travel), format: .fixed(precision: 1)) pt")
                 hold?.cancel()
             }
-            pan(touch.start.x, first.location.x, was == .waiting)
+            pan(touch.start.x, first.x, was == .waiting)
             return
         }
         guard touch.state == .scrub else { return }
         if was == .waiting {
-            ScrubModel.log.debug("scrub starts: moved \(Double(touch.travel), format: .fixed(precision: 1)) pt, fingers \(down.count)")
+            ScrubModel.log.debug("scrub starts: moved \(Double(touch.travel), format: .fixed(precision: 1)) pt, fingers \(fingers)")
             hold?.cancel()
         }
-        scrub(events)
+        scrub()
     }
 
     /// Where the touch came down, while it is down.
@@ -345,9 +446,9 @@ final class FingerGate {
         guard var touch = intent, touch.state == .waiting else { return }
         touch.held(atMs: Self.ms())
         intent = touch
-        guard touch.state == .scrub, let last else { return }
+        guard touch.state == .scrub else { return }
         ScrubModel.log.debug("scrub starts: rested \(Int(TouchIntent.holdMs)) ms, moved \(Double(touch.travel), format: .fixed(precision: 1)) pt")
-        scrub?(last)
+        scrub?()
     }
 
     /// Every finger lifted. True when the touch never scrubbed: a tap.
@@ -370,7 +471,6 @@ final class FingerGate {
         hold?.cancel()
         hold = nil
         intent = nil
-        last = nil
         scrub = nil
     }
 }

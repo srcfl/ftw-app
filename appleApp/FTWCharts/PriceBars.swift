@@ -4,8 +4,7 @@ import SwiftUI
 /// The price chart's shapes on one plot, from its `PriceChart`. A price
 /// holds across its slot, so each slot is a bar: slot width less 1 px, top
 /// corners rounded to 1.25 pt, square on zero, equal neighbours merged into
-/// one pixel-snapped shape. The app's Canvas and the widget's still shapes
-/// both draw these, so the two never differ.
+/// one pixel-snapped shape. The widget's still shapes draw these.
 struct PricePaths {
     /// The bars by third of the window's range, the now slot apart.
     var cheap = Path()
@@ -115,133 +114,16 @@ struct PricePaths {
     }
 }
 
-/// The app's price chart, drawn in one Canvas: dashed grid lines at three to
-/// five round prices with their figures in the right gutter, a faint rule
-/// at each midnight, bars in ink by thirds, or in the colour of what the
-/// plan does then, stronger the dearer, as Now's strip draws them, the
-/// window's dearest and cheapest slot marked with their figures, the now
-/// slot in full ink with its rule, the average as a dotted rule with its figure in the gutter,
-/// the cheapest two hours bracketed and named, tomorrow's slots as hatched
-/// stubs, and the hours under it every three. A price can be read off it
-/// without a finger (xorath, 11 Nov 2026).
-struct PriceBarsDrawing: ChartDrawing {
-    let chart: PriceChart
-    let frame: ChartFrame
-    /// The axis labels' mono size and the bracket line's, scaled with the
-    /// text and held at accessibility1.
-    var axis: CGFloat = 10
-    var kicker: CGFloat = 10.5
-
-    /// The frame this chart draws in, for axis and kicker sizes; the right
-    /// gutter holds the widest of `labels` (the average's word and figure).
+/// What the price charts share: the frame, the plan's hues and how strong
+/// a level makes them, and mono labels that fit. The price view draws its
+/// curve (`PriceCurveDrawing`) and the widgets their still bars with these.
+enum PriceBarsDrawing {
+    /// The frame a price chart draws in, for axis and kicker sizes; the
+    /// right gutter holds the widest of `labels` (the average's word and
+    /// figure).
     static func frame(axis: CGFloat, kicker: CGFloat, tag: CGFloat, labels: [String]) -> ChartFrame {
         ChartFrame(top: tag * 1.35 + 6, bottom: 6 + 3 + kicker * 1.35 + 3 + axis * 1.35, trailing: ChartGutter.trailing(labels, size: axis),
                    leading: 8)
-    }
-
-    func draw(in g: inout GraphicsContext, size: CGSize) {
-        let plot = frame.plot(in: size)
-        let scale = max(g.environment.displayScale, 1)
-        let px = 1 / scale
-        let p = PricePaths(chart, plot: plot, scale: scale)
-        let map = YMap(domain: chart.domain, height: plot.height)
-
-        // The y axis: a dashed line at each round price, its figure in the
-        // gutter, unless the average's own figure sits there.
-        var grid = Path()
-        for line in chart.lines {
-            let y = ((plot.minY + map.y(line.value)) * scale).rounded() / scale + px / 2
-            grid.move(to: CGPoint(x: plot.minX, y: y))
-            grid.addLine(to: CGPoint(x: plot.maxX, y: y))
-            if let avg = p.averageY, abs(avg - y) < axis * 2.4 { continue }
-            let figure = g.resolve(ChartText.label(line.label, size: axis, color: Theme.ink3))
-            g.draw(figure, at: CGPoint(x: plot.maxX + 4, y: y), anchor: .leading)
-        }
-        g.stroke(grid, with: .color(Theme.ink.opacity(0.16)), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round, dash: [3, 3]))
-        // Where one day gives way to the next.
-        var days = Path()
-        for ms in chart.midnights {
-            let x = ((plot.minX + chart.grid.x(atMs: ms, width: plot.width)) * scale).rounded() / scale + px / 2
-            days.move(to: CGPoint(x: x, y: plot.minY))
-            days.addLine(to: CGPoint(x: x, y: plot.maxY))
-        }
-        g.stroke(days, with: .color(Theme.ink.opacity(0.22)), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round, dash: [1, 2]))
-
-        g.fill(p.cheap, with: .color(Theme.ink.opacity(0.32)))
-        g.fill(p.middle, with: .color(Theme.ink.opacity(0.5)))
-        g.fill(p.dear, with: .color(Theme.ink.opacity(0.8)))
-        for (key, path) in p.planned {
-            g.fill(path, with: .color(Self.hue(key.kind).opacity(Self.strength(key.third))))
-        }
-        g.fill(p.now, with: .color(Theme.ink))
-        // The window's dearest and cheapest price, each by its bar, clear
-        // of the bars beside it: over the tallest bar under the figure,
-        // with a tick down to its own bar where they part (a bar below
-        // zero has its figure under it). Inside the plot's width.
-        var ticks = Path()
-        for i in [chart.high, chart.low].compactMap({ $0 }) {
-            guard let value = chart.shown[i] else { continue }
-            let text = g.resolve(ChartText.label(chart.figure[i], size: axis, color: Theme.ink2))
-            let w = text.measure(in: size).width
-            func x(_ ms: Double) -> CGFloat { plot.minX + chart.grid.x(atMs: ms, width: plot.width) }
-            let mid = (x(chart.grid.startMs(i)) + x(chart.grid.endMs(i))) / 2
-            let cx = min(max(mid, plot.minX + w / 2), plot.maxX - w / 2)
-            let top = plot.minY + map.y(value)
-            guard value >= 0 else {
-                g.draw(text, at: CGPoint(x: cx, y: top + 3), anchor: .top)
-                continue
-            }
-            // The tallest bar the figure would sit over.
-            var clear = top
-            for j in chart.shown.indices where x(chart.grid.endMs(j)) > cx - w / 2 - 2 && x(chart.grid.startMs(j)) < cx + w / 2 + 2 {
-                if let v = chart.shown[j], v > 0 { clear = min(clear, plot.minY + map.y(v)) }
-            }
-            let y = clear - 4
-            if top - y > 7 {
-                let tx = ((mid * scale).rounded() / scale) + px / 2
-                ticks.move(to: CGPoint(x: tx, y: y + 2))
-                ticks.addLine(to: CGPoint(x: tx, y: top - 2))
-            }
-            g.draw(text, at: CGPoint(x: cx, y: y), anchor: .bottom)
-        }
-        g.stroke(ticks, with: .color(Theme.ink3), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round))
-        g.stroke(p.zero, with: .color(Theme.ink.opacity(0.35)), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round))
-
-        if !p.pending.isEmpty {
-            var hatch = g
-            hatch.clip(to: p.pending)
-            hatch.stroke(p.pendingHatch, with: .color(Theme.ink3), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round))
-            if !chart.pendingText.isEmpty {
-                // From the first stub on, never over a bar to its left.
-                let span = p.pending.boundingRect
-                let text = Self.fitted(chart.pendingText, size: axis, width: size.width - span.minX - 2, in: g)
-                g.draw(text, at: CGPoint(x: span.minX + 2, y: span.minY - 4), anchor: .bottomLeading)
-            }
-        }
-
-        if let y = p.averageY {
-            g.stroke(p.average, with: .color(Theme.ink2), style: StrokeStyle(lineWidth: px * 2, lineCap: .butt, lineJoin: .round, dash: [1, 3]))
-            let word = g.resolve(ChartText.label(PriceChart.averageWord, size: axis))
-            let figure = g.resolve(ChartText.label(chart.meanText, size: axis, color: Theme.ink2))
-            let x = plot.maxX + 4
-            g.draw(word, at: CGPoint(x: x, y: y - 1), anchor: .bottomLeading)
-            g.draw(figure, at: CGPoint(x: x, y: y + 1), anchor: .topLeading)
-        }
-
-        // The time axis as every chart draws it: NOW under its rule, then
-        // each hour label that has room.
-        if p.nowX != nil {
-            g.stroke(p.nowRule, with: .color(Theme.ink), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round))
-        }
-        ChartAxes.time(in: &g, plot: plot, size: size, grid: chart.grid, ticks: chart.hours.map { ($0.ms, $0.label) }, nowMs: p.nowX == nil ? nil : chart.nowMs, nowWord: PriceChart.nowWord, axis: axis)
-
-        if let span = p.bracketSpan {
-            g.stroke(p.bracket, with: .color(Theme.ink.opacity(0.7)), style: StrokeStyle(lineWidth: 1, lineCap: .round, lineJoin: .round))
-            let text = Self.fitted(chart.cheapestText, size: kicker, width: size.width - plot.minX, color: Theme.ink2, in: g)
-            let w = text.measure(in: size).width
-            let x = min(max(span.lowerBound, plot.minX), max(plot.minX, size.width - w))
-            g.draw(text, at: CGPoint(x: x, y: plot.maxY + 6 + 3), anchor: .topLeading)
-        }
     }
 
     /// The colour of what the plan does, as Now's strip has it.

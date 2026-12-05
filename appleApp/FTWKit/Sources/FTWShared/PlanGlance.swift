@@ -89,6 +89,54 @@ public struct PlanEntry: CacheValue {
     /// Where the box's own solar forecast expects the panels to make power,
     /// for the plan dial's sky. Nil when the app has not read the forecast.
     public var daylight: Daylight?
+    /// Each heat zone's plan (srcfl/ftw#2184). Nil from a box without heat
+    /// zones, and in a record from before it was kept.
+    public var heat: [Heat]?
+
+    /// One heat zone's plan: the electricity the box expects it to draw,
+    /// slot by slot. The plan sets no power; a slot's mean power is its
+    /// energy over its length.
+    public struct Heat: Codable, Sendable, Equatable {
+        public var id: String
+        /// The box writes the plan to the zone. False is shadow: the device
+        /// runs itself, and no view draws it as something FTW does.
+        public var write: Bool
+        public var startMs: Double
+        public var slotMs: Double
+        /// Watt-hours per slot. Empty when the box could not plan the zone.
+        public var elecWh: [Double]
+
+        public init(id: String, write: Bool, startMs: Double, slotMs: Double, elecWh: [Double]) {
+            self.id = id
+            self.write = write
+            self.startMs = startMs
+            self.slotMs = slotMs
+            self.elecWh = elecWh
+        }
+
+        /// The box planned the zone this time.
+        public var planned: Bool { slotMs > 0 && !elecWh.isEmpty }
+
+        /// The mean watts the plan expects from `fromMs` to `toMs`, over
+        /// the part its slots cover. Nil where they cover none of it.
+        public func meanW(fromMs: Double, toMs: Double) -> Double? {
+            guard planned, toMs > fromMs else { return nil }
+            let first = max(0, Int(((fromMs - startMs) / slotMs).rounded(.down)))
+            var wh = 0.0, covered = 0.0
+            var k = first
+            while k < elecWh.count {
+                let a = startMs + Double(k) * slotMs, b = a + slotMs
+                if a >= toMs { break }
+                let overlap = min(b, toMs) - max(a, fromMs)
+                if overlap > 0 {
+                    wh += elecWh[k] * overlap / slotMs
+                    covered += overlap
+                }
+                k += 1
+            }
+            return covered > 0 ? wh / covered * 3_600_000 : nil
+        }
+    }
 
     /// A stretch of time.
     public struct Span: Codable, Sendable, Equatable {
@@ -149,7 +197,7 @@ public struct PlanEntry: CacheValue {
         }
     }
 
-    public init(battery: [Slot]?, charges: [Charge], prices: [PriceSlot], currency: String, boxStale: Bool, timeZone: String? = nil, daylight: Daylight? = nil) {
+    public init(battery: [Slot]?, charges: [Charge], prices: [PriceSlot], currency: String, boxStale: Bool, timeZone: String? = nil, daylight: Daylight? = nil, heat: [Heat]? = nil) {
         self.battery = battery
         self.charges = charges
         self.prices = prices
@@ -157,6 +205,7 @@ public struct PlanEntry: CacheValue {
         self.boxStale = boxStale
         self.timeZone = timeZone
         self.daylight = daylight
+        self.heat = heat
     }
 }
 

@@ -34,6 +34,11 @@ public struct PriceChart: Equatable, Sendable {
     public struct Tick: Equatable, Sendable {
         public var ms: Double
         public var label: String
+
+        public init(ms: Double, label: String) {
+            self.ms = ms
+            self.label = label
+        }
     }
 
     /// A grid line across the plot, in the unit drawn, with its figure.
@@ -111,6 +116,12 @@ public struct PriceChart: Equatable, Sendable {
     /// window's edges, both ends, and each whole hour when the slots are
     /// shorter than an hour.
     public var landmarks: Set<Int>
+    /// Per point of a longer period, whether the box holds only part of
+    /// it (`series`). Empty for a day's slots.
+    public var partial: [Bool] = []
+    /// Per point of a longer period, its name: "FRI 4 DEC". Empty for a
+    /// day's slots, which read their clock.
+    public var pointNames: [String] = []
 
     /// Whether any slot has a price.
     public var isEmpty: Bool { !minor.contains { $0 != nil } }
@@ -122,9 +133,15 @@ public struct PriceChart: Equatable, Sendable {
         return (sums[hi + 1] - sums[lo]) / Double(counts[hi + 1] - counts[lo])
     }
 
-    /// "02:00–04:00", for two fingers.
+    /// "02:00–04:00", for two fingers; "4 DEC – 9 DEC" over a longer
+    /// period's points.
     public func when(_ r: ClosedRange<Int>) -> String {
-        edges[max(0, r.lowerBound)] + "–" + edges[min(edges.count - 1, r.upperBound + 1)]
+        if !pointNames.isEmpty {
+            let a = pointNames[max(0, min(pointNames.count - 1, r.lowerBound))]
+            let b = pointNames[max(0, min(pointNames.count - 1, r.upperBound))]
+            return a == b ? a : a + " – " + b
+        }
+        return edges[max(0, r.lowerBound)] + "–" + edges[min(edges.count - 1, r.upperBound + 1)]
     }
 
     /// "51,9", never with a minus sign.
@@ -222,15 +239,15 @@ public struct PriceChart: Equatable, Sendable {
             }
         }
 
-        // Whole local hours a few apart, clear of now's label and at least
-        // an hour from the right edge. A window with no now in it has no
-        // label to keep clear of.
+        // Whole local hours a few apart, clear of now's label on either
+        // side and at least an hour from the right edge. A window with no
+        // now in it has no label to keep clear of.
         var hours: [Tick] = []
         let hour = 3_600_000.0
         var t = clock.alignDown(fromMs, stepMs: hour) + hour
         while t <= toMs - hour {
             let minute = clock.minuteOfDay(t)
-            if minute % 60 == 0, (minute / 60) % max(1, everyHours) == 0, nowIndex == nil || t - nowMs >= 1.5 * hour {
+            if minute % 60 == 0, (minute / 60) % max(1, everyHours) == 0, nowIndex == nil || abs(t - nowMs) >= 1.5 * hour {
                 hours.append(Tick(ms: t, label: String(clock.label(t).prefix(2))))
             }
             t += hour
@@ -403,6 +420,16 @@ enum PriceWord: String, CaseIterable {
     case totalWithoutVAT = "TOTAL EXCL. VAT"
     case spotWithVAT = "SPOT INCL. VAT"
     case spotWithoutVAT = "SPOT EXCL. VAT"
+    /// The price view's rings and longer periods (HannesB's design,
+    /// Fredrik 5 Dec 2026).
+    case lowest = "LOWEST"
+    case highest = "HIGHEST"
+    case noChange = "±0 %"
+    case was = "was %@"
+    case noPrices = "No prices"
+    case partly = "Prices for part of it"
+    case curveDays = "CURVE SHOWS DAILY MEANS"
+    case curveMonths = "CURVE SHOWS MONTHLY MEANS"
 
     var text: String { Words.bundle.localizedString(forKey: rawValue, value: rawValue, table: "Price") }
 
@@ -423,4 +450,9 @@ extension PriceChart {
     public static var nowWord: String { PriceWord.now.text }
     /// A negative price, in words.
     public static var paidWord: String { PriceWord.paid.text }
+    /// "TOMORROW", over the hatched stub while tomorrow's prices are on
+    /// their way.
+    public static var tomorrowWord: String { PriceWord.tomorrow.text }
+    /// Under a longer stretch's curve: what each point is.
+    public static func curveWord(months: Bool) -> String { (months ? PriceWord.curveMonths : PriceWord.curveDays).text }
 }

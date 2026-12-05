@@ -451,16 +451,21 @@ internal enum class PriceWord(val raw: String) {
     STORES("CHARGES %@ AT %@"),
     GIVES("DISCHARGES %@ AT %@"),
 
-    /** History's price row: the day's mean, its cheapest slot and when. */
-    DAY_AVERAGE("Average %@ · lowest %@ at %@"),
-    NO_PRICE_THAT_DAY("No prices for this day"),
-    SOME_MISSING("%@ with no price"),
-
     /** Which price a chart shows, as this phone chose it. */
     TOTAL_WITH_VAT("TOTAL INCL. VAT"),
     TOTAL_WITHOUT_VAT("TOTAL EXCL. VAT"),
     SPOT_WITH_VAT("SPOT INCL. VAT"),
     SPOT_WITHOUT_VAT("SPOT EXCL. VAT"),
+
+    /** The price view's rings and history (HannesB's design); the iPhone draws them, Android does not yet. */
+    LOWEST("LOWEST"),
+    HIGHEST("HIGHEST"),
+    NO_CHANGE("±0 %"),
+    WAS("was %@"),
+    NO_PRICES("No prices"),
+    PART("Prices for part of it"),
+    DAILY_MEANS("CURVE SHOWS DAILY MEANS"),
+    MONTHLY_MEANS("CURVE SHOWS MONTHLY MEANS"),
     ;
 
     public val text: String get() = Words.text(raw, sv)
@@ -479,14 +484,20 @@ internal enum class PriceWord(val raw: String) {
             "Below zero: you are paid to use power" to "Under noll: du får betalt för att använda el",
             "CHARGES %@ AT %@" to "LADDAR %@ VID %@",
             "DISCHARGES %@ AT %@" to "LADDAR UR %@ VID %@",
-            "Average %@ · lowest %@ at %@" to "Snitt %@ · lägst %@ kl %@",
-            "No prices for this day" to "Inga priser för det dygnet",
-            "%@ with no price" to "%@ utan pris",
             // Which price a chart shows, as this phone chose it.
             "TOTAL INCL. VAT" to "TOTALPRIS INKL. MOMS",
             "TOTAL EXCL. VAT" to "TOTALPRIS EXKL. MOMS",
             "SPOT INCL. VAT" to "ELPRIS INKL. MOMS",
             "SPOT EXCL. VAT" to "ELPRIS EXKL. MOMS",
+            // The price view's rings and history.
+            "LOWEST" to "LÄGSTA",
+            "HIGHEST" to "HÖGSTA",
+            "±0 %" to "±0 %",
+            "was %@" to "var %@",
+            "No prices" to "Inga priser",
+            "Prices for part of it" to "Priser för en del av den",
+            "CURVE SHOWS DAILY MEANS" to "KURVAN VISAR DYGNSSNITT",
+            "CURVE SHOWS MONTHLY MEANS" to "KURVAN VISAR MÅNADSSNITT",
         )
     }
 }

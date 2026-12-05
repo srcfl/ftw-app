@@ -121,6 +121,13 @@ public class SimulatedBox(
     public var pricedShare: Double = 1.0
 
     /**
+     * The share of each day the box knew the home's use, as
+     * `history_coverage_pct`. Core compares only that time
+     * (srcfl/ftw#2144), so the priced share never passes it.
+     */
+    public var homeKnownShare: Double = 1.0
+
+    /**
      * The hour tomorrow's prices publish, local. 24 holds them back all
      * day, as on a day the market is late.
      */
@@ -1445,6 +1452,9 @@ public class SimulatedBox(
             // it buys, and a day with a fifth of it unpriced.
             if (options.sunny) box.house.sunny = true
             if (options.partial) box.pricedShare = 0.8
+            // For the savings: the box knew the home's use for this share
+            // of each day.
+            options.homeUnknown?.let { box.homeKnownShare = it }
             // For the plan's pictures: tomorrow's prices held back, and
             // another planning style to start on.
             if (options.unpublished) box.publishHour = 24.0
@@ -1541,6 +1551,8 @@ public data class DemoOptions(
     val sunny: Boolean = false,
     /** `-FTWDemoPartial`: a fifth of today unpriced. */
     val partial: Boolean = false,
+    /** `-FTWDemoHomeUnknown`: the share of each day the box knew the home's use. */
+    val homeUnknown: Double? = null,
     /** `-FTWDemoUnpublished`: tomorrow's prices held back. */
     val unpublished: Boolean = false,
     /** `-FTWDemoSafetyK`: the planning style to start on. */

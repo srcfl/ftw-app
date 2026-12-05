@@ -10,7 +10,6 @@ import energy.ftw.kit.store.MemoryStore
 import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.support.ManualScheduler
 import energy.ftw.shared.Words.Language
-import energy.ftw.shared.charts.ZoneClock
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -20,7 +19,6 @@ import kotlin.io.path.createTempDirectory
 import kotlin.math.min
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -75,9 +73,8 @@ class PriceHistoryTests {
         assertEquals(midnight, window.value.fromMs)
         assertNull(prices.past)
         assertTrue(prices.slots(fromMs = midnight - 86_400_000, toMs = midnight).isEmpty())
-        val clock = ZoneClock.of(zone)
-        assertFalse(prices.day(fromMs = midnight - 86_400_000, toMs = midnight, clock = clock).known)
-        assertTrue(prices.day(fromMs = midnight, toMs = midnight + 86_400_000, clock = clock).known)
+        // Today is in the window ahead, so the price view has it at once.
+        assertEquals(96, prices.slots(fromMs = midnight, toMs = midnight + 86_400_000).size)
         // Left out (A9): the widgets' record starts at today's midnight.
     }
 
@@ -109,13 +106,10 @@ class PriceHistoryTests {
             assertEquals(slots[i].startMs, slots[i - 1].startMs + slots[i - 1].durationMs)
         }
 
-        // The row reads each day behind on its own.
+        // Each day behind is whole on its own.
         for (back in 1..2) {
-            val day = prices.day(fromMs = midnight - back * 86_400_000.0, toMs = midnight - (back - 1) * 86_400_000.0, clock = ZoneClock.of(zone))
-            assertTrue(day.known, "day $back back")
-            assertEquals(1.0, day.covered)
-            assertEquals(96, day.bars.size)
-            assertNull(day.note)
+            val day = prices.slots(fromMs = midnight - back * 86_400_000.0, toMs = midnight - (back - 1) * 86_400_000.0)
+            assertEquals(96, day.size, "day $back back")
         }
     }
 
@@ -187,8 +181,8 @@ class PriceHistoryTests {
     }
 
     /**
-     * The days behind are kept on this phone, in their own file, so
-     * History's price row paints in frame one after a kill.
+     * The days behind are kept on this phone, in their own file, so the
+     * price view paints them in frame one after a kill.
      */
     @Test
     fun theDaysBehindArePaintedFromThePhoneOnTheNextLaunch() = runTest {
@@ -213,6 +207,6 @@ class PriceHistoryTests {
         val kept = assertNotNull(opened.past)
         assertEquals(StampOrigin.CACHE, kept.origin)
         assertEquals(midnight - PriceModel.PAST_MS, kept.value.fromMs)
-        assertTrue(opened.day(fromMs = midnight - 86_400_000, toMs = midnight, clock = ZoneClock.of(zone)).known)
+        assertEquals(96, opened.slots(fromMs = midnight - 86_400_000, toMs = midnight).size)
     }
 }

@@ -26,7 +26,8 @@ extension PlanEntry {
         if slots.isEmpty, let plan {
             slots = plan.slots.compactMap { s in s.priceMinor.map { PriceSlot(startMs: s.startMs, durationMs: s.durationMs, spotMinor: $0, totalMinor: $0) } }
         }
-        return PlanEntry(battery: battery, charges: charges, prices: slots, currency: prices?.currency ?? "SEK", boxStale: plan?.stale ?? false, timeZone: timeZone, daylight: daylight)
+        let heat = plan?.heat?.map { Heat(id: $0.id, write: $0.write, startMs: $0.startMs, slotMs: $0.slotMs, elecWh: $0.elecWh) }
+        return PlanEntry(battery: battery, charges: charges, prices: slots, currency: prices?.currency ?? "SEK", boxStale: plan?.stale ?? false, timeZone: timeZone, daylight: daylight, heat: heat)
     }
 
     /// Only what lies ahead, for the widget's record: from an hour back to a

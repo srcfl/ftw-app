@@ -223,7 +223,12 @@ public final class SimulatedHouse {
         let h = hourOfDay(ms)
         let base = 55 + 60 * max(0, sin(Double.pi * (h - 5) / 6)) + 80 * max(0, sin(Double.pi * (h - 15) / 6))
         let night = h < 5 ? -25.0 : 0
-        return (base + night + 6 * wobble(ms / 3_600_000, 7)).rounded()
+        // Days differ as the market's do: dearer in winter, a swing over a
+        // few weeks and each day's own luck, the same for all its hours.
+        let day = ((ms / 1000 + Double(timeZone.secondsFromGMT(for: Date(timeIntervalSince1970: ms / 1000)))) / 86_400).rounded(.down)
+        let winter = 0.5 - 0.5 * cos(2 * Double.pi * (day - 172) / 365.25)
+        let days = 30 * winter + 15 * sin(2 * Double.pi * day / 23) + 10 * wobble(day, 13)
+        return (base + night + days + 6 * wobble(ms / 3_600_000, 7)).rounded()
     }
 
     public var evWatts: Double { evW }

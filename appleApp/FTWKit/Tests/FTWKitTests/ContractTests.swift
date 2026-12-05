@@ -59,6 +59,22 @@ import FTWDemo
         #expect(Contract.cloudTransports == [Contract.transportQUIC, Contract.transportWebSocket])
     }
 
+    /// The price summary's names (srcfl/ftw#2183): the read, its scope, and
+    /// what it groups by with the most rows each answer carries.
+    @Test func priceSummaryNamesAreTheRegistrys() {
+        #expect(list("capabilities").contains(Contract.capPriceSummary))
+        let read = section("reads").first { $0.contains("msg: \(Contract.msgPriceSummaryGet),") }
+        #expect(read?.contains("scope: ftw.plan.read,") == true)
+        var per = [String: Int]()
+        for line in section("price_summary_per") {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            guard let colon = t.firstIndex(of: ":"), let r = t.range(of: "max_rows: ") else { continue }
+            per[String(t[..<colon])] = Int(t[r.upperBound...].prefix { $0.isNumber })
+        }
+        #expect(per == Contract.pricePerMaxRows)
+        #expect(Set(per.keys) == [Contract.pricePerDay, Contract.pricePerMonth])
+    }
+
     /// The car's names, before the app draws a car.
     @Test func carNamesAreTheRegistrys() {
         #expect(values("car_fields", "name") == Contract.carFields)

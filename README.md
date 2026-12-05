@@ -479,6 +479,7 @@ iPhone's launch arguments, for screenshots, recordings and benchmarks:
 | `timelineHours`, `timelineBackHours` | a node's timeline width in hours, and how many hours back it ends | today |
 | `historySpan`, `monthsBack`, `savingsPeriod` | History's `today`, `week` or `month`, months back, and the savings' `day`, `week` or `month` | today |
 | `demoGap`, `demoHistory` | the box holds a history tile back for 2 s; `empty`, `unavailable` or `waiting` | off |
+| `demoHomeUnknown` | the share of each day the simulated box knew the home's use, 0 to 1 (`-FTWDemoHomeUnknown 0.62`) | 1 |
 | `chartGallery` | debug build only: `on`, `slot`, `span` or `auto` opens the chart gallery | off |
 
 ```bash

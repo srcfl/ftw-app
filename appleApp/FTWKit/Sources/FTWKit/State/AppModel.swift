@@ -11,6 +11,8 @@ public final class HomeModels {
     /// this phone cannot sign for the home.
     public internal(set) var access: AccessModel?
     public let prices: PriceModel
+    /// The box's stored prices further back, for the price view's history.
+    public let priceHistory: PriceHistoryModel
     public let status: StatusWatch
     public let charging: ChargingWatch
     public let savings: SavingsModel
@@ -38,6 +40,7 @@ public final class HomeModels {
     init(site: SiteModel, cache: CacheReader?) {
         self.site = site
         prices = PriceModel(site: site, cache: cache)
+        priceHistory = PriceHistoryModel(site: site)
         status = StatusWatch(site: site)
         charging = ChargingWatch(site: site)
         savings = SavingsModel(site: site)

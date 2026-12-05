@@ -952,6 +952,7 @@ import FTWShared
             "appleApp/FTW/UI/HistoryTab.swift", "appleApp/FTW/UI/HomeTab.swift", "appleApp/FTWKit/Sources/FTWKit/Format/TimelineLabel.swift", "appleApp/FTWKit/Sources/FTWKit/State/HomeTab.swift",
             "appleApp/FTW/UI/Appearance.swift",
             "appleApp/FTWKit/Sources/FTWKit/State/PeriodEnergy.swift", "appleApp/FTWKit/Sources/FTWKit/Format/HistoryPeriod.swift",
+            "appleApp/FTWKit/Sources/FTWKit/Format/TodayMoney.swift", "appleApp/FTW/UI/PlanDialCard.swift",
         ]
         let pattern = #/(?:\bL|NodeWords\.(?:text|format)|AppWords\.(?:text|format))\("((?:[^"\\]|\\.)*)"/#
         var english = Set<String>()

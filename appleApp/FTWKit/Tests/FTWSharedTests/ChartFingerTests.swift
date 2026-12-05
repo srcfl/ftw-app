@@ -36,6 +36,24 @@ import Testing
         #expect(two.moved(to: CGPoint(x: 100, y: 80), atMs: 10, fingers: 2) == .scrub)
     }
 
+    @Test func onAPageThatScrollsUpOrDownFirstIsThePages() {
+        // A node's History scrolls: a swipe that starts on its chart moves
+        // the page and reads nothing.
+        var down = TouchIntent(at: CGPoint(x: 100, y: 80), ms: 0, passes: true)
+        #expect(down.moved(to: CGPoint(x: 102, y: 88), atMs: 40) == .pass)
+        #expect(down.held(atMs: 400) == .pass)
+        #expect(down.lifted() == .pass)
+        // Sideways first still reads, and so does a finger that rested.
+        var across = TouchIntent(at: CGPoint(x: 100, y: 80), ms: 0, passes: true)
+        #expect(across.moved(to: CGPoint(x: 108, y: 84), atMs: 40) == .scrub)
+        var rested = TouchIntent(at: CGPoint(x: 100, y: 80), ms: 0, passes: true)
+        #expect(rested.held(atMs: 150) == .scrub)
+        #expect(rested.moved(to: CGPoint(x: 100, y: 120), atMs: 300) == .scrub)
+        // A page that does not scroll reads up or down too.
+        var fixed = TouchIntent(at: CGPoint(x: 100, y: 80), ms: 0)
+        #expect(fixed.moved(to: CGPoint(x: 102, y: 88), atMs: 40) == .scrub)
+    }
+
     @Test func theTouchesNearTheLeadingEdgeAreTheBackSwipes() {
         // The node chart sits 4 pt in, the price 16, the style scale 16.
         #expect(EdgeRule.inset(minX: 4) == 16)

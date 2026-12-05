@@ -35,3 +35,7 @@ shoot() {
 shoot pair dark
 shoot now dark -FTWDemo YES -FTWTab now
 shoot now-light light -FTWDemo YES -FTWTab now
+shoot price-today dark -FTWDemo YES -FTWTab price -FTWPriceTab today
+shoot price-tomorrow dark -FTWDemo YES -FTWTab price -FTWPriceTab tomorrow
+shoot price-week dark -FTWDemo YES -FTWTab price -FTWPriceTab history -FTWPriceSpan week
+shoot price-year-light light -FTWDemo YES -FTWTab price -FTWPriceTab history -FTWPriceSpan year

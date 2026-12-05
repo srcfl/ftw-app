@@ -53,14 +53,18 @@ public struct Plan: Equatable, Sendable, Codable {
     /// Each charger's share of the plan. Nil from a box that sends none,
     /// which also pushes no plan when it replans.
     public var chargers: [PlanCharger]?
+    /// Each heat zone's plan (srcfl/ftw#2184). Nil from a box without heat
+    /// zones, or one from before it sent them.
+    public var heat: [PlanHeat]?
 
-    public init(rev: UInt64, uptimeMs: Double, slots: [PlanSlot], stale: Bool, ceilingW: Double?, chargers: [PlanCharger]? = nil) {
+    public init(rev: UInt64, uptimeMs: Double, slots: [PlanSlot], stale: Bool, ceilingW: Double?, chargers: [PlanCharger]? = nil, heat: [PlanHeat]? = nil) {
         self.rev = rev
         self.uptimeMs = uptimeMs
         self.slots = slots
         self.stale = stale
         self.ceilingW = ceilingW
         self.chargers = chargers
+        self.heat = heat
     }
 
     package init(_ c: CBOR) {
@@ -81,6 +85,7 @@ public struct Plan: Equatable, Sendable, Codable {
         stale = c["stale"]?.bool ?? false
         ceilingW = c["ceilingW"]?.double
         chargers = c["chargers"]?.array?.compactMap { PlanCharger($0) }
+        heat = c["heat"]?.array?.compactMap { PlanHeat($0) }
     }
 
     package var cbor: CBOR {
@@ -99,6 +104,7 @@ public struct Plan: Equatable, Sendable, Codable {
         ]
         pairs.append(("ceilingW", ceilingW.map { .ms($0) } ?? .null))
         if let chargers { pairs.append(("chargers", .array(chargers.map(\.cbor)))) }
+        if let heat { pairs.append(("heat", .array(heat.map(\.cbor)))) }
         return .map(pairs)
     }
 }
@@ -230,6 +236,66 @@ public struct PlanCharger: Equatable, Sendable, Codable {
         }
         if let costMinor { pairs.append(("costMinor", .ms(costMinor))) }
         if socEstimate { pairs.append(("socEstimate", .bool(true))) }
+        return .map(pairs)
+    }
+}
+
+/// One heat zone's share of the plan (srcfl/ftw#2184): the value the box
+/// holds on the zone's control each slot, and the electricity it expects
+/// the zone to draw. The plan sets no power; a slot's mean power is its
+/// energy over its length.
+public struct PlanHeat: Equatable, Sendable, Codable {
+    /// Keys the zone; the owner's name for it on a phone.
+    public var id: String
+    public var name: String?
+    /// The box holds the zone's control and writes the plan. False is
+    /// shadow: the box sends nothing and the device runs itself, so no
+    /// client draws it as something FTW does.
+    public var write: Bool
+    /// "setpoint" (°C) or "curve_offset" (steps on the device's own curve).
+    public var strategy: String?
+    /// Wall clock, the first slot.
+    public var startMs: Double
+    public var slotMs: Double
+    /// The value held on the control, per slot.
+    public var values: [Double]
+    /// The electricity the plan expects the zone to draw, per slot, in Wh.
+    public var elecWh: [Double]
+
+    public init(id: String, name: String? = nil, write: Bool, strategy: String? = nil, startMs: Double, slotMs: Double, values: [Double], elecWh: [Double]) {
+        self.id = id
+        self.name = name
+        self.write = write
+        self.strategy = strategy
+        self.startMs = startMs
+        self.slotMs = slotMs
+        self.values = values
+        self.elecWh = elecWh
+    }
+
+    /// Empty slots mean the box could not plan the zone this time: not a
+    /// plan to do nothing.
+    public var planned: Bool { !elecWh.isEmpty && slotMs > 0 }
+
+    package init?(_ c: CBOR) {
+        guard let id = c["id"]?.string else { return nil }
+        self.id = id
+        name = c["name"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+        write = c["write"]?.bool ?? false
+        strategy = c["strategy"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+        startMs = c["startMs"]?.double ?? 0
+        slotMs = max(0, c["slotMs"]?.double ?? 0)
+        values = (c["values"]?.array ?? []).compactMap(\.double)
+        elecWh = (c["elecWh"]?.array ?? []).compactMap { $0.double.map { max(0, $0) } }
+    }
+
+    package var cbor: CBOR {
+        var pairs: [(String, CBOR)] = [
+            ("id", .text(id)), ("write", .bool(write)), ("startMs", .ms(startMs)), ("slotMs", .ms(slotMs)),
+            ("values", .array(values.map { .double($0) })), ("elecWh", .array(elecWh.map { .ms($0) })),
+        ]
+        if let name { pairs.append(("name", .text(name))) }
+        if let strategy { pairs.append(("strategy", .text(strategy))) }
         return .map(pairs)
     }
 }

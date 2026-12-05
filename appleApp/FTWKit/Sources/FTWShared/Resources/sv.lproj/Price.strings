@@ -14,3 +14,13 @@
 "TOTAL EXCL. VAT" = "TOTALPRIS EXKL. MOMS";
 "SPOT INCL. VAT" = "ELPRIS INKL. MOMS";
 "SPOT EXCL. VAT" = "ELPRIS EXKL. MOMS";
+
+/* The price view's rings and longer periods. */
+"LOWEST" = "LÄGSTA";
+"HIGHEST" = "HÖGSTA";
+"±0 %" = "±0 %";
+"was %@" = "var %@";
+"No prices" = "Inga priser";
+"Prices for part of it" = "Priser för en del av den";
+"CURVE SHOWS DAILY MEANS" = "KURVAN VISAR DYGNSSNITT";
+"CURVE SHOWS MONTHLY MEANS" = "KURVAN VISAR MÅNADSSNITT";
