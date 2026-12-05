@@ -8,3 +8,13 @@
 "Below zero: you are paid to use power" = "Below zero: you are paid to use power";
 "CHARGES %@ AT %@" = "CHARGES %@ AT %@";
 "DISCHARGES %@ AT %@" = "DISCHARGES %@ AT %@";
+
+/* The price view's rings and longer periods. */
+"LOWEST" = "LOWEST";
+"HIGHEST" = "HIGHEST";
+"±0 %" = "±0 %";
+"was %@" = "was %@";
+"No prices" = "No prices";
+"Prices for part of it" = "Prices for part of it";
+"CURVE SHOWS DAILY MEANS" = "CURVE SHOWS DAILY MEANS";
+"CURVE SHOWS MONTHLY MEANS" = "CURVE SHOWS MONTHLY MEANS";
