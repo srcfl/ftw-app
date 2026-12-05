@@ -72,7 +72,9 @@ for the other unless it says otherwise.
 ## Shared product direction
 
 [FTW's vision](https://github.com/srcfl/ftw/blob/master/VISION.md) governs the native client.
-Fredrik owns the direction and Sourceful develops it. This is Sourceful’s private client development. Keep shared contracts public in Core. Work is agentic first: state the problem,
+Fredrik owns the direction and Sourceful develops it. External PRs are
+welcome, preferably based on issues. Keep shared contracts public in Core.
+Work is agentic first: state the problem,
 scope and reproducible results. Code and short Markdown proposals follow
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -912,7 +914,11 @@ round-trip against itself.
 
 ## Source and licenses
 
-Sourceful-owned client code uses LICENSE. Keep protocol contracts public
-in Core and copy its Apache-2.0 snapshots here. Retain third-party notices
-and the frozen source archive for earlier open releases. Do not publish
-source archives or sourcemaps for future proprietary builds.
+The apps are AGPL-3.0-only with the two permissions in LICENSE (Fredrik,
+5 December 2026, back from the client license of 10 November). Keep
+protocol contracts public in Core and copy its Apache-2.0 snapshots here.
+Retain third-party notices. Outside contributors sign CLA.md once, so
+Sourceful can also offer the apps on other terms; the `CLA` status says
+whether a pull request's author has signed. About FTW links the exact
+source of each build: a release passes its commit as FTW_SOURCE_REVISION.
+Never ship a build whose commit is not pushed.

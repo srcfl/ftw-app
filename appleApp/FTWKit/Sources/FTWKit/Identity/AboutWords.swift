@@ -33,18 +33,23 @@ public enum AboutWords {
     static let sv: [String: String] = [
         // Source & licenses
         "About FTW": "Om FTW",
-        "Earlier open-source versions": "Tidigare öppna versioner",
-        "Client license": "Klientlicens",
-        "Official builds may be used under the Sourceful FTW Client License. Earlier open versions keep their original licenses and source history.":
-            "Officiella byggen får användas enligt Sourcefuls klientlicens. Tidigare öppna versioner behåller sina licenser och sin källhistorik.",
-        "Built from uncommitted changes on top of %@.": "Byggd från ändringar som inte är incheckade, ovanpå %@.",
-        "Built without a known commit.": "Byggd utan känd commit.",
         "Done": "Klar",
         "This version": "Den här versionen",
         "Version": "Version",
         "Build": "Bygge",
         "Commit": "Commit",
         "Local build": "Lokalt bygge",
+        "Source code": "Källkod",
+        "Source code of this version": "Källkoden till den här versionen",
+        "Source code on GitHub": "Källkoden på GitHub",
+        "License at this commit": "Licensen i den här commiten",
+        "License on GitHub": "Licensen på GitHub",
+        "FTW is free software. You may run, study, change and share it under the GNU AGPL v3 with the two additional permissions in LICENSE. The link gives the complete source of this exact version, at no charge.":
+            "FTW är fri programvara. Du får köra, studera, ändra och dela den enligt GNU AGPL v3 med de två extra tillstånden i LICENSE. Länken ger hela källkoden till exakt den här versionen, utan kostnad.",
+        "Built from uncommitted changes on top of %@. The links go to the repository, which does not hold these changes.":
+            "Byggd från ändringar som inte är incheckade, ovanpå %@. Länkarna går till repot, som inte har de här ändringarna.",
+        "Built without a known commit. The links go to the repository, which may not hold this exact code.":
+            "Byggd utan känd commit. Länkarna går till repot, som kanske inte har exakt den här koden.",
         "Licenses": "Licenser",
         "License": "Licens",
         "Notices": "Notiser",
