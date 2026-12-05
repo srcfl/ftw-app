@@ -344,7 +344,7 @@ public final class PeriodEnergyModel {
     public func focus(nowMs: Double) -> HistoryFocus {
         switch span {
         case .today: return .day(day(nowMs: nowMs).key)
-        case .week: return .week(HistoryPeriod.day(nowMs: nowMs, back: 7 * weekBack, calendar: calendar).key)
+        case .week: return .week(of: HistoryPeriod.day(nowMs: nowMs, back: 7 * weekBack, calendar: calendar), nowMs: nowMs, calendar: calendar)
         case .month: return .month(month ?? MonthKey.of(nowMs, calendar: calendar))
         case .year: return .year(year ?? MonthKey.of(nowMs, calendar: calendar).year)
         }
@@ -366,10 +366,13 @@ public final class PeriodEnergyModel {
 
     /// Over Day's rows: "TODAY", "YESTERDAY" or "TUE 25 NOV".
     public nonisolated static func dayTitle(back: Int, nowMs: Double, calendar: Calendar) -> String {
+        // Today and yesterday carry their date too (HannesB's design,
+        // Fredrik 5 Dec 2026: "I DAG · LÖR 28 NOV").
+        let date = SavingsGlance.dayText(HistoryPeriod.day(nowMs: nowMs, back: max(0, back), calendar: calendar).key, calendar: calendar)
         switch back {
-        case ...0: return NodeWords.text("Today").uppercased()
-        case 1: return NodeWords.text("Yesterday").uppercased()
-        default: return SavingsGlance.dayText(HistoryPeriod.day(nowMs: nowMs, back: back, calendar: calendar).key, calendar: calendar).uppercased()
+        case ...0: return (NodeWords.text("Today") + " · " + date).uppercased()
+        case 1: return (NodeWords.text("Yesterday") + " · " + date).uppercased()
+        default: return date.uppercased()
         }
     }
 

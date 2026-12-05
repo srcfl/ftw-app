@@ -39,8 +39,14 @@ public struct MonthPeaks: Codable, Equatable, Sendable {
     public var basisKW: Double?
     /// The month is over and the box's answer for it never changes.
     public var complete: Bool
+    /// The demand charge set on the box, in minor units per kW and month,
+    /// without VAT (`tariff.price_per_kw`); nil or zero when none is set.
+    public var pricePerKW: Double?
+    /// The VAT the box adds to it (`tariff.vat_percent`).
+    public var vatPercent: Double?
 
-    public init(month: String, hours: String = "all", nightWeight: Double? = nil, days: [Day], topN: Int? = nil, top: [Day] = [], basisKW: Double? = nil, complete: Bool = false) {
+    public init(month: String, hours: String = "all", nightWeight: Double? = nil, days: [Day], topN: Int? = nil, top: [Day] = [], basisKW: Double? = nil, complete: Bool = false,
+                pricePerKW: Double? = nil, vatPercent: Double? = nil) {
         self.month = month
         self.hours = hours
         self.nightWeight = nightWeight
@@ -49,6 +55,22 @@ public struct MonthPeaks: Codable, Equatable, Sendable {
         self.top = top
         self.basisKW = basisKW
         self.complete = complete
+        self.pricePerKW = pricePerKW
+        self.vatPercent = vatPercent
+    }
+
+    /// The demand charge per kW with VAT, in minor units; nil when the box
+    /// sends no price.
+    public var pricePerKWWithVAT: Double? {
+        guard let p = pricePerKW, p > 0 else { return nil }
+        return p * (1 + max(0, vatPercent ?? 0) / 100)
+    }
+
+    /// What the month's basis costs with VAT, in minor units, as Core
+    /// counts it: the basis times the price per kW. Nil without a price.
+    public var feeMinor: Double? {
+        guard let basisKW, let price = pricePerKWWithVAT else { return nil }
+        return basisKW * price
     }
 
     /// A demand tariff is set on the box.
@@ -68,11 +90,13 @@ public struct MonthPeaks: Codable, Equatable, Sendable {
                        startMs: j["start_ms"]?.number, endMs: j["end_ms"]?.number)
         }
         let topN = w["tariff"]?["top_n"]?.number.map { Int($0) }
+        let tariff = topN == nil ? nil : w["tariff"]
         return MonthPeaks(
             month: month, hours: w["hours"]?.string ?? "all", nightWeight: w["night_weight"]?.number,
             days: (w["days"]?.array ?? []).compactMap(day), topN: topN,
             top: topN == nil ? [] : (w["top"]?.array ?? []).compactMap(day),
-            basisKW: topN == nil ? nil : w["basis_kw"]?.number, complete: w["complete"]?.bool ?? false
+            basisKW: topN == nil ? nil : w["basis_kw"]?.number, complete: w["complete"]?.bool ?? false,
+            pricePerKW: tariff?["price_per_kw"]?.number, vatPercent: tariff?["vat_percent"]?.number
         )
     }
 }
@@ -116,6 +140,24 @@ public struct PeakRow: Equatable, Sendable {
         public var chips: [String]
         /// What would raise the basis, while the month runs.
         public var note: String?
+        /// What the basis costs with VAT, in minor units, when the box
+        /// sends a price; a year's, the sum of its months.
+        public var feeMinor: Double? = nil
+        /// The price per kW with VAT, in minor units, for one month's sum.
+        public var perKWMinor: Double? = nil
+        /// How many months a year's fee sums.
+        public var months = 1
+
+        /// "618 kr" and "7.6 kW × 81.25 kr/kW", or "Sum of 11 months";
+        /// nil without a price.
+        public func cost(currency: String) -> (cost: String, sum: String)? {
+            guard let feeMinor else { return nil }
+            let money = SavingsMoney(currency: currency)
+            let cost = money.text(feeMinor)
+            if months > 1 { return (cost, NodeWords.format("Sum of %@ months", String(months))) }
+            guard let perKWMinor else { return (cost, value) }
+            return (cost, value + " × " + money.text(perKWMinor) + "/kW")
+        }
     }
 
     public var line: String
@@ -127,6 +169,8 @@ public struct PeakRow: Equatable, Sendable {
     /// The basis the bars stand against, when the box has a tariff.
     public var basisKW: Double?
     public var fee: Fee?
+    /// A year's line is the mean of its months' bases, not one basis.
+    public var basisIsMean = false
 }
 
 extension PeakRow {
@@ -296,6 +340,9 @@ public enum PeakRows {
         var bars = [PeakRow.Bar]()
         var tariff = false
         var known = [(MonthKey, Double)]()
+        // Each month's fee, while every month with a basis has a price.
+        var feeMinor: Double? = 0
+        var feeMonths = 0
         var best: MonthPeaks.Day?
         var waitingAny = false
         for (i, slot) in period.days.enumerated() {
@@ -316,6 +363,10 @@ public enum PeakRows {
                 continue
             }
             known.append((m, value))
+            if p.tariff, p.basisKW != nil {
+                feeMinor = p.feeMinor.flatMap { f in feeMinor.map { $0 + f } }
+                feeMonths += 1
+            }
             // A month's basis is what the grid company charges on: full colour.
             bars.append(.init(kw: value, kind: i == period.todayIndex ? .soFar : p.tariff ? .top : .measured))
         }
@@ -340,10 +391,11 @@ public enum PeakRows {
                 chips.append(NodeWords.format("%@ SO FAR · %@", monthShort(open.0), kwText(open.1)))
             }
             fee = PeakRow.Fee(head: (NodeWords.text("PEAK FEE") + " · " + String(y)).uppercased(), value: kwText(mean),
-                              rule: NodeWords.text("mean of the months' bases"), chips: chips.map { $0.uppercased() }, note: nil)
+                              rule: NodeWords.text("mean of the months' bases"), chips: chips.map { $0.uppercased() }, note: nil,
+                              feeMinor: feeMonths > 0 ? feeMinor : nil, months: feeMonths)
         }
         let top = max(1, bars.map(\.kw).max() ?? 0)
-        return PeakRow(line: line, known: true, bars: bars, topKW: top, basisKW: tariff ? mean : nil, fee: fee)
+        return PeakRow(line: line, known: true, bars: bars, topKW: top, basisKW: tariff ? mean : nil, fee: fee, basisIsMean: true)
     }
 
     /// The month's fee, with a tariff.
@@ -366,7 +418,8 @@ public enum PeakRows {
         if open, !p.complete, p.top.count >= n, let floor = p.top.compactMap(\.kw).min() {
             note = NodeWords.format("An hour over %@ before the month ends raises the basis.", kwText(floor))
         }
-        return PeakRow.Fee(head: head.uppercased(), value: p.basisKW.map(kwText) ?? "—", rule: rule, chips: chips, note: note)
+        return PeakRow.Fee(head: head.uppercased(), value: p.basisKW.map(kwText) ?? "—", rule: rule, chips: chips, note: note,
+                           feeMinor: p.feeMinor, perKWMinor: p.pricePerKWWithVAT)
     }
 
     /// The shape of the row before the box has said.

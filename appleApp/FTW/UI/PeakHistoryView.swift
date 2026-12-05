@@ -37,7 +37,7 @@ struct PeakHistoryView: View {
                                   steps: shown.steps(nowMs: now, earliest: periods.earliest, calendar: calendar)) { by in
                     stepped = shown.stepped(by, nowMs: home.site.nowMs, calendar: calendar)
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 8)
                 NodeHistoryHero(node: .grid, glance: glance, scrub: scrub)
                     .padding(.horizontal, 20)
                     .padding(.top, 4)

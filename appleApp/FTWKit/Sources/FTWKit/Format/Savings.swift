@@ -396,7 +396,7 @@ public struct SavingsGlance: Equatable, Sendable {
     /// while today runs, else the day's own; under Week the last seven days
     /// or the week shown; under Month the month so far or the month shown.
     /// A figure says when it is from only once it is old (`quiet`).
-    public static func history(_ span: HistorySpan, month: MonthKey, current: MonthKey, year: Int? = nil, day: PeriodDay? = nil, pastWeek: HistoryPeriod? = nil,
+    public static func history(_ span: HistorySpan, month: MonthKey, current: MonthKey, year: Int? = nil, day: PeriodDay? = nil, pastWeek: HistoryPeriod? = nil, openWeek: HistoryPeriod? = nil,
                                week: Stamped<Savings.Answer>?, monthSoFar: Stamped<Savings.Answer>?,
                                months: [String: Stamped<Savings.Answer>] = [:], fortnight: Stamped<Savings.Answer>? = nil, monthsUnread: Bool = false,
                                problem: String?, nowMs: Double, currency: String) -> SavingsGlance {
@@ -420,6 +420,13 @@ public struct SavingsGlance: Equatable, Sendable {
             return week.asOfMs >= midnight + PeriodEnergyModel.closeMarginMs ? silent(g) : quiet(g, week, nowMs: nowMs)
         case .week:
             if let pastWeek { return Self.pastWeek(pastWeek, months: months, monthsUnread: monthsUnread, problem: problem, nowMs: nowMs, currency: currency) }
+            // The calendar week so far: its days among the last seven, held
+            // against the same weekdays of the week before.
+            if let openWeek, let week {
+                var g = make(period: .week, answer: Self.days(week, in: openWeek), problem: problem, nowMs: nowMs, currency: currency)
+                g.compare = openWeekCompare(fortnight, week: openWeek, money: money)
+                return quiet(g, week, nowMs: nowMs)
+            }
             var g = make(period: .week, answer: week, problem: problem, nowMs: nowMs, currency: currency)
             g.compare = weekCompare(fortnight, money: money)
             return quiet(g, week, nowMs: nowMs)
@@ -441,6 +448,34 @@ public struct SavingsGlance: Equatable, Sendable {
             let g = yearGlance(shown, current: current, months: months, monthsUnread: monthsUnread, problem: problem, nowMs: nowMs, currency: currency)
             return shown == current.year ? quiet(g, months[current.description], nowMs: nowMs) : silent(g)
         }
+    }
+
+    /// The box's answer cut to the days of `period` begun by now, its
+    /// totals summed from them.
+    static func days(_ answer: Stamped<Savings.Answer>, in period: HistoryPeriod) -> Stamped<Savings.Answer> {
+        let keys = Set(period.begun.map(\.key))
+        var cut = answer
+        cut.value.days = answer.value.days.filter { keys.contains($0.day) }
+        cut.value.totals = cut.value.days.isEmpty ? nil : Savings.Figures.summed(cut.value.days, weights: cut.value.days.map { _ in 1 })
+        return cut
+    }
+
+    /// The calendar week so far against the same weekdays of the week
+    /// before, from the last fourteen days: "12 % MORE THAN WEEK 47".
+    static func openWeekCompare(_ fortnight: Stamped<Savings.Answer>?, week: HistoryPeriod, money: SavingsMoney) -> String? {
+        guard let fortnight, let start = week.days.first else { return nil }
+        let calendar = EVText.calendar(EVText.householdZone(boxTZ: fortnight.value.tz))
+        let monday = Date(timeIntervalSince1970: start.startMs / 1000)
+        let prior = HistoryPeriod.days(from: calendar.date(byAdding: .day, value: -7, to: monday) ?? monday, count: 1, calendar: calendar)[0]
+        guard let n = HistoryPeriod.week(containing: prior, nowMs: 0, calendar: calendar).weekNumber else { return nil }
+        let now = week.begun.map(\.key)
+        let before = week.begun.compactMap { d -> String? in
+            calendar.date(byAdding: .day, value: -7, to: Date(timeIntervalSince1970: d.startMs / 1000)).map { Savings.dayName($0.timeIntervalSince1970 * 1000, calendar: calendar) }
+        }
+        let a = fortnight.value.days.filter { now.contains($0.day) }, b = fortnight.value.days.filter { before.contains($0.day) }
+        guard a.count == now.count, b.count == before.count, !a.isEmpty else { return nil }
+        return compare(Savings.Figures.summed(a, weights: a.map { _ in 1 }), Savings.Figures.summed(b, weights: b.map { _ in 1 }),
+                       against: NodeWords.format("week %@", String(n)), money: money)
     }
 
     /// "YESTERDAY 8.34 KR" under today's forecast, or what it cost more,
@@ -500,8 +535,9 @@ public struct SavingsGlance: Equatable, Sendable {
         let start = Date(timeIntervalSince1970: first.startMs / 1000)
         let before = HistoryPeriod.days(from: calendar.date(byAdding: .day, value: -7, to: start) ?? start, count: 7, calendar: calendar)
         if held.rows.count == 7, let earlier = Self.held(before.map(\.key), months: months), earlier.rows.count == 7 {
+            let name = HistoryPeriod.week(containing: before[0], nowMs: nowMs, calendar: calendar).weekNumber.map { NodeWords.format("week %@", String($0)) }
             g.compare = compare(total, Savings.Figures.summed(earlier.rows, weights: earlier.rows.map { _ in 1 }),
-                                against: range(before[0].key, before[6].key, calendar: calendar).text, money: money)
+                                against: name ?? range(before[0].key, before[6].key, calendar: calendar).text, money: money)
         }
         return g
     }

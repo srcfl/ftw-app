@@ -36,14 +36,19 @@ import FTWShared
         // This month's days after today have not begun.
         #expect(HistoryFocus.month(MonthKey(year: 2026, month: 12)).period(nowMs: now, calendar: c) == nil)
 
-        // A week ends on the day it names; its days step by seven.
+        // A week is the calendar week that holds the day it names, named by
+        // its Monday; its days step by seven. Monday 30 Nov is its first.
         let week = HistoryFocus.week("2026-11-30")
         let days = try #require(week.period(nowMs: now, calendar: c))
-        #expect(days.days.map(\.key).first == "2026-11-24")
-        #expect(days.todayIndex == 6)
+        #expect(days.days.map(\.key).first == "2026-11-30")
+        #expect(days.todayIndex == 0)
         #expect(week.stepped(-1, nowMs: now, calendar: c) == .week("2026-11-23"))
+        #expect(HistoryFocus.week("2026-11-23").stepped(1, nowMs: now, calendar: c) == .week("2026-11-30"))
         #expect(week.steps(nowMs: now, earliest: nil, calendar: c) == MonthSteps(back: true, forward: false))
-        #expect(week.into(6, nowMs: now, calendar: c) == .day("2026-11-30"))
+        #expect(HistoryFocus.week("2026-11-23").steps(nowMs: now, earliest: nil, calendar: c) == MonthSteps(back: true, forward: true))
+        #expect(week.into(0, nowMs: now, calendar: c) == .day("2026-11-30"))
+        #expect(week.into(1, nowMs: now, calendar: c) == nil)
+        #expect(HistoryFocus.week("2026-11-26").period(nowMs: now, calendar: c)?.days.first?.key == "2026-11-23")
         let before = try #require(HistoryFocus.week("2026-11-23").period(nowMs: now, calendar: c))
         #expect(!before.isOpen)
 
@@ -59,9 +64,9 @@ import FTWShared
         #expect(HistoryFocus.day("2026-11-30").steps(nowMs: now, earliest: nil, calendar: c).forward == false)
 
         AppWords.$language.withValue(.sv) {
-            #expect(year.title(nowMs: now, calendar: c) == "2026 · HITTILLS")
-            #expect(october.title(nowMs: now, calendar: c) == "OKTOBER")
-            #expect(HistoryFocus.day("2026-11-29").title(nowMs: now, calendar: c) == "I GÅR")
+            #expect(year.title(nowMs: now, calendar: c) == "2026")
+            #expect(october.title(nowMs: now, calendar: c) == "OKTOBER 2026")
+            #expect(HistoryFocus.day("2026-11-29").title(nowMs: now, calendar: c) == "I GÅR · SÖN 29 NOV")
             #expect(day.title(nowMs: now, calendar: c) == "SÖN 25 OKT")
         }
     }
@@ -93,7 +98,8 @@ import FTWShared
     /// tab still shows its week; once the view goes, nothing more is asked
     /// for it.
     @Test func aNodeViewAsksForItsOwnPeriodAndTheTabStays() async throws {
-        let w = ReturnRig()
+        // A Sunday: the calendar week is the last seven days.
+        let w = ReturnRig(nowMs: CarTextTests.t + 6 * 86_400_000)
         w.dial()
         await w.run(3_000)
         let m = w.home.nodes.periods
@@ -224,7 +230,7 @@ import FTWShared
     /// slot says its own, and a slot with no record says so.
     @Test func theGlanceSumsWhatWasRecorded() {
         let now = Self.at(2026, 11, 30, 9, 41)
-        let p = HistoryFocus.week("2026-11-30").period(nowMs: now, calendar: Self.calendar)!
+        let p = HistoryFocus.week("2026-11-23").period(nowMs: now, calendar: Self.calendar)!
         let bars: [PeriodRow.Bar] = [
             .init(inWh: 4_000, outWh: 3_000, kind: .measured),
             .init(inWh: 0, outWh: 0, kind: .unrecorded),
@@ -246,7 +252,7 @@ import FTWShared
             #expect(g.slots[1].figure == "—")
             #expect(g.slots[1].other == "Inget registrerat")
             #expect(g.slots[3].other == "Inte läst än")
-            #expect(g.tags.first == "TIS 24 NOV")
+            #expect(g.tags.first == "MÅN 23 NOV")
             #expect(g.tags.count == 7)
 
             let grid = NodeHistoryGlance.reading(.grid, inWh: 1_553_000, outWh: 243_000)

@@ -4,39 +4,46 @@ import SwiftUI
 
 /// One node over a day, a week, a month or a year (Fredrik, 30 Nov 2026:
 /// from a month or a year in History, a node opened on today, two days from
-/// the past). History's row opens it on the span and the period the tab
-/// shows. Its arrows step that period as the tab's do, and a tap on a bar
-/// goes one step in: a year's month, a week's or a month's day. Back goes
-/// one step out. It has no span picker: the span comes from History, and a
-/// node keeps its one timeline for today (Fredrik, 18 and 24 Oct 2026).
+/// the past): the History side of a node's own view. History's row opens
+/// it on the span and the period the tab shows. Day, Week, Month and Year
+/// over it open the newest of each, Day on yesterday since today is the
+/// node's Today (HannesB's design, Fredrik 5 Dec 2026). Its arrows step
+/// the period as the tab's do, and a tap on a bar goes one step in: a
+/// year's month, a week's or a month's day. Back goes one step out. Under
+/// the chart, three rings hold the period against the one before.
 ///
 /// It shows the box's record and is never live: a day's line from its
 /// tiles, a bar per day from the daily ledger, a bar per month from its
-/// days. It asks for its own period beside the tab's, so the tab still
-/// shows what it showed on the way back.
+/// days. It asks for its own period and the one before beside the tab's,
+/// so the tab still shows what it showed on the way back.
 struct NodeHistoryView: View {
     let home: HomeModels
     let node: EnergyNode
     let focus: HistoryFocus
     @State private var stepped: HistoryFocus?
     @State private var viewer = UUID()
+    /// Asks for the period the rings hold this one against.
+    @State private var viewerBefore = UUID()
     @State private var scrub = ScrubModel()
     /// Today's tiles are asked for while today is shown.
     @State private var todayAsked = false
-    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The page holds still while a finger reads the chart.
+    @State private var chartHolds = false
+    @State private var chartTouch = DialTouch()
 
     private var shown: HistoryFocus { stepped ?? focus }
 
     var body: some View {
-        Group {
-            // The accessibility sizes scroll; every other size is one fixed
-            // page.
-            if typeSize.isAccessibilitySize {
-                PullScroll { page(fill: false) }
-            } else {
-                PullPage { _ in page(fill: true) }
-            }
-        }
+        PullScroll { page() }
+        .scrollDisabled(chartHolds)
+        // Every touch, beside the scroll, for the chart: a gesture on the
+        // chart itself holds the page still.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onChanged { chartTouch.change($0) }
+                .onEnded { _ in chartTouch.end() }
+        )
+        .environment(\.chartPage, ChartPage(holds: $chartHolds, touch: chartTouch))
         .background(Theme.ground)
         .navigationTitle(node.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -54,12 +61,17 @@ struct NodeHistoryView: View {
         }
     }
 
-    private func page(fill: Bool) -> some View {
-        NodeHistoryBody(home: home, node: node, focus: shown, scrub: scrub, fill: fill) { by in
+    private func page() -> some View {
+        NodeHistoryBody(home: home, node: node, focus: shown, scrub: scrub, step: { by in
             stepped = shown.stepped(by, nowMs: home.site.nowMs, calendar: home.nodes.periods.calendar)
-        }
-        .padding(.top, 8)
-        .frame(maxWidth: 640, maxHeight: fill ? .infinity : nil, alignment: .topLeading)
+        }, pick: { span in
+            withAnimation(Theme.spring) {
+                stepped = HistoryFocus.newest(span, nowMs: home.site.nowMs, calendar: home.nodes.periods.calendar)
+            }
+        })
+        .padding(.top, 4)
+        .padding(.bottom, 16)
+        .frame(maxWidth: 640, alignment: .topLeading)
         .frame(maxWidth: .infinity)
     }
 
@@ -73,6 +85,11 @@ struct NodeHistoryView: View {
         let today = day?.key == Savings.dayName(home.site.nowMs, calendar: calendar)
         nodes.periods.watch(focus, as: viewer)
         nodes.pastDay.watch(today ? nil : day, as: viewer)
+        // The period before, for the rings: today's yesterday is in the
+        // tiles the home holds.
+        let before = focus.map { NodeRings.before($0, nowMs: home.site.nowMs, calendar: calendar) }
+        nodes.periods.watch(before, as: viewerBefore)
+        nodes.pastDay.watch(today ? nil : before?.day(calendar: calendar), as: viewerBefore)
         // The grid's day marks its peak hour, from its month's peaks.
         if node == .grid { nodes.peaks.watch(day == nil ? nil : focus, as: viewer) }
         guard today != todayAsked else { return }
@@ -93,8 +110,9 @@ private struct NodeHistoryBody: View {
     let node: EnergyNode
     let focus: HistoryFocus
     let scrub: ScrubModel
-    let fill: Bool
     let step: (Int) -> Void
+    /// Day, Week, Month or Year, each on its newest.
+    let pick: (HistorySpan) -> Void
     @Environment(\.openRoute) private var open
 
     var body: some View {
@@ -102,10 +120,17 @@ private struct NodeHistoryBody: View {
         let calendar = periods.calendar
         let now = home.site.minuteMs
         let content = Self.content(node, focus: focus, home: home, nowMs: now)
+        let rings = NodeRings.history(node, focus: focus, home: home, nowMs: now)
+        let period = focus.period(nowMs: now, calendar: calendar)
+        let running = period.map { $0.todayIndex != nil } ?? (focus.day(calendar: calendar)?.key == Savings.dayName(now, calendar: calendar))
         VStack(alignment: .leading, spacing: 0) {
+            UnderlineTabs(tabs: HistorySpan.allCases.map { .init(value: $0, label: $0.label, id: "nodehistory.span.\($0.rawValue)") },
+                          selected: focus.span, pick: pick)
+                .padding(.horizontal, 16)
             NodeHistoryHeader(title: focus.title(nowMs: now, calendar: calendar), span: focus.span,
                               steps: focus.steps(nowMs: now, earliest: periods.earliest, calendar: calendar), step: step)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 8)
+                .padding(.top, 4)
             NodeHistoryHero(node: node, glance: content.glance, scrub: scrub)
                 .padding(.horizontal, 20)
                 .padding(.top, 4)
@@ -120,11 +145,10 @@ private struct NodeHistoryBody: View {
                     NodeDayChart(node: node, day: day, glance: content.glance, scrub: scrub)
                 }
             }
-            .frame(minHeight: fill ? 180 : 220, idealHeight: 300, maxHeight: 400)
+            .frame(height: 260)
             .padding(.horizontal, 16)
             .padding(.top, 16)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            if fill { Spacer(minLength: 8) }
             Text(content.foot ?? " ")
                 .font(Theme.mono())
                 .tracking(0.5)
@@ -132,9 +156,12 @@ private struct NodeHistoryBody: View {
                 .lineLimit(2)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.horizontal, 20)
-                .padding(.top, fill ? 0 : 16)
-                .padding(.bottom, 8)
+                .padding(.top, 10)
                 .accessibilityIdentifier("nodehistory.foot")
+            CompareRingsView(node: node, rings: rings, note: CompareRings.note(focus.span, open: running))
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .animation(Theme.spring, value: rings == nil)
         }
     }
 
@@ -266,7 +293,7 @@ struct NodeDay: Equatable {
     }
 }
 
-/// "MARCH · SO FAR", with the arrows that step it, as History's header.
+/// "MARCH 2026" between the arrows that step it, as History's header.
 struct NodeHistoryHeader: View {
     let title: String
     let span: HistorySpan
@@ -275,16 +302,19 @@ struct NodeHistoryHeader: View {
 
     var body: some View {
         let words = PeriodHeader.words(span)
+        // The period between its arrows, as History's header (HannesB's
+        // design, Fredrik 5 Dec 2026).
         HStack(spacing: 0) {
+            StepButton(symbol: "chevron.left", label: L(words.back), enabled: steps.back) { step(-1) }
+                .accessibilityIdentifier("nodehistory.back")
+            Spacer(minLength: 4)
             Kicker(title)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.7)
                 .contentTransition(.numericText())
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("nodehistory.title")
-            Spacer(minLength: 8)
-            StepButton(symbol: "chevron.left", label: L(words.back), enabled: steps.back) { step(-1) }
-                .accessibilityIdentifier("nodehistory.back")
+            Spacer(minLength: 4)
             StepButton(symbol: "chevron.right", label: L(words.on), enabled: steps.forward) { step(1) }
                 .accessibilityIdentifier("nodehistory.forward")
         }
@@ -361,6 +391,7 @@ struct NodeBarsChart: View {
     let scrub: ScrubModel
     let open: ((Int) -> Void)?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.chartPage) private var page
     @ScaledMetric(relativeTo: .caption2) private var axis: CGFloat = 10
     @ScaledMetric(relativeTo: .caption) private var tag: CGFloat = 11
 
@@ -377,7 +408,8 @@ struct NodeBarsChart: View {
                     frame: frame,
                     model: scrub,
                     tagSize: tag,
-                    onTapSlot: open
+                    onTapSlot: open,
+                    page: page?.scrub
                 )
             }
         }
@@ -505,6 +537,7 @@ private struct NodeDayChart: View {
     let day: NodeDay
     let glance: NodeHistoryGlance
     let scrub: ScrubModel
+    @Environment(\.chartPage) private var page
     @State private var size = CGSize.zero
     @ScaledMetric(relativeTo: .caption2) private var axis: CGFloat = 10
     @ScaledMetric(relativeTo: .caption) private var tag: CGFloat = 11
@@ -553,7 +586,8 @@ private struct NodeDayChart: View {
                                       landmarks: readouts?.landmarks ?? [], color: look.up, downColor: look.down, limit: picture.limit),
                     frame: frame,
                     model: scrub,
-                    tagSize: tag
+                    tagSize: tag,
+                    page: page?.scrub
                 )
             }
         }
