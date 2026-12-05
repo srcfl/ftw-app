@@ -1,0 +1,15 @@
+/* The car clock's words on the Charging tab. Keys are the English (CarDialWord). */
+"BATTERY %@" = "BATTERI %@";
+"NOW" = "NU";
+"NEXT" = "NÄSTA";
+"GOAL" = "MÅL";
+"PLAN" = "PLAN";
+"OWN POWER" = "EGEN EL";
+"LEVEL" = "NIVÅ";
+"CHARGING" = "LADDAR";
+"CHARGES %@" = "LADDAR %@";
+"CHARGES · %@" = "LADDAR · %@";
+"WAITS" = "VILAR";
+"PAUSED" = "PAUSAD";
+"NOT PLUGGED IN" = "INTE INKOPPLAD";
+"Charging clock" = "Laddklocka";

@@ -18,11 +18,14 @@ public struct SimulatedCar: Sendable, Equatable {
     public var energySinceWh: Double
     public var chargeLimit: Double?
     public var goal: Car.Goal?
+    /// Every goal, as a Core with `car.goals` keeps them: a goal per
+    /// weekday, and a once goal beside them.
+    public var goals: [Car.Goal]
     public var surplusOnly: Bool
     public var sources: [String]
 
     public init(id: String, name: String, make: String = "", capacityWh: Double = 64_000, socFraction: Double? = nil, socSource: String = "", readAtMs: Double? = nil,
-                energySinceWh: Double = 0, chargeLimit: Double? = nil, goal: Car.Goal? = nil, surplusOnly: Bool = false, sources: [String] = []) {
+                energySinceWh: Double = 0, chargeLimit: Double? = nil, goal: Car.Goal? = nil, goals: [Car.Goal] = [], surplusOnly: Bool = false, sources: [String] = []) {
         self.id = id
         self.name = name
         self.make = make
@@ -33,6 +36,7 @@ public struct SimulatedCar: Sendable, Equatable {
         self.energySinceWh = energySinceWh
         self.chargeLimit = chargeLimit
         self.goal = goal
+        self.goals = goals
         self.surplusOnly = surplusOnly
         self.sources = sources
     }
@@ -69,7 +73,10 @@ public enum DemoCars: String, CaseIterable, Sendable {
     @MainActor
     public func apply(to box: SimulatedBox, nowMs: Double) {
         let tesla = SimulatedCar(id: Self.modelY, name: "Model Y", make: "Tesla", capacityWh: 76_000, chargeLimit: 0.8,
-                                 goal: Car.Goal(targetPermille: 800, readyByMin: 7 * 60, days: Car.Goal.everyDay, finishAtLimit: false), sources: ["tesla-ha"])
+                                 goal: Car.Goal(targetPermille: 800, readyByMin: 7 * 60, days: 0b0011111, finishAtLimit: false),
+                                 goals: [Car.Goal(targetPermille: 800, readyByMin: 7 * 60, days: 0b0011111, finishAtLimit: false),
+                                         Car.Goal(targetPermille: 600, readyByMin: 9 * 60 + 30, days: 0b1100000, finishAtLimit: false)],
+                                 sources: ["tesla-ha"])
         let zoe = SimulatedCar(id: Self.zoe, name: "Zoe", make: "Renault", capacityWh: 52_000, socFraction: 0.45, socSource: "manual", readAtMs: nowMs - 3 * 3_600_000)
         switch self {
         case .old:
@@ -97,7 +104,28 @@ extension SimulatedBox {
     public func keepCars(_ list: [SimulatedCar], on carID: String?, by: String) {
         cars = list
         garage = house.carPluggedIn ? SimulatedSession(id: newSessionID(), carID: carID ?? "", by: by, choose: by == "asking" ? Array(list.prefix(4).map(\.id)) : []) : nil
-        if let car = list.first(where: { $0.id == carID }) { house.carCapacityWh = car.capacityWh }
+        if let car = list.first(where: { $0.id == carID }) {
+            house.carCapacityWh = car.capacityWh
+            if let goal = nextGoal(car) { scheduleHouse(goal) }
+        }
+    }
+
+    /// The goal a car runs: with goals per day, a once goal until its time,
+    /// even over a weekly goal due first, else the one for its next
+    /// departure (docs/cars.md in srcfl/ftw); without, its one goal.
+    func nextGoal(_ c: SimulatedCar) -> Car.Goal? {
+        guard keepsGoals, !c.goals.isEmpty else { return c.goal }
+        if let once = c.goals.first(where: { $0.days & 0x7F == 0 }) { return once }
+        let now = scheduler.nowMs, zone = house.timeZone
+        return c.goals.min { a, b in
+            let ta = GoalWeek.nextMs(a, nowMs: now, zone: zone), tb = GoalWeek.nextMs(b, nowMs: now, zone: zone)
+            return ta != tb ? ta < tb : a.days == 0
+        }
+    }
+
+    /// The house charges toward a goal, as the charger's schedule does.
+    func scheduleHouse(_ goal: Car.Goal?) {
+        house.schedule = goal.map { (Double($0.targetPermille) / 1000, $0.readyByMin, $0.days != 0, $0.days == Car.Goal.everyDay ? 0 : $0.days, house.schedule?.surplusUnlock ?? 0) }
     }
 
     /// FTW Cloud's session information as hello carries it: the box's key,
@@ -129,7 +157,7 @@ extension SimulatedBox {
     /// A car as the box holds it now: the plugged-in car from the house.
     func car(_ c: SimulatedCar) -> Car {
         var out = Car(id: c.id, name: c.name, make: c.make, capacityWh: c.capacityWh, chargeLimitPermille: c.chargeLimit.map { Int(($0 * 1000).rounded()) },
-                      goal: c.goal, surplusOnly: c.surplusOnly, sources: c.sources)
+                      goal: nextGoal(c), goals: keepsGoals ? c.goals : [], surplusOnly: c.surplusOnly, sources: c.sources)
         let now = scheduler.nowMs
         if c.id == pluggedCarID {
             let h = house
@@ -183,6 +211,12 @@ extension SimulatedBox {
                 CarField.goalTargetPermille.http: .number(Double(g.targetPermille)), CarField.goalReadyByMin.http: .number(Double(g.readyByMin)),
                 CarField.goalDays.http: .number(Double(g.days)), CarField.goalFinishAtLimit.http: .bool(g.finishAtLimit),
             ])
+        }
+        if !c.goals.isEmpty {
+            w = w.setting(CarField.goals.http, .array(c.goals.map { g in [
+                CarField.goalTargetPermille.http: .number(Double(g.targetPermille)), CarField.goalReadyByMin.http: .number(Double(g.readyByMin)),
+                CarField.goalDays.http: .number(Double(g.days)), CarField.goalFinishAtLimit.http: .bool(g.finishAtLimit),
+            ] }))
         }
         if !c.sources.isEmpty { w = w.setting(CarField.sources.http, .array(c.sources.map { .string($0) })) }
         return w
@@ -274,9 +308,7 @@ extension SimulatedBox {
             garage = g
             if let car = list.first(where: { $0.id == want }) {
                 house.carCapacityWh = car.capacityWh
-                if let goal = car.goal {
-                    house.schedule = (Double(goal.targetPermille) / 1000, goal.readyByMin, goal.days != 0, goal.days == Car.Goal.everyDay ? 0 : goal.days, house.schedule?.surplusUnlock ?? 0)
-                }
+                if let goal = nextGoal(car) { scheduleHouse(goal) }
             }
             result(cmdId, "applied", extra: [("charger", chargerCBOR())])
             replan()
@@ -306,6 +338,27 @@ extension SimulatedBox {
             if let surplus = args["surplus_only"]?.bool { house.surplusOnly = surplus }
             result(cmdId, "applied", extra: [("charger", chargerCBOR())])
             replan()
+        case Contract.opCarGoalSet where keepsGoals && args["goals"] != nil:
+            // As Core: `goals` comes alone and replaces the list; a fault
+            // anywhere in it changes nothing.
+            guard let i = list.firstIndex(where: { $0.id == id }) else { return refuse("E_NOT_FOUND", "car") }
+            let alone = ["target", "ready_by_min", "days", "finish_at_limit", "clear", "charger_id"].allSatisfy { args[$0] == nil }
+            let goals: [Car.Goal]? = args["goals"]?.array?.compactMap { g -> Car.Goal? in
+                guard let target = g["target"]?.double, let ready = g["ready_by_min"]?.int else { return nil }
+                return Car.Goal(targetPermille: Int((target * 1000).rounded()), readyByMin: ready, days: (g["days"]?.int ?? 0) & 0x7F, finishAtLimit: g["finish_at_limit"]?.bool ?? false)
+            }
+            guard alone, let goals, goals.count == args["goals"]?.array?.count, GoalWeek.fault(goals) == nil else {
+                return result(cmdId, "rejected", error: ("E_UNKNOWN_OP", [("op", .text(op)), ("arg", .text("goals"))]))
+            }
+            list[i].goals = GoalWeek(goals).goals
+            list[i].goal = list[i].goals.first
+            if let surplus = args["surplus_only"]?.bool { list[i].surplusOnly = surplus }
+            cars = list
+            if id == pluggedCarID {
+                scheduleHouse(nextGoal(list[i]))
+                replan()
+            }
+            result(cmdId, "applied", extra: [("car", Self.cbor(car(list[i])))])
         case Contract.opCarGoalSet:
             guard let i = list.firstIndex(where: { $0.id == id }) else { return refuse("E_NOT_FOUND", "car") }
             // As Core: the goal moves only when one is given or cleared, so
@@ -318,12 +371,28 @@ extension SimulatedBox {
                 setsGoal = true
             }
             if let surplus = args["surplus_only"]?.bool { list[i].surplusOnly = surplus }
-            if setsGoal { list[i].goal = goal }
+            if setsGoal {
+                list[i].goal = goal
+                // A box with goals per day: one goal takes the days it
+                // names and leaves the rest; a once goal sits beside them.
+                if keepsGoals {
+                    var week = GoalWeek(list[i].goals)
+                    if let goal, goal.days & 0x7F != 0 {
+                        week.clear(GoalWeek.all.filter { goal.days & (1 << $0) != 0 })
+                        for d in GoalWeek.all where goal.days & (1 << d) != 0 {
+                            week.days[d] = GoalWeek.Day(targetPermille: goal.targetPermille, readyByMin: goal.readyByMin, finishAtLimit: goal.finishAtLimit)
+                        }
+                    } else if let goal {
+                        week.once = goal
+                    } else {
+                        week = GoalWeek([])
+                    }
+                    list[i].goals = week.goals
+                }
+            }
             cars = list
             if id == pluggedCarID {
-                if setsGoal {
-                    house.schedule = goal.map { (Double($0.targetPermille) / 1000, $0.readyByMin, $0.days != 0, $0.days == Car.Goal.everyDay ? 0 : $0.days, house.schedule?.surplusUnlock ?? 0) }
-                }
+                if setsGoal { scheduleHouse(keepsGoals ? nextGoal(list[i]) : goal) }
                 if let surplus = args["surplus_only"]?.bool { house.surplusOnly = surplus }
                 replan()
             }

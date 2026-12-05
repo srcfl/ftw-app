@@ -103,7 +103,7 @@ public enum Contract {
         "cmd.lease", "cmd.precondition", "cmd.readback",
         "der.battery", "der.ev", "der.v2x",
         "plan.dispatch", "net.webrtc", "price.spot", "price.summary", "api.passthrough",
-        "cloud.link", "cloud.tun", "cmd.exchange", "access.agents", "access.invites", "der.car",
+        "cloud.link", "cloud.tun", "cmd.exchange", "access.agents", "access.invites", "der.car", "car.goals",
     ]
 
     public static let capHistory5m = "history.5m"
@@ -267,6 +267,10 @@ public enum Contract {
     /// The box keeps cars apart from chargers. Absent, the charger is the
     /// car, as before.
     public static let capDerCar = "der.car"
+    /// A car keeps goals per day, and `car.goal.set` takes `goals`. Absent,
+    /// one goal per car: such a box ignores `goals` and answers applied, so
+    /// the app sends them only to a box that lists this.
+    public static let capCarGoals = "car.goals"
 
     /// A car's names on the wire, from the registry's `car_fields`: a dotted
     /// name is a field of the object before the dot. The box spells each
@@ -274,7 +278,7 @@ public enum Contract {
     public static let carFields = [
         "id", "boxMinted", "ownerId", "name", "make", "vin", "capacityWh", "maxW", "phases",
         "socPermille", "socSource", "socAgeS", "energySinceWh", "socEstimate", "chargeLimitPermille",
-        "goal", "goal.targetPermille", "goal.readyByMin", "goal.days", "goal.finishAtLimit",
+        "goal", "goal.targetPermille", "goal.readyByMin", "goal.days", "goal.finishAtLimit", "goals",
         "surplusOnly", "identifiers", "sources",
     ]
     /// Where a car's level comes from.
