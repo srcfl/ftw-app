@@ -116,7 +116,7 @@ public object Contract {
         "history.5m", "history.1h", "history.etag",
         "cmd.lease", "cmd.precondition", "cmd.readback",
         "der.battery", "der.ev", "der.v2x",
-        "plan.dispatch", "net.webrtc", "price.spot", "api.passthrough",
+        "plan.dispatch", "net.webrtc", "price.spot", "price.summary", "api.passthrough",
         "cloud.link", "cloud.tun", "cmd.exchange", "access.agents", "access.invites", "der.car",
     )
 
@@ -124,6 +124,13 @@ public object Contract {
     public const val CAP_PLAN_DISPATCH: String = "plan.dispatch"
     public const val CAP_DER_EV: String = "der.ev"
     public const val CAP_PRICE_SPOT: String = "price.spot"
+
+    /**
+     * The box answers `price.summary.get`: its stored prices as one row per
+     * day or per month. The iPhone's price view reads it; Android does not
+     * yet.
+     */
+    public const val CAP_PRICE_SUMMARY: String = "price.summary"
     public const val CAP_API_PASSTHROUGH: String = "api.passthrough"
 
     /**

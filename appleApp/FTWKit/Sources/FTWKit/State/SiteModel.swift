@@ -903,6 +903,11 @@ public final class SiteModel {
         try await core.prices(fromMs: fromMs, toMs: toMs)
     }
 
+    /// The box's stored prices per day or per month (`price.summary.get`).
+    public func priceSummary(fromMs: Double, toMs: Double, per: String) async throws -> PriceSummary {
+        try await core.priceSummary(fromMs: fromMs, toMs: toMs, per: per)
+    }
+
     public func command(_ op: String, args: [(String, CBOR)], guards: [Guard] = []) async throws -> CmdResult {
         try await core.command(op, args: args, guards: guards)
     }

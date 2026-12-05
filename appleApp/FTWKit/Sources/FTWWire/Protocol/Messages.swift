@@ -222,6 +222,29 @@ extension Prices {
     }
 }
 
+extension PriceSummary {
+    /// `price.summary`. A row without its bounds is dropped; a series
+    /// missing any figure is no series, so a half-read row never draws.
+    package init(_ c: CBOR) {
+        func stats(_ s: CBOR?) -> Stats? {
+            guard let s, let mean = s["meanMinor"]?.double, let lo = s["minMinor"]?.double, let hi = s["maxMinor"]?.double,
+                  let loAt = s["minStartMs"]?.double, let hiAt = s["maxStartMs"]?.double else { return nil }
+            return Stats(meanMinor: mean, minMinor: lo, maxMinor: hi, minStartMs: loAt, maxStartMs: hiAt)
+        }
+        self.init(
+            zone: c["zone"]?.string ?? "",
+            currency: c["currency"]?.string ?? "SEK",
+            tz: c["tz"]?.string ?? "",
+            per: c["per"]?.string ?? "",
+            rows: (c["rows"]?.array ?? []).compactMap { r in
+                guard let start = r["startMs"]?.double, let end = r["endMs"]?.double, end > start else { return nil }
+                let covered = max(0, r["coveredMs"]?.double ?? 0)
+                return Row(startMs: start, endMs: end, coveredMs: covered, spot: covered > 0 ? stats(r["spot"]) : nil, total: covered > 0 ? stats(r["total"]) : nil)
+            }
+        )
+    }
+}
+
 // MARK: - The box's own API
 
 public enum APIMethod: String, Sendable {

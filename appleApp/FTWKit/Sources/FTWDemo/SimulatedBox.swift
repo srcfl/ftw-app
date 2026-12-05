@@ -101,8 +101,11 @@ public final class SimulatedBox {
     /// the year before.
     public var recordedDays = 75
     /// Every request frame in the order it came: `hist.query`, `plan.get`,
-    /// `price.get`, and each API request as "METHOD /path".
+    /// `price.get`, `price.summary.get`, and each API request as
+    /// "METHOD /path".
     public private(set) var asks: [String] = []
+    /// Every price summary asked for: its window and what it groups by.
+    public private(set) var summaryWindows: [(ClosedRange<Double>, String)] = []
     /// Every price window asked for, so a test can tell the days ahead
     /// from the days behind.
     public private(set) var priceWindows: [ClosedRange<Double>] = []
@@ -158,13 +161,16 @@ public final class SimulatedBox {
     /// offers. Registry names only; `ContractTests` checks.
     public nonisolated static let caps = [
         "status.core", "status.drivers", "history.5m", "history.1h", "history.etag", "cmd.lease",
-        "cmd.readback", "der.battery", "der.ev", "plan.dispatch", "price.spot", "api.passthrough", "access.agents", "access.invites",
+        "cmd.readback", "der.battery", "der.ev", "plan.dispatch", "price.spot", "price.summary", "api.passthrough", "access.agents", "access.invites",
         "cmd.exchange",
     ]
 
     /// Capabilities this box offers beyond `caps`, for a test that needs a
     /// box of another build.
     public var moreCaps: [String] = []
+    /// A Core from before srcfl/ftw#2183 has no `price.summary`: it leaves
+    /// the capability out and the request unanswered.
+    public var summarizesPrices = true
 
     /// A Core that keeps cars apart from chargers (`der.car`,
     /// srcfl/ftw#1650): the cars it keeps. Nil is a box from before cars,
@@ -225,7 +231,7 @@ public final class SimulatedBox {
         guard let frame = try? Frame.decode(bytes) else { return }
         let env = frame.envelope
         let body = env.b ?? CBOR.emptyMap
-        if ["price.get", "hist.query", "plan.get"].contains(env.t) { asks.append(env.t) }
+        if ["price.get", Contract.msgPriceSummaryGet, "hist.query", "plan.get"].contains(env.t) { asks.append(env.t) }
         switch env.t {
         case "hello":
             hellos += 1
@@ -243,6 +249,16 @@ public final class SimulatedBox {
             priceWindows.append(from...max(from, to))
             guard answersPrices else { return }
             sendBulk(Envelope(t: "price", id: env.id, b: pricesCBOR(from: from, to: to)))
+        case Contract.msgPriceSummaryGet:
+            guard summarizesPrices, let from = Self.wholeMs(body["fromMs"]), let to = Self.wholeMs(body["toMs"]) else { return }
+            let per = body["per"]?.string ?? ""
+            summaryWindows.append((from...max(from, to), per))
+            switch priceSummary(from: from, to: to, per: per) {
+            case .failure(let no): refuse(env.id, no.code, no.args)
+            case .success(let answer):
+                guard answersPrices else { return }
+                sendBulk(Envelope(t: "price.summary", id: env.id, b: answer))
+            }
         case "hist.query":
             guard answersHistory else { return }
             if historyUnavailable { refuse(env.id, "E_UNAVAILABLE", []); return }
@@ -323,7 +339,7 @@ public final class SimulatedBox {
             ("mode", .text(booting ? "booting" : "full")),
             ("box", .map([("id", .text("demo-box")), ("build", .text(update.current)), ("tz", .text(house.timeZone.identifier))])),
             ("clock", .map([("source", .text("ntp")), ("syncedAtMs", .number(scheduler.nowMs - 60_000)), ("uptimeMs", .number(uptimeMs))])),
-            ("caps", .array((Self.caps + [Contract.capCloudLink] + moreCaps + (cars == nil ? [] : [Contract.capDerCar])).map { .text($0) })),
+            ("caps", .array((Self.caps.filter { summarizesPrices || $0 != Contract.capPriceSummary } + [Contract.capCloudLink] + moreCaps + (cars == nil ? [] : [Contract.capDerCar])).map { .text($0) })),
             ("capsHash", .text("demo")),
             ("modes", .array(Self.modes.map { .map([("key", .text($0.key)), ("label", .text($0.label)), ("tooltip", .text($0.tooltip)), ("tier", .text($0.tier))]) })),
             ("role", .text(Contract.roleOwner)),
@@ -465,6 +481,9 @@ public final class SimulatedBox {
         var slots = [CBOR]()
         var t = (from / slotMs).rounded(.down) * slotMs
         while t < end {
+            // What the box keeps: from the day it came in, less the hours
+            // one fetch lost, as the summary says.
+            guard holdsPrice(at: t) else { t += slotMs; continue }
             let total = house.priceAt(t)
             slots.append(.map([("startMs", .number(t)), ("durationMs", .number(slotMs)), ("spotMinor", .number((total * 0.6).rounded())), ("totalMinor", .number(total))]))
             t += slotMs
