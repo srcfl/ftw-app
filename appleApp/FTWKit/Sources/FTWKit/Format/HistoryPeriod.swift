@@ -131,21 +131,38 @@ public struct HistoryPeriod: Hashable, Sendable {
         }
     }
 
-    /// The seven days ending today, or the seven `back` weeks before them.
+    /// The calendar week, Monday to Sunday, that holds today, or the one
+    /// `back` weeks before it (HannesB's design, Fredrik 5 Dec 2026: "VECKA
+    /// 48 · 23–29 NOV"). The days after today are in it, not begun, as a
+    /// month's are.
     public static func week(nowMs: Double, back: Int = 0, calendar: Calendar) -> HistoryPeriod {
-        let last = day(nowMs: nowMs, back: 7 * max(0, back), calendar: calendar)
-        let first = calendar.date(byAdding: .day, value: -6, to: Date(timeIntervalSince1970: last.startMs / 1000)) ?? Date(timeIntervalSince1970: last.startMs / 1000)
-        let days = Self.days(from: first, count: 7, calendar: calendar)
-        return HistoryPeriod(kind: .week, days: days, todayIndex: back > 0 ? nil : days.count - 1)
+        week(containing: day(nowMs: nowMs, back: 7 * max(0, back), calendar: calendar), nowMs: nowMs, calendar: calendar)
     }
 
-    /// The seven days that end on `last`.
-    public static func week(ending last: PeriodDay, nowMs: Double, calendar: Calendar) -> HistoryPeriod {
-        let end = Date(timeIntervalSince1970: last.startMs / 1000)
-        let first = calendar.date(byAdding: .day, value: -6, to: end) ?? end
-        let days = Self.days(from: first, count: 7, calendar: calendar)
+    /// The calendar week, Monday to Sunday, that holds `day`.
+    public static func week(containing day: PeriodDay, nowMs: Double, calendar: Calendar) -> HistoryPeriod {
+        let days = Self.days(from: monday(of: Date(timeIntervalSince1970: day.startMs / 1000), calendar: calendar), count: 7, calendar: calendar)
         let today = Savings.dayName(nowMs, calendar: calendar)
         return HistoryPeriod(kind: .week, days: days, todayIndex: days.firstIndex { $0.key == today })
+    }
+
+    /// The Monday on or before `date`, whatever day the locale starts its
+    /// week on.
+    static func monday(of date: Date, calendar: Calendar) -> Date {
+        let start = calendar.startOfDay(for: date)
+        let back = (calendar.component(.weekday, from: start) + 5) % 7
+        return calendar.date(byAdding: .day, value: -back, to: start) ?? start
+    }
+
+    /// The week's number as the calendar on a Swedish wall has it, ISO
+    /// 8601: week 1 holds the year's first Thursday.
+    public var weekNumber: Int? {
+        guard case .week = kind, let first = days.first else { return nil }
+        var iso = Calendar(identifier: .iso8601)
+        iso.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        // The day's name is the same in every zone.
+        guard let parts = Savings.dayParts(first.key), let date = iso.date(from: parts) else { return nil }
+        return iso.component(.weekOfYear, from: date)
     }
 
     /// The day the box names "2026-11-21", from its own midnight; nil for
@@ -198,25 +215,26 @@ public struct HistoryPeriod: Hashable, Sendable {
         return out
     }
 
-    /// Over the rows: "15–21 NOV · SO FAR", "NOVEMBER · SO FAR", "OCTOBER".
+    /// Over the rows: "WEEK 48 · 23–29 NOV", "NOVEMBER 2026", "2026"
+    /// (HannesB's design, Fredrik 5 Dec 2026). A period still running needs
+    /// no "so far": today's bar is hatched and the days after it are empty.
     public func title(nowMs: Double, calendar: Calendar) -> String {
-        let name: String
         switch kind {
         case .week:
-            name = SavingsGlance.range(days.first?.key ?? "", days.last?.key ?? "", calendar: calendar).text
+            let range = SavingsGlance.range(days.first?.key ?? "", days.last?.key ?? "", calendar: calendar).text
+            return (weekNumber.map { NodeWords.format("Week %@", String($0)) + " · " + range } ?? range).uppercased()
         case .month(let m):
-            name = m.title(now: MonthKey.of(nowMs, calendar: calendar))
+            return (NodeWords.text(MonthKey.names[m.month - 1]) + " " + String(m.year)).uppercased()
         case .year(let y):
-            name = String(y)
+            return String(y)
         }
-        return (isOpen ? name + " · " + NodeWords.text("so far") : name).uppercased()
     }
 
-    /// The labels under the strips, at their days: each weekday for a week,
-    /// the first of each week of a month, and today.
+    /// The labels under the strips, at their days: each weekday's letter
+    /// for a week, the first of each week of a month, each month's letter
+    /// for a year.
     public func axis(calendar: Calendar) -> [AxisLabel] {
         days.enumerated().compactMap { i, d in
-            if i == todayIndex, case .week = kind { return AxisLabel(index: i, text: AppWords.text("TODAY")) }
             if case .year = kind {
                 // A month's first letter, as a calendar's year page has it.
                 return AxisLabel(index: i, text: String(AppWords.text(AppWords.monthLabels[i % 12]).prefix(1)).uppercased())
@@ -225,7 +243,7 @@ public struct HistoryPeriod: Hashable, Sendable {
             switch kind {
             case .week:
                 let weekday = calendar.component(.weekday, from: Date(timeIntervalSince1970: d.startMs / 1000))
-                return AxisLabel(index: i, text: AppWords.text(EVText.dayLabels[(weekday + 5) % 7]).uppercased())
+                return AxisLabel(index: i, text: String(AppWords.text(EVText.dayLabels[(weekday + 5) % 7]).prefix(1)).uppercased())
             case .month:
                 return ((parts.day ?? 1) - 1) % 7 == 0 ? AxisLabel(index: i, text: String(parts.day ?? 1)) : nil
             case .year:
@@ -248,7 +266,8 @@ public struct HistoryPeriod: Hashable, Sendable {
 public enum HistoryFocus: Hashable, Sendable {
     /// A day, by the box's name for it: "2026-11-21".
     case day(String)
-    /// The seven days that end on the day named.
+    /// The calendar week that holds the day named; History names it by its
+    /// Monday (`week(of:)`), so one week is one value.
     case week(String)
     case month(MonthKey)
     case year(Int)
@@ -273,14 +292,14 @@ public enum HistoryFocus: Hashable, Sendable {
     public func period(nowMs: Double, calendar: Calendar) -> HistoryPeriod? {
         switch self {
         case .day: return nil
-        case .week(let last):
-            return HistoryPeriod.day(named: last, calendar: calendar).map { HistoryPeriod.week(ending: $0, nowMs: nowMs, calendar: calendar) }
+        case .week(let day):
+            return HistoryPeriod.day(named: day, calendar: calendar).map { HistoryPeriod.week(containing: $0, nowMs: nowMs, calendar: calendar) }
         case .month(let m): return HistoryPeriod.month(m, nowMs: nowMs, calendar: calendar)
         case .year(let y): return HistoryPeriod.year(y, nowMs: nowMs, calendar: calendar)
         }
     }
 
-    /// How many days before today a day, or a week's last day, is.
+    /// How many days before today a day, or the day a week is named by, is.
     func daysBack(nowMs: Double, calendar: Calendar) -> Int {
         let key: String
         switch self {
@@ -298,7 +317,11 @@ public enum HistoryFocus: Hashable, Sendable {
         let current = MonthKey.of(nowMs, calendar: calendar)
         switch self {
         case .day: return MonthSteps.of(daysBack: daysBack(nowMs: nowMs, calendar: calendar), step: 1, nowMs: nowMs, earliest: earliest, calendar: calendar)
-        case .week: return MonthSteps.of(daysBack: daysBack(nowMs: nowMs, calendar: calendar), step: 7, nowMs: nowMs, earliest: earliest, calendar: calendar)
+        case .week:
+            // On while the week does not hold today; back as a day's step.
+            var steps = MonthSteps.of(daysBack: daysBack(nowMs: nowMs, calendar: calendar), step: 7, nowMs: nowMs, earliest: earliest, calendar: calendar)
+            steps.forward = period(nowMs: nowMs, calendar: calendar).map { $0.todayIndex == nil && ($0.days.first?.startMs ?? 0) < nowMs } ?? false
+            return steps
         case .month(let m): return MonthSteps.of(m, current: current, earliest: earliest)
         case .year(let y): return MonthSteps.of(year: y, current: current.year, earliest: earliest)
         }
@@ -312,14 +335,31 @@ public enum HistoryFocus: Hashable, Sendable {
         case .day, .week:
             let step = span == .week ? 7 : 1
             let back = max(0, daysBack(nowMs: nowMs, calendar: calendar) - by * step)
-            let key = HistoryPeriod.day(nowMs: nowMs, back: back, calendar: calendar).key
-            return span == .week ? .week(key) : .day(key)
+            let day = HistoryPeriod.day(nowMs: nowMs, back: back, calendar: calendar)
+            return span == .week ? .week(of: day, nowMs: nowMs, calendar: calendar) : .day(day.key)
         case .month(let m): return .month(min(m.adding(by), current))
         case .year(let y): return .year(min(y + by, current.year))
         }
     }
 
-    /// Over the view: "TODAY", "TUE 25 NOV", "15–21 NOV · SO FAR", "MARCH".
+    /// The newest of a span in a node's own History: yesterday, since
+    /// today is the node's Today; this week, this month and this year.
+    public static func newest(_ span: HistorySpan, nowMs: Double, calendar: Calendar) -> HistoryFocus {
+        switch span {
+        case .today: return .day(HistoryPeriod.day(nowMs: nowMs, back: 1, calendar: calendar).key)
+        case .week: return .week(of: HistoryPeriod.day(nowMs: nowMs, back: 0, calendar: calendar), nowMs: nowMs, calendar: calendar)
+        case .month: return .month(MonthKey.of(nowMs, calendar: calendar))
+        case .year: return .year(MonthKey.of(nowMs, calendar: calendar).year)
+        }
+    }
+
+    /// The calendar week that holds `day`, named by its Monday.
+    public static func week(of day: PeriodDay, nowMs: Double, calendar: Calendar) -> HistoryFocus {
+        .week(HistoryPeriod.week(containing: day, nowMs: nowMs, calendar: calendar).days.first?.key ?? day.key)
+    }
+
+    /// Over the view: "TODAY · SAT 5 DEC", "TUE 25 NOV", "WEEK 48 · 23–29
+    /// NOV", "MARCH 2026".
     public func title(nowMs: Double, calendar: Calendar) -> String {
         if case .day = self {
             return PeriodEnergyModel.dayTitle(back: daysBack(nowMs: nowMs, calendar: calendar), nowMs: nowMs, calendar: calendar)

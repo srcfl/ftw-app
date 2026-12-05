@@ -1,0 +1,212 @@
+import Foundation
+import FTWShared
+
+/// Three rings under a node's own view: what it did against the period
+/// before (HannesB's design, Fredrik 5 Dec 2026). Today so far against
+/// yesterday at the same time; a day, a week, a month or a year against the
+/// one before, as far in. Each figure is the box's record, summed only over
+/// time that is over and recorded in both; a ring shows only where the box
+/// recorded the period before.
+public struct CompareRing: Equatable, Sendable, Identifiable {
+    /// "TOTAL", "TOP", "MEAN", or the battery's and the grid's two ways.
+    public var name: String
+    /// "12,4".
+    public var value: String
+    /// "kWh", "kW".
+    public var unit: String
+    /// This period over the one before: the ring's light runs to 1, and
+    /// on past it in ink up to 2.
+    public var share: Double
+    /// "+12 %", "−8 %", "±0 %"; with nothing before, what came on top.
+    public var change: String
+    /// "was 11,1".
+    public var before: String
+    /// The way out: the battery discharging, the grid selling.
+    public var out: Bool
+    public var id: String { name }
+
+    public init(name: String, value: String, unit: String, share: Double, change: String, before: String, out: Bool = false) {
+        self.name = name
+        self.value = value
+        self.unit = unit
+        self.share = share
+        self.change = change
+        self.before = before
+        self.out = out
+    }
+
+    /// `now` against `before`, both in the unit's own size (kWh or kW).
+    static func make(_ name: String, _ now: Double, _ before: Double, unit: String, out: Bool = false) -> CompareRing {
+        let figure = { (v: Double) in AppWords.decimal(abs(v) < 10 ? PowerFormat.fixed(abs(v), 1) : String(Int(abs(v).rounded()))) }
+        let some = before > 0.05
+        let share = some ? max(0, now / before) : (now > 0.05 ? 1 : 0)
+        let change: String
+        if some {
+            let pct = ((now / before - 1) * 100).rounded()
+            change = pct == 0 ? "±" + AppWords.percent(0) : (pct > 0 ? "+" : "−") + AppWords.percent(abs(pct))
+        } else {
+            change = abs(now - before) > 0.05 ? "+" + figure(now - before) + "\u{00A0}" + unit : "±0"
+        }
+        return CompareRing(name: name.uppercased(), value: figure(now), unit: unit, share: min(2, share), change: change,
+                           before: NodeWords.format("was %@", figure(before)), out: out)
+    }
+}
+
+public enum CompareRings {
+    /// What a stretch of the box's five-minute means adds up to.
+    struct Steps: Equatable {
+        var inWh = 0.0
+        var outWh = 0.0
+        /// The highest mean either way, in watts.
+        var topW = 0.0
+        /// Recorded time, in hours.
+        var hours = 0.0
+        /// A step in the stretch is still on its way.
+        var fetching = false
+        var any: Bool { hours > 0 }
+    }
+
+    /// The steps from `fromMs` that end by `untilMs`, holes left out.
+    static func steps(_ samples: [HistorySample], fromMs: Double, untilMs: Double) -> Steps {
+        var s = Steps()
+        for x in samples where x.startMs >= fromMs && x.startMs + x.stepMs <= untilMs {
+            if x.fetching { s.fetching = true }
+            guard let w = x.watts else { continue }
+            let h = x.stepMs / 3_600_000
+            if w >= 0 { s.inWh += w * h } else { s.outWh += -w * h }
+            s.topW = max(s.topW, abs(w))
+            s.hours += h
+        }
+        return s
+    }
+
+    /// A day from its tiles against the day before, both cut at the same
+    /// time after midnight: today at its last step that is over, a day
+    /// that is over whole. Nil when the box recorded either day nothing,
+    /// and while a step of either is on its way.
+    public static func day(_ node: EnergyNode, now: [HistorySample], nowFromMs: Double, nowUntilMs: Double,
+                           before: [HistorySample], beforeFromMs: Double) -> [CompareRing]? {
+        // The last step of the day shown that is over.
+        let end = now.filter { $0.startMs >= nowFromMs && $0.startMs + $0.stepMs <= nowUntilMs }.map { $0.startMs + $0.stepMs }.max() ?? nowFromMs
+        let elapsed = end - nowFromMs
+        let a = steps(now, fromMs: nowFromMs, untilMs: end)
+        let b = steps(before, fromMs: beforeFromMs, untilMs: beforeFromMs + elapsed)
+        guard a.any, b.any, !a.fetching, !b.fetching else { return nil }
+        if let ways = ways(node) {
+            return [CompareRing.make(ways.in, a.inWh / 1000, b.inWh / 1000, unit: "kWh"),
+                    CompareRing.make(ways.out, a.outWh / 1000, b.outWh / 1000, unit: "kWh", out: true),
+                    CompareRing.make(NodeWords.text("Top"), a.topW / 1000, b.topW / 1000, unit: "kW")]
+        }
+        return [CompareRing.make(NodeWords.text("Total"), a.inWh / 1000, b.inWh / 1000, unit: "kWh"),
+                CompareRing.make(NodeWords.text("Top"), a.topW / 1000, b.topW / 1000, unit: "kW"),
+                CompareRing.make(NodeWords.text("Mean"), a.inWh / 1000 / a.hours, b.inWh / 1000 / b.hours, unit: "kW")]
+    }
+
+    /// The car's day from its energy ledger, which holds no power: its
+    /// total alone.
+    public static func car(nowWh: Double?, beforeWh: Double?) -> [CompareRing]? {
+        guard let nowWh, let beforeWh else { return nil }
+        return [CompareRing.make(NodeWords.text("Total"), nowWh / 1000, beforeWh / 1000, unit: "kWh")]
+    }
+
+    /// Today's car from the ledger's hours against yesterday's to the same
+    /// hour: the hours that are over, the same number of them. Nil before
+    /// an hour of today is over. The ledger names an hour the car drew in,
+    /// so an hour it does not name is one the car drew nothing.
+    public static func car(_ hours: [CarEnergyModel.Hour], fromMs: Double, nowMs: Double, beforeFromMs: Double) -> [CompareRing]? {
+        let elapsed = ((nowMs - fromMs) / 3_600_000).rounded(.down) * 3_600_000
+        guard elapsed > 0 else { return nil }
+        func wh(_ from: Double) -> Double {
+            hours.filter { $0.startMs >= from && $0.startMs + $0.lenMs <= from + elapsed }.reduce(0) { $0 + $1.wh }
+        }
+        return car(nowWh: wh(fromMs), beforeWh: wh(beforeFromMs))
+    }
+
+    /// A week, a month or a year from the daily ledger against the one
+    /// before, as far in: only slots that are over count, the same number
+    /// of them in both. The ledger holds no power, so the third ring is the
+    /// biggest day or month, in kWh. Nil when the box recorded neither.
+    public static func period(_ node: EnergyNode, now: [PeriodRow.Bar], before: [PeriodRow.Bar], byMonth: Bool) -> [CompareRing]? {
+        let over: Set<PeriodRow.Bar.Kind> = [.measured, .gaps]
+        // Slots that are over: up to today's, and as many of the period
+        // before; a period that is over against the whole one before, as a
+        // month of 31 days against one of 30.
+        let open = now.firstIndex { $0.kind == .soFar || $0.kind == .ahead }
+        let count = open ?? now.count
+        let beforeCount = open.map { min($0, before.count) } ?? before.count
+        guard count > 0, beforeCount > 0 else { return nil }
+        let a = now.prefix(count).filter { over.contains($0.kind) }
+        let b = before.prefix(beforeCount).filter { over.contains($0.kind) }
+        let waiting = (now.prefix(count) + before.prefix(beforeCount)).contains { $0.kind == .waiting }
+        guard !a.isEmpty, !b.isEmpty, !waiting else { return nil }
+        func sum(_ x: [PeriodRow.Bar], _ key: KeyPath<PeriodRow.Bar, Double>) -> Double { x.reduce(0) { $0 + $1[keyPath: key] } / 1000 }
+        func top(_ x: [PeriodRow.Bar]) -> Double { (x.map(\.inWh).max() ?? 0) / 1000 }
+        let biggest = NodeWords.text(byMonth ? "Top month" : "Top day")
+        if let ways = ways(node) {
+            return [CompareRing.make(ways.in, sum(a, \.inWh), sum(b, \.inWh), unit: "kWh"),
+                    CompareRing.make(ways.out, sum(a, \.outWh), sum(b, \.outWh), unit: "kWh", out: true),
+                    CompareRing.make(biggest, top(a), top(b), unit: "kWh")]
+        }
+        return [CompareRing.make(NodeWords.text("Total"), sum(a, \.inWh), sum(b, \.inWh), unit: "kWh"),
+                CompareRing.make(biggest, top(a), top(b), unit: "kWh"),
+                CompareRing.make(NodeWords.text(byMonth ? "Per month" : "Per day"), sum(a, \.inWh) / Double(a.count), sum(b, \.inWh) / Double(b.count), unit: "kWh")]
+    }
+
+    /// The words under the rings.
+    public static func note(_ span: HistorySpan?, open: Bool) -> String {
+        switch span {
+        case nil: return NodeWords.text("Today against yesterday at the same time")
+        case .today?: return NodeWords.text("Against the day before")
+        case .week?: return NodeWords.text(open ? "Against the week before, as far in" : "Against the week before")
+        case .month?: return NodeWords.text(open ? "Against the month before, as far in" : "Against the month before")
+        case .year?: return NodeWords.text(open ? "Against the year before, as far in" : "Against the year before")
+        }
+    }
+
+    /// The battery's and the grid's two ways, in History's words.
+    static func ways(_ node: EnergyNode) -> (in: String, out: String)? {
+        switch node {
+        case .battery: return (NodeWords.text("Charged"), NodeWords.text("Discharged"))
+        case .grid: return (NodeWords.text("Bought"), NodeWords.text("Sold"))
+        case .solar, .home, .car: return nil
+        }
+    }
+}
+
+extension SavingsGlance {
+    /// History's savings block: a bar per day of a week or a month, a bar
+    /// per month of a year, each the box's own saving for it, over the line
+    /// what it saved and under it what it cost more. Days in the box's
+    /// answers only; a day it did not price is a dotted baseline. Nil under
+    /// Day, since the box counts a day's saving once the day is over.
+    public static func bars(_ span: HistorySpan, period: HistoryPeriod?, week: Stamped<Savings.Answer>?, monthSoFar: Stamped<Savings.Answer>?,
+                            months: [String: Stamped<Savings.Answer>], nowMs: Double, calendar: Calendar) -> [PeriodRow.Bar]? {
+        guard span != .today, let period else { return nil }
+        let today = Savings.dayName(nowMs, calendar: calendar)
+        func bar(_ f: Savings.Figures?, slot: Int, waiting: Bool) -> PeriodRow.Bar {
+            if let t = period.todayIndex, slot > t { return .init(inWh: 0, outWh: 0, kind: .ahead) }
+            guard let f else { return .init(inWh: 0, outWh: 0, kind: waiting ? .waiting : .unrecorded) }
+            guard f.priced else { return .init(inWh: 0, outWh: 0, kind: .unrecorded) }
+            let kind: PeriodRow.Bar.Kind = slot == period.todayIndex ? .soFar : f.partial ? .gaps : .measured
+            return .init(inWh: max(0, f.savedMinor), outWh: max(0, -f.savedMinor), kind: kind)
+        }
+        if period.isYear {
+            return period.days.enumerated().map { i, slot in
+                let a = months[slot.key]?.value
+                return bar(a?.month == slot.key ? a?.totals : nil, slot: i, waiting: a == nil)
+            }
+        }
+        // The days the box answered for: the last seven or the month so far
+        // while the period runs, the months it named once it is over.
+        var rows = [String: Savings.Figures]()
+        var answered = false
+        for a in [week, monthSoFar].compactMap({ $0?.value }) + months.values.map(\.value).filter({ $0.month != nil }) {
+            for d in a.days where period.days.contains(where: { $0.key == d.day }) { rows[d.day] = d }
+            answered = true
+        }
+        return period.days.enumerated().map { i, d in
+            // The open day's saving is not known yet: hatched, as it runs.
+            bar(rows[d.key], slot: i, waiting: !answered && d.key <= today)
+        }
+    }
+}

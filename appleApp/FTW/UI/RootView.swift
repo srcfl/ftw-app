@@ -291,13 +291,14 @@ private struct TabStack<Root: View>: View {
             // 2026). History's row still opens the car's day.
             CarView(app: app, home: home, id: home.loadpoints.points.first(where: \.pluggedIn)?.id)
         case .node(let node):
-            NodeView(app: app, home: home, node: node, zoom: zoom)
+            NodeDetailView(app: app, home: home, node: node, zoom: zoom)
         case .day(let node):
             // Every node opens on today; from History's today the same,
             // zooming out of its row.
-            NodeView(app: app, home: home, node: node, zoom: zoom)
+            NodeDetailView(app: app, home: home, node: node, zoom: zoom)
         case .history(let node, let focus):
-            NodeHistoryView(home: home, node: node, focus: focus)
+            // Any other row of History opens the node's History on its days.
+            NodeDetailView(app: app, home: home, node: node, zoom: zoom, focus: focus)
         case .peaks(let focus):
             PeakHistoryView(home: home, focus: focus)
         case .plan:

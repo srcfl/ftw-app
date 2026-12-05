@@ -228,27 +228,58 @@ native, and smooth enough to impress.
   car, away, had no way to its goal).
   History opens with a header of Day, Week, Month and Year (HannesB,
   21 Nov 2026; Fredrik chose the first three first, and Year from a
-  community design on 29 Nov 2026). Each opens on its newest, today,
-  the last seven days, this month and this year, and arrows over the rows
+  community design on 29 Nov 2026), and HannesB's design of December
+  orders the page under it (Fredrik, 5 Dec 2026): the period between its
+  arrows ("WEEK 49 · 30 NOV–6 DEC", "DECEMBER 2026", "TODAY · SAT 5 DEC"),
+  what it saved, then a block per kind. Each span opens on its newest,
+  today, this calendar week, this month and this year, and the arrows
   step it back as far as the box's record goes and on to the newest
-  (HannesB, 29 Nov 2026: Day and Week had no way back). Under it come the
-  savings for that span, with the period before it on a mono line (the last seven
-  days against the seven before, the month so far against the same days
-  of the month before, a month that is over against the whole month
-  before, the year so far against the same days of the year before and a
-  year that is over against the whole year before; without that year
-  whole, the year's mean per month), then a row per node with its energy
-  in Today's words. Today's row opens the node's view on Today; any other
-  day, week, month or year opens the node over the same days
+  (HannesB, 29 Nov 2026: Day and Week had no way back). The header names
+  the period alone, never "so far". Under it come the savings for that
+  span, with the period before it on a mono line (the week so far
+  against the same days of the week before and a week that is over
+  against the whole week before, by its number, "8 % MORE THAN WEEK 48";
+  the month so far against the same days of the month before, a month
+  that is over against the whole month before, the year so far against
+  the same days of the year before and a year that is over against the
+  whole year before; without that year whole, the year's mean per
+  month). Then the blocks, in the order a day is told: the savings, the
+  sun, the home's use, the battery, the grid, the peak hour and, in a
+  home with a charger, the car. Each has its mark and name, its energy in
+  Today's words, its strip and, under the strip, its own hours or days
+  (00 06 12 18; M T W T F S S; 1 8 15 22 29; J F M …). When the period
+  changes the strips draw in from the line on the one spring, each block
+  a beat after the one over it, and the figures roll; under Reduce Motion
+  they stand at once. The savings block draws the box's own saving per
+  day, or per month of a year, in ink, since no energy colour is money
+  and green says live: over the line what it saved, under it what it
+  cost more, the line as low as those days leave room for. Its words are
+  the box's: what the span cost and what it would have cost with no
+  solar or battery. Under Day it has its words alone, since the box
+  counts a day's saving once the day is over. The battery's and the
+  grid's bars share one scale both ways, and their line sits as low as
+  the way under it needs, between the middle and nine tenths down.
+  Today's block opens the node's view on Today; any other day, week,
+  month or year opens the node's History over the same days
   (`NodeHistoryView`, Fredrik, 30 Nov 2026: from a month or a year the
-  node opened on today, two days from the past). It has no span picker:
-  its arrows step the span it came with, as the tab's do; a tap on a bar
-  opens that month of a year or that day, and Back goes up a level; a day
-  draws its line from the box's tiles in the timeline's material. It asks
-  for its own days beside the tab's, so the tab is as it was on the way
-  back. Today draws the day midnight to midnight
-  on one shared axis from the tiles; a day before today draws its own day
-  from the box's tiles for it (`PastDayModel`: five minutes for four
+  node opened on today, two days from the past). Its arrows step the span
+  it came with, as the tab's do, and its Day, Week, Month and Year open
+  the newest of each, Day on yesterday since today is the node's Today
+  (HannesB's design, Fredrik 5 Dec 2026); a tap on a bar opens that month
+  of a year or that day, and Back goes up a level; a day draws its line
+  from the box's tiles in the timeline's material. Under the chart three
+  rings hold the period against the one before: a day against the day
+  before, a week, a month or a year against the one before, as far in
+  while it runs, each from the box's record alone. The sun and the home
+  ring their total, their top and their mean, or per day or per month
+  over a week, a month or a year, where the daily ledger holds no power
+  and the top is the biggest day or month in kWh; the battery and the
+  grid ring their two ways and their top; the car its total. A ring
+  stands only when the box recorded both periods, and none while either
+  is on its way. It asks for its own days and the ones before beside the
+  tab's, so the tab is as it was on the way back. Today draws the day
+  midnight to midnight from the tiles; a day before today draws its own
+  day from the box's tiles for it (`PastDayModel`: five minutes for four
   weeks, then hours), held for the launch once the day is over. Under
   today, on a box that forecasts it (srcfl/ftw#2135), the savings say
   where the day lands at midnight if the plan holds, with yesterday's
@@ -256,22 +287,24 @@ native, and smooth enough to impress.
   the battery carries over midnight, which that figure leaves out
   (Fredrik, 29 Nov 2026); a box without the forecast says yesterday's,
   since a day's saving is known once the day is over. A day before today
-  says its own, and a week before
-  sums its days from the months the box names, held against the seven
-  days before it. A row says what is missing beside its name and keeps
-  one line for its words, so no row moves when a span or a step changes
-  what is told. A figure says when it is from (`AS OF 14:20`) only once it
-  is a quarter hour old or kept on this phone (HannesB and Fredrik,
-  29 Nov 2026). History has no price row: the price is one tap from Now
-  and Plan (Fredrik, 29 Nov 2026). Week (the last seven days on the
-  household's clock, today last) and Month (a calendar month, this one
-  first; its arrows go back to where the box's record begins and on to
-  this month) draw a bar per day from the box's daily ledger
+  says its own; this week sums its own days so far from the last seven
+  days the box names, and a week before sums its days from the months the
+  box names, each held against the week before it. A block says what is
+  missing beside its name and keeps one line for its words, so no block
+  moves when a step changes what is told. A figure says when it is from
+  (`AS OF 14:20`) only once it is a quarter hour old or kept on this
+  phone (HannesB and Fredrik, 29 Nov 2026). History has no price row: the
+  price is one tap from Now and Plan (Fredrik, 29 Nov 2026). Week (a
+  calendar week, Monday to Sunday on the household's clock, numbered as
+  ISO 8601 numbers it, this one first; HannesB's design, Fredrik 5 Dec
+  2026, where it was the last seven days) and Month (a calendar month,
+  this one first; its arrows go back to where the box's record begins
+  and on to this month) draw a bar per day from the box's daily ledger
   (`GET /api/energy/daily`, the car from its energy ledger a day at a
-  time). Used is the house without the car in every span, as Core's
-  tiles and daily ledger both count it; the car has its own row. Today's
-  bar is hatched and the header says "so far"; a day with
-  gaps is fainter and named; a day the box has no record of is a dotted
+  time); the days still to come stand empty. Used is the house without
+  the car in every span, as Core's tiles and daily ledger both count it;
+  the car has its own block. Today's bar is hatched; a day with gaps is
+  fainter and named; a day the box has no record of is a dotted
   baseline. A day the box answered once it was over is kept in
   `periods-<site>` and never asked for again; the open day is asked for by
   the quarter hour while someone looks (`PeriodEnergyModel`). Year (a
@@ -284,18 +317,26 @@ native, and smooth enough to impress.
   only once the shown year's January is whole and priced, since a box that
   began later has no year before to hold it against. Months more than 90 days back
   on a box before Core 0.164 wait for an update too. Under the grid sits
-  the peak row (`PeakModel`, `GET /api/energy/peaks?month=`): each day's
+  the peak hour (`PeakModel`, `GET /api/energy/peaks?month=`): each day's
   highest counted hour of grid import as a bar, a year's months as each
   month's basis. With a demand tariff on the box the month's top hours
-  stand in full colour, the basis is a dashed line, and under the bars the
-  basis, its rule, its hours and, while the month runs, the hour that
-  would raise it. Without a tariff each day's highest hour is a plain
-  fact. A box that answers 404 shows no peak row. The row opens the peak
-  hours over the same days, a day's over its month (`PeakHistoryView`,
-  Fredrik, 30 Nov 2026: it opened the grid): the period's highest hour,
-  or a year's highest basis, a bar per day or month with the basis
-  dashed across, and the fee's words under them; its arrows step as the
-  tab's, a month's bar opens the month and a day's bar the grid that day.
+  stand in full colour and the basis is a dashed line named at its end
+  ("BASIS 7.6 KW", a year's "MEAN"). Under the block one line, "PEAK FEE
+  7.6 kW 475 kr", opens to the basis, its rule, its sum, its hours and,
+  while the month runs, the hour that would raise it (HannesB's design,
+  Fredrik 5 Dec 2026). The money is the basis times the box's own price
+  per kW with VAT (`tariff.price_per_kw` without VAT, in minor units, and
+  `tariff.vat_percent`), and says so; a year's is the sum of its months'
+  while every month with a basis has a price. A box that sends no price
+  shows the basis in kW alone. Without a tariff each day's highest hour
+  is a plain fact. A box that answers 404 shows no peak block. The block
+  opens the peak hours over the same days, a day's over its month
+  (`PeakHistoryView`, Fredrik, 30 Nov 2026: it opened the grid): the
+  period's highest hour, or a year's highest basis, a bar per day or
+  month with the basis dashed across, and the fee's words under them;
+  its arrows step as the tab's, a month's bar opens the month and a day's
+  bar the grid that day. The savings block opens the savings view, whose
+  own Week is still the last seven days.
   The grid's own History on a day marks that day's peak hour, a faint
   band in the grid's colour with its figure, and names it beside the
   figure (Fredrik, 30 Nov 2026). Core counts peaks from its hourly record,
@@ -336,19 +377,30 @@ native, and smooth enough to impress.
   longer one, or one the box confirms empty, breaks the line, and no
   "no data" ever sits over a joined span. What this phone did not see
   live is drawn in ink on the same curve. No dot travels along a line.
-- **A node has one timeline** (Fredrik, 18 and 24 Oct 2026). No
-  Live/Today/48 h/Ahead picker. It opens on today, midnight to midnight
-  on the household's clock, from the phone's cached box history; the live
-  readings build on that history at now, and the box's plan or forecast
-  carries on after it. Drag to move through time (two days back, one
-  ahead), pinch around the fingers to zoom (5 min to 72 h), and hold to
-  read: the finger runs on across now into the plan. A window with now in
-  it follows now, so a view pinched in on the last minutes is live; one
-  dragged off now stays put while data lands; "Today" goes back. Under it,
-  two lines: what the window shows ("Today", "Yesterday 18:00 – Today
-  06:00") and what its past adds up to. Compact and enlarged share it,
-  and the car view draws the car on it too, opening on the six hours
-  behind and eighteen ahead, since the night's charge is the point there.
+- **A node's own view: Today and History** (HannesB's design, Fredrik
+  5 Dec 2026). It reverses "A node has one timeline … No Live/Today
+  picker" (Fredrik, 18 and 24 Oct 2026): a node's view, from Now or from
+  History, has Today and History at the top, and Today has "Whole day"
+  and "Live 2 min". Today is one timeline. "Whole day" is today, midnight
+  to midnight on the household's clock, from the phone's cached box
+  history; the live readings build on that history at now, and the box's
+  plan or forecast carries on after it. "Live 2 min" is the last two
+  minutes, following now at the right edge. Drag to move through time
+  (two days back, one ahead), pinch around the fingers to zoom (2 min to
+  72 h), and hold to read: the finger runs on across now into the plan.
+  A window with now in it follows now, so a view pinched in on the last
+  minutes is live; one dragged off now stays put while data lands, and
+  then neither setting is marked; either one goes back. Under it, two
+  lines: what the window shows ("Today", "Yesterday 18:00 – Today 06:00")
+  and what its past adds up to, and then three rings: today so far
+  against yesterday at the same time, each summed only over the five
+  minutes that are over and recorded (the car's hours that are over),
+  none while a step is on its way or when either day has no record. Both
+  sides scroll; a swipe up or down that starts on a chart moves the page,
+  and the page holds still while a finger reads. Compact and enlarged share the window, and the car view draws
+  the car on it too, opening on the six hours behind and eighteen ahead,
+  since the night's charge is the point there. History is the node over
+  a day, a week, a month or a year, as History's blocks open it.
 - **Keep the evidence distinct.** Closed history means keep the interval
   the box returned; the car's ledger means stay hourly. An unfinished bucket is not
   instantaneous power: wait for it to close, with actual source readings

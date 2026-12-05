@@ -3,8 +3,12 @@ import SwiftUI
 
 /// One continuous timeline: the box's stored means, the live readings
 /// built on them, and its plan or forecast after now. It opens on today;
-/// drag through time, pinch to zoom, hold to read across the past, now
-/// and what is planned. The same window opens on the whole screen.
+/// "Whole day" and "Live 2 min" over it set the window (HannesB's design,
+/// Fredrik 5 Dec 2026), and a drag, a pinch or a hold works as before
+/// across the past, now and what is planned. The same window opens on the
+/// whole screen. Under it, three rings hold today so far against yesterday
+/// at the same time. The page scrolls; a swipe that starts on the chart
+/// and runs up or down is the page's.
 struct NodeView: View {
     let app: AppModel
     let home: HomeModels
@@ -16,8 +20,9 @@ struct NodeView: View {
     @State private var text = PeriodText()
     @State private var series: [EnergyNode]
     @State private var enlarged = false
+    @State private var chartHolds = false
+    @State private var chartTouch = DialTouch()
     @Namespace private var chartZoom
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(app: AppModel, home: HomeModels, node: EnergyNode, zoom: Namespace.ID) {
         self.app = app
@@ -41,18 +46,16 @@ struct NodeView: View {
     private var site: SiteModel { home.site }
 
     var body: some View {
-        Group {
-            // The accessibility sizes scroll; every other size is one fixed
-            // page, chosen by the size and never by a fit.
-            if typeSize.isAccessibilitySize {
-                PullScroll { page(chartMax: nil) }
-            } else {
-                // The chart grows to half the screen's height, never more.
-                PullPage { geo in
-                    page(chartMax: (geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom) / 2)
-                }
-            }
-        }
+        PullScroll { page() }
+            .scrollDisabled(chartHolds)
+            // Every touch, beside the scroll, for the chart: a gesture on
+            // the chart itself holds the page still.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                    .onChanged { chartTouch.change($0) }
+                    .onEnded { _ in chartTouch.end() }
+            )
+            .environment(\.chartPage, ChartPage(holds: $chartHolds, touch: chartTouch))
         .background(Theme.ground)
         .navigationTitle(node.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -90,13 +93,20 @@ struct NodeView: View {
         #endif
     }
 
-    /// `chartMax` is half the screen's height on the fixed page, nil where
-    /// the page scrolls. On the fixed page the chart takes the height the
-    /// rest leaves, from 200 pt up to `chartMax`; what is left after that
-    /// sits between the chart and the picker, never at the foot.
-    private func page(chartMax: CGFloat?) -> some View {
-        let fill = chartMax != nil
+    /// The window's two settings, the figure, the chart at the design's
+    /// height, what the window adds up to, and the rings.
+    private func page() -> some View {
+        let rings = NodeRings.today(node, home: home)
         return VStack(alignment: .leading, spacing: 0) {
+            UnderlineTabs(tabs: [.init(value: false, label: L("Whole day"), id: "node.wholeday"),
+                                 .init(value: true, label: L("Live 2 min"), id: "node.live")],
+                          selected: window.isLive ? true : window.isToday ? false : nil) { live in
+                withAnimation(Theme.spring) {
+                    window = live ? .live(nowMs: site.nowMs) : .today(nowMs: site.nowMs, clock: .of(.current))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
             NodeHero(site: site, node: node, home: home, scrub: scrub, text: text)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.horizontal, 20)
@@ -110,15 +120,13 @@ struct NodeView: View {
             // A tap opens it on the whole screen, growing out of this one.
             // The chart's own overlay tells a tap from a scrub.
             TimelineChartArea(site: site, node: node, home: home, scrub: scrub, window: $window, series: series, text: text, onTap: { enlarged = true })
-                .frame(minHeight: 200, idealHeight: 200, maxHeight: chartMax ?? 200)
+                .frame(height: 260)
                 .padding(.horizontal, 4)
                 .overlay(alignment: .topTrailing) {
                     EnlargeButton(scrub: scrub) { enlarged = true }
                         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
                 .matchedTransitionSource(id: "chart", in: chartZoom)
-                .layoutPriority(1)
-            if fill { Spacer(minLength: 0) }
             VStack(alignment: .leading, spacing: 0) {
                 TimelineControls(site: site, node: node, home: home, window: $window, scrub: scrub, text: text)
                     .padding(.horizontal, 20)
@@ -136,6 +144,10 @@ struct NodeView: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 8)
                 }
+                CompareRingsView(node: node, rings: rings, note: CompareRings.note(nil, open: true))
+                    .padding(.horizontal, 20)
+                    .padding(.top, 20)
+                    .animation(Theme.spring, value: rings == nil)
                 NodeFooter(site: site, node: node, live: models.live, titleSaysAge: !site.isLive)
                     .padding(.horizontal, 20)
                     .padding(.top, 16)
@@ -143,7 +155,7 @@ struct NodeView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: 640, maxHeight: fill ? .infinity : nil, alignment: .topLeading)
+        .frame(maxWidth: 640, alignment: .topLeading)
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
     }
