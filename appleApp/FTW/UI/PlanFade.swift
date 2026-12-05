@@ -9,17 +9,20 @@ import SwiftUI
 struct MovedFade<Content: View, Mask: Shape>: View {
     let mask: Mask
     let content: Content
+    /// What the old plan stands on: the page's ground, or a card's.
+    var ground = Theme.ground
     @State private var shown: Bool
 
-    init(fresh: Bool, mask: Mask, @ViewBuilder content: () -> Content) {
+    init(fresh: Bool, mask: Mask, ground: Color = Theme.ground, @ViewBuilder content: () -> Content) {
         self.mask = mask
         self.content = content()
+        self.ground = ground
         _shown = State(initialValue: fresh)
     }
 
     var body: some View {
         ZStack {
-            Theme.ground
+            ground
             content
         }
         .mask(mask)

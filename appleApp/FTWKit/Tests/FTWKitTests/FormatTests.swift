@@ -228,7 +228,7 @@ import Testing
                     let g = RingGeometry(size: CGSize(width: width, height: height), label: label, labelWidth: labelWidth, axis: axis)
                     #expect(g.box <= height + 0.001)
                     #expect(g.diameter >= RingGeometry.least)
-                    #expect(g.hub == g.diameter * 0.62)
+                    #expect(g.hub == g.diameter * RingGeometry.hubShare)
                     // A top label's inner lower corner, from the ring's
                     // middle; on the axis, the middle of its foot.
                     let x = axis ? 0 : width / 2 - labelWidth

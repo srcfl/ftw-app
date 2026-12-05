@@ -5,15 +5,15 @@ import SwiftUI
 /// flowing through the home right now, and what comes next. The title is
 /// the home's name, and the status line under it says whether this is now
 /// and who controls the home; the mode changes in Plan. Every node of the
-/// flow opens its own view; the plan opens the plan, and its price the
-/// price.
+/// flow opens its own view, the car's corner the car's; the price card
+/// opens the price, and the pass card under it the plan (HannesB's design,
+/// Fredrik 5 Dec 2026).
 ///
 /// One fixed page, laid out from the height of the screen (`NowLayout`):
-/// the plan holds the foot, the flow gets a share of the room above it and
-/// sits in its middle, and the plan's price row takes a share of what the
-/// flow leaves. Each part keeps its size whatever arrives, so nothing
-/// moves when the box answers. The plan's strip keeps that height and
-/// place on Plan too (`StripPlace`). In a window wider than it is high, as
+/// the two cards hold the foot, the flow gets a share of the room above
+/// them and sits in its middle, and the price card's chart takes a share
+/// of what the flow leaves. Each part keeps its size whatever arrives, so
+/// nothing moves when the box answers (`StripPlace`). In a window wider than it is high, as
 /// the iPhone app gets on an iPad turned on its side, the flow and the plan
 /// stand side by side instead, each its own column (a tester's iPad,
 /// 10 Nov 2026: stacked in that window the corners ran into each other).
@@ -113,20 +113,37 @@ private struct NowPage: View {
     let app: AppModel
     let home: HomeModels
     let zoom: Namespace.ID
+    /// The flow and the plan stand side by side (`StripPlace.sideBySide`).
+    @State private var wide = false
 
     var body: some View {
         NowColumn {
-            FlowSection(site: home.site, loadpoints: home.loadpoints, zoom: zoom, canCommand: home.site.canConfigure && home.site.heardFromBox)
-            PlanSlot(app: app, home: home, zoom: zoom)
+            FlowSection(site: home.site, loadpoints: home.loadpoints, cars: home.cars, zoom: zoom, canCommand: home.site.canConfigure && home.site.heardFromBox)
+            if wide {
+                // A window too short for both cards at their least (the
+                // iPhone app on its side) scrolls the cards in their own
+                // column; the flow keeps its place.
+                ViewThatFits(in: .vertical) {
+                    plan
+                    ScrollView { plan }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .scrollIndicators(.hidden)
+                }
+            } else {
+                plan
+            }
         }
+        .onGeometryChange(for: Bool.self) { StripPlace.sideBySide($0.size) } action: { wide = $0 }
         .padding(.horizontal, 16)
         .padding(.bottom, StripPlace.foot)
     }
+
+    private var plan: some View { PlanSlot(app: app, home: home, zoom: zoom) }
 }
 
-/// Places Now's two parts by `StripPlace`, which Plan reads too: the plan
-/// at the foot, at its least height plus what its price row grows by
-/// (`NowLayout`), and the flow centred in the room above. The plan's least
+/// Places Now's two parts by `StripPlace`: the plan's cards at the foot,
+/// at their least height plus what the price chart grows by (`NowLayout`),
+/// and the flow centred in the room above. The plan's least
 /// height is the same whatever it says, so the places come from the screen
 /// and the home's shape alone. A window wider than it is high gets two
 /// columns: the flow on the left at the window's height, the plan on the
@@ -154,7 +171,9 @@ private struct NowColumn: Layout {
         }
         let width = min(Self.readable, bounds.width)
         let x = bounds.midX - width / 2
-        let least = plan.sizeThatFits(ProposedViewSize(width: width, height: 0)).height
+        // The cards at their own height: a zero height would let their
+        // words shrink and the measure come out short.
+        let least = plan.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
         let place = StripPlace(column: bounds.height, plan: least, least: flow[FlowLeast.self])
         plan.place(at: CGPoint(x: x, y: bounds.minY + place.planTop), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: place.planHeight))
         flow.place(at: CGPoint(x: x, y: bounds.minY + place.now.above), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: place.now.flow))
@@ -178,7 +197,7 @@ private struct NowList: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 ResearchAsk(research: home.research, room: EdgeInsets())
-                NodeList(readings: FlowSection.readings(site: home.site, loadpoints: home.loadpoints), zoom: zoom)
+                NodeList(readings: FlowSection.readings(site: home.site, loadpoints: home.loadpoints), carName: FlowSection.carName(home.cars), zoom: zoom)
                 PlanSlot(app: app, home: home, zoom: zoom)
             }
             .padding(.horizontal, 16)
@@ -234,14 +253,8 @@ private struct PlanSlot: View {
     }
 
     var body: some View {
-        // The car row's place follows the ring's: the car's corner and its
-        // row come and go together, from the same nodes.
-        let hasCar = FlowSection.readings(site: site, loadpoints: home.loadpoints).contains { $0.node == .car }
         ZStack(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: StripPlace.carGap) {
-                if hasCar { NowCarRow(home: home, zoom: zoom) }
-                PlanSection(site: site, models: home.nodes, control: home.control, prices: home.prices, loadpoints: home.loadpoints, zoom: zoom)
-            }
+            PlanSection(site: site, models: home.nodes, control: home.control, prices: home.prices, zoom: zoom)
                 .opacity(nothingYet ? 0 : 1)
                 .allowsHitTesting(!nothingYet)
                 .accessibilityHidden(nothingYet)
@@ -251,121 +264,6 @@ private struct PlanSlot: View {
             }
         }
         .animation(Theme.spring, value: nothingYet)
-    }
-}
-
-/// The car under the ring: its goal and its level, and a door into the
-/// car's view. On a box that keeps cars, the car by name; on one that does
-/// not, the charger's car. The row is there whenever the ring has a car,
-/// from the cache on frame one, and holds the shape of its two lines until
-/// the box has said, so the page never moves when the cars arrive.
-private struct NowCarRow: View {
-    let home: HomeModels
-    let zoom: Namespace.ID
-
-    /// What the row says, and where it goes.
-    struct Line: Equatable {
-        var title: String
-        var detail: String
-        /// The level is FTW's assumption or estimate, not the car's.
-        var guessed: Bool
-        var plugged: Bool
-        var route: HomeRoute
-    }
-
-    @MainActor
-    static func line(_ home: HomeModels) -> Line? {
-        let cars = home.cars, chargers = home.loadpoints
-        let now = home.site.minuteMs, zone = chargers.zone
-        let date = Date(timeIntervalSince1970: now / 1000)
-        if cars.keepsCars, let car = cars.ordered.first {
-            let level = cars.level(car)
-            let goal = car.goal.map { CarsModel.schedule($0, nowMs: now, zone: zone) }
-            return Line(
-                title: goal.map { "\(car.shownName) · \(EVText.goal($0, at: date, zone: zone))" } ?? car.shownName,
-                detail: level.map { "\(CarText.percent($0)) · \(CarText.origin($0, nowMs: now, zone: zone))" } ?? C("Level unknown"),
-                guessed: level?.guessed == true,
-                plugged: cars.charger(of: car)?.pluggedIn == true,
-                route: .car(car.id)
-            )
-        }
-        guard let lp = chargers.points.first(where: \.pluggedIn) ?? chargers.points.first else { return nil }
-        let level = chargers.carLevel
-        let guessed = level.map { [.assumed, .estimated, .unconfirmed].contains($0.origin) } ?? false
-        let goal = lp.schedule.map { EVText.goal($0, at: date, zone: zone) } ?? L("No goal")
-        return Line(
-            title: "\(L("Car")) · \(goal)",
-            detail: level.map { "\(guessed ? "≈\u{00A0}" : "")\(AppWords.percent($0.pct)) · \(EVText.originShort($0, zone: zone))" } ?? (lp.pluggedIn ? C("Level unknown") : L("Not plugged in")),
-            guessed: guessed,
-            plugged: lp.pluggedIn,
-            route: .car(lp.id)
-        )
-    }
-
-    var body: some View {
-        let line = Self.line(home)
-        let shown = line ?? Line(title: L("Car"), detail: C("Level unknown"), guessed: false, plugged: false, route: .car(nil))
-        NavigationLink(value: shown.route) {
-            CarRowFace(title: shown.title, detail: shown.detail, guessed: shown.guessed, plugged: shown.plugged,
-                       live: home.site.isLive, placeholder: line == nil)
-        }
-        .buttonStyle(.plain)
-        .disabled(line == nil)
-        .matchedTransitionSource(id: shown.route, in: zoom)
-        .animation(Theme.spring, value: line)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("now.car")
-    }
-}
-
-/// The car row's face: the icon, its two lines and the chevron, at least
-/// 48 pt tall. Plan lays out one with no words, hidden, to know how far
-/// under Now's plan block the strip starts at this text size
-/// (`StripPlace`): each line is one line at the sizes where Now is a page.
-struct CarRowFace: View {
-    let title: String
-    let detail: String
-    /// The level is FTW's assumption or estimate, not the car's.
-    var guessed = false
-    var plugged = false
-    /// Light means live: the car's colour while the home is live, ink once
-    /// it is not, as the ring's nodes do.
-    var live = false
-    var placeholder = false
-    @Environment(\.dynamicTypeSize) private var typeSize
-    /// The icon's column grows with the text, so it never hangs over it.
-    @ScaledMetric(relativeTo: .title3) private var iconWidth: CGFloat = 32
-
-    /// The row's shape and no words, for Plan to measure.
-    static let shape = CarRowFace(title: " ", detail: " ")
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: plugged ? "bolt.car.fill" : "car.side.fill")
-                .font(.title3)
-                .foregroundStyle(live ? Theme.car : Theme.ink3)
-                .frame(width: iconWidth)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                Text(detail)
-                    .font(.footnote)
-                    .foregroundStyle(guessed ? Theme.ink3 : Theme.ink2)
-                    .monospacedDigit()
-            }
-            // One line each, scaled a little; at the accessibility
-            // sizes the words wrap rather than end in "…".
-            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.85)
-            .redacted(reason: placeholder ? .placeholder : [])
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.ink3)
-        }
-        .frame(minHeight: 48)
-        .contentShape(Rectangle())
     }
 }
 
@@ -403,6 +301,7 @@ private struct NothingYet: View {
 private struct FlowSection: View {
     let site: SiteModel
     let loadpoints: LoadpointsModel
+    let cars: CarsModel
     let zoom: Namespace.ID
     let canCommand: Bool
 
@@ -412,9 +311,17 @@ private struct FlowSection: View {
         NowFlow.drawn(site: site, loadpoints: loadpoints)
     }
 
+    /// The car's name in its corner: on a box that keeps cars, the car on
+    /// the charger with a cable in, else the first; else none, and the
+    /// corner says "Car".
+    @MainActor
+    static func carName(_ cars: CarsModel) -> String? {
+        cars.keepsCars ? cars.shownCar?.shownName : nil
+    }
+
     var body: some View {
         let readings = Self.readings(site: site, loadpoints: loadpoints)
-        FlowDiagram(readings: readings, readingAt: site.lastFrameAtMs, zoom: zoom, car: carActions)
+        FlowDiagram(readings: readings, readingAt: site.lastFrameAtMs, zoom: zoom, car: carActions, carName: Self.carName(cars))
             // A drawing with fixed places: its figures grow with the text
             // to the largest standard size, its names stop at the default
             // one. Capped here, so the drawing's scaled sizes see the cap.
@@ -446,6 +353,7 @@ private struct FlowSection: View {
 /// drawn in ink. Each row is the same door as its bubble.
 private struct NodeList: View {
     let readings: [NodeReading]
+    var carName: String?
     let zoom: Namespace.ID
     /// The figure grows with the text, the way the drawing's cannot.
     @ScaledMetric(relativeTo: .title) private var figure: CGFloat = 28
@@ -471,7 +379,7 @@ private struct NodeList: View {
         return VStack(alignment: .leading, spacing: 2) {
             Label {
                 // One word on one line: smaller before it breaks.
-                Text(r.node.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fgDim)
+                Text(r.node == .car ? carName ?? r.node.title : r.node.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fgDim)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             } icon: {
@@ -495,16 +403,18 @@ private struct NodeList: View {
     }
 }
 
-// MARK: The plan, with the price under it
+// MARK: The price, and the pass under it
 
+/// The plan's two cards under the ring: the price over the day with the
+/// battery's runs over it, and the pass a tap on a run chose, or the one
+/// under way or next.
 private struct PlanSection: View {
     let site: SiteModel
     let models: NodeModels
     let control: ControlCheck
     let prices: PriceModel
-    let loadpoints: LoadpointsModel
     let zoom: Namespace.ID
-    /// The pass a tap chose on the strip.
+    /// The pass a tap chose on the band.
     @State private var chosenID: String?
     @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
     @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
@@ -513,32 +423,36 @@ private struct PlanSection: View {
         // The plan marks the minute, not the second: it redraws once a
         // minute however often the clock ticks.
         let minute = site.minuteMs
-        // The price this phone chose to show, in the strip and its header.
+        // The price this phone chose to show.
         let choice = PriceShown(fees: fees, vat: vat)
         let window = prices.prices.map(choice.apply)
-        let current = window.flatMap { w in w.slots.first { minute >= $0.startMs && minute < $0.startMs + $0.durationMs } }
         let shown = models.planShare.shown(nowMs: minute)
-        let hasCar = !loadpoints.points.isEmpty
-        let strip = PlanStrip.build(shown.entry, moment: shown.moment, hasCar: hasCar, prices: window?.slots)
-        // The strip stays the plan. Its line says what happens now when
-        // that is not the plan.
+        let price = NowPrice.build(shown.entry, moment: shown.moment, prices: window?.slots, currency: window?.currency)
+        // The pass card stays the plan. Its line says what happens now when
+        // that is not the plan, unless a tap chose a pass.
         let offPlan = shown.moment.state == .plan ? control.planWords : nil
-        PlanStripView(
-            strip: strip,
-            sentence: offPlan?.sentence ?? shown.moment.nextText,
-            shorter: offPlan?.shorter ?? shown.moment.nextShorter,
-            placeholder: shown.moment.placeholder,
-            priceNow: current.map { PriceStrip.whole($0.totalMinor, window?.currency) },
-            unit: PriceUnits.unit(window?.currency).label.uppercased(),
-            fade: StripFade.make(models.planShare.before, strip: strip, nowMs: minute, hasCar: hasCar),
-            zoom: zoom,
-            chosenID: $chosenID,
-            sentenceFirst: offPlan != nil,
-            priceLabel: window.map { PriceShown.label(choice.kind(vatPermille: $0.vatPermille)) },
-            site: site
-        )
-        .equatable()
-        // Capped where it is placed, so the strip's scaled sizes read the
+        VStack(alignment: .leading, spacing: StripPlace.cardGap) {
+            NowPriceCard(
+                price: price,
+                priceLabel: window.map { PriceShown.label(choice.kind(vatPermille: $0.vatPermille)) },
+                unit: PriceUnits.unit(window?.currency).label,
+                placeholder: shown.moment.placeholder,
+                fade: NowPriceFade.make(models.planShare.before, price: price, prices: window?.slots),
+                zoom: zoom,
+                chosenID: $chosenID
+            )
+            .equatable()
+            NowPassCard(
+                pass: offPlan != nil ? price.passes.first { $0.id == chosenID } : price.pass(chosenID),
+                sentence: offPlan?.sentence ?? shown.moment.nextText,
+                shorter: offPlan?.shorter ?? shown.moment.nextShorter,
+                placeholder: shown.moment.placeholder,
+                grey: price.grey,
+                zoom: zoom,
+                site: site
+            )
+        }
+        // Capped where it is placed, so the cards' scaled sizes read the
         // cap too.
         .fitCap(.xLarge)
     }
