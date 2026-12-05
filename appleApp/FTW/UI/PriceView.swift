@@ -78,6 +78,7 @@ struct PriceView: View {
             .frame(maxWidth: .infinity, alignment: .top)
         }
         .background(Theme.ground)
+        .navigationTitle(L("Electricity price"))
         .onAppear {
             home.prices.activate()
             // Yesterday, for today's rings.

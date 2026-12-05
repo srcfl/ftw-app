@@ -456,6 +456,16 @@ internal enum class PriceWord(val raw: String) {
     TOTAL_WITHOUT_VAT("TOTAL EXCL. VAT"),
     SPOT_WITH_VAT("SPOT INCL. VAT"),
     SPOT_WITHOUT_VAT("SPOT EXCL. VAT"),
+
+    /** The price view's rings and history (HannesB's design); the iPhone draws them, Android does not yet. */
+    LOWEST("LOWEST"),
+    HIGHEST("HIGHEST"),
+    NO_CHANGE("±0 %"),
+    WAS("was %@"),
+    NO_PRICES("No prices"),
+    PART("Prices for part of it"),
+    DAILY_MEANS("CURVE SHOWS DAILY MEANS"),
+    MONTHLY_MEANS("CURVE SHOWS MONTHLY MEANS"),
     ;
 
     public val text: String get() = Words.text(raw, sv)
@@ -479,6 +489,15 @@ internal enum class PriceWord(val raw: String) {
             "TOTAL EXCL. VAT" to "TOTALPRIS EXKL. MOMS",
             "SPOT INCL. VAT" to "ELPRIS INKL. MOMS",
             "SPOT EXCL. VAT" to "ELPRIS EXKL. MOMS",
+            // The price view's rings and history.
+            "LOWEST" to "LÄGSTA",
+            "HIGHEST" to "HÖGSTA",
+            "±0 %" to "±0 %",
+            "was %@" to "var %@",
+            "No prices" to "Inga priser",
+            "Prices for part of it" to "Priser för en del av den",
+            "CURVE SHOWS DAILY MEANS" to "KURVAN VISAR DYGNSSNITT",
+            "CURVE SHOWS MONTHLY MEANS" to "KURVAN VISAR MÅNADSSNITT",
         )
     }
 }
