@@ -163,6 +163,55 @@ import FTWShared
         #expect(AppWords.$language.withValue(.sv) { Savings.Period.allCases.map(\.label) } == ["Dag", "Vecka", "Månad"])
     }
 
+    /// Since srcfl/ftw#2144 the box compares only time with known home use,
+    /// so a day can be partial with every price in place. The home box,
+    /// 25 Nov 2026: the charger reported no power for a third of the day.
+    @Test func aDayWithTheHomesUseUnknownSaysSoAndShowsTheComparedBill() {
+        var rows = Self.week
+        rows[5] = Self.row("2026-10-14", saved: -456, actual: 21_206, coverage: 0.615)
+            .setting("compared_actual_cost_ore", 14_768)
+            .setting("baseline_cost_ore", 14_312)
+            .setting("history_coverage_pct", 0.621)
+        let g = glance(.day, Self.wire(rows, totals: 5_544))
+        #expect(g.reading.kicker == "PARTIAL")
+        #expect(g.reading.lines == ["Cost 148\u{00A0}kr · with no solar or battery 143\u{00A0}kr",
+                                    "The box knew home use for 62\u{00A0}% of the time."])
+        let sv = AppWords.$language.withValue(.sv) {
+            SavingsGlance.make(period: .day, answer: Stamped(Savings.answer(Self.wire(rows, totals: 5_544)), asOfMs: Self.now, origin: .relay), nowMs: Self.now, currency: "SEK")
+        }
+        #expect(sv.reading.lines == ["Kostade 148\u{00A0}kr · utan sol och batteri 143\u{00A0}kr",
+                                     "Boxen kände till förbrukningen 62\u{00A0}% av tiden."])
+    }
+
+    /// About 1 % of a day goes unpriced where an interval straddles a price
+    /// slot, so missing prices are named only from 5 % of the time.
+    @Test func missingPricesAreNamedFromFivePercent() {
+        var rows = Self.week
+        rows[5] = Self.row("2026-10-14", saved: 1_000, coverage: 0.594).setting("history_coverage_pct", 0.607)
+        #expect(glance(.day, Self.wire(rows, totals: 7_000)).reading.lines.last == "The box knew home use for 61\u{00A0}% of the time.")
+        rows[5] = Self.row("2026-10-14", saved: 1_000, coverage: 0.6).setting("history_coverage_pct", 0.9)
+        #expect(glance(.day, Self.wire(rows, totals: 7_000)).reading.lines.last == "Home use and prices known 60\u{00A0}% of the time.")
+        rows[5] = Self.row("2026-10-14", saved: 1_000, coverage: 0.99)
+        #expect(glance(.day, Self.wire(rows, totals: 7_000)).reading.kicker == nil)
+    }
+
+    /// A box before srcfl/ftw#2144 sends neither field, and what this phone
+    /// kept before the update has no share of the home's use: both read as
+    /// missing prices, as before.
+    @Test func anOlderBoxAndAKeptAnswerReadAsBefore() throws {
+        var rows = Self.week
+        guard case .object(let fields) = Self.row("2026-10-14", saved: 1_840, coverage: 0.8) else { return }
+        rows[5] = .object(fields.filter { $0.0 != "history_coverage_pct" })
+        let g = glance(.day, Self.wire(rows, totals: 7_840))
+        #expect(g.reading.lines == ["Cost 33.70\u{00A0}kr · with no solar or battery 52.10\u{00A0}kr", "The box had prices for 80\u{00A0}% of the time."])
+        let kept = try JSONDecoder().decode(Savings.Figures.self, from: Data(#"""
+            {"day":"2026-10-14","priced":true,"savedMinor":1840,"actualMinor":3370,"baselineMinor":5210,
+             "importWh":9400,"exportWh":3100,"pricedCoverage":0.8}
+            """#.utf8))
+        #expect(kept.historyCoverage == nil)
+        #expect(AppWords.$language.withValue(.en) { SavingsGlance.partialLine(kept) } == "The box had prices for 80\u{00A0}% of the time.")
+    }
+
     @Test func aWeekAcrossTwoMonthsNamesBoth() {
         let rows = ["2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04"].map { Self.row($0, saved: 800) }
         let g = glance(.week, Self.wire(rows, totals: 5_600))
@@ -281,5 +330,29 @@ import FTWShared
             #expect(d.boughtMinor != nil && d.soldMinor != nil)
         }
         #expect(a.tz == "Europe/Stockholm")
+    }
+
+    /// `-FTWDemoHomeUnknown 0.62`: the demo counts as Core does since
+    /// srcfl/ftw#2144. It compares only the time it knew the home's use,
+    /// keeps the whole bill beside it, and sends no forecast.
+    @Test func theDemoBoxComparesOnlyTheTimeItKnewTheHomesUse() throws {
+        let now = SavingsGlanceTests.now
+        let box = SimulatedBox(scheduler: ManualScheduler(nowMs: now), house: SimulatedHouse(timeZone: SavingsGlanceTests.zone))
+        box.homeKnownShare = 0.62
+        let wire = box.savingsAnswer(days: 7, nowMs: now)
+        let a = Savings.answer(wire)
+        let t = try #require(a.totals)
+        #expect(abs((t.historyCoverage ?? 1) - 0.62) < 0.001)
+        #expect(t.partial)
+        let whole = try #require(wire["totals"]?["actual_cost_ore"]?.number)
+        #expect(abs(t.actualMinor - whole * 0.62) < 7)
+        for d in a.days {
+            #expect(abs(d.savedMinor - (d.baselineMinor - d.actualMinor)) < 1)
+            #expect(d.forecast == nil)
+        }
+        let g = AppWords.$language.withValue(.en) {
+            SavingsGlance.make(period: .week, answer: Stamped(a, asOfMs: now, origin: .relay), nowMs: now, currency: "SEK")
+        }
+        #expect(g.reading.lines.last == "The box knew home use for 62\u{00A0}% of the time.")
     }
 }

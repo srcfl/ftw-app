@@ -451,11 +451,6 @@ internal enum class PriceWord(val raw: String) {
     STORES("CHARGES %@ AT %@"),
     GIVES("DISCHARGES %@ AT %@"),
 
-    /** History's price row: the day's mean, its cheapest slot and when. */
-    DAY_AVERAGE("Average %@ · lowest %@ at %@"),
-    NO_PRICE_THAT_DAY("No prices for this day"),
-    SOME_MISSING("%@ with no price"),
-
     /** Which price a chart shows, as this phone chose it. */
     TOTAL_WITH_VAT("TOTAL INCL. VAT"),
     TOTAL_WITHOUT_VAT("TOTAL EXCL. VAT"),
@@ -479,9 +474,6 @@ internal enum class PriceWord(val raw: String) {
             "Below zero: you are paid to use power" to "Under noll: du får betalt för att använda el",
             "CHARGES %@ AT %@" to "LADDAR %@ VID %@",
             "DISCHARGES %@ AT %@" to "LADDAR UR %@ VID %@",
-            "Average %@ · lowest %@ at %@" to "Snitt %@ · lägst %@ kl %@",
-            "No prices for this day" to "Inga priser för det dygnet",
-            "%@ with no price" to "%@ utan pris",
             // Which price a chart shows, as this phone chose it.
             "TOTAL INCL. VAT" to "TOTALPRIS INKL. MOMS",
             "TOTAL EXCL. VAT" to "TOTALPRIS EXKL. MOMS",

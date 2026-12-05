@@ -78,10 +78,6 @@ import energy.ftw.kit.state.NowFlow
 import energy.ftw.kit.state.PeriodEnergyModel
 import energy.ftw.kit.state.PeriodRow
 import energy.ftw.app.now.NodeLook
-import energy.ftw.shared.PriceDay
-import energy.ftw.shared.charts.PriceChart
-import energy.ftw.shared.charts.TimelineWindow
-import energy.ftw.shared.charts.ZoneClock
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.max
@@ -279,16 +275,7 @@ private fun DayRows(home: HomeModels, open: (HomeRoute) -> Unit) {
     if (home.nodes.history.available) {
         DayList(ORDER.filter { it in nodes }, home, open)
     } else {
-        // A box that keeps no history can still serve prices: the market's
-        // day is not the home's record.
-        Column {
-            Hint(L("Your box keeps no history."), Modifier.padding(vertical = 12.dp))
-            if (home.prices.available) {
-                RowDivider()
-                PriceDayLink(home, open)
-                DayAxis(Modifier.padding(start = INDENT))
-            }
-        }
+        Hint(L("Your box keeps no history."), Modifier.padding(vertical = 12.dp))
     }
 }
 
@@ -309,12 +296,6 @@ private fun DayList(nodes: List<EnergyNode>, home: HomeModels, open: (HomeRoute)
         for ((i, node) in nodes.withIndex()) {
             if (i > 0) RowDivider()
             DayRow(dayOf(node, history, home.nodes.carEnergy, midnight, now), Modifier.clickable { open(HomeRoute.Day(node)) }.testTag("history.node.${node.raw}"))
-        }
-        // What the day cost, last: the nodes tell what the home did, the
-        // price what it did it at.
-        if (home.prices.available) {
-            RowDivider()
-            PriceDayLink(home, open)
         }
         DayAxis(Modifier.padding(start = INDENT))
     }
@@ -591,105 +572,6 @@ private fun PeriodAxis(labels: List<energy.ftw.kit.format.HistoryPeriod.AxisLabe
 private fun PeriodFoot(periods: PeriodEnergyModel, minuteMs: Double, modifier: Modifier = Modifier) {
     val text = periods.problem(minuteMs) ?: periods.period(minuteMs)?.let { periods.asOf(it, minuteMs) }
     Text(text ?: " ", style = Theme.mono().copy(letterSpacing = 0.5.sp), color = Theme.ink3, modifier = modifier)
-}
-
-/**
- * History's price row and the door it opens: the price screen on this
- * same day. Today's prices are in the window Now already asked for; the
- * days behind are the price screen's own read.
- */
-@Composable
-private fun PriceDayLink(home: HomeModels, open: (HomeRoute) -> Unit) {
-    val clock = ZoneClock.of(ZoneId.systemDefault())
-    val today = TimelineWindow.today(home.site.minuteMs, clock)
-    val prices = home.prices
-    val elapsed = min(1.0, max(0.0, (home.site.minuteMs - today.fromMs) / today.spanMs))
-    val day = if (prices.window == null) null else prices.day(today.fromMs, today.toMs, clock)
-    PriceDayRow(
-        line = day?.line ?: PriceDay.shape(prices.currency),
-        note = day?.note,
-        bars = day?.bars ?: emptyList(),
-        known = day != null,
-        elapsed = elapsed,
-        modifier = Modifier.clickable { open(HomeRoute.Price(today.fromMs)) }.testTag("history.price"),
-    )
-}
-
-/**
- * What power cost today, in the nodes' own shape and on their axis: the
- * price tag in ink, the day's average and its cheapest slot in words, and
- * the day drawn midnight to midnight as bars by level.
- */
-@Composable
-private fun PriceDayRow(line: String, note: String?, bars: List<PriceDay.Bar>, known: Boolean, elapsed: Double, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().padding(vertical = 12.dp).semantics(mergeDescendants = true) {
-            contentDescription = L("Electricity price")
-            stateDescription = if (known) listOfNotNull(line, note).joinToString(", ") else L("Not read yet")
-        },
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(Modifier.width(INDENT - 12.dp).height(24.dp), contentAlignment = Alignment.Center) {
-            Icon(Symbol.TAG_FILL.vector, contentDescription = null, tint = Theme.ink2, modifier = Modifier.size(18.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(L("Electricity price"), style = Type.subheadline.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink, modifier = Modifier.weight(1f))
-                Icon(Symbol.CHEVRON.vector, contentDescription = null, tint = Theme.ink3, modifier = Modifier.size(13.dp))
-            }
-            Text(line, style = Type.subheadline, color = Theme.ink2, maxLines = 2, modifier = Modifier.redacted(!known))
-            note?.let { Text(it, style = Type.footnote, color = Theme.ink3) }
-            val ink = Theme.ink
-            val ink3 = Theme.ink3
-            val dark = Theme.dark
-            Canvas(Modifier.fillMaxWidth().height(30.dp).padding(top = 4.dp)) { drawPriceSpark(bars, elapsed, ink, ink3, dark) }
-        }
-    }
-}
-
-/**
- * The day's prices, small: a hairline day, the same quarter marks as the
- * nodes' strips, and a bar per slot in ink by its level, the dearer the
- * stronger, as the price chart draws them. A slot with no price leaves a
- * gap. No glow: a price is never live.
- */
-private fun DrawScope.drawPriceSpark(bars: List<PriceDay.Bar>, elapsed: Double, ink: Color, ink3: Color, dark: Boolean) {
-    val one = 1.dp.toPx()
-    // Below zero exists in this market: the day's bars hang from where
-    // nothing costs anything.
-    val lo = min(0.0, bars.minOfOrNull { it.minor } ?: 0.0)
-    val hi = max(0.0, bars.maxOfOrNull { it.minor } ?: 0.0)
-    val reach = size.height - 2 * one
-    val base = if (hi > lo) (one + reach * hi / (hi - lo)).toFloat() else size.height - one
-    drawLine(ink.copy(alpha = if (dark) 0.16f else 0.12f), Offset(0f, base), Offset(size.width, base), strokeWidth = one)
-    for (q in 1..3) {
-        val x = size.width * q / 4
-        drawLine(ink.copy(alpha = if (dark) 0.08f else 0.06f), Offset(x, 0f), Offset(x, size.height), strokeWidth = one, pathEffect = PathEffect.dashPathEffect(floatArrayOf(one, 3 * one)))
-    }
-    val span = hi - lo
-    for (bar in bars) {
-        if (bar.minor == 0.0) continue
-        val height = if (span > 0) reach * abs(bar.minor) / span else 0.0
-        if (height <= 0) continue
-        val h = max(1.5f * one, height.toFloat())
-        val alpha = when (bar.third) {
-            PriceChart.Third.CHEAP -> 0.32f
-            PriceChart.Third.MIDDLE -> 0.5f
-            PriceChart.Third.DEAR -> 0.8f
-        }
-        drawRoundRect(
-            ink.copy(alpha = alpha),
-            Offset((bar.at * size.width).toFloat(), if (bar.minor > 0) base - h else base),
-            Size(max(one, (bar.width * size.width).toFloat() - 0.5f * one), h),
-            CornerRadius(one),
-        )
-    }
-    // Where the day has got to.
-    if (elapsed > 0 && elapsed < 1) {
-        val x = (elapsed * size.width).toFloat()
-        drawLine(ink3, Offset(x, base - 3 * one), Offset(x, base + 3 * one), strokeWidth = one)
-    }
 }
 
 /** The hours under the strips, at the strips' own quarter lines. */
