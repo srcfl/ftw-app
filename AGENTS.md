@@ -631,11 +631,14 @@ the disc, the two lines in the middle and the figures outside the rim):
    band and the sun marks when the car charges, with its goal just past
    its end. On the phone a filter at the dial's foot switches on rings
    outside the hours instead (HannesB's design, Fredrik 5 Dec 2026): the
-   car's charging in `Theme.car` and the heat the box writes in ink, as
-   the home is ink, both off at first and kept on this phone. A ring's
-   colour grows stronger with its power, as the band's: the car's from
-   its windows' energy over their length, the heat's from the energy the
-   box plans for its zones (srcfl/ftw#2184). Heat the box only watches
+   car's charging in `Theme.car` and the heat the box writes in `ink2`, a
+   light ghost in both looks (no palette role holds the drawing's hue,
+   and the home is ink), both off at first and kept on this phone. Each
+   ring is arcs only where the plan runs it, over a faint track, and
+   grows stronger with its power, as the band's: the car's from its
+   windows' energy over their length, the heat's from the energy the box
+   plans for its zones (srcfl/ftw#2184) against the turn's most. Both
+   are plans, so neither glows. Heat the box only watches
    (`write: false`) is never drawn. The filter offers the car where the
    home has a charger and the heat where the box writes a zone; with a
    ring on, the clock draws smaller to make room.

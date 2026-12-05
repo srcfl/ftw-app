@@ -458,7 +458,11 @@ import Testing
         #expect(d.hasHeat)
         #expect(d.quarters[six].heatW == 1_200 && d.quarters[eight].heatW == 600)
         #expect(d.quarters[0].heatW == 0 && d.reach(.heat, 0) == nil)
-        #expect(d.heatFullW == 1_200 && d.reach(.heat, six) == 1 && d.reach(.heat, eight) == 0.5)
+        #expect(d.heatFullW(six) == 1_200 && d.reach(.heat, six) == 1 && d.reach(.heat, eight) == 0.5)
+        // Each turn reads against its own most: the next twelve hours run
+        // no heat, so their strength stands on the least.
+        let wound = PlanDial(plan: heated(), prices: watch.prices(), nowMs: at(14, 12, 7), untilMs: at(15, 12))
+        #expect(wound.heatFullW(six) == 1_200 && wound.heatFullW(PlanDial.count) == 1_000)
         #expect(d.runs(.heat).map { [$0.first, $0.count] } == [[six, 4], [eight, 1]])
         #expect(d.what(six).contains("heat 1.2 kW"))
 

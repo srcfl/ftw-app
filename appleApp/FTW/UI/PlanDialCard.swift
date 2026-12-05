@@ -441,6 +441,9 @@ struct RingFilter: View {
                     Toggle(isOn: $heat.animation(Theme.spring)) { Label(L("Heat"), systemImage: "heat.waves") }
                 }
             }
+            // A menu's own ticks, in ink: the app's switches take the
+            // live green, which here would read as live.
+            .toggleStyle(.automatic)
         } label: {
             Image(systemName: "line.3.horizontal.decrease")
                 .font(.system(size: 15, weight: .semibold))

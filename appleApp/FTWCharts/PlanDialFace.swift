@@ -120,7 +120,7 @@ struct PlanDialFace: View, Equatable {
             }
             if let rings {
                 ForEach(Array(rings.enumerated()), id: \.element) { k, ring in
-                    OuterRing(g: g, dial: dial, ring: ring, radius: g.ring(k), strength: grey ? nil : band)
+                    OuterRing(g: g, dial: dial, ring: ring, radius: g.ring(k), strength: grey ? nil : (ring == .heat ? plan : band))
                 }
             } else {
                 carDots(g).fill(grey ? Theme.ink3 : Theme.car.opacity(plan))
@@ -226,9 +226,11 @@ private struct Band: View {
 }
 
 /// A ring outside the clock: the car's charging in its violet, or the heat
-/// the box writes in ink, as the home is ink. Each run a stroke with round
-/// ends inside its time, stronger with more power, as the band. A plan, so
-/// never a glow; `strength` nil draws an old plan in ink.
+/// the box writes in ink2, as the home is ink, held to a light ghost in
+/// both looks so it reads as a plan and never as a frame round the clock.
+/// Each run a stroke with round ends inside its time, where the plan runs
+/// it, stronger with more power, as the band. A plan, so never a glow;
+/// `strength` nil draws an old plan in ink.
 private struct OuterRing: View {
     let g: DialGeometry
     let dial: PlanDial
@@ -238,14 +240,16 @@ private struct OuterRing: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let hue = ring == .car ? Theme.car : Theme.ink
-        let least = scheme == .light ? 0.75 : 0.4
+        let hue = ring == .car ? Theme.car : Theme.ink2
+        // The heat stays a ghost on a light ground too; the car takes its
+        // hue there as the band does.
+        let (least, most) = ring == .heat ? (0.3, 0.8) : (scheme == .light ? 0.75 : 0.4, 1.0)
         ZStack {
             ForEach(dial.runs(ring), id: \.first) { run in
                 let (path, from, to) = g.capped(dial, run, radius: radius, width: g.ringWidth, gap: PlanDial.rimGap)
                 let style = StrokeStyle(lineWidth: g.ringWidth, lineCap: .round, lineJoin: .round)
                 if let strength {
-                    path.stroke(g.shade(dial, run.first, run.last, from: from, to: to) { hue.opacity(strength * (least + (1 - least) * (dial.reach(ring, $0) ?? 0))) }, style: style)
+                    path.stroke(g.shade(dial, run.first, run.last, from: from, to: to) { hue.opacity(strength * (least + (most - least) * (dial.reach(ring, $0) ?? 0))) }, style: style)
                 } else {
                     path.stroke(Theme.oldPlan, style: style)
                 }

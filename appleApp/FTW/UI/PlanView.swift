@@ -428,13 +428,12 @@ private struct Legend: View {
 
     var body: some View {
         let all = items
-        let half = (all.count + 1) / 2
         ViewThatFits(in: .horizontal) {
             row(all)
-            VStack(alignment: centred ? .center : .leading, spacing: 6) {
-                row(Array(all.prefix(half)))
-                row(Array(all.dropFirst(half)))
-            }
+            rows(all, 2)
+            // With the rings on there are six: three rows of two, as the
+            // design has them, before one a line.
+            if all.count > 4 { rows(all, 3) }
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(all, id: \.self) { view($0) }
             }
@@ -443,6 +442,16 @@ private struct Legend: View {
         .font(.caption)
         .foregroundStyle(Theme.ink2)
         .accessibilityElement(children: .combine)
+    }
+
+    /// `items` in `n` rows, as even as they go.
+    private func rows(_ items: [Item], _ n: Int) -> some View {
+        let per = (items.count + n - 1) / n
+        return VStack(alignment: centred ? .center : .leading, spacing: 6) {
+            ForEach(Array(stride(from: 0, to: items.count, by: per)), id: \.self) { k in
+                row(Array(items[k..<min(items.count, k + per)]))
+            }
+        }
     }
 
     private func row(_ items: [Item]) -> some View {
@@ -457,7 +466,7 @@ private struct Legend: View {
         case .discharges: swatch(Theme.gives, L("discharging").capitalizedFirst)
         case .sells: swatch(Theme.grid, L("selling").capitalizedFirst)
         case .car: swatch(Theme.car, centred ? L("Car charging") : L("Car"))
-        case .heat: swatch(Theme.ink, L("Heat"))
+        case .heat: swatch(Theme.ink2, L("Heat"))
         case .sun:
             // The dial's sun in small: a thin arc brightest at its middle,
             // with the orb.
@@ -543,14 +552,17 @@ private struct PriceRow: View {
 /// Now wears it too. Elsewhere, space and no boxes.
 struct PlanCard: ViewModifier {
     var on = true
+    /// Now's cards round a little more (HannesB's design, Fredrik 5 Dec
+    /// 2026).
+    var radius = Self.radius
     static let radius: CGFloat = 18
     static let inset: CGFloat = 16
 
     func body(content: Content) -> some View {
         if on {
             content
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(Theme.hairline, style: StrokeStyle(lineWidth: 1, lineJoin: .round)))
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.hairline, style: StrokeStyle(lineWidth: 1, lineJoin: .round)))
         } else {
             content
         }
@@ -577,7 +589,7 @@ private struct PassCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let pass, !placeholder {
-                PassColumns(pass: pass, grey: grey, levelNow: site?.socPercent)
+                PassColumns(pass: pass, grey: grey, levelNow: site?.socPercent, oneRow: true)
                     .equatable()
             } else {
                 Text(sentence)
@@ -651,47 +663,74 @@ private struct TodayCard: View {
                 .tracking(0.5)
                 .foregroundStyle(Theme.ink2)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .lineLimit(1)
             Text(c.figure)
                 .font(Theme.figure(figure))
                 .foregroundStyle(c.known ? Theme.ink : Theme.ink3)
                 .contentTransition(.numericText())
                 .minimumScaleFactor(0.7)
+                .lineLimit(1)
+            // The baseline's figure wraps rather than cut: it is the
+            // point of the line.
             Text(c.sub)
                 .font(.footnote)
                 .foregroundStyle(Theme.ink2)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .lineLimit(1)
     }
 }
 
 /// The pass's three figures side by side with hairlines between them, or
 /// one under another where they do not fit, as at the largest text sizes.
 /// The level's column carries a bar: the level kept in ink, and the part
-/// the run moves in its colour, darker at the low end.
-private struct PassColumns: View, Equatable {
+/// the run moves in its colour, darker at the low end. In the plan's pass
+/// card and in Now's, where the three keep one row up to the largest
+/// standard size and their words shrink a little rather than stack, as
+/// HannesB drew them (Fredrik, 5 Dec 2026).
+struct PassColumns: View, Equatable {
     let pass: PlanPass
     var grey = false
     var levelNow: Double?
+    /// One row, whatever the words, below the accessibility sizes.
+    var oneRow = false
     @ScaledMetric(relativeTo: .title3) private var figure: CGFloat = 19
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.pass == b.pass && a.grey == b.grey && a.levelNow.map { $0.rounded() } == b.levelNow.map { $0.rounded() }
+        a.pass == b.pass && a.grey == b.grey && a.levelNow.map { $0.rounded() } == b.levelNow.map { $0.rounded() } && a.oneRow == b.oneRow
     }
 
     var body: some View {
+        if oneRow && !typeSize.isAccessibilitySize {
+            row(inset: 12)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(pass.spoken)
+        } else {
+            columns
+        }
+    }
+
+    /// The three side by side, with hairlines between them.
+    private func row(inset: CGFloat) -> some View {
         let figures = pass.figures(levelNow: levelNow)
         let levels = pass.levels(levelNow: levelNow)
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 0) {
-                ForEach(Array(figures.enumerated()), id: \.offset) { i, f in
-                    if i > 0 { Rectangle().fill(Theme.hairline).frame(width: 1) }
-                    column(f, bar: i == 1 ? levels : nil, trailing: i == figures.count - 1)
-                        .frame(maxWidth: .infinity, alignment: i == figures.count - 1 ? .trailing : .leading)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 14)
-                }
+        return HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(figures.enumerated()), id: \.offset) { i, f in
+                if i > 0 { Rectangle().fill(Theme.hairline).frame(width: 1) }
+                column(f, bar: i == 1 ? levels : nil, trailing: i == figures.count - 1)
+                    .frame(maxWidth: .infinity, alignment: i == figures.count - 1 ? .trailing : .leading)
+                    .padding(.horizontal, inset)
+                    .padding(.vertical, 14)
             }
-            .fixedSize(horizontal: false, vertical: true)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var columns: some View {
+        let figures = pass.figures(levelNow: levelNow)
+        let levels = pass.levels(levelNow: levelNow)
+        return ViewThatFits(in: .horizontal) {
+            row(inset: 14)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(figures.enumerated()), id: \.offset) { i, f in
                     if i > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
@@ -727,6 +766,7 @@ private struct PassColumns: View, Equatable {
                 .foregroundStyle(grey ? Theme.ink3 : Theme.ink2)
         }
         .lineLimit(1)
+        .minimumScaleFactor(oneRow ? 0.7 : 1)
     }
 
     private func tint(_ t: PlanPass.Figure.Tint) -> Color {
@@ -741,7 +781,7 @@ private struct PassColumns: View, Equatable {
 
 /// The battery's level as a bar: what stays in ink, the part the run moves
 /// in its colour from dark to bright, and the rest a faint track.
-private struct LevelBar: View {
+struct LevelBar: View {
     let from: Double
     let to: Double
     let hue: Color

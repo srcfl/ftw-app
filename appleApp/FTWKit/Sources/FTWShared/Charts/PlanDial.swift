@@ -190,10 +190,12 @@ public struct PlanDial: Equatable, Sendable {
     /// The box writes at least one heat zone: the heat ring is there to
     /// switch on, planned or not.
     public let hasHeat: Bool
-    /// The power at a ring's full strength: the most in all the quarters,
-    /// and at least `leastFullW`.
+    /// The car's power at its ring's full strength: the most in all the
+    /// quarters, and at least `leastFullW`.
     public let carFullW: Double
-    public let heatFullW: Double
+    /// The heat's power at full strength, per turn of twelve hours: the
+    /// most the turn runs, and at least `leastFullW`.
+    let heatTurnFullW: [Double]
 
     /// The dial at `nowMs`. Prices come from the price record where it has
     /// them, else from the plan's own. `untilMs` runs the quarters on past
@@ -308,7 +310,9 @@ public struct PlanDial: Equatable, Sendable {
         self.quarters = quarters
         fullW = max(Self.leastFullW, quarters.compactMap { $0.batteryW.map(abs) }.max() ?? 0)
         carFullW = max(Self.leastFullW, quarters.compactMap(\.carW).max() ?? 0)
-        heatFullW = max(Self.leastFullW, quarters.compactMap(\.heatW).max() ?? 0)
+        heatTurnFullW = stride(from: 0, to: count, by: Self.count).map { t in
+            max(Self.leastFullW, quarters[t..<min(count, t + Self.count)].compactMap(\.heatW).max() ?? 0)
+        }
         hasHeat = !written.isEmpty
         sunFullW = max(Self.leastFullW, power.map(\.w).max() ?? 0)
         hours = []
@@ -379,7 +383,7 @@ public struct PlanDial: Equatable, Sendable {
             return Row(label: DialWord.car.text, text: q.carW.map(kw) ?? DialWord.charges.text, tint: .car)
         }
         func heatLine(_ q: Quarter) -> Row? {
-            guard let w = q.heatW, w >= PlanGlance.idleW else { return nil }
+            guard let w = q.heatW, w > 0 else { return nil }
             return Row(label: DialWord.heat.text, text: kw(w), tint: .ink)
         }
         // With no plan for any zone the box writes, the heat line says so:
@@ -574,9 +578,11 @@ public struct PlanDial: Equatable, Sendable {
     /// The sun's runs: the inner arc.
     public var sunRuns: [PlanStrip.Run<Bool>] { runs { sunReach($0) == nil ? nil : true } }
 
-    /// How strong a ring stands in quarter `i`, 0 to 1: the power against
-    /// the most in all the quarters. Nil where it does not run. A car
-    /// window the box gave no energy for stands whole.
+    /// How strong a ring stands in quarter `i`, 0 to 1: the car's power
+    /// against the most in all the quarters, the heat's against the most
+    /// in its turn. Nil where it does not run: heat only where the plan
+    /// gives it energy. A car window the box gave no energy for stands
+    /// whole.
     public func reach(_ ring: Ring, _ i: Int) -> Double? {
         let q = quarters[i]
         switch ring {
@@ -584,10 +590,13 @@ public struct PlanDial: Equatable, Sendable {
             guard q.car else { return nil }
             return q.carW.map { min(1, $0 / carFullW) } ?? 1
         case .heat:
-            guard let w = q.heatW, w >= PlanGlance.idleW else { return nil }
-            return min(1, w / heatFullW)
+            guard let w = q.heatW, w > 0 else { return nil }
+            return min(1, w / heatFullW(i))
         }
     }
+
+    /// The heat's power at full strength in quarter `i`'s turn.
+    public func heatFullW(_ i: Int) -> Double { heatTurnFullW[min(heatTurnFullW.count - 1, i / Self.count)] }
 
     /// A ring's runs on the face.
     public func runs(_ ring: Ring) -> [PlanStrip.Run<Bool>] { runs { reach(ring, $0) == nil ? nil : true } }
@@ -744,7 +753,7 @@ public struct PlanDial: Equatable, Sendable {
         } else if q.car {
             parts.append(WatchWord.carCharges.text)
         }
-        if let w = q.heatW, w >= PlanGlance.idleW { parts.append(WatchWord.heat.format(Words.decimal(PowerFormat.text(w)))) }
+        if let w = q.heatW, w > 0 { parts.append(WatchWord.heat.format(Words.decimal(PowerFormat.text(w)))) }
         if let cheapest, cheapest.contains(i) { parts.append(WatchWord.cheapestMark.text) }
         if q.minor == nil { parts.append(WatchWord.noPriceYet.text.lowercased()) }
         return parts.joined(separator: " · ")
