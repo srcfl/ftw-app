@@ -333,6 +333,15 @@ public final class Session {
         }
     }
 
+    /// The box's stored prices as one row per day or per month
+    /// (`price.summary.get`, srcfl/ftw#2183). The box widens the window to
+    /// whole rows in its own zone and refuses more than the registry's
+    /// `max_rows` with `E_RANGE_TOO_LARGE`.
+    public func priceSummary(fromMs: Double, toMs: Double, per: String) async throws -> PriceSummary {
+        let body = try await ask(Contract.msgPriceSummaryGet, .map([("fromMs", .ms(fromMs)), ("toMs", .ms(toMs)), ("per", .text(per))]), timeoutMs: Self.priceTimeoutMs)
+        return PriceSummary(body)
+    }
+
     /// A history window. Tiles arrive as they land; the call returns on
     /// `hist.end`. Bulk lane: a query carrying a `have` list varies in length.
     /// Queries wait their turn, one on the wire at a time.
@@ -389,8 +398,9 @@ public final class Session {
     }
 
     /// One of the box's own messages that answers in kind: the agent
-    /// messages, which get `agent.ok` with the request's id, or an `error`
-    /// with it (`BoxRefusal`). Bulk lane, since a signed body or a list of
+    /// messages, which get `agent.ok` with the request's id, and
+    /// `price.summary.get`, which gets `price.summary`; or an `error` with
+    /// it (`BoxRefusal`). Bulk lane, since a signed body or a list of
     /// grants varies in length with what it says.
     public func ask(_ t: String, _ body: CBOR, timeoutMs: Double = Session.planTimeoutMs) async throws -> CBOR {
         guard carrier != nil else { throw SessionError.noCarrier }
@@ -641,7 +651,9 @@ public final class Session {
             p.ackTimer.cancel()
             p.confirmTimer.cancel()
             p.continuation.resume(returning: result)
-        case "agent.ok":
+        case "agent.ok", "price.summary":
+            // An ask's answer in kind: `agent.ok` for the agent messages,
+            // `price.summary` for `price.summary.get`.
             guard let id = env.id, let pending = pendingAsks.removeValue(forKey: id) else { return }
             pending.timer?.cancel()
             pending.continuation.resume(returning: body)

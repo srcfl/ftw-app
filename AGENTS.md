@@ -477,7 +477,8 @@ His standing rules from that day outlive the release:
    does. Never a big banner.
 5. Charts are never angular and never hairlines; they have volume. On/off
    loads (0 ↔ 1 kW) draw as bucket means with a range, and the scrub still
-   gives exact values.
+   gives exact values. One exception: a price holds for its whole slot, so
+   prices are drawn as steps (Fredrik, 5 Dec 2026).
 6. The flow on Now is small and smooth: continuous light, not jumping dots.
    Since 24 Oct 2026 it is the ring (Ring / Quiet).
 7. TUI and retro are welcome, never bloated: Swedish simplicity.
@@ -497,13 +498,17 @@ The rules below put these into practice.
   filled body is what the box measured. A ghost (low fill, thin cap, dashed
   line) is what it plans or forecasts. A hatch means "on its way"; a dotted
   baseline means the box confirms nothing was there. Bars only where a
-  value holds across its slot (price, plan). No other marks.
+  value holds across its slot (price, plan); the price view draws the
+  same as a stepped line over a filled body, a step per slot or day
+  (HannesB's design, Fredrik 5 Dec 2026). No other marks.
 - **Colour is energy; the interface is ink.** One hue per kind: `solar`;
   the battery's `gives` (gold) and `stores` (cyan); `grid`, magenta both
   ways, where the side of zero and the word say buying or selling; `car`
   (violet). The home is ink. `live` and `alarm` are states, never levels.
-  A price is ink by its level, never red and green. No orange anywhere;
-  the system tint is ink. On the plan, what the battery gives that the
+  A price is ink by its level, never red and green. One exception: a
+  price ring that runs past the stretch before lays its excess in the
+  sun's warm `solar` (HannesB's design, Fredrik 5 Dec 2026). No orange
+  anywhere; the system tint is ink. On the plan, what the battery gives that the
   home sells takes the grid's magenta (Anders, 4 Nov 2026: gold for the
   home's own use, another colour for selling the surplus), from the box's
   expected watts at the meter (`PlanEntry.Slot.soldW`): the sun covers
@@ -532,16 +537,46 @@ The rules below put these into practice.
   1 Nov 2026): with or without the grid fee and tax, with or without VAT
   (`PriceShown`, from `spotMinor`, `totalMinor` and the box's
   `vatPermille`), and over the price view's chart, where it is a menu of
-  the same two switches (xorath, 11 Nov 2026). The price view reads like
-  an instrument: dashed lines at three to five round prices
-  (`PriceScale.ticks`) with their figures, an hour every three, a faint
-  rule at each midnight, and room before the first bar. Its bars take the
-  colour of what the plan does then, as Now's price card, stronger the dearer
-  (`PriceChart.planned`), and a line per run under the chart names each in
-  its colour; the window's dearest and cheapest price stand over their
-  bars (Erik and xorath, 21 Nov 2026: the chart Now's price opens was grey
-  where the strip showed the plan, and elklocka marks the day's high and
-  low). The price widget and the watch's price page colour their bars by
+  the same two switches (xorath, 11 Nov 2026). The price view has three
+  tabs, Today, Tomorrow and History (HannesB's design, Fredrik
+  5 Dec 2026). Today and Tomorrow draw midnight to midnight from the
+  prices the phone holds, with the price now or tomorrow's average over
+  the chart and the zone beside it when the box names one. Tomorrow says
+  its prices are not out yet until the box has them: the box decides, and
+  the phone only asks again once 14:00 has passed. History reads the
+  box's stored prices (`price.summary.get`, srcfl/ftw#2183) over Day,
+  Week, Month or Year, each ending before today: a day of quarters, seven
+  or thirty days a point per day, twelve whole months a point per month,
+  with arrows to step back (`PricePeriod`, `PriceHistoryModel`). A day or
+  month the box holds part of is fainter and says so under a finger; one
+  it holds nothing for is a dotted baseline, never a value. A box without
+  the summary says it needs an update.
+  The line is stepped, since a price holds for its whole slot or day; it
+  is the one angular chart (Fredrik, 5 Dec 2026).
+  The chart reads like an instrument: dashed lines at three to five round
+  prices (`PriceScale.ticks`) with their figures in the right gutter, the
+  average as a dotted rule with its word and figure there, a thin rule
+  and a dot at now, both midnights and an hour every three on the axis,
+  and the cheapest two hours bracketed and named under it. HannesB's
+  drawing put the scale's foot at the lowest price less 50 öre; the
+  chart stands on zero all the same. Its steps take the colour of what
+  the plan does then, as Now's price card, stronger the dearer
+  (`PriceChart.planned`), and ink by thirds where the plan does nothing;
+  what has gone by is fainter, and a line per run under the chart names
+  each in its colour (Erik and xorath, 21 Nov 2026: the chart Now's price
+  opens was grey where the strip showed the plan). Before tomorrow's
+  prices are out, a hatched stub at the foot of the gutter says
+  "TOMORROW ~13:00". A finger reads the price under it in the header,
+  which comes back on lift. Under the chart three rings hold the
+  stretch's average, lowest and highest single price against an equally
+  long stretch before: today against yesterday, tomorrow against today, a
+  stretch of history against the one before (`PriceRing`). A ring fills
+  in ink as far as this is of that; a dearer stretch fills it and lays its
+  excess on top in `solar`. A stretch before at zero or below gives no
+  share: the ring stays empty and the change is told in money. Under each
+  ring, the change and what it was. The rings carry the day's high and
+  low, so the chart no longer marks them (elklocka's marks, 21 Nov 2026,
+  gave way to HannesB's design). The price widget and the watch's price page colour their bars by
   the same rule (`PriceChart.PlanKinds`) from the plan the phone kept
   (`PlanGlance.inColour`), and go back to ink by level only when the box
   could not plan (Fredrik, 21 Nov 2026: the widgets and the watch had
@@ -643,7 +678,8 @@ never their graphics or brands.
 | A level that fills with a spring, one hue per kind | Fitness | Battery and car levels, as a ring (`LevelRing`) with the car's goal marked |
 | Big state, three fixed controls, receipt under them | Tesla, Rivian | The car view's Plan · Charge now · Pause bar and its receipt log |
 | A plain "what happens next" timeline with times | Flighty | Now's plan sentence, plan view, plan widget |
-| Price as bars by level, with the cheap window marked | Tibber, Octopus | Price chart: bars by thirds, in the plan's colour where it acts, a cheapest bracket and the day's high and low, never red and green |
+| Price as bars by level, with the cheap window marked | Tibber, Octopus | Price chart: a stepped line by thirds, in the plan's colour where it acts, and a cheapest bracket, never red and green |
+| A ring that fills to a share and laps past it | Fitness | The price view's rings: a stretch's average, lowest and highest against the one before |
 | Calm lists, one prominent action, a quiet second one | Things, Apple Home | Pairing, mode sheet |
 | A control with a few stops: a tick at each, one command when the finger lets go | Camera's zoom control | The planning style scale, in the mode sheet and under the plan |
 | Liquid Glass only where the system puts it (bars, sheets, buttons) | iOS 26 | Toolbars, sheets, glass buttons; no custom glass panels |

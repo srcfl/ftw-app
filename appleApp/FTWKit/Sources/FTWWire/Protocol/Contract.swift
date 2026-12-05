@@ -102,7 +102,7 @@ public enum Contract {
         "history.5m", "history.1h", "history.etag",
         "cmd.lease", "cmd.precondition", "cmd.readback",
         "der.battery", "der.ev", "der.v2x",
-        "plan.dispatch", "net.webrtc", "price.spot", "api.passthrough",
+        "plan.dispatch", "net.webrtc", "price.spot", "price.summary", "api.passthrough",
         "cloud.link", "cloud.tun", "cmd.exchange", "access.agents", "access.invites", "der.car",
     ]
 
@@ -110,6 +110,20 @@ public enum Contract {
     public static let capPlanDispatch = "plan.dispatch"
     public static let capDerEV = "der.ev"
     public static let capPriceSpot = "price.spot"
+    /// The box answers `price.summary.get`: its stored prices as one row
+    /// per day or per month. Absent, the price view's History says the box
+    /// needs an update.
+    public static let capPriceSummary = "price.summary"
+
+    /// Stored prices as one row per day or month, read under
+    /// `ftw.plan.read` as `price.get` is. The answer is `price.summary`.
+    public static let msgPriceSummaryGet = "price.summary.get"
+    /// What `price.summary.get` groups by, from the registry's
+    /// `price_summary_per`, with the most rows one answer carries: a month
+    /// and the month before it, or a year and the year before it.
+    public static let pricePerDay = "day"
+    public static let pricePerMonth = "month"
+    public static let pricePerMaxRows: [String: Int] = [pricePerDay: 62, pricePerMonth: 24]
     public static let capAPIPassthrough = "api.passthrough"
     /// The box can run the FTW Cloud uplink. Absent, the app offers no FTW
     /// Cloud and reads through the relay alone.
