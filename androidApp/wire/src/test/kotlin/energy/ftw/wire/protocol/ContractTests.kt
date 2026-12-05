@@ -160,7 +160,7 @@ class ContractTests {
     fun sharedStatesAreTheRegistrys() {
         assertEquals(
             Contract.CARRIER_STATES,
-            listOf(CarrierKind.WEBRTC, CarrierKind.RELAY, CarrierKind.TUNNEL, CarrierKind.CLOUD, CarrierKind.CACHE, CarrierKind.NONE).map { it.raw },
+            listOf(CarrierKind.WEBRTC, CarrierKind.TUNNEL, CarrierKind.CLOUD, CarrierKind.CACHE, CarrierKind.NONE).map { it.raw },
         )
         assertEquals(
             Contract.SOURCE_STATES,

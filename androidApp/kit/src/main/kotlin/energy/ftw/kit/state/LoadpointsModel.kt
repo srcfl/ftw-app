@@ -503,7 +503,7 @@ public class LoadpointsModel(
                 val car = if (pushed) planTaken?.chargers?.firstOrNull { it.id == lp.id } else null
                 if (car != null) plan(lp.copy(pluggedIn = car.pluggedIn), car) else lp
             }
-            Stamped.taking(Stamped(read, now, StampOrigin.RELAY), stamp)?.let { stamp = it }
+            Stamped.taking(Stamped(read, now, StampOrigin.BOX), stamp)?.let { stamp = it }
             for (lp in points) {
                 // A level set here belongs to one plug-in.
                 val was = before[lp.id]

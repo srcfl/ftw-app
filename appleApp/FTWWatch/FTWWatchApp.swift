@@ -22,7 +22,7 @@ struct FTWWatchApp: App {
             WatchRoot(model: model)
                 .onChange(of: phase, initial: true) { _, phase in
                     // On screen: ask the phone for Now. Away: let it go, so
-                    // the phone closes its session and frees a relay stream.
+                    // the phone closes its session, which frees one at FTW Cloud.
                     if phase == .active {
                         model.look()
                     } else {

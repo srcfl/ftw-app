@@ -4,7 +4,7 @@ import Foundation
 ///
 /// IK because the initiator already knows the responder's static key: the
 /// app reads it optically off the box's QR code, so the trust anchor never
-/// travels through Sourceful's cloud. A hostile relay can drop frames but
+/// travels through Sourceful's cloud. A hostile service can drop frames but
 /// cannot present itself as a box.
 ///
 ///     IK:
@@ -228,8 +228,8 @@ public final class HandshakeState {
         step = initiator ? .write1 : .read1
         sym.mixHash(prologue)
         // IK's pre-message `<- s`: both ends hash the responder's static key
-        // before a byte moves, so a relay substituting its own key fails at
-        // the first decryption.
+        // before a byte moves, so a service substituting its own key fails
+        // at the first decryption.
         if initiator, let remoteStatic {
             rs = remoteStatic
             sym.mixHash(remoteStatic)
@@ -320,9 +320,8 @@ public final class HandshakeState {
             throw Noise.NoiseError(code: "E_NOISE_MESSAGE", message: "handshake message 2 is \(message.count) bytes")
         }
         // Mixing runs against a copy that becomes the state only once the tag
-        // verifies. Two phones connecting at once read each other's 48-byte
-        // replies on a shared relay room; mixing a stray one would poison the
-        // state and the genuine reply could never authenticate.
+        // verifies. A stray 48-byte reply would poison the state if mixed,
+        // and the genuine reply could never authenticate.
         let sym = self.sym.copy()
         let re = Array(message[0..<Noise.dhBytes])
         sym.mixHash(re)

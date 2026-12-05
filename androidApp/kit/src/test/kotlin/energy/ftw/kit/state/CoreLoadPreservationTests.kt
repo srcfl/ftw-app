@@ -53,7 +53,7 @@ class CoreLoadPreservationTests {
     fun aHomeWithNoCoreLoadStillHasAnUnknownReading() {
         val readings = NowFlow.readings(
             fields = mapOf(FID.GRID_W to 3_700.0),
-            freshness = { NodeFreshness(CarrierKind.RELAY, SourceState.NEVER, null, null) },
+            freshness = { NodeFreshness(CarrierKind.TUNNEL, SourceState.NEVER, null, null) },
         )
         val home = readings.first { it.node == EnergyNode.HOME }
         assertNull(home.watts)
@@ -71,7 +71,7 @@ class CoreLoadPreservationTests {
             val current = fields
             val readings = NowFlow.readings(
                 fields = current,
-                freshness = { fid -> NodeFreshness(CarrierKind.RELAY, if (current[fid] == null) SourceState.NEVER else SourceState.LIVE, 0.0, null) },
+                freshness = { fid -> NodeFreshness(CarrierKind.TUNNEL, if (current[fid] == null) SourceState.NEVER else SourceState.LIVE, 0.0, null) },
                 hasCar = true,
             )
             val home = readings.first { it.node == EnergyNode.HOME }

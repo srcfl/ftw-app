@@ -36,7 +36,7 @@ class PriceGlanceTests {
         PriceSlot(startMs = fromMs + i * dtMs, durationMs = dtMs, spotMinor = t, totalMinor = t)
     }
 
-    private fun read(slots: List<PriceSlot>, readAtMs: Double, carrier: CarrierKind = CarrierKind.RELAY, srcState: SourceState = SourceState.LIVE): CacheRead<PriceEntry> {
+    private fun read(slots: List<PriceSlot>, readAtMs: Double, carrier: CarrierKind = CarrierKind.TUNNEL, srcState: SourceState = SourceState.LIVE): CacheRead<PriceEntry> {
         val prices = Prices("SE3", "SEK", slots, stale = false)
         val record = CacheRecord(siteId = "home", carrier = carrier, srcState = srcState, readAtMs = readAtMs, value = PriceEntry(fromMs = slots.firstOrNull()?.startMs ?: 0.0, prices = prices))
         return CacheRead(record, CacheOrigin.APP)
@@ -60,7 +60,7 @@ class PriceGlanceTests {
         }
         val charge = PlanEntry.Charge(loadpointID = "garage", fromMs = at(12, 22), toMs = at(12, 23), energyWh = 10_000.0, targetPct = 80.0)
         val entry = PlanEntry(battery = battery, charges = listOf(charge), prices = emptyList(), currency = "SEK", boxStale = false)
-        return CacheRead(CacheRecord(siteId = "home", carrier = CarrierKind.RELAY, srcState = srcState, readAtMs = readAtMs, value = entry), CacheOrigin.APP)
+        return CacheRead(CacheRecord(siteId = "home", carrier = CarrierKind.TUNNEL, srcState = srcState, readAtMs = readAtMs, value = entry), CacheOrigin.APP)
     }
 
     /**
@@ -335,7 +335,7 @@ class PriceGlanceTests {
      */
     @Test
     fun aCachedPriceNeverLooksLive() = en {
-        val r = read(slots(at(12, 0), 48), readAtMs = at(12, 13, 5), carrier = CarrierKind.RELAY, srcState = SourceState.LIVE)
+        val r = read(slots(at(12, 0), 48), readAtMs = at(12, 13, 5), carrier = CarrierKind.TUNNEL, srcState = SourceState.LIVE)
         val moments = PriceGlance.moments(r, nowMs = at(12, 13, 30), zone = zone)
         for (m in moments) {
             assertEquals(CarrierKind.CACHE, m.carrier)

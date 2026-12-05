@@ -1571,7 +1571,8 @@ public data class DemoOptions(
 
 /**
  * A carrier that reaches a [SimulatedBox] in this process, with latency.
- * Used by the demo; the relay and Noise are not involved, because there is
+ * Used by the demo. It says it is the tunnel, as the box's session through
+ * FTW Cloud is, but FTW Cloud and Noise are not involved, because there is
  * nothing to hide from.
  */
 public class LoopbackCarrier(
@@ -1579,7 +1580,7 @@ public class LoopbackCarrier(
     private val scheduler: Scheduler,
     private val latencyMs: Double = 120.0,
 ) : Carrier {
-    override val kind: CarrierKind = CarrierKind.RELAY
+    override val kind: CarrierKind = CarrierKind.TUNNEL
     override var status: CarrierStatus = CarrierStatus.Connecting
         private set
     private var closed = false

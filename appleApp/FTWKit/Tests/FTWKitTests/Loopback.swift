@@ -44,13 +44,12 @@ final class NoiseBoxEndpoint {
     }
 }
 
-/// A relay room with one box in it, reached through fake sockets.
+/// A wire with one box at its end, reached through fake sockets.
 @MainActor
-final class FakeRelay {
+final class FakeWire {
     let scheduler: ManualScheduler
     let endpoint: NoiseBoxEndpoint
     var latencyMs: Double = 10
-    var boxOnline = true
     private(set) var dialled: [URL] = []
     private(set) var sockets: [FakeSocket] = []
 
@@ -66,12 +65,11 @@ final class FakeRelay {
     var factory: WebSocketFactory {
         { [unowned self] url, events in
             self.dialled.append(url)
-            let socket = FakeSocket(relay: self, events: events)
+            let socket = FakeSocket(wire: self, events: events)
             self.sockets.append(socket)
             _ = self.scheduler.after(self.latencyMs) {
                 guard !socket.closed else { return }
                 events.onOpen()
-                if self.boxOnline { events.onText("ready") }
             }
             return socket
         }
@@ -79,43 +77,32 @@ final class FakeRelay {
 
     var current: FakeSocket? { sockets.last(where: { !$0.closed }) }
 
-    /// The relay closes the socket with a code, as it does on a rotation.
+    /// The far end closes the socket with a code.
     func closeCurrent(code: Int, reason: String) {
         guard let socket = current else { return }
         socket.closed = true
         socket.events.onClose(code, reason)
     }
-
-    func boxLeaves() {
-        boxOnline = false
-        current?.events.onText("gone")
-    }
-
-    func boxReturns() {
-        boxOnline = true
-        endpoint.dropSession()
-        current?.events.onText("ready")
-    }
 }
 
 @MainActor
 final class FakeSocket: WebSocketConnection {
-    unowned let relay: FakeRelay
+    unowned let wire: FakeWire
     let events: WebSocketEvents
     var closed = false
     private(set) var sent: [Bytes] = []
 
-    init(relay: FakeRelay, events: WebSocketEvents) {
-        self.relay = relay
+    init(wire: FakeWire, events: WebSocketEvents) {
+        self.wire = wire
         self.events = events
     }
 
     func send(_ data: Bytes) {
         guard !closed else { return }
         sent.append(data)
-        _ = relay.scheduler.after(relay.latencyMs) { [weak self] in
+        _ = wire.scheduler.after(wire.latencyMs) { [weak self] in
             guard let self, !self.closed else { return }
-            self.relay.endpoint.receive(data)
+            self.wire.endpoint.receive(data)
         }
     }
 
@@ -135,8 +122,8 @@ struct Rig {
     let scheduler: ManualScheduler
     let box: SimulatedBox
     let endpoint: NoiseBoxEndpoint
-    let relay: FakeRelay
-    let relayCarrier: RelayCarrier
+    let wire: FakeWire
+    let socketCarrier: SocketCarrier
     let noise: NoiseCarrier
     let session: Session
     let pairingCode: Bytes
@@ -146,11 +133,11 @@ struct Rig {
         self.scheduler = scheduler
         box = SimulatedBox(scheduler: scheduler, requireStepUp: requireStepUp)
         endpoint = NoiseBoxEndpoint(box: box)
-        relay = FakeRelay(scheduler: scheduler, endpoint: endpoint)
+        wire = FakeWire(scheduler: scheduler, endpoint: endpoint)
         pairingCode = randomBytes(16)
-        relayCarrier = RelayCarrier(url: URL(string: "wss://relay.test")!, secret: Bytes(repeating: 9, count: 32), scheduler: scheduler, makeSocket: relay.factory)
+        socketCarrier = SocketCarrier(scheduler: scheduler, makeSocket: wire.factory)
         noise = NoiseCarrier(
-            inner: relayCarrier,
+            inner: socketCarrier,
             staticKey: Primitives.generateKeyPair(),
             remoteStatic: endpoint.staticKey.publicKey,
             prologue: endpoint.prologue,

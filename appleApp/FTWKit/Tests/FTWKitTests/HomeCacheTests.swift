@@ -15,22 +15,22 @@ import FTWDemo
 
 @Suite struct StampedTests {
     @Test func theSameValueAgainChangesNothing() {
-        let shown = Stamped(42, asOfMs: 1_000, origin: .relay)
-        #expect(shown.taking(Stamped(42, asOfMs: 2_000, origin: .relay)) == nil)
+        let shown = Stamped(42, asOfMs: 1_000, origin: .box)
+        #expect(shown.taking(Stamped(42, asOfMs: 2_000, origin: .box)) == nil)
         #expect(shown.taking(Stamped(42, asOfMs: 2_000, origin: .cloud)) == nil)
         // The box confirming what the cache said moves its origin and age.
         let kept = Stamped(42, asOfMs: 1_000, origin: .cache)
-        #expect(kept.taking(Stamped(42, asOfMs: 2_000, origin: .relay)) == Stamped(42, asOfMs: 2_000, origin: .relay))
+        #expect(kept.taking(Stamped(42, asOfMs: 2_000, origin: .box)) == Stamped(42, asOfMs: 2_000, origin: .box))
     }
 
     @Test func anOlderCopyNeverReplacesWhatTheBoxSaid() {
-        let shown = Stamped(42, asOfMs: 2_000, origin: .relay)
+        let shown = Stamped(42, asOfMs: 2_000, origin: .box)
         #expect(shown.taking(Stamped(41, asOfMs: 1_000, origin: .cloud)) == nil)
         #expect(shown.taking(Stamped(43, asOfMs: 3_000, origin: .cloud)) == Stamped(43, asOfMs: 3_000, origin: .cloud))
         // Anything the box says replaces the cache, however old the cache.
         let kept = Stamped(42, asOfMs: 5_000, origin: .cache)
-        #expect(kept.taking(Stamped(40, asOfMs: 1_000, origin: .relay))?.value == 40)
-        #expect(Stamped.taking(Stamped(1, asOfMs: 0, origin: .relay), over: nil)?.value == 1)
+        #expect(kept.taking(Stamped(40, asOfMs: 1_000, origin: .box))?.value == 40)
+        #expect(Stamped.taking(Stamped(1, asOfMs: 0, origin: .box), over: nil)?.value == 1)
     }
 
     @Test func aStampReadBackIsTheCache() throws {
@@ -39,6 +39,19 @@ import FTWDemo
         #expect(back == s)
         #expect(back.cached.origin == .cache)
         #expect(back.cached.asOfMs == 7)
+    }
+
+    /// A home file from before the relay was retired says "relay" for what
+    /// came over the box's own session. It reads as the box, and goes back
+    /// to the disk as "box".
+    @Test func anOriginThatSaysRelayReadsAsTheBox() throws {
+        let old = Data(#"{"value":42,"asOfMs":1000,"origin":"relay"}"#.utf8)
+        let read = try JSONDecoder().decode(Stamped<Int>.self, from: old)
+        #expect(read == Stamped(42, asOfMs: 1_000, origin: .box))
+        let written = try JSONSerialization.jsonObject(with: JSONEncoder().encode(read)) as? [String: Any]
+        #expect(written?["origin"] as? String == "box")
+        // A name no build wrote is not guessed.
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(StampOrigin.self, from: Data(#""pigeon""#.utf8)) }
     }
 }
 
@@ -87,7 +100,7 @@ final class KeptHome {
         look(home)
         await run(3_000)
         #expect(home.site.heardFromBox)
-        #expect(home.nodes.plan.stamped?.origin == .relay)
+        #expect(home.nodes.plan.stamped?.origin == .box)
         let readings = NowFlow.readings(site: home.site, loadpoints: home.loadpoints)
         let car = try #require(readings.first { $0.node == .car })
         home.site.suspend()
@@ -225,9 +238,9 @@ final class KeptHome {
         home.site.connect(SimulatedBox.loopback(w.scheduler))
         w.look(home)
         await w.run(3_000)
-        #expect(home.nodes.plan.stamped?.origin == .relay)
-        #expect(home.prices.window?.origin == .relay)
-        #expect(home.nodes.mode.prefsStamp?.origin == .relay)
+        #expect(home.nodes.plan.stamped?.origin == .box)
+        #expect(home.prices.window?.origin == .box)
+        #expect(home.nodes.mode.prefsStamp?.origin == .box)
 
         let confirmed = home.nodes.plan.receivedAtMs
         let changed = Mutex(false)

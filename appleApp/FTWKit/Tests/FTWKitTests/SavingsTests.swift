@@ -58,7 +58,7 @@ import FTWShared
         (9...15).map { row(String(format: "2026-10-%02d", $0), saved: 1_000) }
     }
 
-    func glance(_ period: Savings.Period, _ wire: JSON, origin: StampOrigin = .relay, asOfMs: Double = SavingsGlanceTests.now) -> SavingsGlance {
+    func glance(_ period: Savings.Period, _ wire: JSON, origin: StampOrigin = .box, asOfMs: Double = SavingsGlanceTests.now) -> SavingsGlance {
         AppWords.$language.withValue(.en) {
             SavingsGlance.make(period: period, answer: Stamped(Savings.answer(wire), asOfMs: asOfMs, origin: origin), nowMs: Self.now, currency: "SEK")
         }
@@ -111,7 +111,7 @@ import FTWShared
         #expect(g.chart.bottom == "5 kr")
         let all = [g.reading.figure, g.reading.word] + g.reading.lines + g.chart.tags + [g.chart.top, g.chart.bottom ?? ""]
         #expect(all.allSatisfy { !$0.contains("-") && !$0.contains("−") })
-        #expect(AppWords.$language.withValue(.en) { SavingsGlance.row(Stamped(Savings.answer(Self.wire(rows, totals: 0)), asOfMs: Self.now, origin: .relay), nowMs: Self.now, currency: "SEK") } == "cost 4.20\u{00A0}kr more yesterday")
+        #expect(AppWords.$language.withValue(.en) { SavingsGlance.row(Stamped(Savings.answer(Self.wire(rows, totals: 0)), asOfMs: Self.now, origin: .box), nowMs: Self.now, currency: "SEK") } == "cost 4.20\u{00A0}kr more yesterday")
     }
 
     /// What the last launch kept says when it was true, and that it is the
@@ -147,7 +147,7 @@ import FTWShared
         var rows = Self.week
         rows[5] = Self.row("2026-10-14", saved: 1_840, actual: 3_370, coverage: 0.8)
         let g = AppWords.$language.withValue(.sv) {
-            SavingsGlance.make(period: .day, answer: Stamped(Savings.answer(Self.wire(rows, totals: 7_840)), asOfMs: Self.now, origin: .relay), nowMs: Self.now, currency: "SEK")
+            SavingsGlance.make(period: .day, answer: Stamped(Savings.answer(Self.wire(rows, totals: 7_840)), asOfMs: Self.now, origin: .box), nowMs: Self.now, currency: "SEK")
         }
         #expect(g.reading.figure == "18,40")
         #expect(g.reading.word == "Sparat i går")
@@ -157,7 +157,7 @@ import FTWShared
         #expect(g.chart.tags[0] == "FRE 9 OKT  10,00\u{00A0}KR")
         #expect(g.chart.labels.map(\.text) == ["FRE", "LÖR", "SÖN", "MÅN", "TIS", "ONS", "I DAG"])
         let week = AppWords.$language.withValue(.sv) {
-            SavingsGlance.make(period: .week, answer: Stamped(Savings.answer(Self.wire(rows, totals: 7_840)), asOfMs: Self.now, origin: .relay), nowMs: Self.now, currency: "SEK")
+            SavingsGlance.make(period: .week, answer: Stamped(Savings.answer(Self.wire(rows, totals: 7_840)), asOfMs: Self.now, origin: .box), nowMs: Self.now, currency: "SEK")
         }
         #expect(week.reading.word == "Sparat 9–15 okt")
         #expect(AppWords.$language.withValue(.sv) { Savings.Period.allCases.map(\.label) } == ["Dag", "Vecka", "Månad"])
@@ -259,7 +259,7 @@ import FTWShared
         await w.run(2_000)
         #expect(savingsAsks(w) == 2)
         let week = try #require(w.home.savings.week)
-        #expect(week.origin == .relay)
+        #expect(week.origin == .box)
         #expect(week.value.days.count == 7)
         #expect(w.home.savings.month?.value.days.count == Savings.monthDays(w.scheduler.nowMs, calendar: .household("Europe/Stockholm")))
 
@@ -311,7 +311,7 @@ import FTWShared
         second.dial()
         second.home.savings.activate()
         await second.run(3_000)
-        #expect(second.home.savings.week?.origin == .relay)
+        #expect(second.home.savings.week?.origin == .box)
     }
 
     /// The demo box's figures add up the way Core's do, so the demo shows

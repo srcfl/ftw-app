@@ -629,7 +629,7 @@ import FTWDemo
         let shared = AppGroupFiles(directory: dir)
         let readAt = CarTextTests.t - 600_000
         let car = CarEntry.Car(loadpointID: "garage", pluggedIn: true, socPct: 64, socSource: "vehicle", socReadAtMs: readAt - 120_000, powerW: 0, targetSocPct: 80)
-        try shared.write(CacheRecord(siteId: "site-1", carrier: .relay, srcState: .live, readAtMs: readAt, value: CarEntry(cars: [car])))
+        try shared.write(CacheRecord(siteId: "site-1", carrier: .tunnel, srcState: .live, readAtMs: readAt, value: CarEntry(cars: [car])))
         let scheduler = ManualScheduler(nowMs: CarTextTests.t)
         let site = SiteModel(siteId: "site-1", build: "test", ua: "test", scheduler: scheduler, files: nil)
         let model = LoadpointsModel(site: site, charging: nil, cache: CacheReader(sources: [shared]))

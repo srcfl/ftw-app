@@ -198,12 +198,12 @@ class LoadpointsSiteTests {
 
         val home = HomeCache(
             "s1",
-            chargers = Stamped(LoadpointsModel.Chargers(listOf(lp, bare), mapOf("garage" to lp.planWindows, "x" to emptyList())), 7.0, StampOrigin.RELAY),
+            chargers = Stamped(LoadpointsModel.Chargers(listOf(lp, bare), mapOf("garage" to lp.planWindows, "x" to emptyList())), 7.0, StampOrigin.BOX),
         )
         val json = checkNotNull(parseJson(home.json.toString()))
         assertEquals(home, HomeCache.decode(json))
         // The names Swift's Codable writes.
-        assertEquals("relay", json["chargers"]?.get("origin")?.string)
+        assertEquals("box", json["chargers"]?.get("origin")?.string)
         assertEquals(7.0, json["chargers"]?.get("asOfMs")?.number)
         assertEquals("c1", json["chargers"]?.get("value")?.get("points")?.get(0)?.get("chargerCar")?.get("carID")?.string)
         assertEquals(300.0, json["chargers"]?.get("value")?.get("points")?.get(0)?.get("schedule")?.get("timeOfDayMinUTC")?.number)
@@ -222,7 +222,7 @@ class LoadpointsSiteTests {
         val car = assertNotNull(live.points.firstOrNull())
         assertFalse(live.fromCache)
         assertFalse(live.stale)
-        assertEquals(StampOrigin.RELAY, live.stamp?.origin)
+        assertEquals(StampOrigin.BOX, live.stamp?.origin)
         assertEquals(listOf(Loadpoint.Window(CarTextTests.t + 3_600_000, CarTextTests.t + 7_200_000, null, 7_400.0)), live.windows["garage"])
         // Writes queued earlier land first, so none can follow this one
         // with an older home: a waited write does not wait for them.

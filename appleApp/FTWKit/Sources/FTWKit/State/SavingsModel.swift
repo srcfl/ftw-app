@@ -183,7 +183,7 @@ public final class SavingsModel: Activatable {
             monthsUnread = true
             return false
         }
-        months[m.description] = Stamped(answer, asOfMs: site.nowMs, origin: .relay)
+        months[m.description] = Stamped(answer, asOfMs: site.nowMs, origin: .box)
         return true
     }
     private var monthDays: Int { Savings.monthDays(site.nowMs, calendar: calendar) }
@@ -198,7 +198,7 @@ public final class SavingsModel: Activatable {
     func load(days: Int, into slot: ReferenceWritableKeyPath<SavingsModel, Stamped<Savings.Answer>?>) async throws {
         do {
             let wire = try await site.callBox(.get, "/api/savings/daily", query: ["days": String(days)])
-            let next = Stamped(Savings.answer(wire), asOfMs: site.nowMs, origin: .relay)
+            let next = Stamped(Savings.answer(wire), asOfMs: site.nowMs, origin: .box)
             if let shown = Stamped.taking(next, over: self[keyPath: slot]) { self[keyPath: slot] = shown }
             if problem != nil { problem = nil }
         } catch {

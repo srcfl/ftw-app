@@ -16,8 +16,8 @@ import kotlin.math.pow
  *
  * Wraps an inner carrier and runs the Noise IK handshake across it before a
  * single application frame moves. Above, an ordinary carrier; below, opaque
- * bytes. That is the whole reason the relay can be blind without the
- * session knowing a relay exists.
+ * bytes. That is why FTW Cloud can carry the box's session without
+ * reading it, and without the session knowing what carries it.
  *
  * Nothing here is on the first-frame path: the handshake is two round
  * trips and runs behind cached readings already on screen.
@@ -167,10 +167,10 @@ public class NoiseCarrier(
         val frame = try {
             transport.decrypt(bytes)
         } catch (_: Noise.NoiseException) {
-            // The relay broadcasts a box frame to every phone in its room,
-            // so a frame that does not open (E_NOISE_AUTH, E_NOISE_REPLAY,
-            // E_NOISE_MESSAGE, E_NOISE_NONCE_EXHAUSTED) is a routine routing
-            // miss, not an error.
+            // A frame that does not open (E_NOISE_AUTH, E_NOISE_REPLAY,
+            // E_NOISE_MESSAGE, E_NOISE_NONCE_EXHAUSTED) is dropped, not an
+            // error: one stray frame on the way is no reason to end the
+            // session.
             return
         }
         onFrame(frame)

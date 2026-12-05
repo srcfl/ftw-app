@@ -111,7 +111,7 @@ struct LiveCloudTests {
         #endif
     }
 
-    @Test func threeLayersAgainstTheRelayAndTheProofs() async throws {
+    @Test func threeLayersAgainstTheBoxSessionAndTheProofs() async throws {
         // An owner pairs and turns FTW Cloud on over the box session, as the
         // consent screen does.
         let owner = try await pair(Contract.roleOwner)
@@ -136,14 +136,14 @@ struct LiveCloudTests {
         home.destroy()
 
         // Five cold starts of each path, each on new sockets.
-        var relayFirst: [Double] = [], cloudSnapshot: [Double] = [], cloudLive: [Double] = [], cachePaint: [Double] = []
+        var boxFirst: [Double] = [], cloudSnapshot: [Double] = [], cloudLive: [Double] = [], cachePaint: [Double] = []
         for _ in 0..<5 {
             try await Task.sleep(nanoseconds: 1_000_000_000)
             let r = site(files())
             let t0 = Date()
             r.connect(try boxSession(owner, r))
             _ = try await until { r.session.phase == .streaming && r.lastFrameAtMs != nil }
-            relayFirst.append(Date().timeIntervalSince(t0) * 1000)
+            boxFirst.append(Date().timeIntervalSince(t0) * 1000)
             r.destroy()
         }
         for _ in 0..<5 {
@@ -181,7 +181,7 @@ struct LiveCloudTests {
         line("first frame from the phone's cache", cachePaint)
         line("cloud snapshot (layer 2)", cloudSnapshot)
         line("first cloud update after it (layer 3)", cloudLive)
-        line("relay, first reading (today's path)", relayFirst)
+        line("box session, first reading (today's path)", boxFirst)
 
         // A replayed snapshot: the real bytes, an hour late, never live.
         var snapshots: [CloudWire.Snapshot] = []

@@ -51,12 +51,7 @@ struct LiveLatencyTests {
         let anchor = try #require(SecCertificateCreateWithData(nil, der as CFData))
         let endpoint = CloudEndpoint(url: URL(string: env["FTW_LIVE_CLOUD_URL"] ?? "wss://127.0.0.1:18843/v1/app")!,
                                      serviceKeys: [try Base64url.decode(read("noise.pub"))])
-        let relayURL = URL(string: "wss://127.0.0.1:9")!
-        let sockets: WebSocketFactory = { url, events in
-            url.port == relayURL.port
-                ? URLSessionWebSocket.factory()(url, events)
-                : PinnedWebSocket(url: url, events: events, anchor: anchor)
-        }
+        let sockets: WebSocketFactory = { url, events in PinnedWebSocket(url: url, events: events, anchor: anchor) }
         let store = MemoryStore()
         let files = SealedFiles(directory: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-live-latency-\(UUID().uuidString)"), store: store)
         func model() -> AppModel {

@@ -281,7 +281,7 @@ public data class LiveSeries(
          * The trace of [frames] (sorted by time) in a window [windowMs] long
          * that ends at [nowMs], on a plot of [size]. [sourceGapMs] is the
          * longest silence the way the frames came by allows (3.5 s on the
-         * relay); the device's own read period, from its readings unless
+         * box's own session); the device's own read period, from its readings unless
          * [periodMs] is given, can only lengthen it. [previous] is the domain
          * on screen, so the axis holds still; [floor] is the node's least
          * scale. With [restW], the scale comes from the window alone

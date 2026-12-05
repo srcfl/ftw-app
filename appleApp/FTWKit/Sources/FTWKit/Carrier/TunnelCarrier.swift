@@ -201,6 +201,7 @@ public final class TunnelCarrier: Carrier {
         switch code {
         case CloudWire.closeDenied: return "FTW Cloud refused the session"
         case CloudWire.closeReplaced: return "another session took over"
+        case CloudWire.closeBusy: return CarrierStatus.busyReason
         case CloudCarrier.closeNormal: return "FTW Cloud session closed"
         default: return "FTW Cloud connection lost"
         }

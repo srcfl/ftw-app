@@ -59,7 +59,7 @@ import FTWShared
                             boughtMinor: nil, soldMinor: nil, importWh: 0, exportWh: 0, pricedCoverage: 1)
         }
         let days = (8...14).map { row($0, 1_000) } + (15...21).map { row($0, 1_120) }
-        let fortnight = Stamped(Savings.Answer(days: days, totals: nil, tz: "Europe/Stockholm"), asOfMs: 0, origin: .relay)
+        let fortnight = Stamped(Savings.Answer(days: days, totals: nil, tz: "Europe/Stockholm"), asOfMs: 0, origin: .box)
         AppWords.$language.withValue(.en) {
             #expect(SavingsGlance.weekCompare(fortnight, money: SavingsMoney(currency: "SEK")) == "12\u{00A0}% MORE THAN 8–14 NOV")
         }
@@ -67,9 +67,9 @@ import FTWShared
             #expect(SavingsGlance.weekCompare(fortnight, money: SavingsMoney(currency: "SEK")) == "12\u{00A0}% MER ÄN 8–14 NOV")
         }
         // Too few days, or a week before that saved under a unit, says nothing.
-        #expect(SavingsGlance.weekCompare(Stamped(Savings.Answer(days: Array(days.suffix(7)), totals: nil, tz: nil), asOfMs: 0, origin: .relay), money: SavingsMoney(currency: "SEK")) == nil)
+        #expect(SavingsGlance.weekCompare(Stamped(Savings.Answer(days: Array(days.suffix(7)), totals: nil, tz: nil), asOfMs: 0, origin: .box), money: SavingsMoney(currency: "SEK")) == nil)
         let poor = (8...14).map { row($0, 10) } + (15...21).map { row($0, 1_120) }
-        #expect(SavingsGlance.weekCompare(Stamped(Savings.Answer(days: poor, totals: nil, tz: nil), asOfMs: 0, origin: .relay), money: SavingsMoney(currency: "SEK")) == nil)
+        #expect(SavingsGlance.weekCompare(Stamped(Savings.Answer(days: poor, totals: nil, tz: nil), asOfMs: 0, origin: .box), money: SavingsMoney(currency: "SEK")) == nil)
     }
 
     /// The month so far against the same days of the month before; a
@@ -86,14 +86,14 @@ import FTWShared
         let now = MonthKey(year: 2026, month: 11)
         AppWords.$language.withValue(.en) {
             #expect(SavingsGlance.monthCompare(soFar, before: october, month: now, now: now, money: SavingsMoney(currency: "SEK")) == "10\u{00A0}% LESS THAN 1–21 OCT")
-            let g = SavingsGlance.history(.month, month: now, current: now, week: nil, monthSoFar: Stamped(soFar, asOfMs: Self.at(2026, 11, 21), origin: .relay),
-                                          months: ["2026-10": Stamped(october, asOfMs: Self.at(2026, 11, 21), origin: .relay)], problem: nil, nowMs: Self.at(2026, 11, 21), currency: "SEK")
+            let g = SavingsGlance.history(.month, month: now, current: now, week: nil, monthSoFar: Stamped(soFar, asOfMs: Self.at(2026, 11, 21), origin: .box),
+                                          months: ["2026-10": Stamped(october, asOfMs: Self.at(2026, 11, 21), origin: .box)], problem: nil, nowMs: Self.at(2026, 11, 21), currency: "SEK")
             #expect(g.compare == "10\u{00A0}% LESS THAN 1–21 OCT")
             // October, over, shows the box's own month, against September.
             let sepDays = (1...30).map { row(9, $0, 1_000) }
             let september = Savings.Answer(days: sepDays, totals: Savings.Figures.summed(sepDays, weights: sepDays.map { _ in 1 }), tz: "Europe/Stockholm", month: "2026-09")
             let past = SavingsGlance.history(.month, month: now.adding(-1), current: now, week: nil, monthSoFar: nil,
-                                             months: ["2026-10": Stamped(october, asOfMs: 0, origin: .relay), "2026-09": Stamped(september, asOfMs: 0, origin: .relay)],
+                                             months: ["2026-10": Stamped(october, asOfMs: 0, origin: .box), "2026-09": Stamped(september, asOfMs: 0, origin: .box)],
                                              problem: nil, nowMs: Self.at(2026, 11, 21), currency: "SEK")
             #expect(past.reading.known)
             #expect(past.reading.figure == "310")
@@ -113,7 +113,7 @@ import FTWShared
                 Savings.Figures(day: String(format: "2026-%02d-%02d", m, $0), priced: priced, savedMinor: saved / 28, actualMinor: 0, baselineMinor: saved / 28,
                                 boughtMinor: nil, soldMinor: nil, importWh: 0, exportWh: 0, pricedCoverage: priced ? 1 : 0)
             }
-            return Stamped(Savings.Answer(days: days, totals: Savings.Figures.summed(days, weights: days.map { _ in 1 }), tz: "Europe/Stockholm", month: String(format: "2026-%02d", m)), asOfMs: 0, origin: .relay)
+            return Stamped(Savings.Answer(days: days, totals: Savings.Figures.summed(days, weights: days.map { _ in 1 }), tz: "Europe/Stockholm", month: String(format: "2026-%02d", m)), asOfMs: 0, origin: .box)
         }
         let now = MonthKey(year: 2026, month: 3)
         var months = ["2026-01": month(1, 0, priced: false), "2026-02": month(2, 40_000)]
@@ -140,7 +140,7 @@ extension HistoryYearTests {
                             boughtMinor: nil, soldMinor: nil, importWh: 0, exportWh: 0, pricedCoverage: coverage)
         }
         let answer = Savings.Answer(days: rows, totals: Savings.Figures.summed(rows, weights: rows.map { _ in 1 }), tz: "Europe/Stockholm", month: String(format: "%04d-%02d", y, m))
-        return Stamped(answer, asOfMs: 0, origin: .relay)
+        return Stamped(answer, asOfMs: 0, origin: .box)
     }
 
     /// The year so far against the same days of the year before; a year

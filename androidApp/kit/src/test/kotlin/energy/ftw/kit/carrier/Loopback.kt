@@ -13,8 +13,8 @@ import kotlinx.coroutines.test.runCurrent
 import java.net.URI
 import kotlin.math.min
 
-// The twin of Loopback.swift: the box's end of Noise, a relay room with
-// one box in it, and the whole stack as the app builds it.
+// The twin of Loopback.swift: the box's end of Noise, a wire with one box
+// at its far end, and the whole stack as the app builds it.
 
 /**
  * The box's end of Noise, around a [SimulatedBox]: what the Go box does in
@@ -59,10 +59,9 @@ class NoiseBoxEndpoint(val box: SimulatedBox) {
     }
 }
 
-/** A relay room with one box in it, reached through fake sockets. */
-class FakeRelay(val scheduler: ManualScheduler, val endpoint: NoiseBoxEndpoint) {
+/** A wire with one box at its far end, reached through fake sockets. */
+class FakeWire(val scheduler: ManualScheduler, val endpoint: NoiseBoxEndpoint) {
     var latencyMs = 10.0
-    var boxOnline = true
     val dialled = mutableListOf<URI>()
     val sockets = mutableListOf<FakeSocket>()
 
@@ -78,44 +77,30 @@ class FakeRelay(val scheduler: ManualScheduler, val endpoint: NoiseBoxEndpoint) 
         val socket = FakeSocket(this, events)
         sockets += socket
         scheduler.after(latencyMs) {
-            if (!socket.closed) {
-                events.onOpen()
-                if (boxOnline) events.onText("ready")
-            }
+            if (!socket.closed) events.onOpen()
         }
         socket
     }
 
     val current: FakeSocket? get() = sockets.lastOrNull { !it.closed }
 
-    /** The relay closes the socket with a code, as it does on a rotation. */
+    /** The far end closes the socket with a code, as FTW Cloud does on a full home. */
     fun closeCurrent(code: Int, reason: String) {
         val socket = current ?: return
         socket.closed = true
         socket.events.onClose(code, reason)
     }
-
-    fun boxLeaves() {
-        boxOnline = false
-        current?.events?.onText("gone")
-    }
-
-    fun boxReturns() {
-        boxOnline = true
-        endpoint.dropSession()
-        current?.events?.onText("ready")
-    }
 }
 
-/** One socket into the [FakeRelay]'s room. */
-class FakeSocket(private val relay: FakeRelay, val events: WebSocketEvents) : WebSocketConnection {
+/** One socket on the [FakeWire]. */
+class FakeSocket(private val wire: FakeWire, val events: WebSocketEvents) : WebSocketConnection {
     var closed = false
     val sent = mutableListOf<ByteArray>()
 
     override fun send(data: ByteArray) {
         if (closed) return
         sent += data
-        relay.scheduler.after(relay.latencyMs) { if (!closed) relay.endpoint.receive(data) }
+        wire.scheduler.after(wire.latencyMs) { if (!closed) wire.endpoint.receive(data) }
     }
 
     fun deliver(bytes: ByteArray) {
@@ -132,11 +117,11 @@ class Rig(private val test: TestScope, requireStepUp: Boolean = false, connect: 
     val scheduler = ManualScheduler()
     val box = SimulatedBox(scheduler, requireStepUp = requireStepUp)
     val endpoint = NoiseBoxEndpoint(box)
-    val relay = FakeRelay(scheduler, endpoint)
+    val wire = FakeWire(scheduler, endpoint)
     val pairingCode: ByteArray = randomBytes(16)
-    val relayCarrier = RelayCarrier(URI("wss://relay.test"), ByteArray(32) { 9 }, scheduler, relay.factory)
+    val socketCarrier = SocketCarrier(scheduler = scheduler, makeSocket = wire.factory)
     val noise = NoiseCarrier(
-        inner = relayCarrier,
+        inner = socketCarrier,
         staticKey = Primitives.generateKeyPair(),
         remoteStatic = endpoint.staticKey.publicKey,
         prologue = endpoint.prologue,

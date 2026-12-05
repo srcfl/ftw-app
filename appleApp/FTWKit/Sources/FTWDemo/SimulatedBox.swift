@@ -1109,11 +1109,12 @@ public final class SimulatedBox {
 }
 
 /// A carrier that reaches a `SimulatedBox` in this process, with latency.
-/// Used by the demo; the relay and Noise are not involved, because there is
-/// nothing to hide from.
+/// Used by the demo; FTW Cloud and Noise are not involved, because there is
+/// nothing to hide from. It names itself as the tunnel, which carries every
+/// real box session.
 @MainActor
 public final class LoopbackCarrier: Carrier {
-    public let kind: CarrierKind = .relay
+    public let kind: CarrierKind = .tunnel
     public private(set) var status: CarrierStatus = .connecting
     private let box: SimulatedBox
     private let scheduler: Scheduler

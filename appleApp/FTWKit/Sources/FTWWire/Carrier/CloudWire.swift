@@ -93,7 +93,8 @@ public enum CloudWire {
     public static let closeReplaced = 4408
     /// The roster changed what this device may read. Reconnect at once.
     public static let closeChanged = 4409
-    /// The home has as many sessions as the service allows, as on the relay.
+    /// The home has as many sessions as the service allows. The phone says
+    /// FTW is busy (`CarrierStatus.busyReason`).
     public static let closeBusy = 4429
 
     /// A frame, envelope or body this protocol does not send. Local only.
@@ -323,8 +324,8 @@ public enum CloudWire {
     // MARK: - Tunnel
 
     /// One message of the phone's session with its box, `ftw.session.v1`,
-    /// as it rides the app session: `d` byte for byte as it would cross the
-    /// relay, and an empty `d` ends the session `sid` names. The service
+    /// as it rides the app session: `d` is the box session byte for byte,
+    /// and an empty `d` ends the session `sid` names. The service
     /// adds the device from its own handshake on the way to the box, so this
     /// side never names one.
     public struct Tun: Equatable, Sendable {

@@ -184,7 +184,7 @@ import Testing
     // MARK: The Control
 
     static func cars(_ cars: [CarEntry.Car], readAtMs: Double, src: SourceState = .live) -> CacheRead<CarEntry> {
-        CacheRead(record: CacheRecord(siteId: "home", carrier: .relay, srcState: src, readAtMs: readAtMs, value: CarEntry(cars: cars)), origin: .app)
+        CacheRead(record: CacheRecord(siteId: "home", carrier: .tunnel, srcState: src, readAtMs: readAtMs, value: CarEntry(cars: cars)), origin: .app)
     }
 
     static func car(plugged: Bool, holding: Bool?, id: String = "garage") -> CarEntry.Car {

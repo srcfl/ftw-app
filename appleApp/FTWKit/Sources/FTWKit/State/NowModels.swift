@@ -357,7 +357,7 @@ public final class PriceModel: Activatable {
         do {
             let wire = try await site.prices(fromMs: from, toMs: from + Self.horizonMs)
             guard mine == generation else { return }
-            take(Stamped(PriceEntry(fromMs: from, prices: wire, timeZone: site.session.box?.tz), asOfMs: site.nowMs, origin: .relay))
+            take(Stamped(PriceEntry(fromMs: from, prices: wire, timeZone: site.session.box?.tz), asOfMs: site.nowMs, origin: .box))
             site.sharePrices(wire, fromMs: from)
         } catch {
             // A window already drawn stays drawn; today's prices are still
@@ -378,7 +378,7 @@ public final class PriceModel: Activatable {
         do {
             let wire = try await site.prices(fromMs: from, toMs: from + Self.pastMs)
             guard mine == pastGeneration else { return }
-            let next = Stamped(PriceEntry(fromMs: from, prices: wire, timeZone: site.session.box?.tz), asOfMs: site.nowMs, origin: .relay)
+            let next = Stamped(PriceEntry(fromMs: from, prices: wire, timeZone: site.session.box?.tz), asOfMs: site.nowMs, origin: .box)
             if let taken = Stamped.taking(next, over: past) { past = taken }
             pastProblem = nil
         } catch {

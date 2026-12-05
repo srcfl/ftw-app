@@ -2,13 +2,12 @@ package energy.ftw.kit.protocol
 
 import energy.ftw.kit.carrier.CarrierStatus
 import energy.ftw.kit.carrier.NoiseCarrier
-import energy.ftw.kit.carrier.RelayCarrier
-import energy.ftw.kit.carrier.Rendezvous
 import energy.ftw.kit.carrier.Rig
 import energy.ftw.kit.support.parseJson
 import energy.ftw.kit.task
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.SessionPhase
+import energy.ftw.wire.carrier.CloudWire
 import energy.ftw.wire.crypto.NoiseTransport
 import energy.ftw.wire.protocol.ApiMethod
 import energy.ftw.wire.protocol.ApiRequest
@@ -33,12 +32,9 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** The path of a URI, split into its parts, as Swift's `path.split(separator: "/")`. */
-private fun parts(url: java.net.URI): List<String> = url.path.split("/").filter { it.isNotEmpty() }
-
 /**
- * The twin of SessionTests.swift: the whole stack (relay, Noise, session)
- * against a box in this process, the simulated box of `:demo`.
+ * The twin of SessionTests.swift: the whole stack (a socket, Noise, the
+ * session) against a box in this process, the simulated box of `:demo`.
  */
 class SessionTests {
     @Test
@@ -47,20 +43,13 @@ class SessionTests {
         rig.run(200.0)
         val s = rig.session.state
         assertEquals(SessionPhase.STREAMING, s.phase)
-        assertEquals(CarrierKind.RELAY, s.carrier)
+        assertEquals(CarrierKind.TUNNEL, s.carrier)
         assertTrue(s.heardFromBox)
         assertTrue(Contract.CAP_API_PASSTHROUGH in s.caps)
         assertNotNull(s.fields[Contract.FID.GRID_W])
         assertEquals("planner_passive_arbitrage", s.modes.firstOrNull()?.key)
         // The pairing code travelled, encrypted, in message 1.
         assertContentEquals(rig.pairingCode, rig.endpoint.handshakePayloads.first())
-
-        // The relay only ever saw the rotating handle, never a key.
-        val p = parts(rig.relay.dialled.first())
-        assertEquals(4, p.size)
-        assertEquals("r", p[0])
-        assertEquals("app", p[3])
-        assertEquals(Rendezvous.handle(ByteArray(32) { 9 }, p[1].toLong()), p[2])
     }
 
     @Test
@@ -68,7 +57,7 @@ class SessionTests {
         val rig = Rig(this)
         rig.run(5_000.0, step = 100.0)
         // Everything the app sent after the handshake on lane 0: hello, sub.
-        val sent = assertNotNull(rig.relay.current?.sent)
+        val sent = assertNotNull(rig.wire.current?.sent)
         val transport = sent.drop(1)
         assertTrue(transport.isNotEmpty())
         assertEquals(setOf(512 + NoiseTransport.OVERHEAD), transport.map { it.size }.toSet())
@@ -180,7 +169,7 @@ class SessionTests {
         rig.box.mute = true
         val task = task { rig.session.prices(rig.scheduler.nowMs, rig.scheduler.nowMs + 3_600_000) }
         rig.run(50.0)
-        rig.relay.closeCurrent(1006, "")
+        rig.wire.closeCurrent(1006, "")
         rig.run(20.0)
         assertFailsWith<SessionError.CarrierClosed> { task.value }
         assertEquals(SessionPhase.FAILED, rig.session.state.phase)
@@ -192,41 +181,13 @@ class SessionTests {
     fun theSessionComesBackAfterADrop() = runTest {
         val rig = Rig(this)
         rig.run(200.0)
-        rig.relay.closeCurrent(1006, "")
+        rig.wire.closeCurrent(1006, "")
         // Full-jitter backoff at the scheduler's 0.5: 250 ms, then a new
         // socket, a new handshake and a new stream.
         rig.endpoint.dropSession()
         rig.run(1_000.0, step = 20.0)
         assertEquals(SessionPhase.STREAMING, rig.session.state.phase)
-        assertEquals(2, rig.relay.dialled.size)
-    }
-
-    @Test
-    fun theBoxLeavingAndReturningKeepsOneSocket() = runTest {
-        val rig = Rig(this)
-        rig.run(200.0)
-        rig.relay.boxLeaves()
-        rig.run(20.0)
-        assertEquals(SessionPhase.FAILED, rig.session.state.phase)
-        rig.relay.boxReturns()
-        rig.run(300.0)
-        assertEquals(SessionPhase.STREAMING, rig.session.state.phase)
-        assertEquals(1, rig.relay.dialled.size)
-    }
-
-    @Test
-    fun aRelayEpochCorrectionIsTakenOnlyWhenSmall() = runTest {
-        val rig = Rig(this)
-        rig.run(200.0)
-        val ours = Rendezvous.epoch(rig.scheduler.nowMs.toLong())
-        rig.relay.closeCurrent(RelayCarrier.CLOSE_EPOCH, (ours + 1).toString())
-        rig.run(100.0)
-        assertEquals((ours + 1).toString(), parts(rig.relay.dialled.last())[1])
-
-        // A relay naming an epoch a year away is not a clock correction.
-        rig.relay.closeCurrent(RelayCarrier.CLOSE_EPOCH, (ours + 9_000).toString())
-        rig.run(100.0)
-        assertEquals((ours + 1).toString(), parts(rig.relay.dialled.last())[1])
+        assertEquals(2, rig.wire.dialled.size)
     }
 
     @Test
@@ -244,11 +205,11 @@ class SessionTests {
     }
 
     @Test
-    fun aForeignFrameOnTheRoomIsIgnored() = runTest {
+    fun aForeignFrameIsIgnored() = runTest {
         val rig = Rig(this)
         rig.run(200.0)
-        rig.relay.current?.deliver(randomBytes(528))
-        rig.relay.current?.deliver(randomBytes(48))
+        rig.wire.current?.deliver(randomBytes(528))
+        rig.wire.current?.deliver(randomBytes(48))
         rig.run(1_500.0, step = 100.0)
         assertEquals(SessionPhase.STREAMING, rig.session.state.phase)
     }
@@ -288,22 +249,43 @@ class SessionTests {
     }
 
     /**
-     * The relay serves four streams a home. A fifth phone is turned away
-     * with 4429 before it reaches the box, and that is not a fault.
+     * FTW Cloud serves a few sessions a home. One more is turned away with
+     * 4429 before it reaches the box, and that is not a fault.
      */
     @Test
-    fun aFullRelayIsBusyNotBroken() = runTest {
+    fun aFullHomeIsBusyNotBroken() = runTest {
         val rig = Rig(this)
         rig.run(200.0)
-        rig.relay.closeCurrent(RelayCarrier.CLOSE_BUSY, "streams")
+        rig.wire.closeCurrent(CloudWire.CLOSE_BUSY, "")
         rig.run(20.0)
         assertTrue(rig.session.state.busy)
         assertEquals(SessionPhase.FAILED, rig.session.state.phase)
-        // The readings stay, and the next stream clears it.
+        // The readings stay. The carrier opening again does not clear it:
+        // the service can turn the phone away again until the box answers.
         assertTrue(rig.session.state.fields.isNotEmpty())
         rig.endpoint.dropSession()
+        var waited = 0
+        while (rig.session.state.phase != SessionPhase.HANDSHAKING && waited < 1_000) {
+            rig.run(1.0, step = 1.0)
+            waited += 1
+        }
+        assertEquals(SessionPhase.HANDSHAKING, rig.session.state.phase)
+        assertTrue(rig.session.state.busy)
+        // Hello's answer clears it.
         rig.run(1_000.0, step = 20.0)
         assertEquals(SessionPhase.STREAMING, rig.session.state.phase)
+        assertFalse(rig.session.state.busy)
+    }
+
+    /** A new carrier starts without what turned the old one away. */
+    @Test
+    fun aNewCarrierClearsBusy() = runTest {
+        val rig = Rig(this)
+        rig.run(200.0)
+        rig.wire.closeCurrent(CloudWire.CLOSE_BUSY, "")
+        rig.run(20.0)
+        assertTrue(rig.session.state.busy)
+        rig.session.connect(rig.noise)
         assertFalse(rig.session.state.busy)
     }
 
@@ -331,7 +313,7 @@ class SessionTests {
         // Mid-handshake: the cache paints data, never the phase or carrier.
         rig.session.restore(CachedSnapshot("s", 0.0, old))
         assertEquals(SessionPhase.HANDSHAKING, rig.session.state.phase)
-        assertEquals(CarrierKind.RELAY, rig.session.state.carrier)
+        assertEquals(CarrierKind.TUNNEL, rig.session.state.carrier)
         assertEquals(1_234.0, rig.session.state.fields[Contract.FID.GRID_W])
         rig.run(200.0)
         assertEquals(SessionPhase.STREAMING, rig.session.state.phase)

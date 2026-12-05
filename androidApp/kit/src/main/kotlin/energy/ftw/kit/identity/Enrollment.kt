@@ -39,7 +39,7 @@ public class Enrollment(
     /** Single use. The box refuses it a second time. Never log this. A copy. */
     public val pairingCode: ByteArray get() = code.copyOf()
 
-    /** The long-lived secret the rotating relay handle is derived from. A copy. */
+    /** The long-lived secret the retired relay derived its rotating handle from. A copy. */
     public val rendezvousSecret: ByteArray get() = secret.copyOf()
 
     public fun copy(

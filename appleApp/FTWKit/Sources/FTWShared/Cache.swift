@@ -3,7 +3,7 @@ import Synchronization
 
 // What the app leaves on disk for its widgets, and later for a notification
 // extension: one home's prices and its car, each with where it came from
-// and when. Widgets read this and nothing else. They never open the relay
+// and when. Widgets read this and nothing else. They never open a session
 // and never touch a key.
 //
 // The app writes and widgets read. Both go through the same records, so a

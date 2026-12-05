@@ -106,8 +106,11 @@ public data class SessionState(
     /** The box says this app is too old for everything. */
     val needsUpdate: Boolean = false,
     /**
-     * The relay turned this phone away: the home already has as many
-     * phones watching as it serves. Someone else is looking; nothing broke.
+     * FTW Cloud turned this phone away: the home already has as many
+     * sessions as it serves. Someone else is looking; nothing broke. Set
+     * when a carrier closes as busy, and kept while it dials again and
+     * opens, since only the box's answer shows this phone got in. Cleared
+     * when the box answers hello or a new carrier is connected.
      */
     val busy: Boolean = false,
     /** The last delta could not carry every changed field. Not a fault. */
@@ -304,8 +307,9 @@ public class Session(
     public fun connect(next: Carrier) {
         detach()
         // Keep the readings, but drop the old transport claim now: an old
-        // stream must never read as live while the new carrier dials.
-        state = state.copy(phase = SessionPhase.IDLE, carrier = CarrierKind.NONE)
+        // stream must never read as live while the new carrier dials. What
+        // turned the old one away says nothing about the new one.
+        state = state.copy(phase = SessionPhase.IDLE, carrier = CarrierKind.NONE, busy = false)
         carrier = next
         next.setHandlers(
             onFrame = ::onFrame,
@@ -603,7 +607,10 @@ public class Session(
     private fun onCarrierStatus(status: CarrierStatus, kind: CarrierKind) {
         when (status) {
             is CarrierStatus.Open -> {
-                state = state.copy(phase = SessionPhase.HANDSHAKING, carrier = kind, busy = false)
+                // A carrier that opens again after a busy close keeps busy:
+                // the service may turn this phone away again before the box
+                // answers. Hello's answer clears it.
+                state = state.copy(phase = SessionPhase.HANDSHAKING, carrier = kind)
                 sendHello()
             }
             is CarrierStatus.Closed -> {
@@ -716,6 +723,8 @@ public class Session(
             role = role,
             scopes = scopes,
             heardFromBox = true,
+            // The box answered, so this phone got in.
+            busy = false,
             modes = b.modes,
             box = b.box,
             cloud = b.cloud,
@@ -732,7 +741,7 @@ public class Session(
         s = s.copy(phase = SessionPhase.SUBSCRIBING)
         state = s
         if (b.subscribed) {
-            // Visibility can change while hello crosses the relay; send only
+            // Visibility can change while hello crosses FTW Cloud; send only
             // if the ask has moved since then.
             if (helloSub != subscription) sendSub()
             return
@@ -934,8 +943,8 @@ public class Session(
         public const val PRICE_TIMEOUT_MS: Double = 8_000.0
 
         /**
-         * History over a relay can be dozens of bulk frames; this is the wait
-         * between two of them, not for the whole answer.
+         * History through FTW Cloud can be dozens of bulk frames; this is the
+         * wait between two of them, not for the whole answer.
          */
         public const val HISTORY_TIMEOUT_MS: Double = 20_000.0
 
@@ -949,7 +958,7 @@ public class Session(
         public const val BOOT_RETRY_MS: Double = 5_000.0
 
         /**
-         * Two minutes of box uptime: survives a slow relay, and a command queued
+         * Two minutes of box uptime: survives a slow path, and a command queued
          * in a tunnel is refused rather than acted on as though new.
          */
         public const val CMD_VALID_FOR_MS: Double = 120_000.0

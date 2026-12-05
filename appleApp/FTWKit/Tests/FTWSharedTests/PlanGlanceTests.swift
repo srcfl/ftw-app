@@ -50,7 +50,7 @@ import Testing
     }
 
     func read(_ entry: PlanEntry, readAtMs: Double, srcState: SourceState = .live) -> CacheRead<PlanEntry> {
-        CacheRead(record: CacheRecord(siteId: "home", carrier: .relay, srcState: srcState, readAtMs: readAtMs, value: entry), origin: .app)
+        CacheRead(record: CacheRecord(siteId: "home", carrier: .tunnel, srcState: srcState, readAtMs: readAtMs, value: entry), origin: .app)
     }
 
     @Test func runsOfTheBatteryTheCarAndTheCheapHours() {
@@ -285,7 +285,7 @@ import Testing
 
     @Test func theRecordRoundTripsThroughTheAppGroup() throws {
         let files = AppGroupFiles(directory: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-plan-\(UUID().uuidString)"))
-        let record = CacheRecord(siteId: "home", carrier: .relay, srcState: .live, readAtMs: at(12, 20), value: night())
+        let record = CacheRecord(siteId: "home", carrier: .tunnel, srcState: .live, readAtMs: at(12, 20), value: night())
         try files.write(record)
         let back = try #require(CacheReader(sources: [files]).read(PlanEntry.self, siteId: "home"))
         #expect(back.value == night())

@@ -407,7 +407,7 @@ public final class LoadpointsModel: Activatable {
                 }
                 return lp
             }
-            if let taken = Stamped.taking(Stamped(read, asOfMs: now, origin: .relay), over: stamp) { stamp = taken }
+            if let taken = Stamped.taking(Stamped(read, asOfMs: now, origin: .box), over: stamp) { stamp = taken }
             for lp in points {
                 // A level set here belongs to one plug-in.
                 let was = before[lp.id]

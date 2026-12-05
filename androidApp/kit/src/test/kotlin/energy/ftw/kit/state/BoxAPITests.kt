@@ -45,33 +45,33 @@ class BoxAPITests {
     private class Streaming(test: TestScope) {
         val scheduler = ManualScheduler()
         val site = SiteModel("s1", "t", "t", scheduler, test.backgroundScope, files = null)
-        val relay = ScriptedBox()
+        val boxSession = ScriptedBox()
         private var uptime = 60_000L
 
         init {
             site.start()
-            site.connect(relay)
+            site.connect(boxSession)
             stream()
         }
 
         /** Hello and a first snap: the session streams. */
         fun stream() {
-            relay.open(scheduler.nowMs)
-            relay.helloOk(uptimeMs = uptime, cloud = null)
-            relay.snap(uptimeMs = uptime, gridW = 500)
+            boxSession.open(scheduler.nowMs)
+            boxSession.helloOk(uptimeMs = uptime, cloud = null)
+            boxSession.snap(uptimeMs = uptime, gridW = 500)
             scheduler.advance(20.0)
         }
 
         /** The stream drops. */
         fun drop() {
-            relay.drop()
+            boxSession.drop()
             scheduler.advance(20.0)
         }
 
         /** A beat from the box, drawn: every listener evaluates. */
         fun change() {
             uptime += 1_000
-            relay.say("tick", Cbor.map("seq" to Cbor.int(uptime), "uptimeMs" to Cbor.int(uptime)))
+            boxSession.say("tick", Cbor.map("seq" to Cbor.int(uptime), "uptimeMs" to Cbor.int(uptime)))
             scheduler.advance(20.0)
         }
     }
@@ -92,7 +92,7 @@ class BoxAPITests {
 
         class Request(val method: String, val path: String, val stepUp: Boolean)
 
-        override val kind: CarrierKind = CarrierKind.RELAY
+        override val kind: CarrierKind = CarrierKind.TUNNEL
         override var status: CarrierStatus = CarrierStatus.Connecting
             private set
         private var onFrame: (ByteArray) -> Unit = {}

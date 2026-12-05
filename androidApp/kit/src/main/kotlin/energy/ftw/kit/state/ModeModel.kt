@@ -210,7 +210,7 @@ public class ModeModel(private val site: SiteModel, private val scope: Coroutine
             throw e
         }
         prefsMissing = false
-        val next = Stamped(prefs(wire), asOfMs = site.scheduler.nowMs, origin = StampOrigin.RELAY)
+        val next = Stamped(prefs(wire), asOfMs = site.scheduler.nowMs, origin = StampOrigin.BOX)
         Stamped.taking(next, over = prefsStamp)?.let { prefsStamp = it }
         prefsReadAtMs = site.scheduler.nowMs
     }

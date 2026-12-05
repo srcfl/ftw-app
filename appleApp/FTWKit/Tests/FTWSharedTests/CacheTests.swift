@@ -10,25 +10,42 @@ import Testing
     }
 
     @Test func aRecordReadsBackAsTheCacheNeverAsLive() throws {
-        try files.write(CacheRecord(siteId: "home", carrier: .relay, srcState: .live, readAtMs: 1_000, value: prices()))
+        try files.write(CacheRecord(siteId: "home", carrier: .tunnel, srcState: .live, readAtMs: 1_000, value: prices()))
         let read = try #require(CacheReader(sources: [files]).read(PriceEntry.self, siteId: "home"))
         #expect(read.value == prices())
-        #expect(read.record.carrier == .relay)
+        #expect(read.record.carrier == .tunnel)
         #expect(read.carrier == .cache)
         #expect(read.srcState == .live)
         #expect(read.origin == .app)
         #expect(read.ageMs(nowMs: 61_000) == 60_000)
     }
 
+    /// A build from before the relay was retired wrote "relay" for the box's
+    /// own session. It reads back as the tunnel, which carries that session
+    /// now.
+    @Test func aRecordThatSaysRelayReadsAsTheTunnel() throws {
+        try files.write(CacheRecord(siteId: "home", carrier: .tunnel, srcState: .live, readAtMs: 1, value: prices()))
+        let url = files.url(PriceEntry.name, "home")
+        var json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        #expect(json["carrier"] as? String == "tunnel")
+        json["carrier"] = "relay"
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
+        #expect(files.read(PriceEntry.self, siteId: "home")?.carrier == .tunnel)
+        // A name no build wrote is not guessed.
+        json["carrier"] = "pigeon"
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
+        #expect(files.read(PriceEntry.self, siteId: "home") == nil)
+    }
+
     @Test func theFilesAreTheNamesTheAppAndWidgetsAgreeOn() throws {
-        try files.write(CacheRecord(siteId: "home", carrier: .relay, srcState: .live, readAtMs: 1, value: prices()))
-        try files.write(CacheRecord(siteId: "home", carrier: .relay, srcState: .live, readAtMs: 1, value: CarEntry(cars: [])))
+        try files.write(CacheRecord(siteId: "home", carrier: .tunnel, srcState: .live, readAtMs: 1, value: prices()))
+        try files.write(CacheRecord(siteId: "home", carrier: .tunnel, srcState: .live, readAtMs: 1, value: CarEntry(cars: [])))
         let names = try FileManager.default.contentsOfDirectory(atPath: files.directory.path).sorted()
         #expect(names == ["car-home", "prices-home"])
     }
 
     @Test func aRecordOfAnotherShapeOrHomeIsNotRead() throws {
-        try files.write(CacheRecord(siteId: "home", carrier: .relay, srcState: .live, readAtMs: 1, value: prices()))
+        try files.write(CacheRecord(siteId: "home", carrier: .tunnel, srcState: .live, readAtMs: 1, value: prices()))
         #expect(files.read(PriceEntry.self, siteId: "other") == nil)
         #expect(files.read(CarEntry.self, siteId: "home") == nil)
 
@@ -40,10 +57,10 @@ import Testing
     }
 
     @Test func theNewestHomeIsTheOneTheAppHadOpen() throws {
-        try files.write(CacheRecord(siteId: "cabin", carrier: .relay, srcState: .live, readAtMs: 1, value: prices()))
+        try files.write(CacheRecord(siteId: "cabin", carrier: .tunnel, srcState: .live, readAtMs: 1, value: prices()))
         let past = Date(timeIntervalSinceNow: -3_600)
         try FileManager.default.setAttributes([.modificationDate: past], ofItemAtPath: files.url(PriceEntry.name, "cabin").path)
-        try files.write(CacheRecord(siteId: "home", carrier: .relay, srcState: .live, readAtMs: 2, value: prices()))
+        try files.write(CacheRecord(siteId: "home", carrier: .tunnel, srcState: .live, readAtMs: 2, value: prices()))
         #expect(CacheReader(sources: [files]).latestSiteID(PriceEntry.self) == "home")
         #expect(files.siteIDs(PriceEntry.self) == ["home", "cabin"])
         #expect(files.siteIDs(CarEntry.self).isEmpty)
@@ -60,15 +77,15 @@ import Testing
             }
             func siteIDs<Value: CacheValue>(_ type: Value.Type) -> [String] { Value.self == PriceEntry.self ? [record.siteId] : [] }
         }
-        try files.write(CacheRecord(siteId: "home", carrier: .relay, srcState: .live, readAtMs: 1_000, value: prices(10)))
-        let newer = Mirror(record: CacheRecord(siteId: "home", carrier: .relay, srcState: .stale, readAtMs: 2_000, value: prices(20)))
-        let older = Mirror(record: CacheRecord(siteId: "home", carrier: .relay, srcState: .live, readAtMs: 500, value: prices(30)))
+        try files.write(CacheRecord(siteId: "home", carrier: .tunnel, srcState: .live, readAtMs: 1_000, value: prices(10)))
+        let newer = Mirror(record: CacheRecord(siteId: "home", carrier: .tunnel, srcState: .stale, readAtMs: 2_000, value: prices(20)))
+        let older = Mirror(record: CacheRecord(siteId: "home", carrier: .tunnel, srcState: .live, readAtMs: 500, value: prices(30)))
         #expect(CacheReader(sources: [files, newer]).read(PriceEntry.self, siteId: "home")?.value == prices(20))
         #expect(CacheReader(sources: [files, older]).read(PriceEntry.self, siteId: "home")?.value == prices(10))
     }
 
     @Test func signingOutLeavesWidgetsNothing() throws {
-        try files.write(CacheRecord(siteId: "home", carrier: .relay, srcState: .live, readAtMs: 1, value: prices()))
+        try files.write(CacheRecord(siteId: "home", carrier: .tunnel, srcState: .live, readAtMs: 1, value: prices()))
         files.removeAll()
         #expect(files.read(PriceEntry.self, siteId: "home") == nil)
         #expect(files.siteIDs(PriceEntry.self).isEmpty)

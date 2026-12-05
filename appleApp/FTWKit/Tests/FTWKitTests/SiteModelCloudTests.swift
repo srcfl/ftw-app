@@ -7,7 +7,7 @@ import FTWShared
 /// without FTW Cloud, then a snapshot of readings.
 @MainActor
 final class ScriptedBox: Carrier {
-    let kind: CarrierKind = .relay
+    let kind: CarrierKind = .tunnel
     private(set) var status: CarrierStatus = .connecting
     private var onFrame: @MainActor (Bytes) -> Void = { _ in }
     private var onStatus: @MainActor (CarrierStatus) -> Void = { _ in }
@@ -116,7 +116,7 @@ final class CloudSite {
     var box: FakeCloudBox
     let identity: CloudIdentity
     var site: SiteModel!
-    let relay = ScriptedBox()
+    let boxSession = ScriptedBox()
     let tokens = FakeTokens()
 
     init(noClock: Bool = false) throws {
@@ -244,9 +244,9 @@ final class CloudSite {
         let w = try CloudSite(noClock: true)
         w.open()
         w.connectCloud()
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: w.identity)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: w.identity)
         w.service.held = [try w.live(gridW: 1000)]
         await w.run(60)
         #expect(w.site.carrier == .cloud)
@@ -261,19 +261,19 @@ final class CloudSite {
         let w = try CloudSite()
         w.open()
         w.connectCloud()
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: w.identity)
-        w.relay.snap(uptimeMs: w.uptime, gridW: 700)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: w.identity)
+        w.boxSession.snap(uptimeMs: w.uptime, gridW: 700)
         w.service.held = [try w.live(gridW: 1000)]
         await w.run(60)
-        #expect(w.site.carrier == .relay)
+        #expect(w.site.carrier == .tunnel)
         #expect(w.site.session.fields[Contract.FID.gridW] == 700)
 
         w.service.close(code: 1006)
         await w.run(20)
-        #expect(w.site.carrier == .relay)
-        #expect(w.site.freshness(noCarrier: false).message == "Live via encrypted relay")
+        #expect(w.site.carrier == .tunnel)
+        #expect(w.site.freshness(noCarrier: false).message == "Live, encrypted via FTW Cloud")
     }
 
     /// The box session closes while FTW Cloud is live: the cloud's readings
@@ -282,15 +282,15 @@ final class CloudSite {
         let w = try CloudSite()
         w.open()
         w.connectCloud()
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: w.identity)
-        w.relay.snap(uptimeMs: w.uptime, gridW: 700)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: w.identity)
+        w.boxSession.snap(uptimeMs: w.uptime, gridW: 700)
         w.service.held = [try w.live(gridW: 1000)]
         await w.run(60)
-        #expect(w.site.carrier == .relay)
+        #expect(w.site.carrier == .tunnel)
 
-        w.relay.drop()
+        w.boxSession.drop()
         w.service.push(try w.live(gridW: 1000))
         await w.run(20)
         #expect(w.site.carrier == .cloud)
@@ -303,14 +303,14 @@ final class CloudSite {
         let w = try CloudSite()
         w.open()
         w.connectCloud()
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: w.identity)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: w.identity)
         let old = try w.live(gridW: 900, age: 120_000)
         w.service.held = [old]
-        w.relay.snap(uptimeMs: w.uptime, gridW: 700)
+        w.boxSession.snap(uptimeMs: w.uptime, gridW: 700)
         await w.run(60)
-        #expect(w.site.carrier == .relay)
+        #expect(w.site.carrier == .tunnel)
         #expect(w.site.session.fields[Contract.FID.gridW] == 700)
     }
 
@@ -324,9 +324,9 @@ final class CloudSite {
         w.connectCloud()
         await w.run(60)
         #expect(w.site.cloudOn)
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: nil)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: nil)
         await w.run(30)
         #expect(!w.site.cloudOn)
         #expect(w.site.carrier != .cloud)
@@ -342,9 +342,9 @@ final class CloudSite {
         w.connectCloud()
         await w.run(60)
         #expect(w.service.dialled.isEmpty)
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: w.identity)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: w.identity)
         await w.run(60)
         #expect(w.service.dialled.count == 1)
         #expect(w.site.carrier == .cloud)
@@ -403,7 +403,7 @@ final class CloudSite {
         #expect(car.value.cars.first?.pluggedIn == true)
     }
 
-    /// The background closes the session, as it closes the relay's.
+    /// The background closes FTW Cloud's session, as it closes the box's.
     @Test func theBackgroundClosesTheCloud() async throws {
         let w = try CloudSite()
         w.keepFromEarlierLaunch(gridW: nil)

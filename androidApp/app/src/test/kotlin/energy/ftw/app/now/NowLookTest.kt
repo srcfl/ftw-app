@@ -16,7 +16,7 @@ import kotlin.test.assertEquals
 
 /** Now's rules that sit outside the composables: names, words, colours and the launch's extras. */
 class NowLookTest {
-    private val live = NodeFreshness(CarrierKind.RELAY, SourceState.LIVE, 0.0, null)
+    private val live = NodeFreshness(CarrierKind.TUNNEL, SourceState.LIVE, 0.0, null)
 
     private fun reading(node: EnergyNode, word: String, tone: Flow.Tone, level: Double? = null, assumed: Boolean = false) =
         NodeReading(node, 1_200.0, word, tone, towardHome = true, levelPct = level, levelAssumed = assumed, freshness = live)

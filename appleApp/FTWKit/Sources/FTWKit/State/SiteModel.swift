@@ -5,8 +5,8 @@ import os
 
 private let log = Logger(subsystem: "energy.ftw.app", category: "widgets")
 /// When each source first delivered, counted from `start`, so the three
-/// layers of a cold start and the relay's path can be compared. Read with
-/// `log show --predicate 'subsystem == "energy.ftw.app" AND category == "reading"'`.
+/// layers of a cold start and the box session's path can be compared. Read
+/// with `log show --predicate 'subsystem == "energy.ftw.app" AND category == "reading"'`.
 private let readingLog = Logger(subsystem: "energy.ftw.app", category: "reading")
 private let signposter = OSSignposter(subsystem: "energy.ftw.app", category: "reading")
 /// How many requests each stay in front cost, logged when the app hides.
@@ -21,9 +21,10 @@ private let askLog = Logger(subsystem: "energy.ftw.app", category: "asks")
 /// Readings come from one of two places. With FTW Cloud on, the cloud is the
 /// first: its copy arrives from memory within a round trip and every change
 /// follows on the same socket, each envelope signed by the box and checked
-/// here. The box session over the relay stays open beside it for commands,
-/// and its readings take over when the cloud fails, is out of reach, or has
-/// nothing better. `session` is what the screens read either way.
+/// here. The box session, which FTW Cloud's tunnel carries, stays open
+/// beside it for commands, and its readings take over when the cloud fails,
+/// is out of reach, or has nothing better. `session` is what the screens
+/// read either way.
 @Observable
 @MainActor
 public final class SiteModel {
@@ -137,20 +138,20 @@ public final class SiteModel {
     @ObservationIgnored var carNames: [CloudHome.Car] = []
     @ObservationIgnored private var destroyed = false
     /// The box session's own state, as the last frame left it.
-    @ObservationIgnored private var relay = SessionState()
+    @ObservationIgnored private var box = SessionState()
     /// When the box session last delivered a reading. Waking after sleep
     /// waits for this one, whatever the cloud does meanwhile.
-    @ObservationIgnored private var relayFrameAtMs: Double?
+    @ObservationIgnored private var boxFrameAtMs: Double?
     /// The phone's clock minus the box's uptime, the smallest seen since
     /// this carrier's hello: where a frame's uptime sits on the phone clock.
-    @ObservationIgnored private var relayOffsetMs: Double?
+    @ObservationIgnored private var boxOffsetMs: Double?
     @ObservationIgnored private var listeners: [Int: @MainActor () -> Void] = [:]
     /// A burst of messages within one display frame reaches the screens as
     /// one change: the first goes at once, the rest together after it.
     @ObservationIgnored private var publishTimer: Cancellable?
     @ObservationIgnored private var lastPublishMs: Double = -.infinity
     /// Whether a source delivered a reading since the last publish.
-    @ObservationIgnored private var relayDelivered = false
+    @ObservationIgnored private var boxDelivered = false
     @ObservationIgnored private var cloudDelivered = false
     /// From a start or a return to the front until the screen is live, as a
     /// signpost interval.
@@ -160,9 +161,9 @@ public final class SiteModel {
     private var shown = Shown()
 
     private struct Shown {
-        var source: ReadingSource = .relay
-        var relay = SessionState()
-        var relayFrameAtMs: Double?
+        var source: ReadingSource = .box
+        var box = SessionState()
+        var boxFrameAtMs: Double?
         var cloudOpen = false
         var cloudView: CloudView?
     }
@@ -206,7 +207,7 @@ public final class SiteModel {
     /// Where the token comes from: `PushTokens`, unless a test hands its own.
     @ObservationIgnored var pushTokens = PushTokenSource.app
     /// Where the readings on screen came from at the last change.
-    @ObservationIgnored private(set) var source: ReadingSource = .relay
+    @ObservationIgnored private(set) var source: ReadingSource = .box
     @ObservationIgnored private var startedAtMs: Double = 0
     /// Which stay in front this is, and the session's request count when it
     /// began.
@@ -286,7 +287,7 @@ public final class SiteModel {
     private func returned() {
         guard suspended else { return }
         suspended = false
-        if relay.phase != .streaming { attemptStartedAtMs = scheduler.nowMs }
+        if box.phase != .streaming { attemptStartedAtMs = scheduler.nowMs }
     }
 
     public func destroy() {
@@ -304,7 +305,7 @@ public final class SiteModel {
 
     /// The app went to the background. Close the session and write what is
     /// on screen, once: iOS freezes the app within seconds anyway, and an
-    /// open socket holds one of the four streams the relay allows a home. The
+    /// open socket holds one of the sessions FTW Cloud allows a home. The
     /// readings stay, and the band dates them until a new carrier streams
     /// again.
     public func suspend() {
@@ -363,7 +364,7 @@ public final class SiteModel {
             // A start passes through inactive on its way to the front; its
             // own interval keeps running.
             if liveSpan == nil { beginLiveSpan("foreground to live") }
-            beginResume(wake: relay.phase != .streaming || relayFrameAtMs == nil)
+            beginResume(wake: box.phase != .streaming || boxFrameAtMs == nil)
         }
         scheduleClock()
     }
@@ -448,7 +449,7 @@ public final class SiteModel {
     // MARK: Session changes
 
     private func onSession(_ s: SessionState) {
-        let previous = relay
+        let previous = box
         let now = scheduler.nowMs
         if previous.phase == .streaming, s.phase != .streaming {
             attemptStartedAtMs = now
@@ -457,28 +458,28 @@ public final class SiteModel {
         // and answering hello both move the clock and carry no reading.
         let reading = s.phase == .streaming && (previous.phase != .streaming || s.uptimeMs != previous.uptimeMs)
         // A new hello, or a box that restarted, starts the clock over.
-        if s.phase == .handshaking, previous.phase != .handshaking { relayOffsetMs = nil }
+        if s.phase == .handshaking, previous.phase != .handshaking { boxOffsetMs = nil }
         if reading {
             let offset = now - s.uptimeMs
-            if let held = relayOffsetMs, s.uptimeMs >= previous.uptimeMs { relayOffsetMs = min(held, offset) } else { relayOffsetMs = offset }
-            relayFrameAtMs = now
-            relayDelivered = true
+            if let held = boxOffsetMs, s.uptimeMs >= previous.uptimeMs { boxOffsetMs = min(held, offset) } else { boxOffsetMs = offset }
+            boxFrameAtMs = now
+            boxDelivered = true
             finishResume()
         }
-        relay = s
+        box = s
         if s.heardFromBox, !previous.heardFromBox || previous.cloud != s.cloud {
             cloudHello(s.cloud)
         }
         // Every box message over Noise that names its uptime is a chance to
         // learn rule U, once hello has named the boot it belongs to.
-        if s.heardFromBox, let boot = s.cloud?.boot, [.relay, .tunnel, .webrtc].contains(s.carrier), s.uptimeMs != previous.uptimeMs || !previous.heardFromBox {
+        if s.heardFromBox, let boot = s.cloud?.boot, [.tunnel, .webrtc].contains(s.carrier), s.uptimeMs != previous.uptimeMs || !previous.heardFromBox {
             learnRuleU(boot: boot, uptimeMs: s.uptimeMs, phoneMs: now)
         }
         if s.phase == .streaming {
             scheduleSnapshot()
             offerTimeZone(s)
         }
-        if reading { first("relay reading") }
+        if reading { first("box reading") }
         publish()
         scheduleClock()
     }
@@ -527,8 +528,8 @@ public final class SiteModel {
         let now = scheduler.nowMs
         lastPublishMs = now
         let s = composed()
-        let delivered = source == .cloud ? cloudDelivered : relayDelivered
-        relayDelivered = false
+        let delivered = source == .cloud ? cloudDelivered : boxDelivered
+        boxDelivered = false
         cloudDelivered = false
         let at = readingTime(source) ?? now
         var times = fieldAtMs
@@ -544,9 +545,9 @@ public final class SiteModel {
         if times != fieldAtMs { fieldAtMs = times }
         if delivered || readingAtMs == nil || s.fields.isEmpty != session.fields.isEmpty { readingAtMs = s.fields.isEmpty ? nil : at }
         // A stream, or a reading from the cloud, retires the cache's claim.
-        if relay.phase == .streaming || (source == .cloud && delivered), cachedAtMs != nil { cachedAtMs = nil }
+        if box.phase == .streaming || (source == .cloud && delivered), cachedAtMs != nil { cachedAtMs = nil }
         advanceClock()
-        shown = Shown(source: source, relay: relay, relayFrameAtMs: relayFrameAtMs, cloudOpen: cloud?.status.isOpen == true, cloudView: cloudView)
+        shown = Shown(source: source, box: box, boxFrameAtMs: boxFrameAtMs, cloudOpen: cloud?.status.isOpen == true, cloudView: cloudView)
         session = s
         endLiveSpanIfLive()
         notify()
@@ -554,7 +555,7 @@ public final class SiteModel {
 
     /// The readings the source in use gives, aged to now.
     private func composed() -> SessionState {
-        var s = relay
+        var s = box
         if source == .cloud, let view = cloudView, let identity = cloudIdentity {
             compose(&s, view: view, identity: identity)
         }
@@ -566,8 +567,8 @@ public final class SiteModel {
     /// placed.
     private func readingTime(_ from: ReadingSource) -> Double? {
         switch from {
-        case .relay:
-            return relayFrameAtMs ?? cachedAtMs
+        case .box:
+            return boxFrameAtMs ?? cachedAtMs
         case .cloud:
             guard let view = cloudView else { return nil }
             return view.anchorSentMs(nowMs: Int64(scheduler.nowMs)).map(Double.init) ?? cloudArrivalMs
@@ -578,7 +579,7 @@ public final class SiteModel {
     /// clock.
     private func readingStamp(_ from: ReadingSource, state s: SessionState) -> Double? {
         switch from {
-        case .relay: return relayOffsetMs.map { s.uptimeMs + $0 }
+        case .box: return boxOffsetMs.map { s.uptimeMs + $0 }
         case .cloud: return readingTime(.cloud)
         }
     }
@@ -588,7 +589,7 @@ public final class SiteModel {
     /// and a margin.
     private func readingGap(_ from: ReadingSource) -> Double {
         switch from {
-        case .relay: return LiveTrace.gapMs * (documentVisible ? 1 : 5)
+        case .box: return LiveTrace.gapMs * (documentVisible ? 1 : 5)
         case .cloud: return max(LiveTrace.gapMs, 2 * Double(cloudView?.heartbeatMs ?? 15_000) + 500)
         }
     }
@@ -606,7 +607,7 @@ public final class SiteModel {
         let now = scheduler.nowMs
         var next = ((now / 60_000).rounded(.down) + 1) * 60_000
         if documentVisible {
-            if relay.phase == .streaming, let at = relayFrameAtMs, at + Self.streamQuietAfterMs > now {
+            if box.phase == .streaming, let at = boxFrameAtMs, at + Self.streamQuietAfterMs > now {
                 next = min(next, at + Self.streamQuietAfterMs)
             }
             if source == .cloud, let at = cloudView?.nextGradeChange(nowMs: Int64(now)) {
@@ -703,7 +704,7 @@ public final class SiteModel {
     /// own once it has spoken, else what the last launch kept.
     private func writeHome(siteId: String, files: SealedFiles, wait: Bool) {
         var home = HomeCache(siteId: siteId)
-        home.hello = relay.heardFromBox ? HomeCache.Hello(relay) : kept?.hello
+        home.hello = box.heardFromBox ? HomeCache.Hello(box) : kept?.hello
         for fill in keepers { fill(&home) }
         let read = home.asRead
         guard read != lastHome, read != HomeCache(siteId: siteId) else { return }
@@ -739,9 +740,9 @@ public final class SiteModel {
         resumeTimer?.cancel()
         resumeWaiting = true
         if wake { core.wake() }
-        let frameAtStart = relayFrameAtMs
+        let frameAtStart = boxFrameAtMs
         resumeTimer = scheduler.after(Self.foregroundFrameDeadlineMs) { [weak self] in
-            guard let self, !self.destroyed, self.documentVisible, self.relayFrameAtMs == frameAtStart else { return }
+            guard let self, !self.destroyed, self.documentVisible, self.boxFrameAtMs == frameAtStart else { return }
             self.core.wake()
         }
     }
@@ -776,14 +777,14 @@ public final class SiteModel {
             if shown.cloudOpen { return .cloud }
             return cachedAtMs != nil ? .cache : .none
         }
-        if shown.relay.phase == .streaming, shown.relayFrameAtMs != nil { return shown.relay.carrier }
+        if shown.box.phase == .streaming, shown.boxFrameAtMs != nil { return shown.box.carrier }
         return cachedAtMs != nil ? .cache : .none
     }
 
     public var connectionWaitMs: Double { max(0, nowMs - attemptStartedAtMs) }
 
-    /// The relay turned this phone away: the home has as many phones
-    /// watching as it serves. Said as such, never as a fault.
+    /// FTW Cloud turned this phone away: the home has as many sessions as
+    /// the service allows. Said as such, never as a fault.
     public var busy: Bool { session.busy }
 
     /// The band for this home, read the way the web app's shell reads it.
@@ -810,7 +811,7 @@ public final class SiteModel {
     /// The sources behind what the Now screen draws, named by the box.
     /// The box session's sources behind what Now draws. The cloud's are
     /// graded by `CloudView`, not by these.
-    var nowSourceIDs: [String] { Self.nowSourceIDs(shown.relay) }
+    var nowSourceIDs: [String] { Self.nowSourceIDs(shown.box) }
 
     static func nowSourceIDs(_ r: SessionState) -> [String] {
         var ids = [String]()
@@ -823,12 +824,12 @@ public final class SiteModel {
     public var srcState: SourceState {
         if session.fields.isEmpty { return .never }
         if shown.source == .cloud, let view = shown.cloudView { return Self.cloudState(view, nowMs: nowMs) }
-        return Self.relayState(shown.relay, frameAtMs: shown.relayFrameAtMs, nowMs: nowMs)
+        return Self.boxState(shown.box, frameAtMs: shown.boxFrameAtMs, nowMs: nowMs)
     }
 
     /// The box session's grade for what Now draws, from the box's own
     /// source states and how long the stream has been quiet.
-    static func relayState(_ r: SessionState, frameAtMs: Double?, nowMs: Double) -> SourceState {
+    static func boxState(_ r: SessionState, frameAtMs: Double?, nowMs: Double) -> SourceState {
         if r.fields.isEmpty { return .never }
         // Every source state was read off the disk: true when written.
         guard let frameAtMs else { return .stale }
@@ -841,12 +842,12 @@ public final class SiteModel {
     }
 
     /// The same grade from the newest state, for choosing a source.
-    private var relaySrcState: SourceState {
-        Self.relayState(relay, frameAtMs: relayFrameAtMs, nowMs: scheduler.nowMs)
+    private var boxSrcState: SourceState {
+        Self.boxState(box, frameAtMs: boxFrameAtMs, nowMs: scheduler.nowMs)
     }
 
     public var sinceLastFrameMs: Double {
-        guard let at = shown.relayFrameAtMs else { return 0 }
+        guard let at = shown.boxFrameAtMs else { return 0 }
         let since = nowMs - at
         return since < Self.streamQuietAfterMs ? 0 : since
     }
@@ -859,7 +860,7 @@ public final class SiteModel {
             if carrier == .cache, let at = cachedAtMs { return max(age, nowMs - at) }
             return age
         }
-        let r = asCached(shown.relay)
+        let r = asCached(shown.box)
         let ages = nowSourceIDs.compactMap { id -> Double? in
             guard let src = r.sources[id] else { return nil }
             let age = r.uptimeMs - src.lastOkMs
@@ -1128,7 +1129,7 @@ private struct CloudPushSink: PushTokenSink {
 
 /// Where the readings on screen come from.
 enum ReadingSource: Sendable {
-    case relay, cloud
+    case box, cloud
 }
 
 /// What the app keeps of a home's FTW Cloud between launches: the box's word
@@ -1480,15 +1481,15 @@ extension SiteModel {
     /// least as new as what is on screen. With neither live, the newer copy
     /// stays.
     private func readingSource() -> ReadingSource {
-        guard let view = cloudView, view.live != nil else { return .relay }
+        guard let view = cloudView, view.live != nil else { return .box }
         let now = scheduler.nowMs
-        let relayStreaming = relay.phase == .streaming && relayFrameAtMs != nil
-        if relayStreaming, relaySrcState == .live { return .relay }
+        let boxStreaming = box.phase == .streaming && boxFrameAtMs != nil
+        if boxStreaming, boxSrcState == .live { return .box }
         let cloudLive = Self.cloudState(view, nowMs: now) == .live
         if cloud?.status.isOpen == true, cloudLive { return .cloud }
         let cloudAt = view.anchorSentMs(nowMs: Int64(now)).map(Double.init)
-        guard let relayAt = relayFrameAtMs ?? cachedAtMs else { return .cloud }
-        return (cloudAt ?? -.infinity) >= relayAt ? .cloud : .relay
+        guard let boxAt = boxFrameAtMs ?? cachedAtMs else { return .cloud }
+        return (cloudAt ?? -.infinity) >= boxAt ? .cloud : .box
     }
 
     /// The cloud's readings in the shape the box session gives them, under
@@ -1504,7 +1505,7 @@ extension SiteModel {
         }
         var dict = [Int: FieldDef]()
         for fid in fields.keys {
-            let known = relay.dict[fid]
+            let known = box.dict[fid]
             dict[fid] = FieldDef(name: known?.name ?? "", unit: known?.unit, srcId: view.fieldSources[String(fid)]?.first.map(name))
         }
         let anchor = view.anchorReadings
@@ -1514,7 +1515,7 @@ extension SiteModel {
         for (id, src) in view.sources {
             let n = name(id)
             let age = anchor?.ages[id].map { Double($0) + t } ?? (upNow - Double(src.lastOkMs))
-            sources[n] = Source(kind: src.kind, name: relay.sources[n]?.name ?? n, lastOkMs: upNow - age,
+            sources[n] = Source(kind: src.kind, name: box.sources[n]?.name ?? n, lastOkMs: upNow - age,
                                 staleAfterMs: Double(src.staleAfterMs), state: g.sources[id] ?? .never)
         }
         s.fields = fields

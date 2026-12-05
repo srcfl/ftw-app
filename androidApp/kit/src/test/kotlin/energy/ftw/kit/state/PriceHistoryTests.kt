@@ -93,7 +93,7 @@ class PriceHistoryTests {
 
         val past = assertNotNull(prices.past)
         assertEquals(midnight - PriceModel.PAST_MS, past.value.fromMs)
-        assertEquals(StampOrigin.RELAY, past.origin)
+        assertEquals(StampOrigin.BOX, past.origin)
         assertTrue(past.value.prices.slots.all { it.startMs < midnight })
 
         // Two days behind, today and tomorrow, as one series with no hole.

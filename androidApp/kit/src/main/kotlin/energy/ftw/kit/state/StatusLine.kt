@@ -80,7 +80,7 @@ public data class StatusLine(
         /** The phone itself has no network. */
         public data object Offline : Reach
 
-        /** The relay serves as many phones as it can for this home. */
+        /** FTW Cloud serves as many sessions as it can for this home. */
         public data object Busy : Reach
 
         /** The box is starting, [pct] of the way when it says. */

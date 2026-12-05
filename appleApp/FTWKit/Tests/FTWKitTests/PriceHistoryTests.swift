@@ -67,7 +67,7 @@ import FTWShared
 
         let past = try #require(prices.past)
         #expect(past.value.fromMs == midnight - PriceModel.pastMs)
-        #expect(past.origin == .relay)
+        #expect(past.origin == .box)
         #expect(past.value.prices.slots.allSatisfy { $0.startMs < midnight })
 
         // Two days behind, today and tomorrow, as one series with no hole.

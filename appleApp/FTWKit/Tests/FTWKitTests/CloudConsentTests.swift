@@ -12,8 +12,8 @@ import Testing
     func home(role: String = Contract.roleOwner, caps: [String] = [Contract.capCloudLink, Contract.capAPIPassthrough], cloud: Bool = false) async throws -> CloudSite {
         let w = try CloudSite()
         w.open()
-        w.site.connect(w.relay)
-        w.relay.api = { method, path, _ in
+        w.site.connect(w.boxSession)
+        w.boxSession.api = { method, path, _ in
             switch (method, path) {
             case ("GET", "/api/cloud/stats-policy"): return (200, Self.currentPolicy)
             case ("POST", "/api/cloud/grant"): return (200, Self.granted)
@@ -22,8 +22,8 @@ import Testing
             default: return (404, #"{"code":"E_NOT_FOUND"}"#)
             }
         }
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: cloud ? w.identity : nil, role: role, caps: caps)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: cloud ? w.identity : nil, role: role, caps: caps)
         await w.run(20)
         return w
     }
@@ -36,7 +36,7 @@ import Testing
         #expect(!c.answered)
         #expect(c.shouldAsk(w.site))
         _ = c.shouldAsk(w.site)
-        #expect(w.relay.calls.isEmpty)
+        #expect(w.boxSession.calls.isEmpty)
     }
     @Test func acceptingCloudUsesOneBundledGrantAndNoSeparateStatisticsRequest() async throws {
         let w = try await home()
@@ -44,7 +44,7 @@ import Testing
         let c = CloudConsent(defaults: d)
         #expect(await c.accept(w.site))
         #expect(c.answered && c.box?.stats == true && c.box?.termsAccepted == true)
-        let posts = w.relay.calls.filter { $0.method == "POST" }
+        let posts = w.boxSession.calls.filter { $0.method == "POST" }
         #expect(posts.map(\.path) == ["/api/cloud/grant"])
         let body = try JSON(parsing: Bytes(posts[0].body.utf8))
         #expect(body["policy"]?.string == CloudConsent.policy)
@@ -58,31 +58,31 @@ import Testing
         d.set(true, forKey: CloudConsent.Keys.asked(w.site.siteId!))
         let c = CloudConsent(defaults: d)
         #expect(await c.accept(w.site))
-        #expect(w.relay.calls.contains { $0.path == "/api/cloud/grant" })
+        #expect(w.boxSession.calls.contains { $0.path == "/api/cloud/grant" })
     }
     // A box on other terms gets no grant under ours, and the person is
     // still let in (Fredrik, 23 Nov 2026: the app never holds them shut).
     @Test func aBoxOnOtherTermsGetsNoGrantButThePersonIsLetIn() async throws {
         for p in [#"{"policy":"ftw-project-stats-2026-10-v1","available":true}"#, #"{"policy":"future-policy","cloud_policy":"future","cloud_includes_statistics":true}"#] {
             let w = try await home()
-            w.relay.api = { _, _, _ in (200, p) }
+            w.boxSession.api = { _, _, _ in (200, p) }
             let d = try defaults()
             let c = CloudConsent(defaults: d)
             #expect(await c.accept(w.site))
             #expect(c.answered && !c.shouldAsk(w.site))
-            #expect(w.relay.calls.allSatisfy { $0.method == "GET" })
+            #expect(w.boxSession.calls.allSatisfy { $0.method == "GET" })
             #expect(d.string(forKey: CloudConsent.Keys.grant(w.site.siteId!)) == CloudConsent.policy, "owed until the box can take it")
         }
     }
     @Test func aFailedGrantIsGivenWhenTheBoxCanTakeIt() async throws {
         let w = try await home()
-        w.relay.api = { _, path, _ in path == "/api/cloud/stats-policy" ? (200, Self.currentPolicy) : (503, #"{"code":"E_UNAVAILABLE"}"#) }
+        w.boxSession.api = { _, path, _ in path == "/api/cloud/stats-policy" ? (200, Self.currentPolicy) : (503, #"{"code":"E_UNAVAILABLE"}"#) }
         let d = try defaults()
         let c = CloudConsent(defaults: d)
         #expect(await c.accept(w.site))
         #expect(c.answered && !c.shouldAsk(w.site))
         #expect(d.string(forKey: CloudConsent.Keys.grant(w.site.siteId!)) == CloudConsent.policy)
-        w.relay.api = { method, path, _ in
+        w.boxSession.api = { method, path, _ in
             switch (method, path) {
             case ("GET", "/api/cloud/stats-policy"): return (200, Self.currentPolicy)
             case ("POST", "/api/cloud/grant"): return (200, Self.granted)
@@ -93,14 +93,14 @@ import Testing
         #expect(c.box?.termsAccepted == true)
         #expect(d.string(forKey: CloudConsent.Keys.grant(w.site.siteId!)) == nil)
         await c.finishPendingAcceptance(w.site)
-        #expect(w.relay.calls.filter { $0.method == "POST" }.count == 2, "one failed, one given, none after")
+        #expect(w.boxSession.calls.filter { $0.method == "POST" }.count == 2, "one failed, one given, none after")
     }
     @Test func anAcceptedHomeIsNotGrantedAgainOnEveryFrame() async throws {
         let w = try await home()
         let c = CloudConsent(defaults: try defaults())
         await c.accept(w.site)
         _ = c.shouldAsk(w.site)
-        #expect(w.relay.calls.filter { $0.method == "POST" }.count == 1)
+        #expect(w.boxSession.calls.filter { $0.method == "POST" }.count == 1)
     }
     @Test func turningCloudOffDoesNotTurnItBackOnAtRestart() async throws {
         let d = try defaults()
@@ -108,10 +108,10 @@ import Testing
         let c = CloudConsent(defaults: d)
         await c.accept(w.site)
         #expect(await c.turnOff(w.site))
-        #expect(w.relay.calls.last?.path == "/api/cloud")
+        #expect(w.boxSession.calls.last?.path == "/api/cloud")
         let later = try await home()
         _ = CloudConsent(defaults: d).shouldAsk(later.site)
-        #expect(later.relay.calls.isEmpty)
+        #expect(later.boxSession.calls.isEmpty)
     }
     @Test func acceptingAnotherHomeDoesNotSilentlyEnableThisOne() async throws {
         let d = try defaults()
@@ -120,21 +120,21 @@ import Testing
         let w = try await home()
         let c = CloudConsent(defaults:d)
         #expect(c.shouldAsk(w.site))
-        #expect(w.relay.calls.isEmpty)
+        #expect(w.boxSession.calls.isEmpty)
     }
     @Test func aViewerCannotGrantTheHomeScope() async throws {
         let w = try await home(role: Contract.roleViewer)
         let c = CloudConsent(defaults: try defaults())
         #expect(await c.accept(w.site))
         #expect(c.answered)
-        #expect(w.relay.calls.isEmpty)
+        #expect(w.boxSession.calls.isEmpty)
     }
     @Test func anOldBoxGetsItsGrantAfterAnUpdate() async throws {
         let w = try await home(caps: [Contract.capAPIPassthrough])
         let d = try defaults()
         let c = CloudConsent(defaults: d)
         #expect(await c.accept(w.site))
-        #expect(c.answered && w.relay.calls.isEmpty)
+        #expect(c.answered && w.boxSession.calls.isEmpty)
         #expect(d.string(forKey: CloudConsent.Keys.grant(w.site.siteId!)) == CloudConsent.policy)
     }
     // Pairing accepts the terms (Fredrik, 23 Nov 2026): no consent sheet
@@ -149,11 +149,11 @@ import Testing
         #expect(!c.shouldAsk(w.site))
         await c.finishPendingAcceptance(w.site)
         await c.finishPendingAcceptance(w.site)
-        #expect(w.relay.calls.filter { $0.method == "POST" }.map(\.path) == ["/api/cloud/grant"])
+        #expect(w.boxSession.calls.filter { $0.method == "POST" }.map(\.path) == ["/api/cloud/grant"])
         let viewer = try await home(role: Contract.roleViewer)
         CloudConsent.acceptByPairing(viewer.site.siteId!, defaults: d)
         await c.finishPendingAcceptance(viewer.site)
-        #expect(viewer.relay.calls.isEmpty, "a viewer grants nothing")
+        #expect(viewer.boxSession.calls.isEmpty, "a viewer grants nothing")
         #expect(d.string(forKey: CloudConsent.Keys.grant(viewer.site.siteId!)) == nil)
     }
     // Accepted once, at pairing (Fredrik, 28 Nov 2026): the gate a later
@@ -192,18 +192,18 @@ import Testing
         let w=try await home();let c=CloudConsent(defaults:try defaults())
         c.review()
         await c.finishPendingAcceptance(w.site)
-        #expect(w.relay.calls.isEmpty)
+        #expect(w.boxSession.calls.isEmpty)
     }
     @Test func onlyExplicitPerHomeReconnectAcceptanceCanFinishAGrant() async throws {
         let w=try await home();let c=CloudConsent(defaults:try defaults())
         c.prepareReconnect("another-home")
         await c.finishPendingAcceptance(w.site)
-        #expect(w.relay.calls.isEmpty)
+        #expect(w.boxSession.calls.isEmpty)
         c.prepareReconnect(w.site.siteId!)
-        #expect(w.relay.calls.isEmpty)
+        #expect(w.boxSession.calls.isEmpty)
         await c.finishPendingAcceptance(w.site)
         await c.finishPendingAcceptance(w.site)
-        #expect(w.relay.calls.filter{$0.method=="POST"}.count==1)
+        #expect(w.boxSession.calls.filter{$0.method=="POST"}.count==1)
         #expect(c.answered)
     }
     @Test func decliningAgainCancelsThePendingReconnectGrant() async throws {
@@ -211,12 +211,12 @@ import Testing
         c.prepareReconnect(w.site.siteId!)
         c.cancelReconnect(w.site.siteId!)
         await c.finishPendingAcceptance(w.site)
-        #expect(w.relay.calls.isEmpty)
+        #expect(w.boxSession.calls.isEmpty)
     }
     // An owner who accepted on the box's own page is not asked again.
     @Test func anOwnerWhoAcceptedOnTheBoxIsNotAskedAgain() async throws {
         let w = try await home()
-        w.relay.api = { method, path, _ in
+        w.boxSession.api = { method, path, _ in
             switch (method, path) {
             case ("GET", "/api/cloud"): return (200, Self.granted)
             case ("GET", "/api/cloud/stats-policy"): return (200, Self.currentPolicy)
@@ -228,14 +228,14 @@ import Testing
         #expect(c.shouldAsk(w.site))
         #expect(await c.adoptBoxAcceptance(w.site))
         #expect(c.answered && !c.shouldAsk(w.site))
-        #expect(w.relay.calls.allSatisfy { $0.method == "GET" }, "taking the box's answer never grants")
+        #expect(w.boxSession.calls.allSatisfy { $0.method == "GET" }, "taking the box's answer never grants")
     }
     @Test func aBoxThatIsOffOrOnOlderTermsIsNotTakenAsAnAnswer() async throws {
         let old = #"{"state":"on","cloudPolicy":"ftw-cloud-2026-10","cloudTermsAccepted":true,"connected":true}"#
         let off = #"{"state":"off","cloudPolicy":"ftw-cloud-2026-10-v3","cloudTermsAccepted":true}"#
         for box in [old, off] {
             let w = try await home()
-            w.relay.api = { _, path, _ in path == "/api/cloud" ? (200, box) : (200, Self.currentPolicy) }
+            w.boxSession.api = { _, path, _ in path == "/api/cloud" ? (200, box) : (200, Self.currentPolicy) }
             let c = CloudConsent(defaults: try defaults())
             #expect(await c.adoptBoxAcceptance(w.site) == false)
             #expect(!c.answered)

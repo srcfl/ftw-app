@@ -136,7 +136,7 @@ public class SavingsModel(private val site: SiteModel, private val scope: Corout
     internal suspend fun load(days: Int, into: Slot) {
         try {
             val wire = site.callBox(ApiMethod.GET, "/api/savings/daily", query = mapOf("days" to days.toString()))
-            val next = Stamped(Savings.answer(wire), asOfMs = site.nowMs, origin = StampOrigin.RELAY)
+            val next = Stamped(Savings.answer(wire), asOfMs = site.nowMs, origin = StampOrigin.BOX)
             val shown = if (into == Slot.WEEK) week else month
             Stamped.taking(next, over = shown)?.let { if (into == Slot.WEEK) week = it else month = it }
             if (problem != null) problem = null

@@ -18,9 +18,9 @@ class CacheTests {
 
     @Test
     fun aRecordReadsBackAsTheCacheNeverAsLive() {
-        val read = CacheRead(CacheRecord(siteId = "home", carrier = CarrierKind.RELAY, srcState = SourceState.LIVE, readAtMs = 1_000.0, value = prices()), CacheOrigin.APP)
+        val read = CacheRead(CacheRecord(siteId = "home", carrier = CarrierKind.TUNNEL, srcState = SourceState.LIVE, readAtMs = 1_000.0, value = prices()), CacheOrigin.APP)
         assertEquals(prices(), read.value)
-        assertEquals(CarrierKind.RELAY, read.record.carrier)
+        assertEquals(CarrierKind.TUNNEL, read.record.carrier)
         assertEquals(CarrierKind.CACHE, read.carrier)
         assertEquals(SourceState.LIVE, read.srcState)
         assertEquals(CacheOrigin.APP, read.origin)

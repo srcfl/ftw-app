@@ -54,8 +54,8 @@ public object Freshness {
             SessionPhase.BOOTING,
         )
         val connected = carrier.connected
-        // The relay turned this phone away because the home already has as
-        // many phones watching as it serves. Not a fault, and not ours to fix.
+        // FTW Cloud turned this phone away because the home already has as
+        // many sessions as it serves. Not a fault, and not ours to fix.
         val turnedAway = busy && !connected && reaching
 
         // A box that is starting says so for as long as it takes. Anything
@@ -85,22 +85,12 @@ public object Freshness {
                 SourceState.DOWN -> Words.text("Encrypted via FTW Cloud · a device stopped responding")
                 else -> Words.text("Encrypted via FTW Cloud · readings")
             }
-            connected -> {
-                val webrtc = carrier == CarrierKind.WEBRTC
-                when (srcState) {
-                    SourceState.LIVE -> Words.text(if (webrtc) "Live at home" else "Live via encrypted relay")
-                    SourceState.NEVER -> Words.text(
-                        if (webrtc) "Home link connected · no reading yet" else "Encrypted relay connected · no reading yet",
-                    )
-                    SourceState.DOWN -> Words.text(
-                        if (webrtc) {
-                            "Home link connected · a device stopped responding"
-                        } else {
-                            "Encrypted relay connected · a device stopped responding"
-                        },
-                    )
-                    else -> Words.text(if (webrtc) "Home link connected · readings" else "Encrypted relay connected · readings")
-                }
+            // The home link, straight to the box.
+            connected -> when (srcState) {
+                SourceState.LIVE -> Words.text("Live at home")
+                SourceState.NEVER -> Words.text("Home link connected · no reading yet")
+                SourceState.DOWN -> Words.text("Home link connected · a device stopped responding")
+                else -> Words.text("Home link connected · readings")
             }
             // The box is reachable; it told this phone to leave.
             phase == SessionPhase.TERMINATED -> Words.text("Access ended")
@@ -111,7 +101,6 @@ public object Freshness {
             reaching -> when {
                 phase == SessionPhase.FAILED -> Words.text("Reconnecting to your box")
                 phase == SessionPhase.SUBSCRIBING -> Words.text("Waiting for live readings")
-                phase == SessionPhase.HANDSHAKING && transport == CarrierKind.RELAY -> Words.text("Securing encrypted relay")
                 phase == SessionPhase.HANDSHAKING && transport == CarrierKind.TUNNEL -> Words.text("Securing link via FTW Cloud")
                 phase == SessionPhase.HANDSHAKING && transport == CarrierKind.WEBRTC -> Words.text("Securing home link")
                 else -> Words.text("Connecting to your box")

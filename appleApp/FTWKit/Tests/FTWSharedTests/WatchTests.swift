@@ -54,7 +54,7 @@ import Testing
         )
     }
 
-    func now(carrier: CarrierKind = .relay, srcState: SourceState = .live, readAtMs: Double, live: Bool = true) -> CacheRecord<WatchNow> {
+    func now(carrier: CarrierKind = .tunnel, srcState: SourceState = .live, readAtMs: Double, live: Bool = true) -> CacheRecord<WatchNow> {
         let value = WatchNow(readings: [
             .init(node: .solar, watts: 2_300, way: .making, live: live),
             .init(node: .battery, watts: 1_200, way: .giving, levelPct: 64, live: live),
@@ -69,8 +69,8 @@ import Testing
         let t = at(14, 12)
         let ctx = WatchContext(
             home: "s1", isDemo: false,
-            prices: CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: prices()),
-            plan: CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: plan()),
+            prices: CacheRecord(siteId: "s1", carrier: .tunnel, srcState: .live, readAtMs: t, value: prices()),
+            plan: CacheRecord(siteId: "s1", carrier: .tunnel, srcState: .live, readAtMs: t, value: plan()),
             now: now(readAtMs: t),
             modes: WatchModes(modes: [.init(key: "planner_self", name: "Plan", isPlan: true)], shown: "planner_self", label: "Plan · Balanced", mayControl: true),
             sentAtMs: t
@@ -371,7 +371,7 @@ import Testing
     @Test func theCarSaysWhatTheBoxLastConfirmedAndWhen() {
         let t = at(14, 12, 30)
         let car = CarEntry.Car(loadpointID: "lp1", pluggedIn: true, socPct: 42, socSource: "assumed", socReadAtMs: t, powerW: 0, targetSocPct: 80, holding: false)
-        let record = CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: CarEntry(cars: [car]))
+        let record = CacheRecord(siteId: "s1", carrier: .tunnel, srcState: .live, readAtMs: t, value: CarEntry(cars: [car]))
         let glance = WatchGlance.cars(record, plan: plan(), nowMs: t, zone: TimeZone(identifier: Self.zone)!)[0]
         #expect(glance.cells == 4)
         #expect(glance.levelText == "42\u{00A0}% assumed")
@@ -410,8 +410,8 @@ import Testing
 
     @Test func theComplicationStepsByTheQuarterAndDropsAnOldLevel() {
         let t = at(14, 12, 7)
-        let plan = CacheRead(record: CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: plan()), origin: .app)
-        let price = CacheRead(record: CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: prices()), origin: .app)
+        let plan = CacheRead(record: CacheRecord(siteId: "s1", carrier: .tunnel, srcState: .live, readAtMs: t, value: plan()), origin: .app)
+        let price = CacheRead(record: CacheRecord(siteId: "s1", carrier: .tunnel, srcState: .live, readAtMs: t, value: prices()), origin: .app)
         let now = CacheRead(record: now(readAtMs: t), origin: .app)
         let faces = WatchGlance.faces(plan: plan, prices: price, now: now, nowMs: t)
         // Now, then every quarter for a day.
@@ -514,8 +514,8 @@ import Testing
     func context(home: String = "s1", readAtMs t: Double, prices: Bool = true, plan: Bool = true, now: Bool = true) -> WatchContext {
         WatchContext(
             home: home, isDemo: false,
-            prices: prices ? CacheRecord(siteId: home, carrier: .relay, srcState: .live, readAtMs: t, value: self.prices()) : nil,
-            plan: plan ? CacheRecord(siteId: home, carrier: .relay, srcState: .live, readAtMs: t, value: self.plan()) : nil,
+            prices: prices ? CacheRecord(siteId: home, carrier: .tunnel, srcState: .live, readAtMs: t, value: self.prices()) : nil,
+            plan: plan ? CacheRecord(siteId: home, carrier: .tunnel, srcState: .live, readAtMs: t, value: self.plan()) : nil,
             now: now ? self.now(readAtMs: t) : nil,
             modes: WatchModes(modes: [.init(key: "planner_self", name: "Plan", isPlan: true)], shown: "planner_self", label: "Plan · Balanced", mayControl: true),
             sentAtMs: t
@@ -553,7 +553,7 @@ import Testing
         other.priceShown = PriceShown()
         #expect(!kept.sameAs(other))
         // The complication's figure follows it: 70 öre total is 50 öre spot.
-        let price = CacheRead(record: CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: prices()), origin: .app)
+        let price = CacheRead(record: CacheRecord(siteId: "s1", carrier: .tunnel, srcState: .live, readAtMs: t, value: prices()), origin: .app)
         let total = WatchGlance.faces(plan: nil, prices: price, now: nil, nowMs: t)
         let spot = WatchGlance.faces(plan: nil, prices: price, now: nil, shown: PriceShown(fees: false, vat: false), nowMs: t)
         #expect(total[0].price.current?.totalMinor == 70)

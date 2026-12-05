@@ -32,8 +32,9 @@ class NoiseTest {
 
     @Test
     fun aStrayMessageTwoLeavesTheHandshakeWaiting() {
-        // Two phones in one relay room read each other's 48-byte replies. A
-        // reply that does not authenticate must not poison the state.
+        // Two phones in one room of the retired relay read each other's
+        // 48-byte replies. A reply that does not authenticate must not poison
+        // the state.
         val (i, r) = pair()
         r.readMessage(i.writeMessage())
         val genuine = r.writeMessage()

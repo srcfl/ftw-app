@@ -63,7 +63,7 @@ public data class Stamped<Value>(
             return Stamped(
                 value = value(m["value"] ?: throw JsonShape("value is missing")),
                 asOfMs = m.double("asOfMs"),
-                origin = StampOrigin.entries.firstOrNull { it.raw == raw } ?: throw JsonShape("$raw is not an origin"),
+                origin = StampOrigin.of(raw) ?: throw JsonShape("$raw is not an origin"),
             )
         }
     }
@@ -80,9 +80,21 @@ public enum class StampOrigin(
     /** Kept on this phone from an earlier launch. True when written, never live. */
     CACHE("cache"),
 
-    /** From the box's own session, over the relay or WebRTC. */
-    RELAY("relay"),
+    /** From the box's own session, through FTW Cloud's tunnel or the home link. */
+    BOX("box"),
 
     /** From FTW Cloud, signed by the box. */
     CLOUD("cloud"),
+    ;
+
+    public companion object {
+        /**
+         * The origin named [raw], or null. "relay", which builds before the
+         * relay was retired wrote for the box's own session, reads as [BOX].
+         */
+        public fun of(raw: String): StampOrigin? = if (raw == RETIRED_RELAY) BOX else entries.firstOrNull { it.raw == raw }
+
+        /** What older builds wrote for the box's own session. */
+        private const val RETIRED_RELAY = "relay"
+    }
 }

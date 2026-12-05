@@ -2,7 +2,7 @@
 //
 // Everything the iPhone app does that is not a pixel, in four modules:
 //
-// - FTWKit: pairing, the passkey derivations, the relay, the session and
+// - FTWKit: pairing, the passkey derivations, the carriers, the session and
 //   the state each screen reads. The app alone links it.
 // - FTWWire: the box's wire and nothing else. Noise IK, CBOR, frames, the
 //   app-protocol messages and FTW Cloud's envelopes and freshness rules.

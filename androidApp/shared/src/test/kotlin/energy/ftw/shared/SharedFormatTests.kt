@@ -89,32 +89,35 @@ class SharedFormatTests {
         assertEquals("7s", healing.wait)
         assertEquals("1 min ago", healing.age)
         // Live only for live readings.
-        val quiet = band(CarrierKind.RELAY, SourceState.STALE, 5_000.0, SessionPhase.STREAMING)
-        assertEquals("Encrypted relay connected · readings", quiet.message)
+        val quiet = band(CarrierKind.TUNNEL, SourceState.STALE, 5_000.0, SessionPhase.STREAMING)
+        assertEquals("Encrypted via FTW Cloud · readings", quiet.message)
         assertEquals(Freshness.Tone.STALE, quiet.tone)
         assertFalse(quiet.message.lowercase().contains("live"))
-        assertEquals("Live via encrypted relay", band(CarrierKind.RELAY, SourceState.LIVE, 0.0, SessionPhase.STREAMING).message)
-        assertNull(band(CarrierKind.RELAY, SourceState.LIVE, 0.0, SessionPhase.STREAMING).age)
+        assertEquals("Live, encrypted via FTW Cloud", band(CarrierKind.TUNNEL, SourceState.LIVE, 0.0, SessionPhase.STREAMING).message)
+        assertNull(band(CarrierKind.TUNNEL, SourceState.LIVE, 0.0, SessionPhase.STREAMING).age)
+        // The home link keeps its own words.
+        assertEquals("Live at home", band(CarrierKind.WEBRTC, SourceState.LIVE, 0.0, SessionPhase.STREAMING).message)
+        assertEquals("Home link connected · readings", band(CarrierKind.WEBRTC, SourceState.STALE, 5_000.0, SessionPhase.STREAMING).message)
         // A starting box shows its own progress.
-        val booting = band(CarrierKind.NONE, SourceState.STALE, 5_000.0, SessionPhase.BOOTING, transport = CarrierKind.RELAY, boot = 40)
+        val booting = band(CarrierKind.NONE, SourceState.STALE, 5_000.0, SessionPhase.BOOTING, transport = CarrierKind.TUNNEL, boot = 40)
         assertEquals("Your box is starting", booting.message)
         assertEquals("40%", booting.wait)
         // After a restart the box cannot place the reading: a dash, never a guess.
-        assertEquals("—", band(CarrierKind.CACHE, SourceState.STALE, null, SessionPhase.HANDSHAKING, transport = CarrierKind.RELAY).age)
+        assertEquals("—", band(CarrierKind.CACHE, SourceState.STALE, null, SessionPhase.HANDSHAKING, transport = CarrierKind.TUNNEL).age)
         assertEquals(
-            "Securing encrypted relay",
-            band(CarrierKind.CACHE, SourceState.STALE, null, SessionPhase.HANDSHAKING, transport = CarrierKind.RELAY).message,
+            "Securing link via FTW Cloud",
+            band(CarrierKind.CACHE, SourceState.STALE, null, SessionPhase.HANDSHAKING, transport = CarrierKind.TUNNEL).message,
         )
     }
 
     /**
-     * A relay that turned this phone away is busy, not broken, and has no
-     * countdown: waiting longer does not help.
+     * FTW Cloud turned this phone away because the home is full: busy, not
+     * broken, and no countdown, since waiting longer does not help.
      */
     @Test
-    fun aFullRelayIsBusy() = Words.withLanguage(Language.EN) {
+    fun aFullHomeIsBusy() = Words.withLanguage(Language.EN) {
         val busy = Freshness.band(
-            carrier = CarrierKind.NONE, transport = CarrierKind.RELAY, srcState = SourceState.STALE, ageMs = 60_000.0,
+            carrier = CarrierKind.NONE, transport = CarrierKind.TUNNEL, srcState = SourceState.STALE, ageMs = 60_000.0,
             phase = SessionPhase.FAILED, waitMs = 9_000.0, bootPct = null, noCarrier = false, busy = true,
         )
         assertEquals(Freshness.Tone.BUSY, busy.tone)
@@ -123,7 +126,7 @@ class SharedFormatTests {
         assertEquals("1 min ago", busy.age)
         // Once a carrier streams again, busy no longer applies.
         val live = Freshness.band(
-            carrier = CarrierKind.RELAY, transport = CarrierKind.RELAY, srcState = SourceState.LIVE, ageMs = 0.0,
+            carrier = CarrierKind.TUNNEL, transport = CarrierKind.TUNNEL, srcState = SourceState.LIVE, ageMs = 0.0,
             phase = SessionPhase.STREAMING, waitMs = 0.0, bootPct = null, noCarrier = false, busy = true,
         )
         assertEquals(Freshness.Tone.LIVE, live.tone)

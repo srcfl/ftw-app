@@ -61,7 +61,7 @@ import Testing
         let asked = try #require(w.service.received.first { $0.t == CloudWire.msgTilesGet })
         #expect(try decodeCBOR(asked.b)["have"]?.entries?.isEmpty == true)
         #expect(history.fromCloud)
-        #expect(w.relay.sent.isEmpty, "nothing went to a box that is not there")
+        #expect(w.boxSession.sent.isEmpty, "nothing went to a box that is not there")
 
         // Yesterday's tile and the six buckets appended to today's.
         let grid = history.samples(.grid, fromMs: Double(start - Self.span))
@@ -121,16 +121,16 @@ import Testing
     @Test func theBoxsOwnClosedTileWinsOverTheCopys() async throws {
         let (w, history, start) = try Self.awayBox()
         await w.run(100)
-        w.relay.history = [Self.boxTile(start: start - Self.span, filled: 144, closed: true, base: 500),
+        w.boxSession.history = [Self.boxTile(start: start - Self.span, filled: 144, closed: true, base: 500),
                            Self.boxTile(start: start, filled: 37, closed: false, base: 500)]
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: w.identity, caps: [Contract.capCloudLink, Contract.capAPIPassthrough, Contract.capHistory5m])
-        w.relay.snap(uptimeMs: w.uptime, gridW: 900)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: w.identity, caps: [Contract.capCloudLink, Contract.capAPIPassthrough, Contract.capHistory5m])
+        w.boxSession.snap(uptimeMs: w.uptime, gridW: 900)
         await w.run(200)
         #expect(history.samples(.grid, fromMs: Double(start - Self.span)).first?.watts == 500)
 
-        w.relay.drop()
+        w.boxSession.drop()
         await w.run(50)
         w.service.push(try Self.tile(w, start: start - Self.span, closed: true, base: 700))
         await w.run(50)
@@ -143,12 +143,12 @@ import Testing
     @Test func theBoxsCachedHistoryIsNotLabelledTheCopy() async throws {
         let (w, history, start) = try Self.awayBox()
         await w.run(100)
-        w.relay.history = [Self.boxTile(start: start - Self.span, filled: 144, closed: true, base: 500),
+        w.boxSession.history = [Self.boxTile(start: start - Self.span, filled: 144, closed: true, base: 500),
                            Self.boxTile(start: start, filled: 37, closed: false, base: 500)]
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: w.identity, caps: [Contract.capCloudLink, Contract.capAPIPassthrough, Contract.capHistory5m])
-        w.relay.snap(uptimeMs: w.uptime, gridW: 900)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: w.identity, caps: [Contract.capCloudLink, Contract.capAPIPassthrough, Contract.capHistory5m])
+        w.boxSession.snap(uptimeMs: w.uptime, gridW: 900)
         await w.run(200)
         #expect(!history.fromCloud)
         w.site.persistNow(wait: true)
@@ -169,14 +169,14 @@ import Testing
         #expect(history.fromCloud)
 
         // The box comes back and answers for itself.
-        w.relay.history = [Self.boxTile(start: start - Self.span, filled: 144, closed: true, base: 500),
+        w.boxSession.history = [Self.boxTile(start: start - Self.span, filled: 144, closed: true, base: 500),
                            Self.boxTile(start: start, filled: 37, closed: false, base: 500)]
-        w.site.connect(w.relay)
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs: w.uptime, cloud: w.identity, caps: [Contract.capCloudLink, Contract.capAPIPassthrough, Contract.capHistory5m])
-        w.relay.snap(uptimeMs: w.uptime, gridW: 900)
+        w.site.connect(w.boxSession)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs: w.uptime, cloud: w.identity, caps: [Contract.capCloudLink, Contract.capAPIPassthrough, Contract.capHistory5m])
+        w.boxSession.snap(uptimeMs: w.uptime, gridW: 900)
         await w.run(200)
-        #expect(w.relay.sent.contains("hist.query"))
+        #expect(w.boxSession.sent.contains("hist.query"))
         #expect(!history.fromCloud)
         #expect(history.cloudUpToMs == nil)
         #expect(history.cloudNote(nowMs: w.scheduler.nowMs) == nil)

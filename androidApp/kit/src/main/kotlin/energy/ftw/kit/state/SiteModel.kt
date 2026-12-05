@@ -79,9 +79,10 @@ import kotlin.math.min
  * Readings come from one of two places. With FTW Cloud on, the cloud is the
  * first: its copy arrives from memory within a round trip and every change
  * follows on the same socket, each envelope signed by the box and checked
- * here. The box session over the relay stays open beside it for commands,
- * and its readings take over when the cloud fails, is out of reach, or has
- * nothing better. [session] is what the screens read either way.
+ * here. The box's own session, through FTW Cloud's tunnel, stays open
+ * beside it for commands, and its readings take over when the cloud's copy
+ * fails, is out of reach, or has nothing better. [session] is what the
+ * screens read either way.
  *
  * Confined to the models' thread. [scope] is the owner's, for the work
  * that outlives a call (offering the phone's zone to the box).
@@ -253,7 +254,7 @@ public class SiteModel(
     private var destroyed = false
 
     /** The box session's own state, as the last frame left it. */
-    private var relay = SessionState()
+    private var box = SessionState()
 
     /**
      * When the box session last delivered a reading, on the monotonic
@@ -261,7 +262,7 @@ public class SiteModel(
      * neither keeps a silent stream live nor ages a fresh one. Waking after
      * sleep waits for this one, whatever the cloud does meanwhile.
      */
-    private var relayFrameMono: Double? = null
+    private var boxFrameMono: Double? = null
 
     /**
      * How long ago a monotonic moment was. It reads [nowMs], the clock the
@@ -272,8 +273,8 @@ public class SiteModel(
     /** A monotonic moment on the wall clock as it reads now. */
     private fun wallOf(mono: Double): Double = scheduler.nowMs - (scheduler.monoMs - mono)
 
-    /** [relayFrameMono] on the wall clock as it reads now. */
-    private val relayFrameAtMs: Double? get() = relayFrameMono?.let(::wallOf)
+    /** [boxFrameMono] on the wall clock as it reads now. */
+    private val boxFrameAtMs: Double? get() = boxFrameMono?.let(::wallOf)
 
     /**
      * The monotonic clock minus the box's uptime, the smallest seen since
@@ -282,7 +283,7 @@ public class SiteModel(
      * steps moves the readings' dates at once and a late delivery never
      * does; Swift keeps it on the wall clock.
      */
-    private var relayOffsetMono: Double? = null
+    private var boxOffsetMono: Double? = null
     private val listeners = LinkedHashMap<Int, () -> Unit>()
 
     /**
@@ -294,7 +295,7 @@ public class SiteModel(
     private var lastPublishMono: Double = Double.NEGATIVE_INFINITY
 
     /** Whether a source delivered a reading since the last publish. */
-    private var relayDelivered = false
+    private var boxDelivered = false
     private var cloudDelivered = false
 
     /**
@@ -311,9 +312,9 @@ public class SiteModel(
     private var shown by mutableStateOf(Shown())
 
     private data class Shown(
-        val source: ReadingSource = ReadingSource.RELAY,
-        val relay: SessionState = SessionState(),
-        val relayFrameMono: Double? = null,
+        val source: ReadingSource = ReadingSource.BOX,
+        val box: SessionState = SessionState(),
+        val boxFrameMono: Double? = null,
         val cloudOpen: Boolean = false,
         val cloudView: CloudView? = null,
     )
@@ -372,7 +373,7 @@ public class SiteModel(
     private val tileListeners = mutableListOf<(Boolean) -> Unit>()
 
     /** Where the readings on screen came from at the last change. */
-    internal var source: ReadingSource = ReadingSource.RELAY
+    internal var source: ReadingSource = ReadingSource.BOX
         private set
 
     /** Which stay in front this is, and the session's request count when it began. */
@@ -441,7 +442,7 @@ public class SiteModel(
     private fun returned() {
         if (!suspended) return
         suspended = false
-        if (relay.phase != SessionPhase.STREAMING) attemptStartedAtMs = scheduler.nowMs
+        if (box.phase != SessionPhase.STREAMING) attemptStartedAtMs = scheduler.nowMs
     }
 
     public fun destroy() {
@@ -460,7 +461,7 @@ public class SiteModel(
     /**
      * The app went to the background. Close the session and write what is
      * on screen, once: the system may stop the app within seconds anyway,
-     * and an open socket holds one of the four streams the relay allows a
+     * and an open socket holds one of the sessions FTW Cloud allows a
      * home. The readings stay, and the band dates them until a new carrier
      * streams again.
      */
@@ -524,7 +525,7 @@ public class SiteModel(
             // A start passes through inactive on its way to the front; its
             // own interval keeps running.
             if (liveSpan == null) beginLiveSpan("foreground to live")
-            beginResume(wake = relay.phase != SessionPhase.STREAMING || relayFrameMono == null)
+            beginResume(wake = box.phase != SessionPhase.STREAMING || boxFrameMono == null)
         }
         scheduleClock()
     }
@@ -573,7 +574,7 @@ public class SiteModel(
     // Session changes
 
     private fun onSession(s: SessionState) {
-        val previous = relay
+        val previous = box
         val now = scheduler.nowMs
         if (previous.phase == SessionPhase.STREAMING && s.phase != SessionPhase.STREAMING) {
             attemptStartedAtMs = now
@@ -582,17 +583,17 @@ public class SiteModel(
         // and answering hello both move the clock and carry no reading.
         val reading = s.phase == SessionPhase.STREAMING && (previous.phase != SessionPhase.STREAMING || s.uptimeMs != previous.uptimeMs)
         // A new hello, or a box that restarted, starts the clock over.
-        if (s.phase == SessionPhase.HANDSHAKING && previous.phase != SessionPhase.HANDSHAKING) relayOffsetMono = null
+        if (s.phase == SessionPhase.HANDSHAKING && previous.phase != SessionPhase.HANDSHAKING) boxOffsetMono = null
         if (reading) {
             val mono = scheduler.monoMs
             val offset = mono - s.uptimeMs
-            val held = relayOffsetMono
-            relayOffsetMono = if (held != null && s.uptimeMs >= previous.uptimeMs) min(held, offset) else offset
-            relayFrameMono = mono
-            relayDelivered = true
+            val held = boxOffsetMono
+            boxOffsetMono = if (held != null && s.uptimeMs >= previous.uptimeMs) min(held, offset) else offset
+            boxFrameMono = mono
+            boxDelivered = true
             finishResume()
         }
-        relay = s
+        box = s
         if (s.heardFromBox && (!previous.heardFromBox || previous.cloud != s.cloud)) {
             cloudHello(s.cloud)
         }
@@ -665,8 +666,8 @@ public class SiteModel(
         val now = scheduler.nowMs
         lastPublishMono = scheduler.monoMs
         val s = composed()
-        val delivered = if (source == ReadingSource.CLOUD) cloudDelivered else relayDelivered
-        relayDelivered = false
+        val delivered = if (source == ReadingSource.CLOUD) cloudDelivered else boxDelivered
+        boxDelivered = false
         cloudDelivered = false
         val at = readingTime(source) ?: now
         val times = fieldAtMs.toMutableMap()
@@ -684,9 +685,9 @@ public class SiteModel(
             readingAtMs = if (s.fields.isEmpty()) null else at
         }
         // A stream, or a reading from the cloud, retires the cache's claim.
-        if ((relay.phase == SessionPhase.STREAMING || (source == ReadingSource.CLOUD && delivered)) && cachedAtMs != null) cachedAtMs = null
+        if ((box.phase == SessionPhase.STREAMING || (source == ReadingSource.CLOUD && delivered)) && cachedAtMs != null) cachedAtMs = null
         advanceClock()
-        shown = Shown(source, relay, relayFrameMono, cloud?.status?.isOpen == true, cloudView)
+        shown = Shown(source, box, boxFrameMono, cloud?.status?.isOpen == true, cloudView)
         session = s
         endLiveSpanIfLive()
         notifyListeners()
@@ -696,8 +697,8 @@ public class SiteModel(
     private fun composed(): SessionState {
         val view = cloudView
         val identity = cloudIdentity
-        if (source == ReadingSource.CLOUD && view != null && identity != null) return compose(relay, view, identity)
-        return relay
+        if (source == ReadingSource.CLOUD && view != null && identity != null) return compose(box, view, identity)
+        return box
     }
 
     /**
@@ -706,13 +707,13 @@ public class SiteModel(
      * placed.
      */
     private fun readingTime(from: ReadingSource): Double? = when (from) {
-        ReadingSource.RELAY -> relayFrameAtMs ?: cachedAtMs
+        ReadingSource.BOX -> boxFrameAtMs ?: cachedAtMs
         ReadingSource.CLOUD -> cloudView?.let { view -> view.anchorSentMs(scheduler.nowMs.toLong())?.toDouble() ?: cloudArrivalMs }
     }
 
     /** When the box took the newest reading from a source, by the phone clock. */
     private fun readingStamp(from: ReadingSource, s: SessionState): Double? = when (from) {
-        ReadingSource.RELAY -> relayOffsetMono?.let { wallOf(s.uptimeMs + it) }
+        ReadingSource.BOX -> boxOffsetMono?.let { wallOf(s.uptimeMs + it) }
         ReadingSource.CLOUD -> readingTime(ReadingSource.CLOUD)
     }
 
@@ -722,7 +723,7 @@ public class SiteModel(
      * and a margin.
      */
     private fun readingGap(from: ReadingSource): Double = when (from) {
-        ReadingSource.RELAY -> LiveTrace.GAP_MS * (if (documentVisible) 1 else 5)
+        ReadingSource.BOX -> LiveTrace.GAP_MS * (if (documentVisible) 1 else 5)
         ReadingSource.CLOUD -> max(LiveTrace.GAP_MS, 2 * (cloudView?.heartbeatMs ?: 15_000L).toDouble() + 500)
     }
 
@@ -741,8 +742,8 @@ public class SiteModel(
         val now = scheduler.nowMs
         var next = (floor(now / 60_000) + 1) * 60_000
         if (documentVisible) {
-            val since = relayFrameMono?.let { scheduler.monoMs - it }
-            if (relay.phase == SessionPhase.STREAMING && since != null && since < STREAM_QUIET_AFTER_MS) {
+            val since = boxFrameMono?.let { scheduler.monoMs - it }
+            if (box.phase == SessionPhase.STREAMING && since != null && since < STREAM_QUIET_AFTER_MS) {
                 next = min(next, now + STREAM_QUIET_AFTER_MS - since)
             }
             if (source == ReadingSource.CLOUD) {
@@ -852,7 +853,7 @@ public class SiteModel(
      * own once it has spoken, else what the last launch kept.
      */
     private fun writeHome(siteId: String, files: SealedFiles, wait: Boolean) {
-        var home = HomeCache(siteId, hello = if (relay.heardFromBox) HomeCache.Hello(relay) else kept?.hello)
+        var home = HomeCache(siteId, hello = if (box.heardFromBox) HomeCache.Hello(box) else kept?.hello)
         for (fill in keepers) home = fill(home)
         val read = home.asRead
         if (read == lastHome || read == HomeCache(siteId)) return
@@ -887,9 +888,9 @@ public class SiteModel(
         resumeTimer?.cancel()
         resumeWaiting = true
         if (wake) core.wake()
-        val frameAtStart = relayFrameMono
+        val frameAtStart = boxFrameMono
         resumeTimer = scheduler.after(FOREGROUND_FRAME_DEADLINE_MS) {
-            if (destroyed || !documentVisible || relayFrameMono != frameAtStart) return@after
+            if (destroyed || !documentVisible || boxFrameMono != frameAtStart) return@after
             core.wake()
         }
     }
@@ -931,15 +932,15 @@ public class SiteModel(
                 if (shown.cloudOpen) return CarrierKind.CLOUD
                 return if (cachedAtMs != null) CarrierKind.CACHE else CarrierKind.NONE
             }
-            if (shown.relay.phase == SessionPhase.STREAMING && shown.relayFrameMono != null) return shown.relay.carrier
+            if (shown.box.phase == SessionPhase.STREAMING && shown.boxFrameMono != null) return shown.box.carrier
             return if (cachedAtMs != null) CarrierKind.CACHE else CarrierKind.NONE
         }
 
     public val connectionWaitMs: Double get() = max(0.0, nowMs - attemptStartedAtMs)
 
     /**
-     * The relay turned this phone away: the home has as many phones
-     * watching as it serves. Said as such, never as a fault.
+     * FTW Cloud turned this phone away: the home has as many sessions as
+     * it serves. Said as such, never as a fault.
      */
     public val busy: Boolean get() = session.busy
 
@@ -965,7 +966,7 @@ public class SiteModel(
      * The box session's sources behind what Now draws. The cloud's are
      * graded by `CloudView`, not by these.
      */
-    internal val nowSourceIDs: List<String> get() = nowSourceIDs(shown.relay)
+    internal val nowSourceIDs: List<String> get() = nowSourceIDs(shown.box)
 
     public val srcState: SourceState
         get() {
@@ -973,15 +974,15 @@ public class SiteModel(
             val shown = shown
             val view = shown.cloudView
             if (shown.source == ReadingSource.CLOUD && view != null) return cloudState(view, nowMs)
-            return relayState(shown.relay, ageOf(shown.relayFrameMono))
+            return boxState(shown.box, ageOf(shown.boxFrameMono))
         }
 
     /** The same grade from the newest state, for choosing a source. */
-    private val relaySrcState: SourceState get() = relayState(relay, relayFrameMono?.let { scheduler.monoMs - it })
+    private val boxSrcState: SourceState get() = boxState(box, boxFrameMono?.let { scheduler.monoMs - it })
 
     public val sinceLastFrameMs: Double
         get() {
-            val since = ageOf(shown.relayFrameMono) ?: return 0.0
+            val since = ageOf(shown.boxFrameMono) ?: return 0.0
             return if (since < STREAM_QUIET_AFTER_MS) 0.0 else since
         }
 
@@ -999,7 +1000,7 @@ public class SiteModel(
                 if (carrier == CarrierKind.CACHE && at != null) return max(age, nowMs - at)
                 return age
             }
-            val r = asCached(shown.relay)
+            val r = asCached(shown.box)
             val ages = nowSourceIDs.mapNotNull { id ->
                 val src = r.sources[id] ?: return@mapNotNull null
                 val age = r.uptimeMs - src.lastOkMs
@@ -1355,15 +1356,15 @@ public class SiteModel(
      */
     private fun readingSource(): ReadingSource {
         val view = cloudView
-        if (view?.live == null) return ReadingSource.RELAY
+        if (view?.live == null) return ReadingSource.BOX
         val now = scheduler.nowMs
-        val relayStreaming = relay.phase == SessionPhase.STREAMING && relayFrameMono != null
-        if (relayStreaming && relaySrcState == SourceState.LIVE) return ReadingSource.RELAY
+        val boxStreaming = box.phase == SessionPhase.STREAMING && boxFrameMono != null
+        if (boxStreaming && boxSrcState == SourceState.LIVE) return ReadingSource.BOX
         val cloudLive = cloudState(view, now) == SourceState.LIVE
         if (cloud?.status?.isOpen == true && cloudLive) return ReadingSource.CLOUD
         val cloudAt = view.anchorSentMs(now.toLong())?.toDouble()
-        val relayAt = relayFrameAtMs ?: cachedAtMs ?: return ReadingSource.CLOUD
-        return if ((cloudAt ?: Double.NEGATIVE_INFINITY) >= relayAt) ReadingSource.CLOUD else ReadingSource.RELAY
+        val boxAt = boxFrameAtMs ?: cachedAtMs ?: return ReadingSource.CLOUD
+        return if ((cloudAt ?: Double.NEGATIVE_INFINITY) >= boxAt) ReadingSource.CLOUD else ReadingSource.BOX
     }
 
     /**
@@ -1381,7 +1382,7 @@ public class SiteModel(
         }
         val dict = LinkedHashMap<Int, FieldDef>()
         for (fid in fields.keys) {
-            val known = relay.dict[fid]
+            val known = box.dict[fid]
             dict[fid] = FieldDef(known?.name ?: "", known?.unit, view.fieldSources[fid.toString()]?.firstOrNull()?.let(name))
         }
         val anchor = view.anchorReadings
@@ -1393,7 +1394,7 @@ public class SiteModel(
             val age = anchor?.ages?.get(id)?.let { it.toDouble() + t } ?: (upNow - src.lastOkMs.toDouble())
             sources[n] = Source(
                 kind = src.kind,
-                name = relay.sources[n]?.name ?: n,
+                name = box.sources[n]?.name ?: n,
                 lastOkMs = upNow - age,
                 staleAfterMs = src.staleAfterMs.toDouble(),
                 state = g.sources[id] ?: SourceState.NEVER,
@@ -1505,7 +1506,7 @@ public class SiteModel(
 
 
         /** The box session's own carriers, over Noise: where rule U is learned. */
-        private val NOISE_CARRIERS = setOf(CarrierKind.RELAY, CarrierKind.TUNNEL, CarrierKind.WEBRTC)
+        private val NOISE_CARRIERS = setOf(CarrierKind.TUNNEL, CarrierKind.WEBRTC)
 
         internal fun nowSourceIDs(r: SessionState): List<String> {
             val ids = mutableListOf<String>()
@@ -1521,7 +1522,7 @@ public class SiteModel(
          * The box session's grade for what Now draws, from the box's own
          * source states and how long the stream has been quiet.
          */
-        internal fun relayState(r: SessionState, sinceFrameMs: Double?): SourceState {
+        internal fun boxState(r: SessionState, sinceFrameMs: Double?): SourceState {
             if (r.fields.isEmpty()) return SourceState.NEVER
             // Every source state was read off the disk: true when written.
             if (sinceFrameMs == null) return SourceState.STALE
@@ -1597,7 +1598,7 @@ private class StreamWait {
 }
 
 /** Where the readings on screen come from. */
-internal enum class ReadingSource { RELAY, CLOUD }
+internal enum class ReadingSource { BOX, CLOUD }
 
 /**
  * What the app keeps of a home's FTW Cloud between launches: the box's word

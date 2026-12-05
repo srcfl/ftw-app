@@ -47,11 +47,11 @@ class NowSiteTests {
     private fun TestScope.streaming(hello: Boolean = true, scheduler: ManualScheduler = ManualScheduler(ten), say: (ScriptedBox) -> Unit): SiteModel {
         val site = SiteModel("s1", "t", "t", scheduler, backgroundScope, files = null)
         site.start()
-        val relay = ScriptedBox()
-        site.connect(relay)
-        relay.open(scheduler.nowMs)
-        if (hello) relay.helloOk(uptimeMs = 60_000, cloud = null)
-        say(relay)
+        val boxSession = ScriptedBox()
+        site.connect(boxSession)
+        boxSession.open(scheduler.nowMs)
+        if (hello) boxSession.helloOk(uptimeMs = 60_000, cloud = null)
+        say(boxSession)
         scheduler.advance(20.0)
         return site
     }

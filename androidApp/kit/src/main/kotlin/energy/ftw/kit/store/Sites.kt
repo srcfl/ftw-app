@@ -29,7 +29,7 @@ public class StoredSite(
     rendezvousSecret: ByteArray?,
     pairingCode: ByteArray?,
     public val lanHint: String?,
-    /** The home id at FTW Cloud, where the box session is reached without the relay. From a v3 QR, or from the box at its first hello. Null for a box that has not linked. */
+    /** The home id at FTW Cloud, the one way to the box's session. From a v3 QR, or from the box at its first hello. Null for a box that has not linked. */
     public val cloudHome: String? = null,
     public val addedAtMs: Long,
     public val lastSeenAtMs: Long,
@@ -40,11 +40,11 @@ public class StoredSite(
     private val secret = rendezvousSecret?.copyOf()
     private val code = pairingCode?.copyOf()
 
-    /** Pinned optically. What stops the relay impersonating a box. A copy. */
+    /** Pinned optically. What stops FTW Cloud impersonating a box. A copy. */
     public val boxStaticKey: ByteArray get() = box.copyOf()
 
     /**
-     * Long-lived. The rotating relay handle is derived from it and only it.
+     * Long-lived. The retired relay derived its rotating handle from it.
      * Null for a home paired before the v2 payload, which cannot be reached.
      */
     public val rendezvousSecret: ByteArray? get() = secret?.copyOf()

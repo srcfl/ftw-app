@@ -12,8 +12,7 @@ import Testing
 ///
 /// For each transport it pairs a new phone through FTW Cloud, times the scan
 /// to the stream, taps to the box's ack, and the way back from the
-/// background, with the relay unreachable. The last line of each is a
-/// markdown row.
+/// background. The last line of each is a markdown row.
 @MainActor
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["FTW_LIVE_QUIC_DIR"] != nil), .serialized)
 struct LiveQUICTests {
@@ -32,7 +31,6 @@ struct LiveQUICTests {
         let anchor = try #require(SecCertificateCreateWithData(nil, der as CFData))
         let endpoint = CloudEndpoint(url: URL(string: env["FTW_LIVE_QUIC_URL"] ?? "wss://127.0.0.1:18543/v1/app")!,
                                      serviceKeys: [try Base64url.decode(read("noise.pub"))])
-        let relayURL = URL(string: "wss://127.0.0.1:9")!
         let pinned: WebSocketFactory = { url, events in PinnedWebSocket(url: url, events: events, anchor: anchor) }
         let quic = QUICCloudSocket.factory(anchor: anchor)
         let cloud: WebSocketFactory

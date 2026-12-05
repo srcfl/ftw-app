@@ -35,7 +35,7 @@ import kotlin.test.assertTrue
  * SavingsTests.swift.
  */
 class SavingsGlanceTests {
-    private fun glance(period: Savings.Period, wire: JsonElement, origin: StampOrigin = StampOrigin.RELAY, asOfMs: Double = NOW): SavingsGlance =
+    private fun glance(period: Savings.Period, wire: JsonElement, origin: StampOrigin = StampOrigin.BOX, asOfMs: Double = NOW): SavingsGlance =
         AppWords.withLanguage(Language.EN) {
             SavingsGlance.make(period, Stamped(Savings.answer(wire), asOfMs, origin), nowMs = NOW, currency = "SEK")
         }
@@ -92,7 +92,7 @@ class SavingsGlanceTests {
         assertTrue(all.all { !it.contains("-") && !it.contains("−") })
         assertEquals(
             "cost 4.20 kr more yesterday",
-            AppWords.withLanguage(Language.EN) { SavingsGlance.row(Stamped(Savings.answer(wire(rows, totals = 0.0)), NOW, StampOrigin.RELAY), nowMs = NOW, currency = "SEK") },
+            AppWords.withLanguage(Language.EN) { SavingsGlance.row(Stamped(Savings.answer(wire(rows, totals = 0.0)), NOW, StampOrigin.BOX), nowMs = NOW, currency = "SEK") },
         )
     }
 
@@ -137,7 +137,7 @@ class SavingsGlanceTests {
         val rows = week.toMutableList()
         rows[5] = row("2026-10-14", saved = 1_840.0, actual = 3_370.0, coverage = 0.8)
         val g = AppWords.withLanguage(Language.SV) {
-            SavingsGlance.make(Savings.Period.DAY, Stamped(Savings.answer(wire(rows, totals = 7_840.0)), NOW, StampOrigin.RELAY), nowMs = NOW, currency = "SEK")
+            SavingsGlance.make(Savings.Period.DAY, Stamped(Savings.answer(wire(rows, totals = 7_840.0)), NOW, StampOrigin.BOX), nowMs = NOW, currency = "SEK")
         }
         assertEquals("18,40", g.reading.figure)
         assertEquals("Sparat i går", g.reading.word)
@@ -147,7 +147,7 @@ class SavingsGlanceTests {
         assertEquals("FRE 9 OKT  10,00 KR", g.chart.tags[0])
         assertEquals(listOf("FRE", "LÖR", "SÖN", "MÅN", "TIS", "ONS", "I DAG"), g.chart.labels.map { it.text })
         val week = AppWords.withLanguage(Language.SV) {
-            SavingsGlance.make(Savings.Period.WEEK, Stamped(Savings.answer(wire(rows, totals = 7_840.0)), NOW, StampOrigin.RELAY), nowMs = NOW, currency = "SEK")
+            SavingsGlance.make(Savings.Period.WEEK, Stamped(Savings.answer(wire(rows, totals = 7_840.0)), NOW, StampOrigin.BOX), nowMs = NOW, currency = "SEK")
         }
         assertEquals("Sparat 9–15 okt", week.reading.word)
         assertEquals(listOf("Dag", "Vecka", "Månad"), AppWords.withLanguage(Language.SV) { Savings.Period.entries.map { it.label } })
@@ -293,7 +293,7 @@ class SavingsModelTests {
         w.run(2_000.0)
         assertEquals(2, savingsAsks(w))
         val week = assertNotNull(w.home.savings.week)
-        assertEquals(StampOrigin.RELAY, week.origin)
+        assertEquals(StampOrigin.BOX, week.origin)
         assertEquals(7, week.value.days.size)
         assertEquals(Savings.monthDays(w.scheduler.nowMs, EVText.householdZone(boxTZ = "Europe/Stockholm")), w.home.savings.month?.value?.days?.size)
 
@@ -345,7 +345,7 @@ class SavingsModelTests {
         second.dial()
         second.home.savings.activate()
         second.run(3_000.0)
-        assertEquals(StampOrigin.RELAY, second.home.savings.week?.origin)
+        assertEquals(StampOrigin.BOX, second.home.savings.week?.origin)
     }
 
     /** The demo box's figures add up the way Core's do, so the demo shows what a real box would. */

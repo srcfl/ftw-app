@@ -112,10 +112,12 @@ public enum Contract {
     public static let capPriceSpot = "price.spot"
     public static let capAPIPassthrough = "api.passthrough"
     /// The box can run the FTW Cloud uplink. Absent, the app offers no FTW
-    /// Cloud and reads through the relay alone.
+    /// Cloud. The box's grant, not this, says whether the owner turned it on.
     public static let capCloudLink = "cloud.link"
-    /// The box takes its app session through FTW Cloud's tunnel. Absent,
-    /// the phone reaches it through the relay, home id or not.
+    /// The box takes its app session through FTW Cloud's tunnel. Absent, the
+    /// box takes no phone session, so no app reaches it: a build from before
+    /// the tunnel, a build that names no service, FTW Cloud turned off, or a
+    /// grant for statistics only.
     public static let capCloudTun = "cloud.tun"
     /// The box can take a watch. Absent, the phone offers no Add watch.
     public static let capCmdExchange = "cmd.exchange"
@@ -350,7 +352,7 @@ public enum Contract {
     }
 
     public static let sourceStates = ["live", "lagging", "stale", "down", "never"]
-    public static let carrierStates = ["webrtc", "relay", "tunnel", "cloud", "cache", "none"]
+    public static let carrierStates = ["webrtc", "tunnel", "cloud", "cache", "none"]
     /// How the session with FTW Cloud travels, under `tunnel` and `cloud`.
     public static let cloudTransports = ["quic", "websocket"]
     public static let transportQUIC = "quic"

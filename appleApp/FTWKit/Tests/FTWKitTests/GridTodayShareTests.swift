@@ -71,7 +71,7 @@ import FTWShared
         #expect(e.costMinor != nil)
         #expect(e.pricedCoverage == 1)
         #expect(e.currency == "SEK")
-        #expect(r.carrier == .relay)
+        #expect(r.carrier == .tunnel)
         #expect(r.srcState == .live)
         #expect(r.readAtMs <= s.nowMs && r.readAtMs >= Self.evening)
 

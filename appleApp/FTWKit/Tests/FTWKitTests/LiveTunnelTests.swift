@@ -3,8 +3,8 @@ import Security
 import Testing
 @testable import FTWKit
 
-/// The whole app against a real `ftwcloudd` and a real box, with the relay
-/// unreachable. Off unless the environment names them:
+/// The whole app against a real `ftwcloudd` and a real box. Off unless the
+/// environment names them:
 ///
 ///     FTW_LIVE_TUNNEL_DIR=/path       pair.url (a v3 link the box wrote),
 ///                                     noise.pub and ca.pem
@@ -22,21 +22,13 @@ struct LiveTunnelTests {
         try String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    @Test func aPhonePairsStreamsAndCommandsThroughFTWCloudWithTheRelayUnreachable() async throws {
+    @Test func aPhonePairsStreamsAndCommandsThroughFTWCloud() async throws {
         let pem = try read("ca.pem")
         let der = try #require(Data(base64Encoded: pem.split(separator: "\n").filter { !$0.hasPrefix("-----") }.joined()))
         let anchor = try #require(SecCertificateCreateWithData(nil, der as CFData))
         let endpoint = CloudEndpoint(url: URL(string: env["FTW_LIVE_CLOUD_URL"] ?? "wss://127.0.0.1:18743/v1/app")!,
                                      serviceKeys: [try Base64url.decode(read("noise.pub"))])
-        // Nothing listens on port 9: the relay is unreachable.
-        let relayURL = URL(string: "wss://127.0.0.1:9")!
-        var relayDials = 0
-        let sockets: WebSocketFactory = { url, events in
-            if url.host == relayURL.host, url.port == relayURL.port { relayDials += 1 }
-            return url.port == relayURL.port
-                ? URLSessionWebSocket.factory()(url, events)
-                : PinnedWebSocket(url: url, events: events, anchor: anchor)
-        }
+        let sockets: WebSocketFactory = { url, events in PinnedWebSocket(url: url, events: events, anchor: anchor) }
         let files = SealedFiles(directory: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-live-tunnel-\(UUID().uuidString)"), store: MemoryStore())
         let app = AppModel(store: MemoryStore(), files: files, passkeys: FakePasskeys(), scheduler: LiveScheduler(),
                            build: "live-tunnel-test", ua: "test", cloudEndpoint: endpoint, makeSocket: sockets)
@@ -46,9 +38,8 @@ struct LiveTunnelTests {
         await PairModel(app: app).pair(link)
         let site = try #require(app.site)
         let paired = try await until { site.session.phase == .streaming }
-        print("tunnel: scan to streaming \(ms(paired)) (pairing through FTW Cloud), carrier \(site.carrier), relay dials \(relayDials)")
+        print("tunnel: scan to streaming \(ms(paired)) (pairing through FTW Cloud), carrier \(site.carrier)")
         #expect(site.carrier == .tunnel)
-        #expect(relayDials == 0)
         #expect(site.session.caps.contains(Contract.capCloudTun))
         #expect(app.sites.get(try #require(site.siteId))?.cloudHome != nil)
 
@@ -69,7 +60,7 @@ struct LiveTunnelTests {
         #expect(acks.count == 50)
 
         // Back from the background, five times: the box said cloud.tun, so
-        // the tunnel again, with no proof and no relay.
+        // the tunnel again, with no proof.
         var opens: [Double] = []
         for _ in 0..<5 {
             app.suspend()
@@ -77,8 +68,7 @@ struct LiveTunnelTests {
             app.setVisible(true)
             opens.append(try await until { site.session.phase == .streaming && site.carrier == .tunnel })
         }
-        print("tunnel: foreground to streaming \(opens.map { String(format: "%.0f", $0 * 1000) }.joined(separator: ", ")) ms; relay dials \(relayDials)")
-        #expect(relayDials == 0)
+        print("tunnel: foreground to streaming \(opens.map { String(format: "%.0f", $0 * 1000) }.joined(separator: ", ")) ms")
         #expect(site.carrier == .tunnel)
         try? "done".write(to: dir.appendingPathComponent("stop"), atomically: true, encoding: .utf8)
     }

@@ -4,6 +4,8 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The carrier and source names are the registry's. Ported from the two
@@ -28,6 +30,18 @@ class ReadingsTests {
         assertEquals(list("source_states"), SourceState.entries.map { it.raw })
         for (name in list("source_states")) assertNotNull(SourceState.of(name))
         for (name in list("carrier_states")) assertNotNull(CarrierKind.of(name))
+    }
+
+    /**
+     * Builds before the relay was retired wrote "relay" for the box's own
+     * session. It reads as the tunnel, the way that session goes now, and
+     * no carrier writes it again.
+     */
+    @Test
+    fun theRetiredRelayReadsAsTheTunnel() {
+        assertEquals(CarrierKind.TUNNEL, CarrierKind.of("relay"))
+        assertTrue(CarrierKind.entries.none { it.raw == "relay" })
+        assertNull(CarrierKind.of("box"))
     }
 
     /** Fresher states sort first, as Swift's `Comparable` ranks them. */

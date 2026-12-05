@@ -56,8 +56,22 @@ public enum StampOrigin: String, Codable, Sendable {
     /// Kept on this phone from an earlier launch. True when written, never
     /// live.
     case cache
-    /// From the box's own session, over the relay or WebRTC.
-    case relay
+    /// From the box's own session, through FTW Cloud's tunnel or WebRTC.
+    case box
     /// From FTW Cloud, signed by the box.
     case cloud
+
+    /// A home file from before the relay was retired says "relay" for the
+    /// box's own session.
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        if raw == "relay" {
+            self = .box
+            return
+        }
+        guard let origin = StampOrigin(rawValue: raw) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "no origin named \(raw)"))
+        }
+        self = origin
+    }
 }

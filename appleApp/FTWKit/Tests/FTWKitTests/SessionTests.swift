@@ -9,28 +9,20 @@ import FTWDemo
         let rig = Rig()
         await rig.run(200)
         #expect(rig.session.state.phase == .streaming)
-        #expect(rig.session.state.carrier == .relay)
+        #expect(rig.session.state.carrier == .tunnel)
         #expect(rig.session.state.heardFromBox)
         #expect(rig.session.state.caps.contains(Contract.capAPIPassthrough))
         #expect(rig.session.state.fields[Contract.FID.gridW] != nil)
         #expect(rig.session.state.modes.first?.key == "planner_passive_arbitrage")
         // The pairing code travelled, encrypted, in message 1.
         #expect(rig.endpoint.handshakePayloads.first == rig.pairingCode)
-
-        // The relay only ever saw the rotating handle, never a key.
-        let url = try #require(rig.relay.dialled.first)
-        let parts = url.path.split(separator: "/")
-        #expect(parts.count == 4)
-        #expect(parts[0] == "r")
-        #expect(parts[3] == "app")
-        #expect(String(parts[2]) == (try Rendezvous.handle(secret: Bytes(repeating: 9, count: 32), epoch: Int64(parts[1])!)))
     }
 
     @Test func laneZeroFramesAreOneSizeOnTheWire() async throws {
         let rig = Rig()
         await rig.run(5_000, step: 100)
         // Everything the app sent after the handshake on lane 0: hello, sub.
-        let sent = try #require(rig.relay.current?.sent)
+        let sent = try #require(rig.wire.current?.sent)
         let transport = sent.dropFirst()
         #expect(!transport.isEmpty)
         #expect(Set(transport.map(\.count)) == [512 + NoiseTransport.overhead])
@@ -141,7 +133,7 @@ import FTWDemo
         rig.box.mute = true
         let task = Task { try await rig.session.prices(fromMs: rig.scheduler.nowMs, toMs: rig.scheduler.nowMs + 3_600_000) }
         await rig.run(50)
-        rig.relay.closeCurrent(code: 1006, reason: "")
+        rig.wire.closeCurrent(code: 1006, reason: "")
         await rig.run(20)
         await #expect(throws: SessionError.carrierClosed) { _ = try await task.value }
         #expect(rig.session.state.phase == .failed)
@@ -152,41 +144,13 @@ import FTWDemo
     @Test func theSessionComesBackAfterADrop() async throws {
         let rig = Rig()
         await rig.run(200)
-        rig.relay.closeCurrent(code: 1006, reason: "")
+        rig.wire.closeCurrent(code: 1006, reason: "")
         // Full-jitter backoff at the scheduler's 0.5: 250 ms, then a new
         // socket, a new handshake and a new stream.
         rig.endpoint.dropSession()
         await rig.run(1_000, step: 20)
         #expect(rig.session.state.phase == .streaming)
-        #expect(rig.relay.dialled.count == 2)
-    }
-
-    @Test func theBoxLeavingAndReturningKeepsOneSocket() async throws {
-        let rig = Rig()
-        await rig.run(200)
-        rig.relay.boxLeaves()
-        await rig.run(20)
-        #expect(rig.session.state.phase == .failed)
-        rig.relay.boxReturns()
-        await rig.run(300)
-        #expect(rig.session.state.phase == .streaming)
-        #expect(rig.relay.dialled.count == 1)
-    }
-
-    @Test func aRelayEpochCorrectionIsTakenOnlyWhenSmall() async throws {
-        let rig = Rig()
-        await rig.run(200)
-        let ours = Rendezvous.epoch(nowMs: rig.scheduler.nowMs)
-        rig.relay.closeCurrent(code: RelayCarrier.closeEpoch, reason: String(ours + 1))
-        await rig.run(100)
-        let corrected = try #require(rig.relay.dialled.last)
-        #expect(corrected.path.split(separator: "/")[1] == Substring(String(ours + 1)))
-
-        // A relay naming an epoch a year away is not a clock correction.
-        rig.relay.closeCurrent(code: RelayCarrier.closeEpoch, reason: String(ours + 9_000))
-        await rig.run(100)
-        let refused = try #require(rig.relay.dialled.last)
-        #expect(refused.path.split(separator: "/")[1] == Substring(String(ours + 1)))
+        #expect(rig.wire.dialled.count == 2)
     }
 
     @Test func aSilentBoxEndsTheHandshakeAndItIsRetried() async throws {
@@ -205,11 +169,11 @@ import FTWDemo
         #expect(rig.session.state.phase == .streaming)
     }
 
-    @Test func aForeignFrameOnTheRoomIsIgnored() async throws {
+    @Test func aForeignFrameIsIgnored() async throws {
         let rig = Rig()
         await rig.run(200)
-        rig.relay.current?.deliver(randomBytes(528))
-        rig.relay.current?.deliver(randomBytes(48))
+        rig.wire.current?.deliver(randomBytes(528))
+        rig.wire.current?.deliver(randomBytes(48))
         await rig.run(1_500, step: 100)
         #expect(rig.session.state.phase == .streaming)
     }
@@ -245,12 +209,13 @@ import FTWDemo
         #expect(try await prices.value.currency == "SEK")
     }
 
-    /// The relay serves four streams a home. A fifth phone is turned away
-    /// with 4429 before it reaches the box, and that is not a fault.
-    @Test func aFullRelayIsBusyNotBroken() async throws {
+    /// FTW Cloud serves as many sessions a home as it allows. One more is
+    /// turned away with 4429 before it reaches the box, and that is not a
+    /// fault.
+    @Test func aFullHomeIsBusyNotBroken() async throws {
         let rig = Rig()
         await rig.run(200)
-        rig.relay.closeCurrent(code: RelayCarrier.closeBusy, reason: "streams")
+        rig.wire.closeCurrent(code: SocketCarrier.closeBusy, reason: "")
         await rig.run(20)
         #expect(rig.session.state.busy)
         #expect(rig.session.state.phase == .failed)
@@ -259,6 +224,17 @@ import FTWDemo
         rig.endpoint.dropSession()
         await rig.run(1_000, step: 20)
         #expect(rig.session.state.phase == .streaming)
+        #expect(!rig.session.state.busy)
+    }
+
+    /// A new carrier starts without the old one's busy mark.
+    @Test func aNewCarrierIsNotBusy() async throws {
+        let rig = Rig()
+        await rig.run(200)
+        rig.wire.closeCurrent(code: SocketCarrier.closeBusy, reason: "")
+        await rig.run(20)
+        #expect(rig.session.state.busy)
+        rig.session.connect(ScriptedBox())
         #expect(!rig.session.state.busy)
     }
 
@@ -285,7 +261,7 @@ import FTWDemo
         // Mid-handshake: the cache paints data, never the phase or carrier.
         rig.session.restore(CachedSnapshot(siteId: "s", savedAtMs: 0, state: old))
         #expect(rig.session.state.phase == .handshaking)
-        #expect(rig.session.state.carrier == .relay)
+        #expect(rig.session.state.carrier == .tunnel)
         #expect(rig.session.state.fields[Contract.FID.gridW] == 1_234)
         await rig.run(200)
         #expect(rig.session.state.phase == .streaming)

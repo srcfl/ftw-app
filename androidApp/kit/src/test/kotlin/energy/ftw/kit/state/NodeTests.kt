@@ -394,7 +394,7 @@ class DemoBalanceTests {
         assertTrue(abs(grid - (house + battery + solar + ev)) <= 1)
         assertEquals(box.house.baseLoadW, house)
         // The house node shows the house, not the house and the car.
-        val readings = NowFlow.readings(f, freshness = { NodeFreshness(CarrierKind.RELAY, SourceState.LIVE, 0.0, null) }, hasCar = true)
+        val readings = NowFlow.readings(f, freshness = { NodeFreshness(CarrierKind.TUNNEL, SourceState.LIVE, 0.0, null) }, hasCar = true)
         assertEquals(house, readings.firstOrNull { it.node == EnergyNode.HOME }?.watts)
         assertEquals(ev, readings.firstOrNull { it.node == EnergyNode.CAR }?.watts)
     }

@@ -35,7 +35,7 @@ import Testing
 
     @Test func aHomeWithNoCoreLoadStillHasAnUnknownReading() throws {
         let readings = NowFlow.readings(fields: [F.gridW: 3_700], freshness: { _ in
-            NodeFreshness(carrier: .relay, srcState: .never, ageMs: nil, sourceName: nil)
+            NodeFreshness(carrier: .tunnel, srcState: .never, ageMs: nil, sourceName: nil)
         })
         let home = try #require(readings.first { $0.node == .home })
         #expect(home.watts == nil)
@@ -52,7 +52,7 @@ import Testing
             fields[F.loadW] = load
             fields = Flow.withLoadpointEV(fields, evW: 7_400)
             let readings = NowFlow.readings(fields: fields, freshness: { fid in
-                NodeFreshness(carrier: .relay, srcState: fields[fid] == nil ? .never : .live, ageMs: 0, sourceName: nil)
+                NodeFreshness(carrier: .tunnel, srcState: fields[fid] == nil ? .never : .live, ageMs: 0, sourceName: nil)
             }, hasCar: true)
             let home = try #require(readings.first { $0.node == .home })
             #expect(home.watts == load)

@@ -69,7 +69,7 @@ class PriceShownTests {
     // The widget shows what the app shows
 
     private fun read(prices: Prices): CacheRead<PriceEntry> {
-        val record = CacheRecord(siteId = "home", carrier = CarrierKind.RELAY, srcState = SourceState.LIVE, readAtMs = 1_000.0, value = PriceEntry(fromMs = 0.0, prices = prices))
+        val record = CacheRecord(siteId = "home", carrier = CarrierKind.TUNNEL, srcState = SourceState.LIVE, readAtMs = 1_000.0, value = PriceEntry(fromMs = 0.0, prices = prices))
         return CacheRead(record, CacheOrigin.APP)
     }
 

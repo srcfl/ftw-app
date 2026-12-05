@@ -387,7 +387,6 @@ public object NodeWords {
         "Lit: read just now." to "Tänt: läst nyss.",
         "Grey: the last reading." to "Grått: senaste avläsningen.",
         "Pale: the plan." to "Blekt: planen.",
-        "VIA RELAY" to "VIA RELÄ",
         "VIA DIRECT LINK" to "VIA DIREKTLÄNK",
         "VIA FTW CLOUD" to "VIA FTW CLOUD",
         "ENCRYPTED VIA FTW CLOUD" to "KRYPTERAT VIA FTW CLOUD",

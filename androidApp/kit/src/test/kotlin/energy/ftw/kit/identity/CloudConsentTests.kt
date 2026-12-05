@@ -29,8 +29,8 @@ class CloudConsentTests {
     ): CloudSite {
         val w = CloudSite(this)
         w.open()
-        w.site.connect(w.relay)
-        w.relay.api = { method, path, _ ->
+        w.site.connect(w.boxSession)
+        w.boxSession.api = { method, path, _ ->
             when (method to path) {
                 "GET" to "/api/cloud/stats-policy" -> 200 to CURRENT_POLICY
                 "POST" to "/api/cloud/grant" -> 200 to GRANTED
@@ -39,8 +39,8 @@ class CloudConsentTests {
                 else -> 404 to """{"code":"E_NOT_FOUND"}"""
             }
         }
-        w.relay.open(w.scheduler.nowMs)
-        w.relay.helloOk(uptimeMs = w.uptime, cloud = if (cloud) w.identity else null, role = role, caps = caps)
+        w.boxSession.open(w.scheduler.nowMs)
+        w.boxSession.helloOk(uptimeMs = w.uptime, cloud = if (cloud) w.identity else null, role = role, caps = caps)
         w.run(20.0)
         return w
     }
@@ -62,7 +62,7 @@ class CloudConsentTests {
         assertFalse(c.answered)
         assertTrue(c.shouldAsk(w.site))
         c.shouldAsk(w.site)
-        assertTrue(w.relay.calls.isEmpty())
+        assertTrue(w.boxSession.calls.isEmpty())
     }
 
     @Test
@@ -72,7 +72,7 @@ class CloudConsentTests {
         val c = CloudConsent(d)
         assertTrue(done(w) { c.accept(w.site) })
         assertTrue(c.answered && c.box?.stats == true && c.box?.termsAccepted == true)
-        val posts = w.relay.calls.filter { it.method == "POST" }
+        val posts = w.boxSession.calls.filter { it.method == "POST" }
         assertEquals(listOf("/api/cloud/grant"), posts.map { it.path })
         val body = assertNotNull(parseJson(posts[0].body.encodeToByteArray()))
         assertEquals(CloudConsent.POLICY, body["policy"]?.string)
@@ -88,7 +88,7 @@ class CloudConsentTests {
         d.set(CloudConsent.Keys.asked(w.site.siteId!!), "true")
         val c = CloudConsent(d)
         assertTrue(done(w) { c.accept(w.site) })
-        assertTrue(w.relay.calls.any { it.path == "/api/cloud/grant" })
+        assertTrue(w.boxSession.calls.any { it.path == "/api/cloud/grant" })
     }
 
     /**
@@ -102,12 +102,12 @@ class CloudConsentTests {
             """{"policy":"future-policy","cloud_policy":"future","cloud_includes_statistics":true}""",
         )) {
             val w = home()
-            w.relay.api = { _, _, _ -> 200 to p }
+            w.boxSession.api = { _, _, _ -> 200 to p }
             val d = defaults()
             val c = CloudConsent(d)
             assertTrue(done(w) { c.accept(w.site) })
             assertTrue(c.answered && !c.shouldAsk(w.site))
-            assertTrue(w.relay.calls.all { it.method == "GET" })
+            assertTrue(w.boxSession.calls.all { it.method == "GET" })
             assertEquals(CloudConsent.POLICY, d.string(CloudConsent.Keys.grant(w.site.siteId!!)), "owed until the box can take it")
         }
     }
@@ -115,13 +115,13 @@ class CloudConsentTests {
     @Test
     fun aFailedGrantIsGivenWhenTheBoxCanTakeIt() = runTest {
         val w = home()
-        w.relay.api = { _, path, _ -> if (path == "/api/cloud/stats-policy") 200 to CURRENT_POLICY else 503 to """{"code":"E_UNAVAILABLE"}""" }
+        w.boxSession.api = { _, path, _ -> if (path == "/api/cloud/stats-policy") 200 to CURRENT_POLICY else 503 to """{"code":"E_UNAVAILABLE"}""" }
         val d = defaults()
         val c = CloudConsent(d)
         assertTrue(done(w) { c.accept(w.site) })
         assertTrue(c.answered && !c.shouldAsk(w.site))
         assertEquals(CloudConsent.POLICY, d.string(CloudConsent.Keys.grant(w.site.siteId!!)))
-        w.relay.api = { method, path, _ ->
+        w.boxSession.api = { method, path, _ ->
             when (method to path) {
                 "GET" to "/api/cloud/stats-policy" -> 200 to CURRENT_POLICY
                 "POST" to "/api/cloud/grant" -> 200 to GRANTED
@@ -132,7 +132,7 @@ class CloudConsentTests {
         assertEquals(true, c.box?.termsAccepted)
         assertNull(d.string(CloudConsent.Keys.grant(w.site.siteId!!)))
         done(w) { c.finishPendingAcceptance(w.site) }
-        assertEquals(2, w.relay.calls.count { it.method == "POST" }, "one failed, one given, none after")
+        assertEquals(2, w.boxSession.calls.count { it.method == "POST" }, "one failed, one given, none after")
     }
 
     @Test
@@ -141,7 +141,7 @@ class CloudConsentTests {
         val c = CloudConsent(defaults())
         done(w) { c.accept(w.site) }
         c.shouldAsk(w.site)
-        assertEquals(1, w.relay.calls.count { it.method == "POST" })
+        assertEquals(1, w.boxSession.calls.count { it.method == "POST" })
     }
 
     @Test
@@ -151,10 +151,10 @@ class CloudConsentTests {
         val c = CloudConsent(d)
         done(w) { c.accept(w.site) }
         assertTrue(done(w) { c.turnOff(w.site) })
-        assertEquals("/api/cloud", w.relay.calls.last().path)
+        assertEquals("/api/cloud", w.boxSession.calls.last().path)
         val later = home()
         CloudConsent(d).shouldAsk(later.site)
-        assertTrue(later.relay.calls.isEmpty())
+        assertTrue(later.boxSession.calls.isEmpty())
     }
 
     /**
@@ -167,16 +167,16 @@ class CloudConsentTests {
         val w = home()
         val c = CloudConsent(defaults())
         var paused = false
-        w.relay.holding = true
+        w.boxSession.holding = true
         val asked = task { c.turnOff(w.site) { paused = true } }
         w.run(20.0)
         assertFalse(asked.isDone)
         // The screen goes: its scope cancels the call it made.
         asked.cancel()
-        w.relay.release()
+        w.boxSession.release()
         w.run(50.0)
         assertTrue(paused)
-        assertEquals("/api/cloud", w.relay.calls.last().path)
+        assertEquals("/api/cloud", w.boxSession.calls.last().path)
     }
 
     @Test
@@ -187,7 +187,7 @@ class CloudConsentTests {
         val w = home()
         val c = CloudConsent(d)
         assertTrue(c.shouldAsk(w.site))
-        assertTrue(w.relay.calls.isEmpty())
+        assertTrue(w.boxSession.calls.isEmpty())
     }
 
     @Test
@@ -196,7 +196,7 @@ class CloudConsentTests {
         val c = CloudConsent(defaults())
         assertTrue(done(w) { c.accept(w.site) })
         assertTrue(c.answered)
-        assertTrue(w.relay.calls.isEmpty())
+        assertTrue(w.boxSession.calls.isEmpty())
     }
 
     @Test
@@ -205,7 +205,7 @@ class CloudConsentTests {
         val d = defaults()
         val c = CloudConsent(d)
         assertTrue(done(w) { c.accept(w.site) })
-        assertTrue(c.answered && w.relay.calls.isEmpty())
+        assertTrue(c.answered && w.boxSession.calls.isEmpty())
         assertEquals(CloudConsent.POLICY, d.string(CloudConsent.Keys.grant(w.site.siteId!!)))
     }
 
@@ -224,11 +224,11 @@ class CloudConsentTests {
         assertFalse(c.shouldAsk(w.site))
         done(w) { c.finishPendingAcceptance(w.site) }
         done(w) { c.finishPendingAcceptance(w.site) }
-        assertEquals(listOf("/api/cloud/grant"), w.relay.calls.filter { it.method == "POST" }.map { it.path })
+        assertEquals(listOf("/api/cloud/grant"), w.boxSession.calls.filter { it.method == "POST" }.map { it.path })
         val viewer = home(role = Contract.ROLE_VIEWER)
         CloudConsent.acceptByPairing(viewer.site.siteId!!, d)
         done(viewer) { c.finishPendingAcceptance(viewer.site) }
-        assertTrue(viewer.relay.calls.isEmpty(), "a viewer grants nothing")
+        assertTrue(viewer.boxSession.calls.isEmpty(), "a viewer grants nothing")
         assertNull(d.string(CloudConsent.Keys.grant(viewer.site.siteId!!)))
     }
 
@@ -282,7 +282,7 @@ class CloudConsentTests {
         val c = CloudConsent(defaults())
         c.review()
         done(w) { c.finishPendingAcceptance(w.site) }
-        assertTrue(w.relay.calls.isEmpty())
+        assertTrue(w.boxSession.calls.isEmpty())
     }
 
     @Test
@@ -291,12 +291,12 @@ class CloudConsentTests {
         val c = CloudConsent(defaults())
         c.prepareReconnect("another-home")
         done(w) { c.finishPendingAcceptance(w.site) }
-        assertTrue(w.relay.calls.isEmpty())
+        assertTrue(w.boxSession.calls.isEmpty())
         c.prepareReconnect(w.site.siteId!!)
-        assertTrue(w.relay.calls.isEmpty())
+        assertTrue(w.boxSession.calls.isEmpty())
         done(w) { c.finishPendingAcceptance(w.site) }
         done(w) { c.finishPendingAcceptance(w.site) }
-        assertEquals(1, w.relay.calls.count { it.method == "POST" })
+        assertEquals(1, w.boxSession.calls.count { it.method == "POST" })
         assertTrue(c.answered)
     }
 
@@ -307,14 +307,14 @@ class CloudConsentTests {
         c.prepareReconnect(w.site.siteId!!)
         c.cancelReconnect(w.site.siteId!!)
         done(w) { c.finishPendingAcceptance(w.site) }
-        assertTrue(w.relay.calls.isEmpty())
+        assertTrue(w.boxSession.calls.isEmpty())
     }
 
     /** An owner who accepted on the box's own page is not asked again. */
     @Test
     fun anOwnerWhoAcceptedOnTheBoxIsNotAskedAgain() = runTest {
         val w = home()
-        w.relay.api = { method, path, _ ->
+        w.boxSession.api = { method, path, _ ->
             when (method to path) {
                 "GET" to "/api/cloud" -> 200 to GRANTED
                 "GET" to "/api/cloud/stats-policy" -> 200 to CURRENT_POLICY
@@ -326,7 +326,7 @@ class CloudConsentTests {
         assertTrue(c.shouldAsk(w.site))
         assertTrue(done(w) { c.adoptBoxAcceptance(w.site) })
         assertTrue(c.answered && !c.shouldAsk(w.site))
-        assertTrue(w.relay.calls.all { it.method == "GET" }, "taking the box's answer never grants")
+        assertTrue(w.boxSession.calls.all { it.method == "GET" }, "taking the box's answer never grants")
     }
 
     @Test
@@ -335,7 +335,7 @@ class CloudConsentTests {
         val off = """{"state":"off","cloudPolicy":"ftw-cloud-2026-10-v3","cloudTermsAccepted":true}"""
         for (box in listOf(old, off)) {
             val w = home()
-            w.relay.api = { _, path, _ -> if (path == "/api/cloud") 200 to box else 200 to CURRENT_POLICY }
+            w.boxSession.api = { _, path, _ -> if (path == "/api/cloud") 200 to box else 200 to CURRENT_POLICY }
             val c = CloudConsent(defaults())
             assertFalse(done(w) { c.adoptBoxAcceptance(w.site) })
             assertFalse(c.answered)

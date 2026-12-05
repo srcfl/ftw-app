@@ -11,7 +11,7 @@ import java.net.URI
 /**
  * Where FTW Cloud is and the keys it answers with.
  *
- * The address is fixed: `wss://cloud.ftw.energy/v1/app`, as the relay's is.
+ * The address is fixed: `wss://cloud.ftw.energy/v1/app`.
  * The app carries up to two of the service's Noise keys so the service can
  * rotate across an app release. Only a debug build may point elsewhere,
  * for a local `ftwcloudd`: the iPhone keeps that behind `#if DEBUG`, and
@@ -46,7 +46,7 @@ public class CloudEndpoint @DebugBuildOnly constructor(
          * key beside the old one, switch the service, then drop the old one.
          * The one key is cloud.ftw.energy's, kept as `/ftw-cloud/noise-key`
          * in Parameter Store (srcfl/ftw-cloud `deploy/noise.md`). Empty would
-         * mean a release build reads through the relay alone and offers no
+         * leave a release build no way to a box: every session goes through
          * FTW Cloud.
          */
         internal val RELEASE_KEY_TEXT: List<String> = listOf("6-1WbbDzKvbwODSwhUN24MPemfLNRhcbMP2tpU_QAEk")

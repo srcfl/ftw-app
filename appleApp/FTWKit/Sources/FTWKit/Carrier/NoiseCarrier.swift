@@ -5,8 +5,8 @@ import FTWShared
 ///
 /// Wraps an inner carrier and runs the Noise IK handshake across it before a
 /// single application frame moves. Above, an ordinary carrier; below, opaque
-/// bytes. That is the whole reason the relay can be blind without the
-/// session knowing a relay exists.
+/// bytes. That is the whole reason FTW Cloud can carry the session blind
+/// without the session knowing what carries it.
 ///
 /// Nothing here is on the first-frame path: the handshake is two round
 /// trips and runs behind cached readings already on screen.
@@ -21,9 +21,8 @@ public final class NoiseCarrier: Carrier {
     static let handshakeBackoffCapMs: Double = 60_000
     /// Message 2 of IK: an ephemeral key and one tag over an empty payload.
     static let message2Bytes = Noise.dhBytes + Noise.tagBytes
-    /// Failures an inbound frame that is not ours can cause. The relay
-    /// broadcasts a box frame to every phone in its room, so these are
-    /// routine routing misses, not errors.
+    /// Failures an inbound frame that is not ours can cause. A carrier may
+    /// hand over a stray frame, so these are dropped as misses, not errors.
     static let foreignFrameErrors: Set<String> = ["E_NOISE_AUTH", "E_NOISE_REPLAY", "E_NOISE_MESSAGE", "E_NOISE_NONCE_EXHAUSTED"]
 
     private let inner: Carrier

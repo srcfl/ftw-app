@@ -113,7 +113,6 @@ public enum NodeWords {
         "Grey: the last reading.": "Grått: senaste avläsningen.",
         "Pale: the plan.": "Blekt: planen.",
         "AS OF %@": "PER %@",
-        "VIA RELAY": "VIA RELÄ",
         "VIA DIRECT LINK": "VIA DIREKTLÄNK",
         "VIA FTW CLOUD": "VIA FTW CLOUD",
         "ENCRYPTED VIA FTW CLOUD": "KRYPTERAT VIA FTW CLOUD",

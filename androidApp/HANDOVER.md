@@ -255,7 +255,7 @@ it says so.
 - **Clock faults in `SiteModel.swift`.** It measures ages on the wall
   clock, so a clock that steps back holds readings and keeps a silent
   stream live, and a step forward dates readings by the old clock
-  (`relayFrameAtMs`, `publish`, `relayOffsetMs`). Android has the fix:
+  (`boxFrameAtMs`, `publish`, `boxOffsetMs`). Android has the fix:
   `Scheduler.monoMs`.
 - **Cancel does not stop a pairing.** Its pairing runs in a `Task` Cancel
   does not reach, so the passkey sheet can show and the home can open.
@@ -268,7 +268,7 @@ it says so.
   held across a quarter hour, can index past the new dial. Android has the
   fix: `DialIndex.shown`.
 - **`CarsModel.patch` marks every car fresh.** After one car's `cmd.result`
-  the whole list's stamp is `.relay`, so other cars' cached data stops
+  the whole list's stamp is `.box`, so other cars' cached data stops
   reading as cached. Android ports it as it is.
 - **`persistNow(wait:)` returns before a queued write lands.** It skips a
   file whose same bytes `writeLater` still holds. Android ports it as it is;

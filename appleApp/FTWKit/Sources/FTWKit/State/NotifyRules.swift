@@ -28,7 +28,7 @@ public final class NotifyRules {
     }
 
     /// The kinds this phone can name, in the catalogue's order.
-    /// `box.unreachable` is the relay's, and no rule gates it.
+    /// `box.unreachable` is FTW Cloud's, and no rule gates it.
     public nonisolated static let choices = PushKind.all.filter { $0 != PushKind.boxUnreachable }
 
     /// The kinds the box's document carries, in the catalogue's order.
