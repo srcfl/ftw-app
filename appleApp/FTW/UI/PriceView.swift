@@ -24,7 +24,8 @@ struct PriceView: View {
         self.dayMs = dayMs
         var tab = PriceTab.today, span = PriceSpan.day, back = 1
         if let dayMs {
-            let calendar = Calendar.current
+            // A day of history is the box's day.
+            let calendar = home.priceHistory.calendar
             let today = PriceDay.midnight(home.site.nowMs, calendar: calendar)
             let asked = PriceDay.midnight(dayMs, calendar: calendar)
             let days = calendar.dateComponents([.day], from: Date(timeIntervalSince1970: asked / 1000), to: Date(timeIntervalSince1970: today / 1000)).day ?? 0
@@ -43,7 +44,8 @@ struct PriceView: View {
         _back = State(initialValue: back)
     }
 
-    private var calendar: Calendar { .current }
+    /// History's days and months are the box's, cut in its zone.
+    private var calendar: Calendar { home.priceHistory.calendar }
 
     /// The stretch History shows; nil on the other tabs.
     private var period: PricePeriod? {
@@ -256,6 +258,10 @@ private struct PriceBody: View {
         case .history:
             guard let period else { return nil }
             let history = home.priceHistory
+            // The box's rows are cut in its zone, so the stretch, its names
+            // and its axis are too.
+            let calendar = history.calendar
+            let clock = ZoneClock.of(calendar.timeZone)
             let summary = history.summary(period)
             let split = summary.map(period.split)
             let mine = split.flatMap { PriceStats.of($0.now, shown: choice, vatPermille: vatPermille) }

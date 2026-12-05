@@ -23,14 +23,23 @@ public final class PriceHistoryModel {
     public private(set) var focus: PricePeriod?
 
     @ObservationIgnored private unowned let site: SiteModel
+    @ObservationIgnored private let phone: TimeZone
     @ObservationIgnored private var ask: LiveAsk?
     /// The pull each kept answer came after, so a step back to a stretch
     /// already read asks nothing, and a pull asks again.
     @ObservationIgnored private var answeredAtPull: [String: Int] = [:]
 
-    public init(site: SiteModel) {
+    public init(site: SiteModel, phone: TimeZone = .current) {
         self.site = site
+        self.phone = phone
     }
+
+    /// The household's calendar, in the zone the box cuts its rows in, as
+    /// History's energy reads it (`EVText.householdZone`). A phone away
+    /// from home still asks for the box's own days and months: a window cut
+    /// at the phone's midnight spans one row more on each side, and a year
+    /// of them is more than the box sends (`max_rows`).
+    public var calendar: Calendar { EVText.calendar(EVText.householdZone(boxTZ: site.session.box?.tz, phone: phone)) }
 
     /// Whether this box sums its stored prices. Unknown until its hello,
     /// so the tab holds its shape rather than saying the box is old.

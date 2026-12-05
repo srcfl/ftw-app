@@ -212,6 +212,51 @@ import FTWShared
         #expect(stats == nil)
     }
 
+    /// A phone away from home asks for the box's own days and months. Cut at
+    /// the phone's midnight, a year spans a row more than the box sends, and
+    /// days miss their rows.
+    @Test func aPhoneAwayAsksForTheBoxsOwnDaysAndMonths() async throws {
+        let away = try #require(TimeZone(secondsFromGMT: -5 * 3_600))
+        let site = self.site()
+        let box = SimulatedBox(scheduler: scheduler, house: SimulatedHouse(timeZone: CarTextTests.stockholm))
+        let history = PriceHistoryModel(site: site, phone: away)
+        #expect(history.calendar.timeZone == away)
+        site.connect(LoopbackCarrier(box: box, scheduler: scheduler))
+        await run(2_000)
+        let home = history.calendar
+        #expect(home.timeZone.identifier == CarTextTests.stockholm.identifier)
+
+        // The phone's own year is too wide for the box.
+        let phoneYear = PricePeriod.make(.year, back: 1, nowMs: Self.t, calendar: EVText.calendar(away))
+        guard case .failure(let no) = box.priceSummary(from: phoneYear.beforeFromMs, to: phoneYear.toMs, per: Contract.pricePerMonth) else {
+            Issue.record("a year cut at the phone's midnight was answered"); return
+        }
+        #expect(no.code == "E_RANGE_TOO_LARGE")
+
+        // The household's year is 24 whole months of the box's, and lands.
+        let year = PricePeriod.make(.year, back: 1, nowMs: Self.t, calendar: home)
+        #expect(year.beforeFromMs == ms(2024, 10, 1) && year.fromMs == ms(2025, 10, 1) && year.toMs == ms(2026, 10, 1))
+        history.show(year)
+        await run(2_000)
+        #expect(box.summaryWindows.last?.0 == year.beforeFromMs...year.toMs)
+        #expect(history.summary(year)?.rows.count == 24)
+        #expect(history.problem == nil)
+
+        // Day and Week start at the box's midnight, and each day finds its row.
+        let day = PricePeriod.make(.day, back: 1, nowMs: Self.t, calendar: home)
+        #expect(day.fromMs == ms(2026, 10, 11) && day.toMs == ms(2026, 10, 12))
+        let week = PricePeriod.make(.week, back: 1, nowMs: Self.t, calendar: home)
+        #expect(week.fromMs == ms(2026, 10, 5))
+        let midnights = week.edges.map { home.dateComponents([.hour, .minute], from: Date(timeIntervalSince1970: $0 / 1000)) }
+        #expect(midnights.allSatisfy { $0.hour == 0 && $0.minute == 0 })
+        history.show(week)
+        await run(2_000)
+        let summary = try #require(history.summary(week))
+        let points = week.points(summary, shown: PriceShown(fees: true, vat: true), vatPermille: 250, calendar: home)
+        #expect(points.count == 7)
+        #expect(points.allSatisfy { $0.minor != nil })
+    }
+
     /// A box without the summary is never asked, and the view knows.
     @Test func anOlderBoxIsNotAsked() async throws {
         let site = self.site()
