@@ -75,27 +75,28 @@ final class PlanDialTests: XCTestCase {
 
     /// The lanes are one tap away, and the phone remembers the choice: a
     /// new launch opens on the lanes until the viewer taps the dial again.
+    /// The toggle says Clock and Bars (HannesB's design, Fredrik 5 Dec 2026).
     @MainActor
     func testTheLanesAreOneTapAwayAndStay() throws {
         var app = launch()
         let style = app.segmentedControls["plan.style"]
         XCTAssertTrue(style.waitForExistence(timeout: 15), "no dial or lanes switch")
-        if !dial(app).exists { style.buttons["Dial"].tap() }
+        if !dial(app).exists { style.buttons["Clock"].tap() }
         XCTAssertTrue(dial(app).waitForExistence(timeout: 5), "the dial is not the default")
         XCTAssertTrue(style.isHittable, "the switch is not in reach")
 
-        style.buttons["Lanes"].tap()
+        style.buttons["Bars"].tap()
         XCTAssertTrue(dial(app).waitForNonExistence(timeout: 5), "the dial stayed")
-        XCTAssertTrue(style.buttons["Lanes"].isSelected)
+        XCTAssertTrue(style.buttons["Bars"].isSelected)
 
         app.terminate()
         app = launch()
         XCTAssertTrue(app.segmentedControls["plan.style"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.segmentedControls["plan.style"].buttons["Lanes"].isSelected, "the choice was not kept")
+        XCTAssertTrue(app.segmentedControls["plan.style"].buttons["Bars"].isSelected, "the choice was not kept")
         XCTAssertFalse(dial(app).exists)
 
         // Back to the dial, as the next run expects.
-        app.segmentedControls["plan.style"].buttons["Dial"].tap()
+        app.segmentedControls["plan.style"].buttons["Clock"].tap()
         XCTAssertTrue(dial(app).waitForExistence(timeout: 5))
     }
 }
