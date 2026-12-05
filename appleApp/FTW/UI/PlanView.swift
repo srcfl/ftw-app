@@ -627,32 +627,33 @@ private struct PassCard: View {
 private struct TodayCard: View {
     let money: TodayMoney
     @ScaledMetric(relativeTo: .title3) private var figure: CGFloat = 19
+    @ScaledMetric(relativeTo: .caption2) private var foot: CGFloat = 10
 
     var body: some View {
         NavigationLink(value: HomeRoute.savings) {
             VStack(alignment: .leading, spacing: 0) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 0) {
-                        column(money.cost)
+                        column(money.cost, lines: 2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding([.horizontal, .top], 14)
-                            .padding(.bottom, 10)
+                            .padding(.bottom, 8)
                         Rectangle().fill(Theme.hairline).frame(width: 1)
-                        column(money.saving)
+                        column(money.saving, lines: 1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding([.horizontal, .top], 14)
-                            .padding(.bottom, 10)
+                            .padding(.bottom, 8)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading, spacing: 0) {
-                        column(money.cost)
+                        column(money.cost, lines: 2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(14)
                         Rectangle().fill(Theme.hairline).frame(height: 1)
-                        column(money.saving)
+                        column(money.saving, lines: 1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding([.horizontal, .top], 14)
-                            .padding(.bottom, 10)
+                            .padding(.bottom, 8)
                     }
                 }
                 .redacted(reason: money.placeholder ? .placeholder : [])
@@ -678,7 +679,10 @@ private struct TodayCard: View {
         .animation(.easeOut(duration: 0.2), value: money)
     }
 
-    private func column(_ c: TodayMoney.Column) -> some View {
+    /// The line under the figure holds `lines` lines however short it
+    /// is, so a figure that wraps it, or a reason that does not, moves
+    /// nothing.
+    private func column(_ c: TodayMoney.Column, lines: Int) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(c.kicker)
                 .font(Theme.mono())
@@ -694,21 +698,26 @@ private struct TodayCard: View {
                 .lineLimit(1)
             // The baseline's figure wraps rather than cut: it is the
             // point of the line.
-            Text(c.sub)
-                .font(.footnote)
-                .foregroundStyle(Theme.ink2)
-                .fixedSize(horizontal: false, vertical: true)
+            ZStack(alignment: .topLeading) {
+                // Redaction draws the reserve as one line: kept whole.
+                Text(Array(repeating: "X", count: lines).joined(separator: "\n")).hidden().unredacted()
+                Text(c.sub)
+                    .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.footnote)
         }
     }
 
-    /// `SAVED ON THIS PHONE · AS OF 14:10`, mono, as under the savings.
+    /// `SAVED ON THIS PHONE · AS OF 14:10`, as under the savings.
     private func footer(_ text: String) -> some View {
         Text(text)
-            .font(Theme.mono())
+            .font(.system(size: foot, design: .monospaced))
             .tracking(0.5)
             .foregroundStyle(Theme.ink3)
-            .fixedSize(horizontal: false, vertical: true)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .lineLimit(2)
+            .minimumScaleFactor(0.75)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
