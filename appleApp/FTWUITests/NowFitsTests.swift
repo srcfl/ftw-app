@@ -175,7 +175,7 @@ final class NowFitsTests: XCTestCase {
     @MainActor
     func testNowHoldsItsShapeWhileReadingsArrive() throws {
         let app = launchDemo()
-        let ids = ["now.node.solar", "now.node.battery", "now.node.home", "now.node.grid", "now.node.car", "now.car", "now.plan", "status.line", "now.title"]
+        let ids = ["now.node.solar", "now.node.battery", "now.node.home", "now.node.grid", "now.node.car", "now.price", "now.plan", "status.line", "now.title"]
         func frame(_ id: String) -> CGRect { app.descendants(matching: .any)[id].firstMatch.frame }
         let before = ids.map(frame)
         Thread.sleep(forTimeInterval: 6)
@@ -214,24 +214,25 @@ final class NowFitsTests: XCTestCase {
         XCTAssertTrue(lines.contains("DEMO · SIMULATED HOME"), "\(lines)")
     }
 
-    /// The price on the strip opens the price; anywhere else on the strip
-    /// opens the plan.
+    /// The price card opens the price; the pass card under it opens the
+    /// plan (HannesB's design, Fredrik 5 Dec 2026).
     @MainActor
-    func testThePriceOpensThePriceAndTheStripThePlan() throws {
+    func testThePriceCardOpensThePriceAndThePassCardThePlan() throws {
         let app = launchDemo()
         let price = app.buttons["now.price"]
         XCTAssertTrue(price.waitForExistence(timeout: 10))
         XCTAssertTrue(price.isHittable)
-        price.tap()
+        // The price over the chart; a run in the band chooses that run.
+        price.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.12)).tap()
         let priceBar = app.navigationBars["Electricity price"]
-        XCTAssertTrue(priceBar.waitForExistence(timeout: 5), "the price did not open the price")
+        XCTAssertTrue(priceBar.waitForExistence(timeout: 5), "the price card did not open the price")
         shoot(app, "price-from-now")
         priceBar.buttons.element(boundBy: 0).tap()
         let plan = app.buttons["now.plan"]
         XCTAssertTrue(plan.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
-        // The header's left, by the kicker, and the bars under the price.
-        for spot in [CGVector(dx: 0.1, dy: 0.05), CGVector(dx: 0.9, dy: 0.45)] {
+        // Its left and its right.
+        for spot in [CGVector(dx: 0.1, dy: 0.5), CGVector(dx: 0.9, dy: 0.5)] {
             plan.coordinate(withNormalizedOffset: spot).tap()
             let planBar = app.navigationBars["Plan ahead"]
             XCTAssertTrue(planBar.waitForExistence(timeout: 5), "\(spot) did not open the plan")

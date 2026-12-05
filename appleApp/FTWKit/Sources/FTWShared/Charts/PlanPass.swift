@@ -47,6 +47,14 @@ public struct PlanPass: Equatable, Sendable, Identifiable {
     let toPct: Double?
     public var id: String { "\(kind.rawValue)-\(Int64(startMs))" }
 
+    /// A battery pass with no words, for a card to keep a pass's room while
+    /// the plan has none to show.
+    public static let shape = PlanPass(
+        kind: .gives, startMs: 0, endMs: 0, first: 0, last: 0,
+        figures: (0..<3).map { _ in Figure(title: " ", tint: .ink, value: " ", sub: " ") },
+        spoken: "", underWayToPct: nil, fromPct: 0, toPct: 0
+    )
+
     /// Where the run takes the level, from and to, with a run under way
     /// starting from the level now; nil for a car or a plan with no level.
     public func levels(levelNow: Double?) -> (from: Double, to: Double)? {

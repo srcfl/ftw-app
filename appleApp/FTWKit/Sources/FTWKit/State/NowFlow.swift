@@ -133,32 +133,34 @@ extension NowFlow {
     }
 }
 
-/// Where the flow goes on Now, from the height there is: 60 % of the room
-/// between the bar and the plan, never less than 232 pt and never more
-/// than 420 pt, centred in that room so the ground above and below it
-/// match. The price row of the plan's strip takes 60 % of the ground the
-/// flow leaves, from 20 pt up to 140 pt, so a day's prices read as a
-/// chart (xorath, 20 Nov 2026: at about 50 pt the bars were too low to get
-/// a feeling for the day). Then the flow takes the ground past 32 pt above
-/// it and below it, up to its cap, so the ring grows into room that would
-/// stand empty (Fredrik, 21 Nov 2026: with the taller price row the ring
-/// could be a little bigger). A function of the screen and the home's
-/// shape alone, so nothing on the page moves when data arrives.
+/// Where the flow goes on Now, from the height there is: 78 % of the room
+/// between the bar and the plan's cards, never less than 232 pt and never
+/// more than 420 pt, centred in that room so the ground above and below it
+/// match. The price card's chart takes half the ground the flow leaves,
+/// growing from its least by up to 56 pt, so on a phone like the drawing's
+/// the ring stands about 290 pt tall over a chart about 70 pt tall
+/// (HannesB's design, Fredrik 5 Dec 2026; before it the strip's price row
+/// took 60 % of what a 60 % flow left, up to 140 pt). Then the flow takes
+/// the ground past 32 pt above it and below it, up to its cap, so the ring
+/// grows into room that would stand empty (Fredrik, 21 Nov 2026). A
+/// function of the screen and the home's shape alone, so nothing on the
+/// page moves when data arrives.
 public struct NowLayout: Equatable, Sendable {
     public static let minFlow: CGFloat = 232
     /// The ring and the four corners around it need the height of the ring
     /// plus a label above and below it (Ring / Quiet, 24 October 2026).
     public static let maxFlow: CGFloat = 420
-    public static let share: CGFloat = 0.6
+    public static let share: CGFloat = 0.78
     /// The least ground between the flow and the plan.
     public static let gap: CGFloat = 16
+    /// The price chart's growth is counted from this, the height it had as
+    /// the strip's price row at its least, so the arithmetic stays one.
     public static let minPrice = PlanStrip.leastPrice
-    /// The strip takes most of the ground the flow leaves, so on a phone
-    /// with room the plan and its prices read as a chart (Fredrik,
-    /// 24 October 2026: there was much room above for the rest; xorath,
-    /// 20 November 2026: the bars were still too low).
-    public static let maxPrice = PlanStrip.mostPrice
-    public static let priceShare: CGFloat = 0.6
+    /// The most the chart grows to, counted from `minPrice`: 56 pt past
+    /// its least, so it stays a strip under the ring (HannesB's design,
+    /// Fredrik 5 Dec 2026).
+    public static let maxPrice: CGFloat = 76
+    public static let priceShare: CGFloat = 0.5
     /// The most ground above the flow, and below it: past this the flow
     /// takes it, so the ring is as large as the page allows.
     public static let air: CGFloat = 32
@@ -188,7 +190,9 @@ public struct NowLayout: Equatable, Sendable {
 
 /// The ring's size and place in the flow's frame: the largest ring, up to
 /// 62 % of the width, whose four corner labels clear it by 10 pt, with the
-/// labels in the corners of a box (`box`) just tall enough for that. A label
+/// labels in the corners of a box (`box`) just tall enough for that. The
+/// stroke is heavy and the hub a disc of 58 % of the ring, as HannesB drew
+/// them (Fredrik, 5 Dec 2026). A label
 /// on the axis above or below needs the most room; a corner label beside
 /// the ring needs less, since the circle leaves the corners free. Where
 /// even the least ring leaves the labels too little height, on the
@@ -211,12 +215,17 @@ public struct RingGeometry: Equatable, Sendable {
     public static let least: CGFloat = 120
     /// The least the labels shrink to; past it they may come closer.
     public static let leastScale: CGFloat = 0.7
+    /// The hub's disc, of the ring's diameter.
+    public static let hubShare: CGFloat = 0.58
+
+    /// The ring's stroke: about 6.5 % of the ring, from 8 pt to 13 pt.
+    public static func thickness(_ d: CGFloat) -> CGFloat { min(13, max(8, (d * 0.065).rounded())) }
 
     public init(size: CGSize, label: CGFloat, labelWidth: CGFloat, axis: Bool) {
         // How far a label's inner edge sits from the middle, sideways: none
         // for one centred on the axis.
         let dx = axis ? 0 : max(0, size.width / 2 - labelWidth)
-        func thick(_ d: CGFloat) -> CGFloat { max(7, (d * 0.042).rounded()) }
+        func thick(_ d: CGFloat) -> CGFloat { Self.thickness(d) }
         func dy(_ d: CGFloat) -> CGFloat {
             let reach = d / 2 + thick(d) / 2 + 10
             return dx < reach ? (reach * reach - dx * dx).squareRoot() : 0
@@ -226,7 +235,7 @@ public struct RingGeometry: Equatable, Sendable {
         while d > Self.least, box(d) > size.height { d = max(Self.least, d - 2) }
         diameter = d
         thickness = thick(d)
-        hub = d * 0.62
+        hub = d * Self.hubShare
         // The labels take what height the least ring leaves them.
         let room = size.height / 2 - dy(d)
         labelScale = box(d) > size.height && label > 0 ? min(1, max(Self.leastScale, room / label)) : 1
@@ -285,8 +294,10 @@ public enum FlowPlan {
 
     // MARK: The ring
 
-    /// Degrees left open between two quarters of the ring.
-    public static let ringGap: Double = 14
+    /// Degrees left open between two quarters, before their round caps:
+    /// with the caps the quarters nearly meet (HannesB's design, Fredrik
+    /// 5 Dec 2026; 14° before it).
+    public static let ringGap: Double = 9
 
     /// The middle of a node's arc, in degrees clockwise from three o'clock
     /// (SwiftUI's angles, y down): the quarter facing the node's corner, or

@@ -516,14 +516,17 @@ private struct PriceRow: View {
 /// Now wears it too. Elsewhere, space and no boxes.
 struct PlanCard: ViewModifier {
     var on = true
+    /// Now's cards round a little more (HannesB's design, Fredrik 5 Dec
+    /// 2026).
+    var radius = Self.radius
     static let radius: CGFloat = 18
     static let inset: CGFloat = 16
 
     func body(content: Content) -> some View {
         if on {
             content
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(Theme.hairline, style: StrokeStyle(lineWidth: 1, lineJoin: .round)))
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.hairline, style: StrokeStyle(lineWidth: 1, lineJoin: .round)))
         } else {
             content
         }
@@ -582,31 +585,54 @@ private struct PassCard: View {
 /// The pass's three figures side by side with hairlines between them, or
 /// one under another where they do not fit, as at the largest text sizes.
 /// The level's column carries a bar: the level kept in ink, and the part
-/// the run moves in its colour, darker at the low end.
-private struct PassColumns: View, Equatable {
+/// the run moves in its colour, darker at the low end. In the plan's pass
+/// card and in Now's, where the three keep one row up to the largest
+/// standard size and their words shrink a little rather than stack, as
+/// HannesB drew them (Fredrik, 5 Dec 2026).
+struct PassColumns: View, Equatable {
     let pass: PlanPass
     var grey = false
     var levelNow: Double?
+    /// One row, whatever the words, below the accessibility sizes.
+    var oneRow = false
     @ScaledMetric(relativeTo: .title3) private var figure: CGFloat = 19
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.pass == b.pass && a.grey == b.grey && a.levelNow.map { $0.rounded() } == b.levelNow.map { $0.rounded() }
+        a.pass == b.pass && a.grey == b.grey && a.levelNow.map { $0.rounded() } == b.levelNow.map { $0.rounded() } && a.oneRow == b.oneRow
     }
 
     var body: some View {
+        if oneRow && !typeSize.isAccessibilitySize {
+            row(inset: 12)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(pass.spoken)
+        } else {
+            columns
+        }
+    }
+
+    /// The three side by side, with hairlines between them.
+    private func row(inset: CGFloat) -> some View {
         let figures = pass.figures(levelNow: levelNow)
         let levels = pass.levels(levelNow: levelNow)
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 0) {
-                ForEach(Array(figures.enumerated()), id: \.offset) { i, f in
-                    if i > 0 { Rectangle().fill(Theme.hairline).frame(width: 1) }
-                    column(f, bar: i == 1 ? levels : nil, trailing: i == figures.count - 1)
-                        .frame(maxWidth: .infinity, alignment: i == figures.count - 1 ? .trailing : .leading)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 14)
-                }
+        return HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(figures.enumerated()), id: \.offset) { i, f in
+                if i > 0 { Rectangle().fill(Theme.hairline).frame(width: 1) }
+                column(f, bar: i == 1 ? levels : nil, trailing: i == figures.count - 1)
+                    .frame(maxWidth: .infinity, alignment: i == figures.count - 1 ? .trailing : .leading)
+                    .padding(.horizontal, inset)
+                    .padding(.vertical, 14)
             }
-            .fixedSize(horizontal: false, vertical: true)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var columns: some View {
+        let figures = pass.figures(levelNow: levelNow)
+        let levels = pass.levels(levelNow: levelNow)
+        return ViewThatFits(in: .horizontal) {
+            row(inset: 14)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(figures.enumerated()), id: \.offset) { i, f in
                     if i > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
@@ -642,6 +668,7 @@ private struct PassColumns: View, Equatable {
                 .foregroundStyle(grey ? Theme.ink3 : Theme.ink2)
         }
         .lineLimit(1)
+        .minimumScaleFactor(oneRow ? 0.7 : 1)
     }
 
     private func tint(_ t: PlanPass.Figure.Tint) -> Color {
@@ -656,7 +683,7 @@ private struct PassColumns: View, Equatable {
 
 /// The battery's level as a bar: what stays in ink, the part the run moves
 /// in its colour from dark to bright, and the rest a faint track.
-private struct LevelBar: View {
+struct LevelBar: View {
     let from: Double
     let to: Double
     let hue: Color

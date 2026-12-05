@@ -97,16 +97,16 @@ private struct StatusLineButton: View {
     }
 }
 
-/// `● LIVE · FTW IN CONTROL` in the terminal's mono. The dot is lit lime
-/// only while live, with a small glow in dark mode; anything else is a
-/// hollow ring. Each part keeps its place while it stays: on a receipt
+/// `● LIVE · FTW IN CONTROL` in the terminal's mono, spaced wide, as
+/// HannesB drew it (Fredrik, 5 Dec 2026). The dot is lit lime only while
+/// live, with a small glow in dark mode; anything else is a hollow ring. Each part keeps its place while it stays: on a receipt
 /// `DEMO` and `SENT ▸` hold still and only the new step fades in, and the
 /// old one goes at once, so two words never sit on top of each other and
 /// the line is never blank. When the dot changes, every part is new. A
 /// line too long for the bar shrinks as one, to three quarters at most.
 struct StatusLineView: View {
     let line: StatusLine
-    @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 10.5
+    @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 12
     /// The width the bar gives the line, and the line's own at full size.
     @State private var room: CGFloat?
     @State private var natural: CGFloat?
@@ -132,8 +132,10 @@ struct StatusLineView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
     }
 
-    private static let gap: CGFloat = 6
+    private static let gap: CGFloat = 8
     private static let least: CGFloat = 0.75
+    /// The letters' spacing, of their size.
+    private static let tracking: CGFloat = 0.14
     /// Below this the whole line gives way to the shorter one, if it has
     /// one: small letters to keep a spare word are the worse trade.
     private static let keepsSpare: CGFloat = 0.9
@@ -176,7 +178,7 @@ struct StatusLineView: View {
         .font(.system(size: size, weight: .medium, design: .monospaced))
         // The spacing shrinks with the letters, or a shrunk line comes out
         // wider than measured and its last word is cut.
-        .tracking(0.5 * size / self.size)
+        .tracking(Self.tracking * size)
         .lineLimit(1)
     }
 
@@ -218,17 +220,17 @@ struct StatusDot: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let side: CGFloat = 11
+    static let side: CGFloat = 14
 
     var body: some View {
         let glow = lit && scheme == .dark && !reduceTransparency
         ZStack {
             // Glow only in dark mode, only while live: two stacked circles,
             // no blur.
-            Circle().fill(Theme.live.opacity(0.10)).frame(width: 11, height: 11).opacity(glow ? 1 : 0)
-            Circle().fill(Theme.live.opacity(0.22)).frame(width: 8, height: 8).opacity(glow ? 1 : 0)
-            Circle().strokeBorder(Theme.ink3, lineWidth: 1).frame(width: 6, height: 6).opacity(lit ? 0 : 1)
-            Circle().fill(Theme.live).frame(width: 6, height: 6).opacity(lit ? 1 : 0)
+            Circle().fill(Theme.live.opacity(0.10)).frame(width: 14, height: 14).opacity(glow ? 1 : 0)
+            Circle().fill(Theme.live.opacity(0.22)).frame(width: 11, height: 11).opacity(glow ? 1 : 0)
+            Circle().strokeBorder(Theme.ink3, lineWidth: 1).frame(width: 8, height: 8).opacity(lit ? 0 : 1)
+            Circle().fill(Theme.live).frame(width: 8, height: 8).opacity(lit ? 1 : 0)
         }
         .frame(width: Self.side, height: Self.side)
         .animation(reduceMotion ? nil : (lit ? Theme.spring : .easeOut(duration: 0.4)), value: lit)
