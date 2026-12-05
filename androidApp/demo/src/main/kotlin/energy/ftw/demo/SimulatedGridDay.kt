@@ -4,6 +4,7 @@ import energy.ftw.wire.support.get
 import energy.ftw.wire.support.number
 import kotlinx.serialization.json.JsonElement
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.min
 
 // The demo's day over the grid, from the same five-minute buckets its
@@ -62,9 +63,10 @@ internal fun SimulatedHouse.gridDay(nowMs: Double): GridDay {
  * from the buckets; earlier days from the made-up ledger, priced at a
  * flat day's average. The saving holds its share of the day so far,
  * and the no-solar, no-battery cost is what was paid plus what was
- * saved, as the box's own figures add up. The self-consumption
- * baseline is there because a real box sends it; the app never reads
- * it.
+ * saved, as the box's own figures add up. The bill it compares covers
+ * only the time the box knew the home's use, as Core counts it since
+ * srcfl/ftw#2144. The self-consumption baseline is there because a real
+ * box sends it; the app never reads it.
  */
 internal fun SimulatedBox.savingsRow(dayOffset: Int, nowMs: Double): JsonElement {
     val day = house.localDay(nowMs - dayOffset.toDouble() * 86_400_000)
@@ -81,6 +83,9 @@ internal fun SimulatedBox.savingsRow(dayOffset: Int, nowMs: Double): JsonElement
     val l = house.ledger(dayOffset = dayOffset, nowMs = nowMs)
     val expected = g.expectedMs.rounded()
     val actual = (g.importCostOre - g.exportRevenueOre).rounded()
+    val known = min(1.0, max(0.0, homeKnownShare))
+    val priced = min(pricedShare, known)
+    val compared = (actual * known).rounded()
     val saved = ((1_400 + 900 * house.wobble(dayOffset.toDouble() * 1e6, 5.0)) * min(1.0, g.expectedMs / 86_400_000)).rounded()
     return obj(
         "day" to str(day),
@@ -92,15 +97,16 @@ internal fun SimulatedBox.savingsRow(dayOffset: Int, nowMs: Double): JsonElement
         "import_cost_ore" to num(g.importCostOre.rounded()),
         "export_revenue_ore" to num(g.exportRevenueOre.rounded()),
         "actual_cost_ore" to num(actual),
-        "baseline_cost_ore" to num(actual + saved),
+        "compared_actual_cost_ore" to num(compared),
+        "baseline_cost_ore" to num(compared + saved),
         "saved_ore" to num(saved),
-        "self_consumption_cost_ore" to num((actual + saved * 0.2).rounded()),
+        "self_consumption_cost_ore" to num((compared + saved * 0.2).rounded()),
         "self_consumption_saved_ore" to num((saved * 0.2).rounded()),
         "expected_ms" to num(expected),
-        "history_covered_ms" to num(expected),
-        "priced_covered_ms" to num((expected * pricedShare).rounded()),
-        "history_coverage_pct" to num(1),
-        "priced_coverage_pct" to num(pricedShare),
+        "history_covered_ms" to num((expected * known).rounded()),
+        "priced_covered_ms" to num((expected * priced).rounded()),
+        "history_coverage_pct" to num(known),
+        "priced_coverage_pct" to num(priced),
         "resolution" to str("slot"),
     )
 }
@@ -111,13 +117,15 @@ internal fun SimulatedBox.savingsAnswer(days: Int, nowMs: Double): JsonElement {
     fun sum(key: String): JsonElement = num(rows.fold(0.0) { acc, r -> acc + (r[key]?.number ?: 0.0) })
     val expected = rows.fold(0.0) { acc, r -> acc + (r["expected_ms"]?.number ?: 0.0) }
     val priced = rows.fold(0.0) { acc, r -> acc + (r["priced_covered_ms"]?.number ?: 0.0) }
+    val known = rows.fold(0.0) { acc, r -> acc + (r["history_covered_ms"]?.number ?: 0.0) }
     val totals = obj(
         "import_wh" to sum("import_wh"), "export_wh" to sum("export_wh"), "load_wh" to sum("load_wh"),
-        "actual_cost_ore" to sum("actual_cost_ore"), "baseline_cost_ore" to sum("baseline_cost_ore"),
-        "saved_ore" to sum("saved_ore"),
+        "actual_cost_ore" to sum("actual_cost_ore"), "compared_actual_cost_ore" to sum("compared_actual_cost_ore"),
+        "baseline_cost_ore" to sum("baseline_cost_ore"), "saved_ore" to sum("saved_ore"),
         "self_consumption_cost_ore" to sum("self_consumption_cost_ore"), "self_consumption_saved_ore" to sum("self_consumption_saved_ore"),
-        "expected_ms" to num(expected), "history_covered_ms" to num(expected), "priced_covered_ms" to num(priced),
-        "history_coverage_pct" to num(1), "priced_coverage_pct" to num(if (expected > 0) priced / expected else 0.0),
+        "expected_ms" to num(expected), "history_covered_ms" to num(known), "priced_covered_ms" to num(priced),
+        "history_coverage_pct" to num(if (expected > 0) known / expected else 0.0),
+        "priced_coverage_pct" to num(if (expected > 0) priced / expected else 0.0),
     )
     return obj(
         "days" to arr(rows), "totals" to totals,

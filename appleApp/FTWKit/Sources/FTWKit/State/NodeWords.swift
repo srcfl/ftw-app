@@ -295,6 +295,7 @@ public enum NodeWords {
 
         // Price
         "Price now": "Elpris nu",
+        "Details": "Detaljer",
         "Prices ahead": "Priser framåt",
         "Cheapest 2 h: %@–%@ · %@": "Billigast 2 h: %@–%@ · %@",
 

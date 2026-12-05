@@ -509,7 +509,9 @@ public class PlanDial private constructor(
                 q.levelPct?.let { parts.add(PlanGlance.percent(it)) }
                 val goal = q.carGoalPct
                 if (goal != null) {
-                    parts.add(DialWord.CAR_TO.format(PlanGlance.percent(goal)))
+                    // The iPhone's face says "CAR" and "TO 80 %" apart; this
+                    // face keeps them on one line until it takes face G.
+                    parts.add(DialWord.CAR.text + " " + DialWord.TO.format(PlanGlance.percent(goal)))
                 } else if (q.car) {
                     parts.add(DialWord.CAR.text)
                 }
@@ -582,10 +584,18 @@ internal enum class DialWord(val raw: String) {
     STORES("CHARGES · %@"),
     GIVES("DISCHARGES · %@"),
     GIVES_SELLS("DISCHARGES · SELLS %@"),
+    CHARGES("CHARGES"),
+    DISCHARGES("DISCHARGES"),
+    DISCHARGES_SELLS("DISCHARGES · SELLS"),
     WAITS("WAITS"),
     NO_PLAN("NO PLAN"),
     CAR("CAR"),
-    CAR_TO("CAR TO %@"),
+    TO("TO %@"),
+    NOW("NOW"),
+    NEXT("NEXT"),
+    PLAN("PLAN"),
+    SUN("SUN"),
+    HOURS_ON("+%@ H"),
     NO_PRICE("NO PRICE YET"),
     PLANNED("PLANNED %@"),
     PLANNED_OLD("PLAN FROM %@ · OLD"),
@@ -604,10 +614,18 @@ internal enum class DialWord(val raw: String) {
             "CHARGES · %@" to "LADDAR · %@",
             "DISCHARGES · %@" to "LADDAR UR · %@",
             "DISCHARGES · SELLS %@" to "LADDAR UR · SÄLJER %@",
+            "CHARGES" to "LADDAR",
+            "DISCHARGES" to "LADDAR UR",
+            "DISCHARGES · SELLS" to "LADDAR UR · SÄLJER",
             "WAITS" to "VILAR",
             "NO PLAN" to "INGEN PLAN",
             "CAR" to "BILEN",
-            "CAR TO %@" to "BILEN TILL %@",
+            "TO %@" to "TILL %@",
+            "NOW" to "NU",
+            "NEXT" to "NÄSTA",
+            "PLAN" to "PLAN",
+            "SUN" to "SOL",
+            "+%@ H" to "+%@ H",
             "NO PRICE YET" to "INGET PRIS ÄN",
             "PLANNED %@" to "PLANERAD %@",
             "PLAN FROM %@ · OLD" to "PLAN FRÅN %@ · GAMMAL",
