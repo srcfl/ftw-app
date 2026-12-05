@@ -186,6 +186,56 @@ import FTWShared
         }
     }
 
+    /// A hole in one day leaves the same hours out of the other: the box
+    /// off for six hours yesterday is no "+33 %" today.
+    @Test func aDayCountsOnlyTheTimeRecordedInBoth() throws {
+        let midnight = Self.at(2026, 11, 25, 0)
+        let yesterday = Self.at(2026, 11, 24, 0)
+        let day = midnight + 24 * 3_600_000.0
+        let now = Self.steps(from: midnight, count: 288) { _ in 1_000 }
+        let before = Self.steps(from: yesterday, count: 288) { (72..<144).contains($0) ? nil : 1_000 }
+        try AppWords.$language.withValue(.en) {
+            let rings = try #require(CompareRings.day(.home, now: now, nowFromMs: midnight, nowUntilMs: day, before: before, beforeFromMs: yesterday))
+            #expect(rings.map(\.value) == ["18", "1.0", "1.0"])
+            #expect(rings.map(\.change) == ["±0\u{00A0}%", "±0\u{00A0}%", "±0\u{00A0}%"])
+            // The same hole today, on the other side.
+            let back = try #require(CompareRings.day(.home, now: before, nowFromMs: yesterday, nowUntilMs: yesterday + 24 * 3_600_000, before: now, beforeFromMs: midnight))
+            #expect(back[0].change == "±0\u{00A0}%")
+
+            // A day four weeks back holds hours: the five minutes are held
+            // by the hour, and an hour with a hole counts on neither side.
+            let hourly = (0..<24).map { HistorySample(startMs: yesterday + Double($0) * 3_600_000, stepMs: 3_600_000, watts: 1_000) }
+            let holed = Self.steps(from: midnight, count: 288) { $0 == 40 ? nil : 1_000 }
+            let mixed = try #require(CompareRings.day(.home, now: holed, nowFromMs: midnight, nowUntilMs: day, before: hourly, beforeFromMs: yesterday))
+            #expect(mixed[0].value == "23")
+            #expect(mixed[0].before == "was 23")
+        }
+    }
+
+    /// A day the box missed, or one with gaps, on one side leaves the same
+    /// day out of the other.
+    @Test func aPeriodCountsOnlyTheDaysRecordedInBoth() throws {
+        let week = Array(repeating: PeriodRow.Bar(inWh: 10_000, outWh: 0, kind: .measured), count: 7)
+        var before = week
+        before[2] = PeriodRow.Bar(inWh: 0, outWh: 0, kind: .unrecorded)
+        try AppWords.$language.withValue(.en) {
+            let rings = try #require(CompareRings.period(.solar, now: week, before: before, byMonth: false))
+            #expect(rings[0].value == "60")
+            #expect(rings[0].change == "±0\u{00A0}%")
+            #expect(rings[2].change == "±0\u{00A0}%")
+
+            // A day with gaps this week, against a whole one before.
+            var gaps = week
+            gaps[4] = PeriodRow.Bar(inWh: 2_000, outWh: 0, kind: .gaps)
+            let partial = try #require(CompareRings.period(.solar, now: gaps, before: before, byMonth: false))
+            #expect(partial[0].value == "50")
+            #expect(partial[0].before == "was 50")
+        }
+        // No day recorded whole on both sides: no ring.
+        let none = week.map { _ in PeriodRow.Bar(inWh: 3_000, outWh: 0, kind: .gaps) }
+        #expect(CompareRings.period(.solar, now: none, before: week, byMonth: false) == nil)
+    }
+
     /// A step on its way is no figure yet: no ring until it lands.
     @Test func aDayWaitsForItsStepsOnTheirWay() {
         let midnight = Self.at(2026, 11, 25, 0)

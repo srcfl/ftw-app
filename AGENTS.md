@@ -275,8 +275,11 @@ native, and smooth enough to impress.
   over a week, a month or a year, where the daily ledger holds no power
   and the top is the biggest day or month in kWh; the battery and the
   grid ring their two ways and their top; the car its total. A ring
-  stands only when the box recorded both periods, and none while either
-  is on its way. It asks for its own days and the ones before beside the
+  counts only the time the box recorded whole in both periods: an hour
+  or a day it missed on either side, or a day with gaps, counts on
+  neither, and a month that is over keeps its extra days against the
+  whole month before. A ring stands only when the box recorded both
+  periods, and none while either is on its way. It asks for its own days and the ones before beside the
   tab's, so the tab is as it was on the way back. Today draws the day
   midnight to midnight from the tiles; a day before today draws its own
   day from the box's tiles for it (`PastDayModel`: five minutes for four
@@ -393,8 +396,8 @@ native, and smooth enough to impress.
   then neither setting is marked; either one goes back. Under it, two
   lines: what the window shows ("Today", "Yesterday 18:00 – Today 06:00")
   and what its past adds up to, and then three rings: today so far
-  against yesterday at the same time, each summed only over the five
-  minutes that are over and recorded (the car's hours that are over),
+  against yesterday at the same time, each summed only over the steps
+  that are over and recorded in both days (the car's hours that are over),
   none while a step is on its way or when either day has no record. Both
   sides scroll; a swipe up or down that starts on a chart moves the page,
   and the page holds still while a finger reads. Compact and enlarged share the window, and the car view draws

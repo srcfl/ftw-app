@@ -5,7 +5,8 @@ import FTWShared
 /// before (HannesB's design, Fredrik 5 Dec 2026). Today so far against
 /// yesterday at the same time; a day, a week, a month or a year against the
 /// one before, as far in. Each figure is the box's record, summed only over
-/// time that is over and recorded in both; a ring shows only where the box
+/// time that is over and recorded in both: an hour or a day the box missed
+/// on either side counts on neither. A ring shows only where the box
 /// recorded the period before.
 public struct CompareRing: Equatable, Sendable, Identifiable {
     /// "TOTAL", "TOP", "MEAN", or the battery's and the grid's two ways.
@@ -53,7 +54,7 @@ public struct CompareRing: Equatable, Sendable, Identifiable {
 }
 
 public enum CompareRings {
-    /// What a stretch of the box's five-minute means adds up to.
+    /// What a stretch of the box's means adds up to.
     struct Steps: Equatable {
         var inWh = 0.0
         var outWh = 0.0
@@ -61,37 +62,55 @@ public enum CompareRings {
         var topW = 0.0
         /// Recorded time, in hours.
         var hours = 0.0
-        /// A step in the stretch is still on its way.
-        var fetching = false
         var any: Bool { hours > 0 }
+
+        mutating func add(inWh: Double, outWh: Double, hours h: Double) {
+            self.inWh += inWh
+            self.outWh += outWh
+            topW = max(topW, max(inWh, outWh) / h)
+            hours += h
+        }
     }
 
-    /// The steps from `fromMs` that end by `untilMs`, holes left out.
-    static func steps(_ samples: [HistorySample], fromMs: Double, untilMs: Double) -> Steps {
-        var s = Steps()
+    /// A day's record by its place after midnight, in slots of `slotMs`:
+    /// a slot counts only when the box recorded the whole of it. Also
+    /// whether a step of it is still on its way.
+    static func slots(_ samples: [HistorySample], fromMs: Double, untilMs: Double, slotMs: Double) -> (slots: [Int: Steps], fetching: Bool) {
+        var slots = [Int: Steps]()
+        var fetching = false
         for x in samples where x.startMs >= fromMs && x.startMs + x.stepMs <= untilMs {
-            if x.fetching { s.fetching = true }
+            if x.fetching { fetching = true }
             guard let w = x.watts else { continue }
             let h = x.stepMs / 3_600_000
-            if w >= 0 { s.inWh += w * h } else { s.outWh += -w * h }
-            s.topW = max(s.topW, abs(w))
-            s.hours += h
+            slots[Int(((x.startMs - fromMs) / slotMs).rounded(.down)), default: Steps()]
+                .add(inWh: max(0, w) * h, outWh: max(0, -w) * h, hours: h)
         }
-        return s
+        let whole = slotMs / 3_600_000 * 0.999
+        return (slots.filter { $0.value.hours >= whole }, fetching)
     }
 
     /// A day from its tiles against the day before, both cut at the same
     /// time after midnight: today at its last step that is over, a day
-    /// that is over whole. Nil when the box recorded either day nothing,
-    /// and while a step of either is on its way.
+    /// that is over whole. Only the time the box recorded in both days
+    /// counts, in the coarser of their two steps, so a hole in one day
+    /// leaves the same hours out of the other. Nil when no such time is
+    /// over yet, and while a step of either is on its way.
     public static func day(_ node: EnergyNode, now: [HistorySample], nowFromMs: Double, nowUntilMs: Double,
                            before: [HistorySample], beforeFromMs: Double) -> [CompareRing]? {
-        // The last step of the day shown that is over.
-        let end = now.filter { $0.startMs >= nowFromMs && $0.startMs + $0.stepMs <= nowUntilMs }.map { $0.startMs + $0.stepMs }.max() ?? nowFromMs
-        let elapsed = end - nowFromMs
-        let a = steps(now, fromMs: nowFromMs, untilMs: end)
-        let b = steps(before, fromMs: beforeFromMs, untilMs: beforeFromMs + elapsed)
-        guard a.any, b.any, !a.fetching, !b.fetching else { return nil }
+        let beforeUntilMs = beforeFromMs + (nowUntilMs - nowFromMs)
+        let steps = now.filter { $0.startMs >= nowFromMs && $0.startMs < nowUntilMs }.map(\.stepMs)
+            + before.filter { $0.startMs >= beforeFromMs && $0.startMs < beforeUntilMs }.map(\.stepMs)
+        guard let slotMs = steps.max(), slotMs > 0 else { return nil }
+        let x = slots(now, fromMs: nowFromMs, untilMs: nowUntilMs, slotMs: slotMs)
+        let y = slots(before, fromMs: beforeFromMs, untilMs: beforeUntilMs, slotMs: slotMs)
+        guard !x.fetching, !y.fetching else { return nil }
+        var a = Steps(), b = Steps()
+        for key in x.slots.keys where y.slots[key] != nil {
+            let n = x.slots[key]!, p = y.slots[key]!
+            a.add(inWh: n.inWh, outWh: n.outWh, hours: n.hours)
+            b.add(inWh: p.inWh, outWh: p.outWh, hours: p.hours)
+        }
+        guard a.any, b.any else { return nil }
         if let ways = ways(node) {
             return [CompareRing.make(ways.in, a.inWh / 1000, b.inWh / 1000, unit: "kWh"),
                     CompareRing.make(ways.out, a.outWh / 1000, b.outWh / 1000, unit: "kWh", out: true),
@@ -124,10 +143,12 @@ public enum CompareRings {
 
     /// A week, a month or a year from the daily ledger against the one
     /// before, as far in: only slots that are over count, the same number
-    /// of them in both. The ledger holds no power, so the third ring is the
-    /// biggest day or month, in kWh. Nil when the box recorded neither.
+    /// of them in both. A day or a month counts only when the box recorded
+    /// it whole on both sides, so a day it missed, or one with gaps, leaves
+    /// the same day out of the other. The ledger holds no power, so the
+    /// third ring is the biggest day or month, in kWh. Nil when no such
+    /// slot is over.
     public static func period(_ node: EnergyNode, now: [PeriodRow.Bar], before: [PeriodRow.Bar], byMonth: Bool) -> [CompareRing]? {
-        let over: Set<PeriodRow.Bar.Kind> = [.measured, .gaps]
         // Slots that are over: up to today's, and as many of the period
         // before; a period that is over against the whole one before, as a
         // month of 31 days against one of 30.
@@ -135,10 +156,16 @@ public enum CompareRings {
         let count = open ?? now.count
         let beforeCount = open.map { min($0, before.count) } ?? before.count
         guard count > 0, beforeCount > 0 else { return nil }
-        let a = now.prefix(count).filter { over.contains($0.kind) }
-        let b = before.prefix(beforeCount).filter { over.contains($0.kind) }
         let waiting = (now.prefix(count) + before.prefix(beforeCount)).contains { $0.kind == .waiting }
-        guard !a.isEmpty, !b.isEmpty, !waiting else { return nil }
+        guard !waiting else { return nil }
+        // The same slot on both sides, each recorded whole; the days one
+        // side has past the other's end, as a month's 31st, on their own.
+        let paired = min(count, beforeCount)
+        func whole(_ bars: [PeriodRow.Bar], _ i: Int) -> Bool { bars[i].kind == .measured }
+        let both = (0..<paired).filter { whole(now, $0) && whole(before, $0) }
+        let a = (both + (paired..<count).filter { whole(now, $0) }).map { now[$0] }
+        let b = (both + (paired..<beforeCount).filter { whole(before, $0) }).map { before[$0] }
+        guard !both.isEmpty, !a.isEmpty, !b.isEmpty else { return nil }
         func sum(_ x: [PeriodRow.Bar], _ key: KeyPath<PeriodRow.Bar, Double>) -> Double { x.reduce(0) { $0 + $1[keyPath: key] } / 1000 }
         func top(_ x: [PeriodRow.Bar]) -> Double { (x.map(\.inWh).max() ?? 0) / 1000 }
         let biggest = NodeWords.text(byMonth ? "Top month" : "Top day")

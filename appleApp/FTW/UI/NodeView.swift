@@ -96,8 +96,7 @@ struct NodeView: View {
     /// The window's two settings, the figure, the chart at the design's
     /// height, what the window adds up to, and the rings.
     private func page() -> some View {
-        let rings = NodeRings.today(node, home: home)
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             UnderlineTabs(tabs: [.init(value: false, label: L("Whole day"), id: "node.wholeday"),
                                  .init(value: true, label: L("Live 2 min"), id: "node.live")],
                           selected: window.isLive ? true : window.isToday ? false : nil) { live in
@@ -144,10 +143,9 @@ struct NodeView: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 8)
                 }
-                CompareRingsView(node: node, rings: rings, note: CompareRings.note(nil, open: true))
+                TodayRings(home: home, node: node)
                     .padding(.horizontal, 20)
                     .padding(.top, 20)
-                    .animation(Theme.spring, value: rings == nil)
                 NodeFooter(site: site, node: node, live: models.live, titleSaysAge: !site.isLive)
                     .padding(.horizontal, 20)
                     .padding(.top, 16)
@@ -544,5 +542,19 @@ private struct SavingsRow: View {
         .matchedTransitionSource(id: HomeRoute.savings, in: zoom)
         .animation(Theme.spring, value: home.savings.week?.value)
         .accessibilityIdentifier("node.savings.open")
+    }
+}
+
+/// Today's rings in a view of their own: they read only the tiles, the
+/// car's hours and the minute, so a pan, a pinch or a scrub on the chart
+/// above never works out 48 hours of tiles again.
+private struct TodayRings: View {
+    let home: HomeModels
+    let node: EnergyNode
+
+    var body: some View {
+        let rings = NodeRings.today(node, home: home)
+        CompareRingsView(node: node, rings: rings, note: CompareRings.note(nil, open: true))
+            .animation(Theme.spring, value: rings == nil)
     }
 }
