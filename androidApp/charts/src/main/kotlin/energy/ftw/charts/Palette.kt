@@ -53,7 +53,7 @@ public data class Palette(
     val priceDear: Color,
     /** A warning: a goal the car will not reach, a car not plugged in. */
     val warn: Color,
-    /** The drawing's amber on Now: the pass card's kicker, a grid near its fuse, a meter that empties, a card's warning. */
+    /** The drawing's amber on Now: the pass card's kicker, a grid near its fuse, a meter that empties. */
     val amber: Color,
     /** A button's fill and edge on the ground. */
     val control: Color,

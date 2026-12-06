@@ -42,10 +42,10 @@ enum Theme {
     static let control = Color("ftw.control")
     static let controlEdge = Color("ftw.controlEdge")
     /// A warning in the drawing's orange: a goal the car will not reach, a car
-    /// not plugged in, a paused charge.
+    /// not plugged in, a paused charge (Now's car card and Charging).
     static let warn = Color("ftw.warn")
     /// The drawing's amber on Now: the pass card's kicker, a grid near its
-    /// fuse, the last cell of a meter that empties, a card's warning.
+    /// fuse, the last cell of a meter that empties.
     static let amber = Color("ftw.amber")
     /// The price ring on the plan's and the car's clock, in the drawing's
     /// three colours: the cheaper third, the middle and the dearer.
