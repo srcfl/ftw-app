@@ -563,8 +563,12 @@ The rules below put these into practice.
   average as a dotted rule with its word and figure there, a thin rule
   and a dot at now, both midnights and an hour every three on the axis,
   and the cheapest two hours bracketed and named under it. HannesB's
-  drawing put the scale's foot at the lowest price less 50 öre; the
-  chart stands on zero all the same. Its steps take the colour of what
+  drawing puts the scale's foot at the lowest price less 50 öre, never
+  under zero while no price is, with the top over the dearest by 25 öre or
+  14 % of the spread and grid lines at 10, 25, 50, 100 … 2 000 (at most
+  four and a half); the price view's charts follow it
+  (`PriceScale.drawn`, 6 Dec 2026), where Now's strip, the lanes, the dial,
+  the widgets and the watch still stand on zero. Its steps take the colour of what
   the plan does then, as Now's price card, stronger the dearer
   (`PriceChart.planned`), and ink by thirds where the plan does nothing;
   what has gone by is fainter, and a line per run under the chart names
@@ -741,9 +745,9 @@ the disc, the two lines in the middle and the figures outside the rim):
    band and the sun marks when the car charges, with its goal just past
    its end. On the phone a filter at the dial's foot switches on rings
    outside the hours instead (HannesB's design, Fredrik 5 Dec 2026): the
-   car's charging in `Theme.car` and the heat the box writes in `ink2`, a
-   light ghost in both looks (no palette role holds the drawing's hue,
-   and the home is ink), both off at first and kept on this phone. Each
+   car's charging in `Theme.car` and the heat the box writes in `Theme.grid`
+   (`#A7A285`, the drawing's hue), a light ghost in both looks, both on at
+   first as the drawing has them and kept on this phone. Each
    ring is arcs only where the plan runs it, over a faint track, and
    grows stronger with its power, as the band's: the car's from its
    windows' energy over their length, the heat's from the energy the box

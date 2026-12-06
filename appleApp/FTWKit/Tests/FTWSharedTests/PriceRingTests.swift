@@ -112,7 +112,8 @@ import Testing
         let chart = PriceChart.series(points, meanMinor: 170, ticks: [(0.5, "M"), (1.5, "T")], caption: "CURVE", currency: "SEK")
         #expect(chart.minor == [120, 90, nil, 300])
         #expect(chart.partial == [false, true, false, false])
-        #expect(chart.domain.lower == 0)
+        // The foot stands 50 under the cheapest price (90), as drawn.
+        #expect(chart.domain.lower == 40)
         #expect(chart.domain.upper >= 300)
         #expect(chart.figure[2] == "—")
         #expect(chart.doing[1] == PriceWord.partly.text)

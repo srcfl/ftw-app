@@ -63,8 +63,8 @@ public struct PriceChart: Equatable, Sendable {
     /// prices are all one.
     public var high: Int?
     public var low: Int?
-    /// Zero at the foot and the round top of `PriceScale` over the dearest,
-    /// as every price in the app stands (Erik, 1 Nov 2026).
+    /// The foot 50 below the cheapest price and a top over the dearest, as
+    /// HannesB's drawing has the price view (`PriceScale.drawn`).
     public var domain: YDomain
     /// The y axis: three to five round prices with their figures.
     public var lines: [Line]
@@ -208,8 +208,10 @@ public struct PriceChart: Equatable, Sendable {
         }
 
         let scale = PriceScale(known, currency: currency)
-        let domain = YDomain(lower: PriceUnits.display(scale.bottom, currency), upper: PriceUnits.display(scale.top, currency))
-        let lines = scale.ticks.map { Line(value: PriceUnits.display($0, currency), label: scale.label($0)) }
+        let drawn = PriceScale.drawn(known, currency: currency)
+        let domain = YDomain(lower: drawn.lower, upper: drawn.upper)
+        let perMinor = PriceUnits.unit(currency).scale
+        let lines = drawn.ticks.map { Line(value: $0, label: scale.label($0 / perMinor)) }
         let meanMinor = known.isEmpty ? nil : known.reduce(0, +) / Double(known.count)
 
         let unit = PriceUnits.unit(currency)

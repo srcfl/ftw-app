@@ -39,8 +39,10 @@ extension PriceChart {
             return v < lo + third ? .cheap : v >= lo + 2 * third ? .dear : .middle
         }
         let scale = PriceScale(known, currency: currency)
-        let domain = YDomain(lower: PriceUnits.display(scale.bottom, currency), upper: PriceUnits.display(scale.top, currency))
-        let lines = scale.ticks.map { Line(value: PriceUnits.display($0, currency), label: scale.label($0)) }
+        let drawn = PriceScale.drawn(known, currency: currency)
+        let domain = YDomain(lower: drawn.lower, upper: drawn.upper)
+        let perMinor = PriceUnits.unit(currency).scale
+        let lines = drawn.ticks.map { Line(value: $0, label: scale.label($0 / perMinor)) }
         let unit = PriceUnits.unit(currency)
         func figure(_ m: Double) -> String { Words.decimal(PriceStrip.text(abs(m), currency)) }
 

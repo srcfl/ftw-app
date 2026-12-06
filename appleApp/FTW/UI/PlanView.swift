@@ -146,11 +146,12 @@ private struct PlanBody: View {
     @State private var chosenID: String?
     @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
     @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
-    /// The rings outside the clock, kept on this phone. `-FTWPlanRingCar
-    /// YES` and `-FTWPlanRingHeat YES` at launch switch them on, for
-    /// screenshots.
-    @AppStorage("FTWPlanRingCar") private var ringCar = false
-    @AppStorage("FTWPlanRingHeat") private var ringHeat = false
+    /// The rings outside the clock, kept on this phone and on from the
+    /// start, as the drawing has them (HannesB's design); the filter at the
+    /// dial's foot switches either off. `-FTWPlanRingCar NO` and
+    /// `-FTWPlanRingHeat NO` at launch switch them off, for screenshots.
+    @AppStorage("FTWPlanRingCar") private var ringCar = true
+    @AppStorage("FTWPlanRingHeat") private var ringHeat = true
     @Namespace private var zoom
 
     static let topID = "plan.top"
