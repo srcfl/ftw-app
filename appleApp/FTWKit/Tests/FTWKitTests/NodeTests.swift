@@ -918,6 +918,31 @@ import FTWShared
     }
 }
 
+// MARK: Meters
+
+@Suite struct NodeMeterTests {
+    private let live = { (_: Int) in NodeFreshness(carrier: .relay, srcState: .live, ageMs: 0, sourceName: nil) }
+
+    /// The battery's meter is its charge; the grid's is the busiest phase's
+    /// share of the main fuse (HannesB's design, 6 Dec 2026).
+    @Test func theBatteryAndTheGridCarryAMeter() {
+        let F = Contract.FID.self
+        let fields: [Int: Double] = [F.gridW: 2_000, F.batteryW: -500, F.batterySoc: 612, F.loadW: 2_500,
+                                     F.gridL1DA: 100, F.gridL2DA: 160, F.gridL3DA: -40, F.gridFuseDA: 200]
+        let readings = NowFlow.readings(fields: fields, freshness: live)
+        #expect(readings.first { $0.node == .battery }?.meterPct == 61)
+        #expect(readings.first { $0.node == .grid }?.meterPct == 80)
+        #expect(readings.first { $0.node == .home }?.meterPct == nil)
+    }
+
+    /// With no phases or no fuse the grid shows no meter, never an empty one.
+    @Test func aGridWithNoFuseShowsNoMeter() {
+        let F = Contract.FID.self
+        let readings = NowFlow.readings(fields: [F.gridW: 1_000, F.gridL1DA: 100], freshness: live)
+        #expect(readings.first { $0.node == .grid }?.meterPct == nil)
+    }
+}
+
 // MARK: Words
 
 @Suite struct NodeWordsTests {

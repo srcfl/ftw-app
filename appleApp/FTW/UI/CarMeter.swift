@@ -1,7 +1,9 @@
 import FTWKit
 import SwiftUI
 
-/// The car's level in tenths in its corner of Now, the 10-cell meter
+/// The car's level in tenths in its corner of Now, the 10-cell meter (the
+/// battery's charge and the grid's share of the fuse draw with it too, in
+/// their own colours)
 /// (HannesB's design, Fredrik 5 Dec 2026). The level is a fact, not a live
 /// reading: its cells take the car's colour without glow while the car's
 /// node is live, and ink when FTW assumes the level or the node is not
@@ -26,6 +28,8 @@ struct CarMeter: View {
     let charging: Bool
     /// Of its size, where the corner's label shrinks.
     var scale: CGFloat = 1
+    /// The cells' colour while live: the car's, or another node's meter's.
+    var tint: Color = Theme.car
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var scheme
@@ -59,7 +63,7 @@ struct CarMeter: View {
         let gap: CGFloat = 2
         let w = (size.width - 9 * gap) / 10
         let lit = pct.map { Int((min(max($0, 0), 100) / 10).rounded()) } ?? 0
-        let color: Color = live && !assumed && pct != nil ? Theme.car : Theme.ink3
+        let color: Color = live && !assumed && pct != nil ? tint : Theme.ink3
         func cell(_ i: Int) -> CGRect { CGRect(x: CGFloat(i) * (w + gap), y: 0, width: w, height: size.height) }
         // The cell that fills next, while the car charges.
         let filling = charging && pct != nil && lit < 10 ? lit : nil

@@ -44,7 +44,7 @@ struct FlowDiagram: View {
             let width = Self.nodeWidth(geo.size.width)
             // A car's corner carries its meter under the word: every label
             // keeps that room, so the rows line up.
-            let label = RingGeometry.labelHeight(name: nameSize, figure: figureSize, word: wordSize) + (nodes.contains(.car) ? NodeLabel.meterRow : 0)
+            let label = RingGeometry.labelHeight(name: nameSize, figure: figureSize, word: wordSize) + (readings.contains { $0.node == .car || $0.meterPct != nil } ? NodeLabel.meterRow : 0)
             let axis = nodes.contains { [.top, .bottom].contains(FlowPlan.spot($0, among: nodes)) }
             let ring = RingGeometry(size: geo.size, label: label, labelWidth: width, axis: axis)
             ZStack {
@@ -477,6 +477,12 @@ struct NodeLabel: View, Equatable {
                         .foregroundStyle(Theme.ink3)
                 }
                 .padding(.top, 5 * scale - 2 * scale)
+            } else if let pct = reading.meterPct {
+                // The battery's charge fills while it charges; the grid's
+                // share of the fuse only stands.
+                CarMeter(pct: pct, live: live, charging: reading.node == .battery && live && reading.flowing && !reading.towardHome,
+                         scale: scale, tint: reading.node == .grid ? Theme.grid : Theme.stores)
+                    .padding(.top, 5 * scale - 2 * scale)
             }
         }
         .overlay { LockOnBrackets(on: lockedOn) }

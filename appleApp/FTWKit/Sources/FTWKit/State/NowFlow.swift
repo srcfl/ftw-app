@@ -18,6 +18,11 @@ public struct NodeReading: Equatable, Sendable, Identifiable {
     /// The car's level is FTW's assumption, not a reading.
     public let levelAssumed: Bool
     public let freshness: NodeFreshness
+    /// What the node's ten-cell meter shows, in percent (HannesB's design,
+    /// 6 Dec 2026): the battery's charge, and the grid's share of the main
+    /// fuse on its busiest phase. Nil where the box gives nothing to show.
+    /// The car's meter is its `levelPct`.
+    public var meterPct: Double? = nil
 
     public var id: EnergyNode { node }
 
@@ -79,6 +84,11 @@ public enum NowFlow {
                 toward = false
                 level = carLevel?.pct
             }
+            var meter: Double?
+            if node == .battery { meter = level }
+            if node == .grid, let phases = GridPhases.read(fields: fields, live: freshness(node.fid).live) {
+                meter = phases.phases.compactMap(\.ofFuse).max().map { min(1, $0) * 100 }
+            }
             out.append(NodeReading(
                 node: node,
                 watts: raw == nil ? nil : shown,
@@ -87,7 +97,8 @@ public enum NowFlow {
                 towardHome: toward,
                 levelPct: level,
                 levelAssumed: node == .car && (carLevel?.assumed ?? false),
-                freshness: freshness(node.fid)
+                freshness: freshness(node.fid),
+                meterPct: meter
             ))
         }
         return out
