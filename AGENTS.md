@@ -510,10 +510,11 @@ The rules below put these into practice.
   (5 Dec 2026): `solar` `#F0C43A`, `gives` `#C0852D`, `stores` `#4AA5C2`, `grid`
   `#A7A285`, `car` `#68899A`; the code follows the drawing where a rule said
   otherwise. `live` and `alarm` are states, never levels.
-  A price is coloured by its level as HannesB's drawing has it (6 Dec 2026):
-  `priceCheap`, `priceNormal` and `priceDear` (green, grey, a warm red) in
-  the strength of the third; a grey or monochrome widget keeps ink by level.
-  One exception: a
+  A price is ink by its level in bars, and coloured as HannesB's drawing has
+  it where it draws a colour (6 Dec 2026): the thin price ring on the plan's
+  and the car's clock in `priceCheap`, `priceNormal` and `priceDear` (a teal,
+  a slate, a dark gold), and Now's staircase from the sun's gold (dearest) to
+  the battery's blue (cheapest). Never red and green. One exception: a
   price ring that runs past the stretch before lays its excess in the
   sun's warm `solar` (HannesB's design, Fredrik 5 Dec 2026). The one orange is `warn`
   (the drawing's), for a goal the car will not reach, a car not plugged in

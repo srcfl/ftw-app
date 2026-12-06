@@ -272,7 +272,7 @@ private struct PriceRing: View {
                 let trim = 1.2 * .pi / 180
                 let a = max(span.lowerBound, PlanDial.rimGap) + trim, b = min(span.upperBound, 2 * .pi - PlanDial.rimGap) - trim
                 g.arc(from: dial.seam + a, to: dial.seam + max(a + 0.0001, b), radius: g.price)
-                    .stroke(Theme.ink.opacity(PlanDialFace.priceInk(run.value)), style: StrokeStyle(lineWidth: g.priceWidth, lineCap: .round, lineJoin: .round))
+                    .stroke(Theme.level(run.value), style: StrokeStyle(lineWidth: g.priceWidth, lineCap: .round, lineJoin: .round))
             }
         }
     }

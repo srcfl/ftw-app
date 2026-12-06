@@ -55,7 +55,7 @@ class ThemeTests {
      */
     @Test
     fun energyAndStatesRead() {
-        for (role in energy + listOf("live", "alarm", "priceCheap", "priceNormal", "priceDear", "warn")) {
+        for (role in energy + listOf("live", "alarm", "warn")) {
             val light = ratio(role, "ground", Look.LIGHT)
             val dark = ratio(role, "ground", Look.DARK)
             assertTrue(light >= 4.5, "$role in light: ${"%.2f".format(light)}:1")

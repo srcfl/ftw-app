@@ -5,9 +5,9 @@
         "color-space": "display-p3",
         "components": {
           "alpha": "1.000",
-          "red": "0xB5",
-          "green": "0x50",
-          "blue": "0x3A"
+          "red": "0xA8",
+          "green": "0x8A",
+          "blue": "0x2E"
         }
       },
       "idiom": "universal"
@@ -23,9 +23,9 @@
         "color-space": "display-p3",
         "components": {
           "alpha": "1.000",
-          "red": "0xE8",
-          "green": "0x84",
-          "blue": "0x6E"
+          "red": "0xA8",
+          "green": "0x8A",
+          "blue": "0x2E"
         }
       },
       "idiom": "universal"
@@ -35,9 +35,9 @@
         "color-space": "display-p3",
         "components": {
           "alpha": "1.000",
-          "red": "0xE8",
-          "green": "0x84",
-          "blue": "0x6E"
+          "red": "0xA8",
+          "green": "0x8A",
+          "blue": "0x2E"
         }
       },
       "idiom": "watch"

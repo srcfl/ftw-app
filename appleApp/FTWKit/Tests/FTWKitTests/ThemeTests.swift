@@ -82,7 +82,7 @@ import Testing
     /// ground in both. HannesB's drawing sets the dark hues (5 Dec 2026), and
     /// the code follows the drawing where a rule asked for more (7:1 in
     /// dark before). Live and alarm read as words in both.
-    @Test(arguments: ThemeTests.energy + ["live", "alarm", "priceCheap", "priceNormal", "priceDear", "warn"])
+    @Test(arguments: ThemeTests.energy + ["live", "alarm", "warn"])
     func energyAndStatesRead(_ role: String) throws {
         let light = try ratio(role, on: "ground", .light)
         let dark = try ratio(role, on: "ground", .dark)

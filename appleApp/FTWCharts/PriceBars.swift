@@ -216,9 +216,9 @@ struct PriceBarsStill: View {
                         .position(x: plot.maxX + 3 + gutter / 2, y: y)
                     }
                 }
-                p.cheap.fill(monochrome ? ink.opacity(0.32) : Theme.level(.cheap).opacity(PriceBarsDrawing.strength(.cheap)))
-                p.middle.fill(monochrome ? ink.opacity(0.5) : Theme.level(.middle).opacity(PriceBarsDrawing.strength(.middle)))
-                p.dear.fill(monochrome ? ink.opacity(0.8) : Theme.level(.dear).opacity(PriceBarsDrawing.strength(.dear)))
+                p.cheap.fill(ink.opacity(0.32))
+                p.middle.fill(ink.opacity(0.5))
+                p.dear.fill(ink.opacity(0.8))
                 ForEach(p.planned.keys.sorted(by: Self.order), id: \.self) { key in
                     p.planned[key]?.fill(monochrome ? ink.opacity(PlanStripDrawing.ink(key.third)) : PriceBarsDrawing.hue(key.kind).opacity(PriceBarsDrawing.strength(key.third)))
                 }

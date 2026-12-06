@@ -44,8 +44,8 @@ enum Theme {
     /// A warning in the drawing's orange: a goal the car will not reach, a car
     /// not plugged in, a paused charge.
     static let warn = Color("ftw.warn")
-    /// A price by its level, as HannesB's drawing colours the bars: the
-    /// cheaper third, the middle and the dearer.
+    /// The price ring on the plan's and the car's clock, in the drawing's
+    /// three colours: the cheaper third, the middle and the dearer.
     static let priceCheap = Color("ftw.priceCheap")
     static let priceNormal = Color("ftw.priceNormal")
     static let priceDear = Color("ftw.priceDear")

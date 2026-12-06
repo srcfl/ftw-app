@@ -321,7 +321,7 @@ struct PlanStripDrawing: ChartDrawing {
 
         func color(chosen: PlanPass?) -> Color {
             switch self {
-            case let .third(t): return Theme.level(t).opacity(PriceBarsDrawing.strength(t))
+            case let .third(t): return Theme.ink.opacity(PlanStripDrawing.ink(t))
             case let .past(t): return Theme.ink.opacity(PlanStripDrawing.ink(t) * 0.4)
             case let .chosen(sells, dear): return (sells ? Theme.grid : PlanStripDrawing.hue(chosen?.kind ?? .gives)).opacity(dear ? 0.9 : 0.7)
             case let .battery(b, dear): return PlanStripDrawing.hue(b).opacity(dear ? 0.5 : 0.36)
