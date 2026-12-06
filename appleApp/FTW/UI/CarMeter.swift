@@ -28,6 +28,11 @@ struct CarMeter: View {
     let live: Bool
     /// +1 while the meter fills live, -1 while it empties live, else 0.
     var flow: Int = 0
+    /// The car charging live: while the car charges Hem takes the drawing's
+    /// chosen charging variant ("Ljus strömmar in", `nu-laddar1`), so the
+    /// car's meter keeps its band of light running over the lit cells and
+    /// the filling cell brightening as it arrives, every 1.8 s.
+    var sweep = false
     /// Of its size, where the corner's label shrinks.
     var scale: CGFloat = 1
     /// The cells' colour while live: the car's, or another node's meter's.
@@ -43,10 +48,10 @@ struct CarMeter: View {
     static let period: Double = 2.4
 
     var body: some View {
-        let running = flow != 0 && onScreen && scenePhase == .active && !reduceMotion
+        let running = (flow != 0 || sweep) && onScreen && scenePhase == .active && !reduceMotion
         TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: !running)) { tick in
             Canvas(rendersAsynchronously: false) { g, size in
-                draw(&g, size: size, time: running ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period) : nil)
+                draw(&g, size: size, time: running ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 7.2) : nil)
             }
         }
         .frame(width: Self.width * scale, height: Self.height * scale)
@@ -65,7 +70,52 @@ struct CarMeter: View {
         return stops.last?.1 ?? 0
     }
 
+    /// Where a sweep of the car's light is, 0 to 1, eased in and out.
+    static func sweepPhase(_ t: Double) -> Double {
+        let x = t.truncatingRemainder(dividingBy: 1.8) / 1.8
+        return x < 0.5 ? 4 * x * x * x : 1 - pow(-2 * x + 2, 3) / 2
+    }
+
+    /// The car's cells while it charges: lit cells, the one that fills next
+    /// brightening as the light reaches it, the light itself inside them.
+    private func drawSweep(_ g: inout GraphicsContext, size: CGSize, time: Double?) {
+        let phase = time.map { Self.sweepPhase($0) }
+        let gap: CGFloat = 2
+        let w = (size.width - 9 * gap) / 10
+        let lit = pct.map { Int((min(max($0, 0), 100) / 10).rounded()) } ?? 0
+        let color: Color = live && !assumed && pct != nil ? tint : Theme.ink3
+        func cell(_ i: Int) -> CGRect { CGRect(x: CGFloat(i) * (w + gap), y: 0, width: w, height: size.height) }
+        let filling = pct != nil && lit < 10 ? lit : nil
+        let reach = pct == nil ? 10 : lit + (filling == nil ? 0 : 1)
+        let span = reach > 0 ? cell(reach - 1).maxX : 0
+        let center = phase.map { CGFloat(-0.3 + 1.6 * $0) * span }
+        let half = max(10, span * 0.22)
+        for i in 0..<10 {
+            let r = Path(roundedRect: cell(i), cornerRadius: 1.5)
+            if i < lit {
+                g.fill(r, with: .color(color))
+            } else if i == filling {
+                let k = center.map { max(0, 1 - abs($0 - cell(i).midX) / max(1, span * 0.5)) } ?? 0.5
+                g.fill(r, with: .color(Theme.ink.opacity(0.12)))
+                g.fill(r, with: .color(color.opacity(0.3 + 0.7 * k)))
+            } else {
+                g.fill(r, with: .color(Theme.ink.opacity(0.12)))
+            }
+        }
+        guard let center, span > 0 else { return }
+        var cells = Path()
+        for i in 0..<reach { cells.addRoundedRect(in: cell(i), cornerSize: CGSize(width: 1.5, height: 1.5)) }
+        var light = g
+        light.clip(to: cells)
+        let wash = scheme == .dark ? Theme.ink : Theme.ground
+        light.blendMode = scheme == .dark ? .plusLighter : .normal
+        light.fill(Path(CGRect(x: center - half, y: 0, width: 2 * half, height: size.height)),
+                   with: .linearGradient(Gradient(colors: [wash.opacity(0), wash.opacity(0.6), wash.opacity(0)]),
+                                         startPoint: CGPoint(x: center - half, y: 0), endPoint: CGPoint(x: center + half, y: 0)))
+    }
+
     private func draw(_ g: inout GraphicsContext, size: CGSize, time: Double?) {
+        if sweep { return drawSweep(&g, size: size, time: time) }
         let gap: CGFloat = 2
         let w = (size.width - 9 * gap) / 10
         let x = pct.map { min(max($0, 0), 100) / 10 } ?? 0
@@ -96,7 +146,7 @@ struct CarMeter: View {
             let tip = flow < 0 && pct != nil && i == last
             var cellColor = tip ? Theme.warn : color
             if tip, let time {
-                cellColor = cellColor.opacity(Self.keyed([(0, 1), (0.2, 1), (0.24, 0), (0.34, 0), (0.44, 1), (1, 1)], at: time / period))
+                cellColor = cellColor.opacity(Self.keyed([(0, 1), (0.2, 1), (0.24, 0), (0.34, 0), (0.44, 1), (1, 1)], at: time.truncatingRemainder(dividingBy: period) / period))
             }
             clip.fill(Path(CGRect(x: box.minX, y: 0, width: box.width * f, height: size.height)), with: .color(cellColor))
             // The orange light running back over the last three lit cells.

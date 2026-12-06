@@ -471,7 +471,7 @@ struct NodeLabel: View, Equatable {
             if car {
                 HStack(spacing: 6) {
                     CarMeter(pct: reading.levelPct, assumed: reading.levelAssumed, live: live,
-                             flow: live && reading.flowing && !reading.towardHome ? 1 : 0, scale: scale)
+                             sweep: live && reading.flowing && !reading.towardHome, scale: scale)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9 * scale, weight: .bold))
                         .foregroundStyle(Theme.ink3)
