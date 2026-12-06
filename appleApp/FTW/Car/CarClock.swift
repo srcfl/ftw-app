@@ -33,6 +33,12 @@ struct CarDialCard: View {
     let now: CarDial.Now
     /// When the goal is due, "07:00".
     let goalAt: String?
+    /// Where the plan takes the level by then, for "20 → 80 %" over the
+    /// figure; nil without a goal the plan works to.
+    var endPct: Double? = nil
+    /// The most the plan reaches by the goal's time, when that falls short
+    /// of the goal (the box's shortfall).
+    var short: (reachPct: Double, at: String)? = nil
     /// The car's power now, and whether the box confirms it live.
     let watts: Double?
     let live: Bool
@@ -62,7 +68,7 @@ struct CarDialCard: View {
             if live, now == .charging, let levelPct { LevelGlow(pct: levelPct) }
             if live, now == .charging { CentrePulse() }
             CarHand(dial: dial, model: scrub)
-            CarCentre(dial: dial, model: scrub, spoken: spoken, levelPct: levelPct, guessed: guessed, now: now, goalAt: goalAt, watts: watts, live: live)
+            CarCentre(dial: dial, model: scrub, spoken: spoken, levelPct: levelPct, guessed: guessed, endPct: endPct, now: now, goalAt: goalAt, short: short, watts: watts, live: live)
             if let goal { GoalBadge(pct: goal, dragging: dragged != nil) }
         }
         .aspectRatio(1, contentMode: .fit)
@@ -223,8 +229,8 @@ struct CarDialCard: View {
 
     private var spokenValue: String {
         if let spoken { return dial.spoken(spoken) }
-        let rows = dial.rest(now, goalAt: goalAt).map { "\($0.label) \($0.text)".lowercased() }
-        return ([CarDial.level(levelPct, guessed: guessed).lowercased()] + rows).joined(separator: ", ")
+        let rows = dial.rest(now, goalAt: goalAt, short: short).map { "\($0.label) \($0.text)".lowercased() }
+        return ([CarDial.level(levelPct, guessed: guessed, endPct: endPct).lowercased()] + rows).joined(separator: ", ")
     }
 
     #if DEBUG
@@ -534,14 +540,16 @@ private struct CarCentre: View {
     let spoken: Int?
     let levelPct: Double?
     let guessed: Bool
+    let endPct: Double?
     let now: CarDial.Now
     let goalAt: String?
+    let short: (reachPct: Double, at: String)?
     let watts: Double?
     let live: Bool
 
     var body: some View {
         let i = model.index ?? spoken
-        let rows = i.map { dial.under($0) } ?? dial.rest(now, goalAt: goalAt)
+        let rows = i.map { dial.under($0) } ?? dial.rest(now, goalAt: goalAt, short: short)
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
             let small = max(9, side * 0.028)
@@ -550,7 +558,7 @@ private struct CarCentre: View {
                     .font(.system(size: small, weight: .medium, design: .monospaced))
                     .tracking(1.2)
                     .foregroundStyle(Theme.ink2)
-                Text(i.map { dial.time.prices[$0] } ?? CarDial.level(levelPct, guessed: guessed))
+                Text(i.map { dial.time.prices[$0] } ?? CarDial.level(levelPct, guessed: guessed, endPct: endPct))
                     .font(.system(size: small, weight: .medium, design: .monospaced))
                     .tracking(1.2)
                     .foregroundStyle(Theme.ink2)
@@ -593,6 +601,7 @@ private struct CarCentre: View {
         case .gives: return Theme.gives
         case .sells: return Theme.grid
         case .faint: return Theme.ink2
+        case .warn: return Theme.amber
         }
     }
 }
@@ -600,7 +609,7 @@ private struct CarCentre: View {
 /// What the clock's colours mean, under it in one centred row or two.
 struct CarDialLegend: View {
     var body: some View {
-        FlowRow(spacing: 16) {
+        FlowRow(spacing: 16, rowSpacing: 8, centred: true) {
             item(C("Departure")) { Capsule().fill(Theme.solar).frame(width: 3, height: 12) }
             item(C("Charge plan · level")) {
                 // The plan from the level now to the level at its end, with

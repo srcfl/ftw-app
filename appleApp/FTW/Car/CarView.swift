@@ -81,22 +81,21 @@ struct CarView: View {
                             .padding(.bottom, 16)
                     }
                     CarClock(home: home, car: car, lp: lp, holds: $clockHolds, touch: clockTouch)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 16)
                     if let lp, lp.pluggedIn, home.site.canConfigure {
                         ControlBar(lp: lp, model: model, editGoal: editGoal)
                             .disabled(!home.site.heardFromBox)
-                            .padding(.horizontal, 20)
-                            .padding(.top, 20)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 16)
                     }
                     CarNotes(car: car, lp: lp, home: home)
                         .padding(.horizontal, 20)
-                        .padding(.top, 16)
                     GoalCard(car: car, lp: lp, home: home, editing: $editingGoal)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 20)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
                         .id("goal")
                     ManualLevel(car: car, lp: lp, home: home)
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, 16)
                         .padding(.top, 12)
                         .id("level")
                     if let lp, lp.pluggedIn, home.site.canConfigure {
@@ -316,6 +315,11 @@ private struct CarClock: View {
         let clock: (slots: [CarDial.Slot], fromWindows: Bool) = lp.map { model.clockSlots($0) } ?? ([], false)
         let dial = memo.dial(home.nodes.planShare.entry, slots: clock.slots, fromWindows: clock.fromWindows, startPct: level?.pct, nowMs: minute)
         let canGoal = car.map { _ in cars.canControl && site.heardFromBox } ?? (site.canConfigure && site.heardFromBox && lp?.schedule != nil)
+        // As HannesB drew the middle: "20 → 80 %" while a plan works to the
+        // goal, and "MAX 42 % 07:00" when the box says it falls short.
+        let readiness = lp.flatMap { $0.pluggedIn ? model.readiness($0) : nil }
+        let short = CarClockMiddle.short(readiness, zone: zone)
+        let endPct = CarClockMiddle.end(plugged: lp?.pluggedIn == true, paused: now == .paused, goalPct: goalPct, short: short, planEnd: dial.endPct, readiness: readiness)
         VStack(spacing: 10) {
             CarDialCard(
                 dial: dial,
@@ -324,6 +328,8 @@ private struct CarClock: View {
                 goalPct: goalPct,
                 now: now,
                 goalAt: goalAt,
+                endPct: endPct,
+                short: short,
                 watts: watts.map(Flow.quantised),
                 live: live,
                 // The drag sets the next departure alone: off where no once
@@ -366,10 +372,12 @@ private final class CarDialMemo {
 
 // MARK: What else the box says
 
-/// Under the controls, only what the clock does not say: how old the
-/// level is, the car's limit, the charger when there is more than one, a
-/// charger that is out of date or held, whether the plan makes the goal,
-/// and the tap that named the car.
+/// Under the controls, only what is off or still on its way: the car's
+/// limit under the goal, a charger out of date or held, the charger when
+/// there are more, the tap that named the car and its receipt. HannesB's
+/// drawing has no line here, so with nothing off there is none; the level's
+/// origin is the clock's "≈", and whether the plan makes the goal is the
+/// goal card's.
 private struct CarNotes: View {
     let car: Car?
     let lp: Loadpoint?
@@ -380,55 +388,48 @@ private struct CarNotes: View {
         let cars = home.cars
         let site = home.site
         let zone = model.zone
-        VStack(alignment: .leading, spacing: 4) {
-            if let car {
-                Text(cars.level(car).map { CarWords.format("Level %@", CarText.percent($0)) + " · " + CarText.origin($0, nowMs: site.minuteMs, zone: zone) } ?? C("Level unknown"))
-                    .accessibilityIdentifier("car.origin")
-                let goalPct = car.goal.map { CarsModel.schedule($0, nowMs: site.minuteMs, zone: zone) }.flatMap(CarText.goalPct)
-                if let limit = CarText.limit(car, goalPct: goalPct) { Text(limit) }
-                if let note = cars.staleNote { Text(note).foregroundStyle(Theme.alarm) }
-            } else if let lp, let level = model.level(lp) {
-                Text(EVText.origin(level, zone: zone))
-            }
-            if let lp {
-                if model.points.count > 1 {
-                    Text(CarText.charger(lp)).accessibilityIdentifier("car.charger")
+        let notes = self.notes(model: model, cars: cars, site: site, zone: zone)
+        let step = car.flatMap { car in lp.flatMap { cars.choice[$0.id] }.flatMap { $0.carID == car.id ? $0 : nil } }
+        if !notes.isEmpty || step != nil {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(notes.indices, id: \.self) { i in
+                    Text(notes[i].text).foregroundStyle(notes[i].color)
+                        .accessibilityIdentifier(notes[i].id)
                 }
-                if let note = EVText.statusNote(lp, zone: zone) {
-                    Text(note).foregroundStyle(Theme.ink)
-                }
-                if let session = EVText.session(lp) {
-                    Text(session).contentTransition(.numericText())
-                }
-                if let stale = staleNote(model) {
-                    Text(stale.text).foregroundStyle(stale.warn ? Theme.alarm : Theme.ink2)
-                }
-                if lp.pluggedIn, let r = model.readiness(lp) {
-                    Readiness(readiness: r, text: EVText.readiness(r, level: model.level(lp), nowMs: site.minuteMs, zone: zone))
-                        .padding(.top, 4)
-                }
-                if let c = lp.chargerCar, let note = CarText.identified(c, name: { cars.car($0)?.shownName }) {
-                    Text(note)
-                }
-                if let car, let step = cars.choice[lp.id], step.carID == car.id {
+                if let step {
                     let said = cars.choiceText(step)
                     CommandReceipt(receipt: cars.choiceReceipt(step), text: said.text, tone: said.tone)
                         .padding(.top, 6)
                         .transition(.opacity)
                 }
-            } else if let car {
-                // When it will be ready, so a car away from home reads as
-                // one FTW will look after.
-                let goal = car.goal.map { CarsModel.schedule($0, nowMs: site.minuteMs, zone: zone) }
-                if let next = CarText.unplugged(goal, levelPct: cars.level(car)?.pct, nowMs: site.minuteMs, zone: zone) {
-                    Text(next)
-                }
             }
+            .font(.footnote)
+            .foregroundStyle(Theme.ink2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 12)
         }
-        .font(.footnote)
-        .foregroundStyle(Theme.ink2)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func notes(model: LoadpointsModel, cars: CarsModel, site: SiteModel, zone: TimeZone) -> [(text: String, color: Color, id: String)] {
+        var out: [(text: String, color: Color, id: String)] = []
+        if let car {
+            let goalPct = car.goal.map { CarsModel.schedule($0, nowMs: site.minuteMs, zone: zone) }.flatMap(CarText.goalPct)
+            if let limit = CarText.limit(car, goalPct: goalPct) { out.append((limit, Theme.ink2, "")) }
+            if let note = cars.staleNote { out.append((note, Theme.alarm, "")) }
+        }
+        if let lp {
+            if model.points.count > 1 { out.append((CarText.charger(lp), Theme.ink2, "car.charger")) }
+            if let note = EVText.statusNote(lp, zone: zone) { out.append((note, Theme.ink, "")) }
+            if let stale = staleNote(model) { out.append((stale.text, stale.warn ? Theme.alarm : Theme.ink2, "")) }
+            if let c = lp.chargerCar, let note = CarText.identified(c, name: { cars.car($0)?.shownName }) { out.append((note, Theme.ink2, "")) }
+        } else if let car {
+            // When it will be ready, so a car away from home reads as
+            // one FTW will look after.
+            let goal = car.goal.map { CarsModel.schedule($0, nowMs: site.minuteMs, zone: zone) }
+            if let next = CarText.unplugged(goal, levelPct: cars.level(car)?.pct, nowMs: site.minuteMs, zone: zone) { out.append((next, Theme.ink2, "")) }
+        }
+        return out
     }
 
     /// When the box said it: plainly when out of date, quietly when it is
@@ -468,24 +469,40 @@ private struct GoalCard: View {
         let save = car.flatMap { cars.goalSave[$0.id] } ?? lp.flatMap { model.goalSave[$0.id] }
         let level: (pct: Double, guessed: Bool)? = car.flatMap { cars.level($0).map { ($0.pct, $0.guessed) } }
             ?? lp.flatMap { model.level($0).map { ($0.pct, $0.origin == .assumed || $0.origin == .unconfirmed) } }
+        // Whether the plan makes the goal, from the box's shortfall: when
+        // it does not, the card says what it reaches instead (the drawing).
+        let readiness = lp.flatMap { $0.pluggedIn ? model.readiness($0) : nil }
+        let short = goal == nil ? nil : CarClockMiddle.short(readiness, zone: zone)
         VStack(alignment: .leading, spacing: 14) {
-            // "GOAL · WEEKLY SCHEDULE ACTIVE", the state in the sun's gold
-            // with a dot that glows (HannesB's design).
+            // "GOAL · WEEKLY SCHEDULE ACTIVE", the state in the sun's gold,
+            // or "GOAL · ⚠ WON'T MAKE IT" in amber with Charge now beside it.
             HStack(alignment: .center, spacing: 8) {
-                if goal != nil {
-                    Circle().fill(Theme.solar).frame(width: 10, height: 10)
-                        .shadow(color: Theme.solar.opacity(0.7), radius: 5)
-                        .accessibilityHidden(true)
-                }
                 (Text(C("GOAL") + " · ").foregroundStyle(Theme.ink2)
-                    + Text(goal == nil ? C("NO GOAL") : (goal?.days == 0 ? C("ONE-OFF GOAL") : C("WEEKLY SCHEDULE ACTIVE")))
-                    .foregroundStyle(goal == nil ? Theme.ink2 : Theme.solar))
+                    + Text(short != nil ? C("⚠ WON'T MAKE IT") : goal == nil ? C("NO GOAL") : (goal?.days == 0 ? C("ONE-OFF GOAL") : C("WEEKLY SCHEDULE ACTIVE")))
+                    .foregroundStyle(short != nil ? Theme.amber : goal == nil ? Theme.ink2 : Theme.solar))
                     .font(Theme.mono(.caption2, weight: .medium))
                     .tracking(1.3)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 Spacer(minLength: 8)
+                if short != nil, let lp, site.canConfigure, EVText.holdChoice(lp) != .chargeNow {
+                    Button {
+                        Task { await model.chargeNow(lp) }
+                    } label: {
+                        Text(C("CHARGE NOW"))
+                            .font(Theme.mono(.caption2, weight: .medium))
+                            .tracking(1.2)
+                            .foregroundStyle(Theme.amber)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 32)
+                            .background(Capsule().fill(Theme.amber.opacity(0.14)))
+                            .overlay(Capsule().strokeBorder(Theme.amber.opacity(0.5), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!site.heardFromBox || model.holdSending(lp))
+                    .padding(.vertical, -6)
+                }
             }
             if model.fromCache && car == nil {
                 // The cache keeps no charger goal; say nothing rather than
@@ -501,14 +518,15 @@ private struct GoalCard: View {
                     // under the goal, so no word breaks.
                     let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
                     layout {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(GoalWeek.line(goal))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(short.map { CarWords.format("%1$@ by %2$@", AppWords.percent($0.reachPct), $0.at) } ?? GoalWeek.line(goal))
                                 .font(.system(size: goalSize, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(Theme.ink)
                                 .accessibilityIdentifier("car.goal")
-                            Text(GoalWeek.departure(goal, ms: EVText.nextDeadlineMs(s, nowMs: site.minuteMs, zone: zone), nowMs: site.minuteMs, zone: zone))
+                            Text(short != nil ? CarWords.format("goal %@ · too little time", goalPct.map(AppWords.percent) ?? "–")
+                                 : GoalWeek.departure(goal, ms: EVText.nextDeadlineMs(s, nowMs: site.minuteMs, zone: zone), nowMs: site.minuteMs, zone: zone))
                                 .font(.system(size: subSize))
-                                .foregroundStyle(Theme.ink2)
+                                .foregroundStyle(short != nil ? Theme.amber : Theme.solar)
                         }
                         if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                         if canControl {
@@ -528,7 +546,7 @@ private struct GoalCard: View {
                 .disabled(!canControl)
                 .accessibilityHint(canControl ? C("Change the goal") : "")
                 CarLevelBar(pct: level?.pct, guessed: level?.guessed ?? true, goalPct: goalPct)
-                GoalNote(text: Self.note(goal: goal, lp: lp, goalPct: goalPct),
+                GoalNote(text: short != nil ? C("A later departure or a lower goal will do.") : Self.note(goal: goal, lp: lp, goalPct: goalPct),
                          total: lp.flatMap { lp in model.clockCost(lp).flatMap { CarDial.cost(minor: $0.minor, wh: $0.wh, currency: home.nodes.planShare.entry.currency) } })
                 if car != nil, cars.fromCache, let at = cars.readAtMs {
                     Hint(AppWords.format("Last known %@.", AppWords.clock(at, zone: zone)), tone: Theme.ink2)
@@ -682,7 +700,8 @@ private struct GoalNote: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 190, alignment: .leading)
             Spacer(minLength: 0)
-            if let total { EstimatedTotal(total: total.total, detail: total.detail) }
+            // The total keeps its words whole; the sentence beside it wraps.
+            if let total { EstimatedTotal(total: total.total, detail: total.detail).fixedSize().layoutPriority(1) }
         }
     }
 }
@@ -937,7 +956,7 @@ struct ControlBar: View {
         let receipt = model.receipt(hold: lp)
         let outcome = model.outcome(hold: lp)
         let shown = receipt != nil && outcome != nil
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             // Side by side; at the accessibility sizes one under the other,
             // so no name is cut.
             let stacked = typeSize.isAccessibilitySize
@@ -950,25 +969,16 @@ struct ControlBar: View {
             .padding(4)
             .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.raised))
             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
-            // Both stay in place and only fade, so a receipt that changes
-            // four times in a few seconds never leaves a half-removed hint
-            // behind it.
-            ZStack(alignment: .topLeading) {
-                ReceiptSpace()
-                Text(L("Runs until you go back to the plan or unplug."))
-                    .font(.footnote)
-                    .foregroundStyle(Theme.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .opacity(shown ? 0 : 1)
-                    .accessibilityHidden(shown)
+            // The box's receipt, under the bar while a command travels and
+            // once it answers; the drawing has no line here otherwise.
+            if shown {
                 CommandReceipt(receipt: receipt ?? ReceiptLog(), text: outcome?.text ?? " ", tone: outcome?.tone ?? .working)
-                    .opacity(shown ? 1 : 0)
-                    .accessibilityHidden(!shown)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+                    .transition(.opacity)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
-            .animation(Theme.spring, value: shown)
         }
+        .animation(Theme.spring, value: shown)
         .animation(Theme.spring, value: current)
         // Commands answer once, when the box says what it did.
         .sensoryFeedback(trigger: model.outcome(hold: lp)?.tone) { _, tone in CommandReceipt.feedback(tone) }
@@ -988,19 +998,27 @@ struct ControlBar: View {
                 }
             }
         } label: {
+            // The drawing's segment: its name alone, the chosen one on a
+            // raised pill with an edge; a dotted ring while one travels.
             HStack(spacing: 6) {
-                Image(systemName: waiting ? "circle.dotted" : c.symbol)
-                    .symbolEffect(.rotate, options: .repeating, isActive: waiting)
-                    .contentTransition(.symbolEffect(.replace))
+                if waiting {
+                    Image(systemName: "circle.dotted")
+                        .symbolEffect(.rotate, options: .repeating, isActive: true)
+                }
                 // One line in every state, so no segment is taller.
                 Text(c.title)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(chosen ? Theme.ground : Theme.ink)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(chosen ? Theme.ink : Theme.ink2)
             .frame(maxWidth: .infinity, minHeight: 40)
-            .background(Capsule().fill(chosen ? Theme.ink : Color.clear))
+            .background {
+                if chosen {
+                    Capsule().fill(Theme.control)
+                        .overlay(Capsule().strokeBorder(Theme.controlEdge, lineWidth: 1))
+                }
+            }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

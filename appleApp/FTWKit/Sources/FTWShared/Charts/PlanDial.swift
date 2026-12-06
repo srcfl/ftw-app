@@ -103,6 +103,8 @@ public struct PlanDial: Equatable, Sendable {
     /// What colours a line in the middle: the kind it names.
     public enum Tint: Equatable, Sendable {
         case stores, gives, sells, car, solar, ink, faint
+        /// A goal the plan will not reach, in the drawing's amber.
+        case warn
     }
 
     /// A line in the middle: a faint label and what it says, "NEXT ·

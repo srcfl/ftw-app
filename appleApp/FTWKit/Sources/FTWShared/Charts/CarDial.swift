@@ -168,16 +168,23 @@ public struct CarDial: Equatable, Sendable {
 
     // MARK: The middle
 
-    /// "BATTERY 20 %", "BATTERY ≈ 20 %" for a level FTW guessed, and
-    /// "BATTERY –" without one.
-    public static func level(_ pct: Double?, guessed: Bool) -> String {
+    /// Over the figure, as HannesB drew it: the level now and where the
+    /// plan takes it by the departure ("20 → 80 %") while a goal holds,
+    /// else "BATTERY 20 %". "≈" marks a level FTW guessed; "BATTERY –"
+    /// stands without one.
+    public static func level(_ pct: Double?, guessed: Bool, endPct: Double? = nil) -> String {
         guard let pct else { return CarDialWord.battery.format("–") }
-        return CarDialWord.battery.format((guessed ? "≈\u{00A0}" : "") + PlanGlance.percent(pct))
+        let approx = guessed ? "≈\u{00A0}" : ""
+        if let endPct {
+            return approx + "\(Int(pct.rounded())) → " + PlanGlance.percent(endPct)
+        }
+        return CarDialWord.battery.format(approx + PlanGlance.percent(pct))
     }
 
-    /// The middle with no finger down: what the car does now, and the next
-    /// charge or the goal's time.
-    public func rest(_ now: Now, goalAt: String?) -> [PlanDial.Row] {
+    /// The middle with no finger down: what the car does now, then the
+    /// next charge, when it is ready, or, when the plan falls short, the
+    /// most it reaches by then ("MAX 42 % 07:00").
+    public func rest(_ now: Now, goalAt: String?, short: (reachPct: Double, at: String)? = nil) -> [PlanDial.Row] {
         let first: PlanDial.Row
         switch now {
         case .unplugged: first = PlanDial.Row(label: CarDialWord.now.text, text: CarDialWord.unplugged.text, tint: .faint)
@@ -185,11 +192,14 @@ public struct CarDial: Equatable, Sendable {
         case .charging: first = PlanDial.Row(label: CarDialWord.now.text, text: CarDialWord.charges.text, tint: .car)
         case .waits: first = PlanDial.Row(label: CarDialWord.now.text, text: CarDialWord.waits.text, tint: .faint)
         }
+        if now != .unplugged, now != .paused, let short {
+            return [first, PlanDial.Row(label: CarDialWord.max.text, text: PlanGlance.percent(short.reachPct) + " " + short.at, tint: .warn)]
+        }
         if now == .waits, let j = next {
             return [first, PlanDial.Row(label: CarDialWord.next.text, text: CarDialWord.chargesAt.format(time.time(j)), tint: .car)]
         }
-        if now != .unplugged, let goalAt {
-            return [first, PlanDial.Row(label: CarDialWord.goal.text, text: goalAt, tint: .ink)]
+        if now != .unplugged, now != .paused, let goalAt {
+            return [first, PlanDial.Row(label: CarDialWord.ready.text, text: goalAt, tint: .ink)]
         }
         return [first]
     }
@@ -248,7 +258,8 @@ enum CarDialWord: String, CaseIterable {
     case battery = "BATTERY %@"
     case now = "NOW"
     case next = "NEXT"
-    case goal = "GOAL"
+    case ready = "READY"
+    case max = "MAX"
     case plan = "PLAN"
     case own = "OWN POWER"
     case level = "LEVEL"

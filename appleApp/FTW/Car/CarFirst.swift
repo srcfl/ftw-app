@@ -84,13 +84,17 @@ struct WhichCar: View {
     }
 }
 
-/// Buttons in a row that wraps when they run out of width.
+/// Buttons in a row that wraps when they run out of width; `centred`
+/// centres each row, as the drawing's legends do.
 struct FlowRow: Layout {
     var spacing: CGFloat = 8
+    /// Between rows; the spacing when nil.
+    var rowSpacing: CGFloat? = nil
+    var centred = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = arrange(width: proposal.width ?? .infinity, subviews)
-        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(0, rows.count - 1))
+        let height = rows.map(\.height).reduce(0, +) + (rowSpacing ?? spacing) * CGFloat(max(0, rows.count - 1))
         let width = rows.map(\.width).max() ?? 0
         return CGSize(width: proposal.width ?? width, height: height)
     }
@@ -98,13 +102,13 @@ struct FlowRow: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
         for row in arrange(width: bounds.width, subviews) {
-            var x = bounds.minX
+            var x = centred ? bounds.minX + max(0, bounds.width - row.width) / 2 : bounds.minX
             for i in row.items {
                 let size = subviews[i].sizeThatFits(.unspecified)
                 subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
-            y += row.height + spacing
+            y += row.height + (rowSpacing ?? spacing)
         }
     }
 

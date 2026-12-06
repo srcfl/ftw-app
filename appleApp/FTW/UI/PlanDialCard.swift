@@ -405,6 +405,7 @@ private struct DialCentre: View {
         case .solar: return Theme.solar
         case .ink: return Theme.ink
         case .faint: return Theme.ink2
+        case .warn: return Theme.amber
         }
     }
 }
