@@ -318,9 +318,9 @@ private struct HistorySavings: View {
 /// The savings as the first block (HannesB's design, Fredrik 5 Dec 2026):
 /// what the period cost against no solar or battery, in the box's words,
 /// and a bar per day or month of the box's own saving, over the line what
-/// it saved and under it what it cost more. In ink, since green says live
-/// and no energy colour is money. Under Day the words alone: the box
-/// counts a day's saving once the day is over.
+/// it saved and under it what it cost more, in the drawing's green with
+/// "kr" in a ring for its mark. Under Day the words alone: the box counts
+/// a day's saving once the day is over.
 private struct SavingsBlock: View {
     let home: HomeModels
     let zoom: Namespace.ID
@@ -340,6 +340,7 @@ private struct SavingsBlock: View {
         var day = DayRow.Day(node: .home, line: glance.reading.lines.first ?? glance.reading.word, note: glance.reading.kicker,
                              known: !glance.placeholder, spark: spark, elapsed: 1, opens: periods.span)
         day.savings = true
+        day.unit = glance.reading.unit
         // The line as low as the days that cost more leave room for, on one
         // scale both ways.
         if cost > 0 { day.baseAt = min(0.9, max(0.5, saved / (saved + cost))) }
@@ -488,8 +489,10 @@ private struct DayRow: View, Equatable {
         var opens = HistorySpan.today
         var past = false
         var axis = Axis.hours
-        /// The savings block: ink, money over and under the line.
+        /// The savings block: money over and under the line.
         var savings = false
+        /// The savings block's currency, "kr", in its mark.
+        var unit = ""
         /// A new value draws the strip in again: the span and the period.
         var drawKey = ""
         /// Its place in the list, for the stagger.
@@ -524,13 +527,13 @@ private struct DayRow: View, Equatable {
 
         var title: String { savings ? L("Savings") : node.title }
         var symbol: String { savings ? "banknote" : NodeLook.symbol(node) }
-        var tint: Color { savings ? Theme.ink : NodeChartLook.color(node) }
+        var tint: Color { savings ? Theme.savings : NodeChartLook.color(node) }
         var twoWay: Bool { !savings && (node == .battery || node == .grid) }
         /// The line's place, from the top, 0 to 1.
         var baseline: Double { baseAt ?? (twoWay ? 0.5 : 1) }
         /// One height per kind, whatever the period holds.
         var height: CGFloat { savings ? 62 : twoWay ? 66 : 56 }
-        var look: TraceLook { savings ? TraceLook(up: Theme.ink, down: Theme.ink) : NodeChartLook.look(node) }
+        var look: TraceLook { savings ? TraceLook(up: Theme.savings, down: Theme.savings.opacity(0.5)) : NodeChartLook.look(node) }
     }
 
     let day: Day
@@ -556,9 +559,26 @@ private struct DayRow: View, Equatable {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: day.symbol)
-                .font(.title2)
-                .foregroundStyle(day.tint)
+            Group {
+                if day.savings {
+                    // The drawing's mark: the currency in a ring.
+                    Circle()
+                        .stroke(day.tint, lineWidth: 3)
+                        .frame(width: 26, height: 26)
+                        .overlay {
+                            Text(verbatim: day.unit)
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(day.tint)
+                                .minimumScaleFactor(0.6)
+                                .lineLimit(1)
+                                .padding(.horizontal, 3)
+                        }
+                } else {
+                    Image(systemName: day.symbol)
+                        .font(.title2)
+                        .foregroundStyle(day.tint)
+                }
+            }
                 // A mark in a fixed gutter: it keeps the strips' common x
                 // at every text size.
                 .dynamicTypeSize(...DynamicTypeSize.large)
@@ -807,24 +827,30 @@ enum DayBars {
                     // The two ways part at the line, so one never reads as the other.
                     let rect = CGRect(x: x, y: up ? base - h - 0.5 : base + 0.5, width: w, height: h)
                     let color = (up ? look.up : look.down).opacity(up ? 1 : underStrength)
-                    let bar = Path(roundedRect: rect, cornerRadius: min(1.5, w / 3))
+                    // Round at the far end, near square at the line, as drawn.
+                    let far = min(3, w / 2), near = min(1, w / 2)
+                    let bar = Path(roundedRect: rect, cornerRadii: up
+                        ? RectangleCornerRadii(topLeading: far, bottomLeading: near, bottomTrailing: near, topTrailing: far)
+                        : RectangleCornerRadii(topLeading: near, bottomLeading: far, bottomTrailing: far, topTrailing: near))
                     switch d.kind {
                     case .soFar:
-                        g.fill(bar, with: .color(color.opacity(dark ? 0.22 : 0.16)))
+                        // The day under way: its colour at half, with dark
+                        // stripes over it.
+                        g.fill(bar, with: .color(color.opacity(0.5)))
                         var hatch = Path()
                         var t = -rect.height
                         while t < rect.width {
                             hatch.move(to: CGPoint(x: rect.minX + t, y: rect.maxY))
                             hatch.addLine(to: CGPoint(x: rect.minX + t + rect.height, y: rect.minY))
-                            t += 3.5
+                            t += 5
                         }
                         var clipped = g
                         clipped.clip(to: bar)
-                        clipped.stroke(hatch, with: .color(color.opacity(0.9)), lineWidth: 1)
+                        clipped.stroke(hatch, with: .color(Theme.ground.opacity(0.55)), lineWidth: 2)
                     case .gaps:
                         g.fill(bar, with: .color(color.opacity(0.4)))
                     default:
-                        g.fill(bar, with: .color(color.opacity(0.85)))
+                        g.fill(bar, with: .color(color))
                     }
                 }
             }
@@ -1098,9 +1124,9 @@ private struct PeakRowView: View, Equatable {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "gauge.with.needle.fill")
+            Image(systemName: "chart.line.uptrend.xyaxis")
                 .font(.title2)
-                .foregroundStyle(Theme.grid)
+                .foregroundStyle(Theme.peak)
                 .dynamicTypeSize(...DynamicTypeSize.large)
                 .frame(width: DayRow.indent - 12, height: 30)
             VStack(alignment: .leading, spacing: 4) {
@@ -1240,7 +1266,7 @@ struct FeeLines: View {
             }
             ForEach(fee.chips, id: \.self) { chip in
                 HStack(spacing: 6) {
-                    Circle().fill(Theme.grid).frame(width: 6, height: 6)
+                    Circle().fill(Theme.peak).frame(width: 6, height: 6)
                     Text(chip)
                         .font(Theme.mono())
                         .tracking(0.5)
@@ -1275,16 +1301,16 @@ private struct PeakSpark: View {
             axis.addLine(to: CGPoint(x: size.width, y: base))
             g.stroke(axis, with: .color(Theme.ink.opacity(scheme == .dark ? 0.16 : 0.12)), lineWidth: 1)
             let bars = row.periodBars
-            DayBars.draw(bars, top: row.topKW * 1000, in: &g, size: size, base: base, twoWay: false, look: NodeChartLook.look(.grid), dark: scheme == .dark)
+            DayBars.draw(bars, top: row.topKW * 1000, in: &g, size: size, base: base, twoWay: false, look: TraceLook(up: Theme.peak, down: Theme.peak), dark: scheme == .dark)
             if let basis = row.basisKW, basis > 0 {
                 let y = base - (size.height - 2) * CGFloat(min(1, basis / row.topKW))
                 var line = Path()
                 line.move(to: CGPoint(x: 0, y: y))
                 line.addLine(to: CGPoint(x: size.width, y: y))
-                g.stroke(line, with: .color(Theme.grid.opacity(0.8)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 3]))
+                g.stroke(line, with: .color(Theme.peak.opacity(0.8)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 3]))
                 // Its name at its end, on the ground, as the drawing has it.
                 let label = g.resolve(Text(NodeWords.format(row.basisIsMean ? "MEAN %@" : "BASIS %@", PeakRows.kwText(basis)).uppercased())
-                    .font(Theme.mono(.caption2)).foregroundStyle(Theme.grid))
+                    .font(Theme.mono(.caption2)).foregroundStyle(Theme.peak))
                 let sz = label.measure(in: size)
                 let at = CGRect(x: size.width - sz.width - 2, y: max(0, y - sz.height - 2), width: sz.width + 4, height: sz.height)
                 g.fill(Path(at), with: .color(Theme.ground))
