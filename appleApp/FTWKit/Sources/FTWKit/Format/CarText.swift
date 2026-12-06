@@ -163,6 +163,7 @@ public enum CarWords {
         "ESTIMATED TOTAL": "BERÄKNAT TOTALPRIS",
         "Set the level by hand": "Ange manuell batterinivå",
         "Enter the level by hand": "Ange manuell batterinivå",
+        "Charge plan · level": "Laddplan · nivå",
         "If the level is unknown, enter it here.": "Om nivån är okänd, ange den här.",
         "WEEKLY SCHEDULE ACTIVE": "AKTIVT VECKOSCHEMA",
         "ONE-OFF GOAL": "ENGÅNGSMÅL",
