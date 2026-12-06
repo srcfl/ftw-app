@@ -139,6 +139,10 @@ struct HomeView: View {
     @State private var sheet: HomeSheet?
     /// The car or the charger Charging shows; nil for the first.
     @State private var carPick: String?
+    /// A tab chosen from another opens at its top with its own choices as new,
+    /// as in HannesB's drawing (docs/01: "byte av flik nollställer vyns lokala val
+    /// och scrollar till toppen"): its root is made again.
+    @State private var fresh: [HomeTab: Int] = [:]
 
     init(app: AppModel, home: HomeModels) {
         self.app = app
@@ -151,33 +155,33 @@ struct HomeView: View {
     var body: some View {
         TabView(selection: selection) {
             Tab(HomeTab.now.title, systemImage: HomeTab.now.symbol, value: HomeTab.now) {
-                TabStack(app: app, home: home, path: path(.now)) { zoom in
+                TabStack(app: app, home: home, path: path(.now), fresh: fresh[.now, default: 0]) { zoom in
                     NowView(app: app, home: home, zoom: zoom)
                         .homeBar(app: app, home: home, title: app.homeName, id: "now.title")
                 }
             }
             if showsCar {
                 Tab(HomeTab.car.title, systemImage: HomeTab.car.symbol, value: HomeTab.car) {
-                    TabStack(app: app, home: home, path: path(.car)) { _ in
+                    TabStack(app: app, home: home, path: path(.car), fresh: fresh[.car, default: 0]) { _ in
                         CarView(app: app, home: home, pick: $carPick)
                             .homeBar(app: app, home: home, title: HomeTab.car.title)
                     }
                 }
             }
             Tab(HomeTab.plan.title, systemImage: HomeTab.plan.symbol, value: HomeTab.plan) {
-                TabStack(app: app, home: home, path: path(.plan)) { _ in
+                TabStack(app: app, home: home, path: path(.plan), fresh: fresh[.plan, default: 0]) { _ in
                     PlanView(app: app, home: home)
                         .homeBar(app: app, home: home, title: HomeTab.plan.title)
                 }
             }
             Tab(HomeTab.history.title, systemImage: HomeTab.history.symbol, value: HomeTab.history) {
-                TabStack(app: app, home: home, path: path(.history)) { zoom in
+                TabStack(app: app, home: home, path: path(.history), fresh: fresh[.history, default: 0]) { zoom in
                     HistoryTabView(home: home, zoom: zoom)
                         .homeBar(app: app, home: home, title: HomeTab.history.title)
                 }
             }
             Tab(HomeTab.home.title, systemImage: HomeTab.home.symbol, value: HomeTab.home) {
-                TabStack(app: app, home: home, path: path(.home)) { _ in
+                TabStack(app: app, home: home, path: path(.home), fresh: fresh[.home, default: 0]) { _ in
                     HomeTabView(app: app, home: home, sheet: $sheet) { paths[.home] = [] }
                         .homeBar(app: app, home: home, title: HomeTab.home.title)
                 }
@@ -257,7 +261,7 @@ struct HomeView: View {
     /// A second tap on the open tab takes it back to its top.
     private var selection: Binding<HomeTab> {
         Binding(get: { tab }, set: { chosen in
-            if chosen == tab { paths[chosen] = [] }
+            if chosen == tab { paths[chosen] = [] } else { fresh[chosen, default: 0] += 1 }
             tab = chosen
         })
     }
@@ -299,12 +303,15 @@ private struct TabStack<Root: View>: View {
     let app: AppModel
     let home: HomeModels
     @Binding var path: [HomeRoute]
+    /// Counts how often the tab was chosen from another: a new count makes its root again.
+    var fresh = 0
     @ViewBuilder let root: (Namespace.ID) -> Root
     @Namespace private var zoom
 
     var body: some View {
         NavigationStack(path: $path) {
             root(zoom)
+                .id(fresh)
                 .background(Theme.surface)
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(for: HomeRoute.self) { route in
