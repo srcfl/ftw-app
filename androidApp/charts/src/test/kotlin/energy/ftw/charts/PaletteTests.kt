@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 /**
  * One palette source: every role in Palette.kt is the catalog's, in every
- * look, to the byte, in Display P3. A colour changed on one side and not
+ * look, to the byte, in sRGB. A colour changed on one side and not
  * the other fails here.
  */
 class PaletteTests {
@@ -25,8 +25,8 @@ class PaletteTests {
             for (role in Catalog.roles) {
                 val want = Catalog.color(role, look)
                 val have = kotlin.getValue(role)
-                assertTrue(want.p3, "$role is not authored in Display P3 in the catalog")
-                assertEquals(ColorSpaces.DisplayP3, have.colorSpace, "$role in $look")
+                assertTrue(want.srgb, "$role is not authored in sRGB in the catalog")
+                assertEquals(ColorSpaces.Srgb, have.colorSpace, "$role in $look")
                 assertEquals(
                     want.bytes,
                     listOf(have.red, have.green, have.blue).map { (it * 255).roundToInt() },

@@ -7,7 +7,7 @@ import Testing
 /// text can be read, the watch gets the dark half, and no colour is
 /// written in code.
 @Suite struct ThemeTests {
-    struct RGB: Equatable { let r, g, b: Double; let p3: Bool }
+    struct RGB: Equatable { let r, g, b: Double; let srgb: Bool }
 
     enum Look: CaseIterable { case light, dark, lightHigh, darkHigh }
 
@@ -29,7 +29,7 @@ import Testing
                 let v = try #require(comps[k])
                 return v.hasPrefix("0x") ? Double(Int(v.dropFirst(2), radix: 16) ?? 0) / 255 : (Double(v) ?? 0)
             }
-            byLook[marks] = RGB(r: try channel("red"), g: try channel("green"), b: try channel("blue"), p3: color["color-space"] as? String == "display-p3")
+            byLook[marks] = RGB(r: try channel("red"), g: try channel("green"), b: try channel("blue"), srgb: color["color-space"] as? String == "srgb")
         }
         let wanted: [Set<String>]
         switch look {
@@ -44,7 +44,7 @@ import Testing
     /// Relative luminance, with the primaries of the colour's own space.
     func luminance(_ c: RGB) -> Double {
         func lin(_ x: Double) -> Double { x <= 0.040_45 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
-        let k = c.p3 ? (0.228_975, 0.691_739, 0.079_287) : (0.2126, 0.7152, 0.0722)
+        let k = c.srgb ? (0.2126, 0.7152, 0.0722) : (0.228_975, 0.691_739, 0.079_287)
         return k.0 * lin(c.r) + k.1 * lin(c.g) + k.2 * lin(c.b)
     }
 
@@ -57,13 +57,15 @@ import Testing
         contrast(try color(role, look), try color(surface, look))
     }
 
-    /// Every role the code names has a colour in the catalog, in Display P3.
+    /// Every role the code names has a colour in the catalog, in sRGB, the
+    /// drawing's own space: the same values in Display P3 drew every hue
+    /// stronger than the drawing.
     /// HannesB's drawing (hannesb90/ftw-design) sets the hues; this test only
     /// makes sure none is missing.
     @Test(arguments: ThemeTests.roles)
     func everyRoleHasAColour(_ role: String) throws {
         let light = try color(role, .light), dark = try color(role, .dark)
-        #expect(light.p3 && dark.p3, "\(role) is not authored in Display P3")
+        #expect(light.srgb && dark.srgb, "\(role) is not authored in sRGB")
     }
 
     /// Ink, ink2 and ink3 are text: 4.5:1 on the ground and on raised rows.

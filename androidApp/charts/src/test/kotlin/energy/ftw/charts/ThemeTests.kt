@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 /**
  * The app's palette as it draws. The hues are HannesB's drawing
  * (hannesb90/ftw-design); these tests hold only what keeps the app working:
- * every role is Display P3, text can be read, and no colour is written in
+ * every role is sRGB, text can be read, and no colour is written in
  * code. Ported from FTWKitTests/ThemeTests.swift.
  */
 class ThemeTests {
@@ -21,13 +21,13 @@ class ThemeTests {
         return contrast(roles.getValue(role), roles.getValue(surface))
     }
 
-    /** Every role has a colour in Display P3, in light and in dark. */
+    /** Every role has a colour in sRGB, in light and in dark. */
     @Test
     fun everyRoleHasAColour() {
         val light = Palette.Light.roles()
         val dark = Palette.Dark.roles()
         for (role in light.keys) {
-            assertTrue(light.getValue(role).colorSpace == ColorSpaces.DisplayP3 && dark.getValue(role).colorSpace == ColorSpaces.DisplayP3, role)
+            assertTrue(light.getValue(role).colorSpace == ColorSpaces.Srgb && dark.getValue(role).colorSpace == ColorSpaces.Srgb, role)
         }
     }
 

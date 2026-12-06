@@ -3,7 +3,7 @@ import SwiftUI
 
 /// FTW's palette and type on the phone, shared by the app and the widgets.
 /// Every value lives in `Theme.xcassets` beside this file, one colour set
-/// per role with its dark variant, authored in Display P3, so the system
+/// per role with its dark variant, in sRGB as the drawing is, so the system
 /// switches them and both targets read the same source.
 ///
 /// Light means live: only a reading the box has confirmed live may glow or
