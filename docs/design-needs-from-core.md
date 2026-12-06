@@ -53,7 +53,7 @@ Savings need the baseline History's savings already use; the night is its
 22–07 slice.
 
 ### Idag / Imorgon on the price card
-Nothing is needed from Core: tomorrow's prices arrive with the day-ahead
+**Not done in the app yet**, and not waiting for Core. Nothing is needed from Core: tomorrow's prices arrive with the day-ahead
 publication, around 13:00. Before then the card shows the dashed empty frame
 and "Morgondagens priser finns tillgängliga efter kl 13:00".
 
@@ -71,6 +71,6 @@ The whole tab needs the heat model (ADR 0012): rooms with `id`, `type`,
 `solar`, `over`); the quick modes, `away_until`, `boost_until`,
 `hot_water_until`; and commands to set each. None of it is on the app wire.
 
-## Not data
+## Not data, and not done
 Type (Inter and JetBrains Mono) and the sheets' handle and white "Klar" are
 the app's own work.
