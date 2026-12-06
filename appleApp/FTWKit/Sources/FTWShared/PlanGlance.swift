@@ -879,7 +879,7 @@ public enum PlanGlance {
 /// Every sentence the plan shows, on Now and in its widget. The English is
 /// the key; the Swedish lives in `Resources/sv.lproj/Plan.strings`, and a
 /// test checks each one has it.
-enum PlanWord: String, CaseIterable {
+public enum PlanWord: String, CaseIterable {
     case title = "Plan ahead"
     case summary = "What FTW plans to do over the next hours, and when power is cheapest."
     case openToSee = "Open FTW to see the plan"
@@ -969,10 +969,15 @@ enum PlanWord: String, CaseIterable {
     case passReadyBy = "ready by %@"
     case passToward = "toward %@"
     case passAgainLater = "charges again later"
+    case passRests = "Rests"
+    case passNoPlan = "no plan the next 12 h"
+    case passGivesAt = "discharges %@"
+    case passStoresAt = "charges %@"
+    case passTotal = "total %@ kWh"
 
-    var text: String { Words.bundle.localizedString(forKey: rawValue, value: rawValue, table: "Plan") }
+    public var text: String { Words.bundle.localizedString(forKey: rawValue, value: rawValue, table: "Plan") }
 
-    func format(_ args: String...) -> String {
+    public func format(_ args: String...) -> String {
         var out = text
         for a in args {
             guard let r = out.range(of: "%@") else { break }

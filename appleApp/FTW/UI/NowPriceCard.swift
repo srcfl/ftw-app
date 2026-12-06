@@ -1,4 +1,5 @@
 import FTWKit
+import FTWShared
 import SwiftUI
 
 /// Now's two cards under the ring (HannesB's design, Fredrik 5 Dec 2026):
@@ -352,7 +353,108 @@ private struct LevelNowColumns: View {
     var site: SiteModel?
 
     var body: some View {
-        PassColumns(pass: pass, grey: grey, levelNow: site?.socPercent, oneRow: true)
-            .equatable()
+        if pass.isBattery {
+            BatteryPassFace(pass: pass, grey: grey, levelNow: site?.socPercent)
+        } else {
+            PassColumns(pass: pass, grey: grey, levelNow: site?.socPercent, oneRow: true)
+                .equatable()
+        }
     }
+}
+
+/// The battery's pass as HannesB drew it: BATTERI over what it does and
+/// when, TOPPRIS at the right, a bar of the charge with a bright cap and a
+/// dot where a run under way has got to, a tick at the level the run
+/// leaves it at, and under it the level from and to and the energy in all.
+/// A car's pass keeps the three columns.
+private struct BatteryPassFace: View {
+    let pass: PlanPass
+    let grey: Bool
+    let levelNow: Double?
+    @ScaledMetric(relativeTo: .headline) private var title: CGFloat = 17
+    @ScaledMetric(relativeTo: .footnote) private var small: CGFloat = 13
+
+    var body: some View {
+        let levels = pass.levels(levelNow: levelNow)
+        let hue = grey ? Theme.ink3 : (pass.kind == .gives ? Theme.gives : Theme.stores)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(PlanWord.passBattery.text)
+                        .font(Theme.mono()).tracking(1.4)
+                        .foregroundStyle(grey ? Theme.ink3 : Theme.warn)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(pass.state).font(.system(size: title, weight: .semibold))
+                        Text(pass.whenText).font(.system(size: small)).foregroundStyle(Theme.ink2).monospacedDigit()
+                    }
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(PlanWord.passTopPrice.text)
+                        .font(Theme.mono()).tracking(1.4)
+                        .foregroundStyle(Theme.ink2)
+                    Text(pass.peak ?? "—").font(.system(size: title, weight: .semibold)).monospacedDigit()
+                }
+            }
+            .foregroundStyle(grey ? Theme.ink3 : Theme.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            bar(levels: levels, hue: hue)
+                .frame(height: 8)
+                .accessibilityHidden(true)
+            HStack {
+                Text(range(levels))
+                Spacer(minLength: 8)
+                Text(pass.totalText ?? "")
+            }
+            .font(.system(size: small))
+            .monospacedDigit()
+            .foregroundStyle(Theme.ink2)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(pass.spoken)
+    }
+
+    private func range(_ levels: (from: Double, to: Double)?) -> String {
+        if let levels { return "\(Int(levels.from.rounded())) → \(Int(levels.to.rounded())) %" }
+        return levelNow.map { "\(Int($0.rounded())) %" } ?? ""
+    }
+
+    /// The charge up to now in the battery's blue, its last 4.5 % a
+    /// brighter cap while a run is under way, the dot on its end, and a
+    /// white tick where the run ends.
+    private func bar(levels: (from: Double, to: Double)?, hue: Color) -> some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let cur = ((pass.running ? levels?.from : levelNow) ?? 0).clamped / 100
+            let cap = pass.running && levels != nil ? 0.045 : 0
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.ink.opacity(0.1))
+                UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 4, bottomTrailingRadius: cap > 0 ? 0 : 4, topTrailingRadius: cap > 0 ? 0 : 4)
+                    .fill((grey ? Theme.ink3 : Theme.stores).opacity(0.55))
+                    .frame(width: w * max(0, cur - cap))
+                if cap > 0 {
+                    UnevenRoundedRectangle(bottomTrailingRadius: 4, topTrailingRadius: 4)
+                        .fill(LinearGradient(colors: [hue.opacity(0.55), hue], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: w * cap)
+                        .offset(x: w * (cur - cap))
+                    Circle().fill(hue).frame(width: 6, height: 6)
+                        .shadow(color: hue.opacity(0.7), radius: 3)
+                        .offset(x: w * cur - 6, y: 0)
+                }
+                if let to = levels?.to {
+                    Capsule().fill(Theme.ink).frame(width: 2, height: 12)
+                        .offset(x: w * min(0.99, max(0.01, to / 100)) - 1)
+                }
+            }
+        }
+    }
+}
+
+private extension Double {
+    var clamped: Double { Swift.min(100, Swift.max(0, self)) }
 }

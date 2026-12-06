@@ -87,3 +87,8 @@
 "ready by %@" = "klar till %@";
 "toward %@" = "mot %@";
 "charges again later" = "laddar igen senare";
+"Rests" = "Vilar";
+"no plan the next 12 h" = "ingen plan närmaste 12 h";
+"discharges %@" = "laddar ur %@";
+"charges %@" = "laddar %@";
+"total %@ kWh" = "totalt %@ kWh";
