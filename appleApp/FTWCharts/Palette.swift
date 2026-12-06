@@ -48,6 +48,8 @@ enum Theme {
     /// three colours: the cheaper third, the middle and the dearer.
     /// Now's day line, from the cheapest quarter's blue to the dearest's
     /// gold (HannesB's drawing, `mk11`).
+    /// The car on the night sheet's lanes (`COL.bil` in ux.js).
+    static let nightCar = Color("ftw.nightCar")
     static let dayLow = Color("ftw.dayLow")
     static let dayHigh = Color("ftw.dayHigh")
     static let priceCheap = Color("ftw.priceCheap")

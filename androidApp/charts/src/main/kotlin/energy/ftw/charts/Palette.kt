@@ -59,6 +59,8 @@ public data class Palette(
     /** Now's day line, from the cheapest quarter's blue to the dearest's gold. */
     val dayLow: Color,
     val dayHigh: Color,
+    /** The car on the night sheet's lanes. */
+    val nightCar: Color,
 ) {
     /** One hue per energy kind. The grid is magenta both ways and the home is ink. */
     public fun color(tone: Flow.Tone): Color = when (tone) {
@@ -109,6 +111,7 @@ public data class Palette(
             controlEdge = p3(0xC3, 0xCB, 0xD8),
             dayLow = p3(0x4A, 0xA5, 0xC2),
             dayHigh = p3(0xF0, 0xC4, 0x3A),
+            nightCar = p3(0x9F, 0xC2, 0xD2),
         )
 
         /** The dark look, the one the app opens in. */
@@ -134,6 +137,7 @@ public data class Palette(
             controlEdge = p3(0x2C, 0x36, 0x47),
             dayLow = p3(0x4A, 0xA5, 0xC2),
             dayHigh = p3(0xF0, 0xC4, 0x3A),
+            nightCar = p3(0x9F, 0xC2, 0xD2),
         )
 
         /** Light with increased contrast: ink3 becomes ink2. */

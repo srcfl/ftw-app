@@ -66,10 +66,15 @@ struct NightSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
+            // The handle: 38 × 5, 10 pt from the top.
+            Capsule().fill(Theme.ink3.opacity(0.4)).frame(width: 38, height: 5)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 10)
+                .accessibilityHidden(true)
+            HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: L("NIGHT · 22–07"))
-                        .font(Theme.mono(.caption2, weight: .medium))
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
                         .tracking(1.5)
                         .foregroundStyle(Theme.ink2)
                     Text(verbatim: night?.title ?? L("Home in brief"))
@@ -88,31 +93,46 @@ struct NightSheet: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 22)
+            .padding(.top, 12)
+            .padding(.bottom, 4)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let night {
                         Text(verbatim: night.lead)
                             .font(.system(size: 15))
+                            .lineSpacing(6)
                             .foregroundStyle(Theme.ink2)
                         lanes(night)
                         HStack(spacing: 8) {
                             ForEach(Array(night.tiles.enumerated()), id: \.offset) { _, t in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: t.value).font(Theme.figure(18, weight: .semibold)).foregroundStyle(Theme.ink)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(verbatim: t.value)
+                                        .font(Theme.figure(22, weight: .semibold))
+                                        .tracking(-0.02 * 22)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.7)
+                                        .foregroundStyle(Theme.ink)
                                     Text(verbatim: t.label).font(.system(size: 12)).foregroundStyle(Theme.ink3)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(12)
-                                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .background(Theme.ink.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.hairline))
                             }
                         }
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(spacing: 0) {
                             ForEach(Array(night.events.enumerated()), id: \.offset) { _, e in
-                                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                    Text(verbatim: e.time).font(Theme.mono(.footnote)).foregroundStyle(Theme.ink3)
+                                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                                    Text(verbatim: e.time)
+                                        .font(.system(size: 12, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundStyle(Theme.ink2)
+                                        .frame(width: 42, alignment: .leading)
                                     Text(verbatim: e.text).font(.system(size: 15)).foregroundStyle(Theme.ink)
+                                    Spacer(minLength: 0)
                                 }
+                                .padding(.vertical, 11)
+                                .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
                             }
                         }
                     } else {
@@ -126,36 +146,40 @@ struct NightSheet: View {
                 .padding(.bottom, 34)
             }
         }
-        .background(Theme.ground)
+        .background(Theme.raised)
         .presentationDetents([.fraction(0.88)])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
+        .presentationCornerRadius(28)
+        .presentationBackground(Theme.raised)
     }
 
-    /// A lane per kind, its runs placed by minute over 22:00–07:00 (540 min).
+    /// A lane per kind, its runs placed by minute over 22:00–07:00 (540 min):
+    /// a name column of 66 pt in the lane's colour, a bar of 8 pt.
     private func lanes(_ night: NightSummary) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(night.lanes.enumerated()), id: \.offset) { _, lane in
-                HStack(spacing: 10) {
+                HStack(spacing: 0) {
                     Text(verbatim: lane.name)
-                        .font(Theme.mono(.caption2))
-                        .foregroundStyle(Theme.ink3)
-                        .frame(width: 64, alignment: .leading)
+                        .font(.system(size: 10, design: .monospaced))
+                        .tracking(1.4)
+                        .foregroundStyle(Self.hue(lane.runs.first?.kind ?? .battery))
+                        .frame(width: 66, alignment: .leading)
                     Canvas { g, size in
-                        g.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 3), with: .color(Theme.hairline))
+                        g.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 4), with: .color(Theme.ink.opacity(0.1)))
                         for run in lane.runs {
                             let x0 = size.width * CGFloat(run.from) / 540, x1 = size.width * CGFloat(run.to) / 540
                             g.fill(Path(roundedRect: CGRect(x: x0, y: 0, width: max(0, x1 - x0), height: size.height), cornerRadius: 3),
                                    with: .color(Self.hue(run.kind).opacity(run.strength)))
                         }
                     }
-                    .frame(height: 10)
+                    .frame(height: 8)
                 }
             }
-            HStack(spacing: 10) {
-                Color.clear.frame(width: 64, height: 1)
+            HStack(spacing: 0) {
+                Color.clear.frame(width: 66, height: 1)
                 HStack {
                     ForEach(["22", "01", "04", "07"], id: \.self) { h in
-                        Text(verbatim: h).font(Theme.mono(.caption2)).foregroundStyle(Theme.ink3)
+                        Text(verbatim: h).font(.system(size: 10, design: .monospaced)).foregroundStyle(Theme.ink3)
                         if h != "07" { Spacer() }
                     }
                 }
@@ -165,7 +189,7 @@ struct NightSheet: View {
 
     private static func hue(_ k: NightSummary.Kind) -> Color {
         switch k {
-        case .car: return Theme.car
+        case .car: return Theme.nightCar
         case .battery: return Theme.stores
         case .gives: return Theme.gives
         case .heat, .solar: return Theme.solar
