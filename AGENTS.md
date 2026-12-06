@@ -504,19 +504,22 @@ The rules below put these into practice.
   same as a stepped line over a filled body, a step per slot or day
   (HannesB's design, Fredrik 5 Dec 2026). No other marks.
 - **Colour is energy; the interface is ink.** One hue per kind: `solar`;
-  the battery's `gives` (gold) and `stores` (cyan); `grid`, magenta both
+  the battery's `gives` (gold) and `stores` (cyan); `grid`, warm grey both
   ways, where the side of zero and the word say buying or selling; `car`
-  (violet). The home is ink. `live` and `alarm` are states, never levels.
+  (slate). The home is ink. In dark the hues are HannesB's drawing's
+  (5 Dec 2026): `solar` `#F0C43A`, `gives` `#C0852D`, `stores` `#4AA5C2`, `grid`
+  `#A7A285`, `car` `#68899A`; the code follows the drawing where a rule said
+  otherwise. `live` and `alarm` are states, never levels.
   A price is ink by its level, never red and green. One exception: a
   price ring that runs past the stretch before lays its excess in the
   sun's warm `solar` (HannesB's design, Fredrik 5 Dec 2026). No orange
   anywhere; the system tint is ink. On the plan, what the battery gives that the
-  home sells takes the grid's magenta (Anders, 4 Nov 2026: gold for the
+  home sells takes the grid's warm grey (Anders, 4 Nov 2026: gold for the
   home's own use, another colour for selling the surplus), from the box's
   expected watts at the meter (`PlanEntry.Slot.soldW`): the sun covers
   the home first, so the battery sells what the home exports, up to what
-  it gives. The dial's band has its outer edge in magenta as far as that
-  goes; on the strip and the lanes a quarter is magenta when most of the
+  it gives. The dial's band has its outer edge in the grid's colour as far as that
+  goes; on the strip and the lanes a quarter is the grid's colour when most of the
   battery's power leaves the home, and the legend names it while the plan
   sells.
   The plan widget's lanes and the watch's plan complication follow the
@@ -602,7 +605,7 @@ The rules below put these into practice.
 - **Gold on a chart is the sun's.** The sun's curve and the battery giving
   power are both warm, and a tester read one as the other, so the battery
   runs in cyan both ways wherever a trace is drawn, as the grid runs in
-  magenta both ways: the side of zero and the word say which way it goes.
+  warm grey both ways: the side of zero and the word say which way it goes.
   Gold keeps the battery on Now's ring and price card, the plan's lanes and the
   widgets, where no sun curve is drawn beside it, and on the dial, where
   the sun is a thin arc inside the band and the battery gives power mostly
@@ -641,7 +644,7 @@ The rules below put these into practice.
   `grid`, `car`; `live`, `alarm`. The app and the widgets both build that
   folder, and `Theme` in `FTWCharts/Palette.swift` names them for both.
   `ThemeTests` holds the contrast (text 4.5:1 on ground and raised; energy
-  4.5:1 in light and 7:1 in dark) and fails on any colour written in code.
+  4.5:1 in light and in dark) and fails on any colour written in code.
   Increase Contrast turns ink3 into ink2 and hairlines into 2 px; Reduce
   Transparency drops the glow. watchOS compiles no dark appearance and a
   watch is always dark, so each set also has a `watch` variant that equals
@@ -839,7 +842,7 @@ colour over a faint column of its colour. The pass card under the price
 card gives its three figures, Battery, Level and Top price: when it runs,
 what it does to the level, and the dearest price it meets. It opens on
 the battery's run under way or next; with no pass, the sentence stays.
-The car's windows colour the steps violet but have no lane in the band,
+The car's windows colour the steps slate but have no lane in the band,
 so on Now they are not passes. A new plan fades in only where it moved
 the band or the steps' colour (`NowPrice.moved`).
 

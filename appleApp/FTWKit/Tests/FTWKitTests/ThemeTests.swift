@@ -78,15 +78,16 @@ import Testing
         }
     }
 
-    /// An energy colour reads as a word on paper, and in dark its stroke
-    /// alone carries 7:1, so the glow is extra and sunlight cannot erase a
-    /// reading. Live and alarm read as words in both.
+    /// An energy colour reads as a word on paper and in dark: 4.5:1 on the
+    /// ground in both. HannesB's drawing sets the dark hues (5 Dec 2026), and
+    /// the code follows the drawing where a rule asked for more (7:1 in
+    /// dark before). Live and alarm read as words in both.
     @Test(arguments: ThemeTests.energy + ["live", "alarm"])
     func energyAndStatesRead(_ role: String) throws {
         let light = try ratio(role, on: "ground", .light)
         let dark = try ratio(role, on: "ground", .dark)
         #expect(light >= 4.5, "\(role) in light: \(String(format: "%.2f", light)):1")
-        #expect(dark >= (Self.energy.contains(role) ? 7 : 4.5), "\(role) in dark: \(String(format: "%.2f", dark)):1")
+        #expect(dark >= 4.5, "\(role) in dark: \(String(format: "%.2f", dark)):1")
     }
 
     /// Increase Contrast turns ink3 into ink2, and raises it on every
