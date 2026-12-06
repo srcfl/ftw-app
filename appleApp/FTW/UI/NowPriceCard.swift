@@ -118,7 +118,7 @@ struct NowPriceCard: View, Equatable {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(L("Price now"))
-        .accessibilityValue(price.nowMinor == nil ? "" : "\(price.quarters[price.nowIndex].price ?? "") \(unit)")
+        .accessibilityValue(price.nowMinor == nil ? "" : "\(price.quarters[price.nowIndex].price ?? "") \(unit)" + (priceLabel.map { ", " + $0.lowercased() } ?? ""))
         .accessibilityHint(L("Opens the price ahead."))
         .accessibilityIdentifier("now.price")
         .overlay(alignment: .topLeading) {
