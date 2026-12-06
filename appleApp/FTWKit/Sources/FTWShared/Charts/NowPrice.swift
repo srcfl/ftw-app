@@ -14,6 +14,30 @@ public struct NowPrice: Equatable, Sendable {
     public static let quarterMs: Double = 15 * 60_000
     public static let count = 96
 
+    /// Eight quarters in a row and their mean.
+    public struct Cheapest: Equatable, Sendable {
+        public let first: Int
+        public let mean: Double
+    }
+
+    /// The day line's range and the grid lines it draws.
+    public struct DayRange: Equatable, Sendable {
+        public let lo: Double
+        public let hi: Double
+
+        public init(known: [Double]) {
+            guard let a = known.min(), let b = known.max() else { lo = 0; hi = 100; return }
+            lo = ((a - 20) / 50).rounded(.down) * 50
+            hi = ((b + 10) / 50).rounded(.up) * 50
+        }
+
+        /// 0 at the foot, 1 at the top.
+        public func fraction(_ v: Double) -> Double { hi > lo ? (v - lo) / (hi - lo) : 0 }
+
+        /// A line every 100 between the foot and the top, neither included.
+        public var lines: [Double] { stride(from: lo + 100, to: hi, by: 100).map { $0 } }
+    }
+
     /// What a finger reads on one quarter.
     public struct Quarter: Equatable, Sendable {
         /// "12:15–12:30".
@@ -46,6 +70,13 @@ public struct NowPrice: Equatable, Sendable {
     public let pending: [PlanStrip.Run<Bool>]
     /// Zero at the foot and a round top (`PriceScale`).
     public let scale: PriceScale
+    /// The day line's own range, as the drawing's `mk11` sets it: from
+    /// the cheapest quarter less 20, rounded down to 50, to the dearest
+    /// plus 10, rounded up to 50. It does not start at zero.
+    public let range: DayRange
+    /// The cheapest two hours from now (from midnight tomorrow), as the
+    /// first quarter of eight and their mean; nil when fewer are priced.
+    public let cheapest: Cheapest?
     /// The battery's runs and the car's windows from now on, each with the
     /// three figures the card under the price shows.
     public let passes: [PlanPass]
@@ -163,6 +194,18 @@ public struct NowPrice: Equatable, Sendable {
             t += 3_600_000
         }
 
+        // The cheapest two hours still ahead: eight quarters in a row, all
+        // priced, with the lowest mean.
+        var cheapest: Cheapest?
+        if count - nowIndex >= 8 {
+            for k in nowIndex...(count - 8) {
+                let w = minor[k..<(k + 8)]
+                guard !w.contains(where: { $0 == nil }) else { continue }
+                let mean = w.reduce(0) { $0 + ($1 ?? 0) } / 8
+                if cheapest == nil || mean < cheapest!.mean { cheapest = Cheapest(first: k, mean: mean) }
+            }
+        }
+
         // The passes are looked up over this day and the next, so that
         // the card under the price still finds the night's run in the
         // evening. They meet the prices still to come, as the band draws
@@ -192,6 +235,8 @@ public struct NowPrice: Equatable, Sendable {
             batteryRuns: PlanStrip.runs(battery),
             pending: PlanStrip.runs(minor.indices.map { minor[$0] == nil && grid.endMs($0) > nowMs ? true : nil }),
             scale: PriceScale(known, currency: currency),
+            range: DayRange(known: known),
+            cheapest: cheapest,
             passes: PlanPass.passes(entry, grid: reach, nowMs: nowMs, minor: ahead, clock: clock),
             ticks: ticks,
             landmarks: landmarks,

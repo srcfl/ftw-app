@@ -46,6 +46,10 @@ enum Theme {
     static let warn = Color("ftw.warn")
     /// The price ring on the plan's and the car's clock, in the drawing's
     /// three colours: the cheaper third, the middle and the dearer.
+    /// Now's day line, from the cheapest quarter's blue to the dearest's
+    /// gold (HannesB's drawing, `mk11`).
+    static let dayLow = Color("ftw.dayLow")
+    static let dayHigh = Color("ftw.dayHigh")
     static let priceCheap = Color("ftw.priceCheap")
     static let priceNormal = Color("ftw.priceNormal")
     static let priceDear = Color("ftw.priceDear")

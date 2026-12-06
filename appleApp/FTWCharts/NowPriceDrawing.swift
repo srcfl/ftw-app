@@ -23,16 +23,16 @@ struct NowPriceLayout: Equatable {
     var least: CGFloat { chartTop + Self.leastChart + axisHeight }
     var most: CGFloat { least + Self.mostGrow }
 
-    /// Where the steps run in a canvas `size`: from just under the top
-    /// line's figure down to zero.
+    /// Where the day line runs in a canvas `size`: under the band down to
+    /// the hours.
     func plot(in size: CGSize) -> CGRect {
-        let top = chartTop + labelRoom
+        let top = chartTop
         return CGRect(x: 0, y: top, width: size.width, height: max(1, size.height - axisHeight - top))
     }
 
     /// Where a price sits, from its scale.
-    func y(_ minor: Double, _ scale: PriceScale, plot: CGRect) -> CGFloat {
-        plot.maxY - CGFloat(scale.fraction(minor)) * plot.height
+    func y(_ minor: Double, _ range: NowPrice.DayRange, plot: CGRect) -> CGFloat {
+        plot.maxY - CGFloat(range.fraction(minor)) * plot.height
     }
 
     /// A quarter run's left and right edge, pixel-snapped.
@@ -45,46 +45,22 @@ struct NowPriceLayout: Equatable {
 }
 
 /// Now's price card, in one Canvas: the battery's band over the day, the
-/// price as a staircase with a body down to zero, the scale's two lines
-/// with their figures, a dot at the price now, and the hours with now
-/// marked. It never sees a finger.
+/// day as a line with a gradient body (blue at the cheapest quarter, gold
+/// at the dearest), a grid line every 100 with its figure, the cheapest
+/// two hours ahead as a band, now as a rule with a dot, and the hours
+/// under it. It never sees a finger.
 ///
 /// The band is the plan, so its runs are a ghost at `Theme.plan`; the run
 /// a tap chose stands in full colour over a faint column of its colour.
-/// The steps ahead take the colour of what the plan does then, stronger
-/// the dearer, as the price view's bars do, and ink by their third where
-/// the plan does nothing; the steps gone by are faint ink, since the plan
-/// says nothing about the past. A plan that is old, that the box could not
-/// make, or from a box this phone cannot reach draws its marks in ink.
-/// Nothing glows: a price and a plan are not live readings.
+/// The line takes its colour from the price alone, as HannesB's code does
+/// (`mk11`); the hours gone by are faint. A plan that is old, that the
+/// box could not make, or from a box this phone cannot reach draws its
+/// marks in ink. Nothing glows: a price and a plan are not live readings.
 struct NowPriceDrawing: ChartDrawing {
     let price: NowPrice
     var layout = NowPriceLayout()
     /// The pass a tap chose, or the one the card opens on.
     var chosen: PlanPass?
-
-    /// What a stretch of steps is drawn in.
-    enum Ink: Hashable {
-        case past
-        case third(PriceChart.Third)
-        case planned(PriceChart.Planned, PriceChart.Third)
-
-        func line(grey: Bool) -> Color {
-            switch self {
-            case .past: return Theme.ink.opacity(0.3)
-            case let .third(t): return grey ? Theme.ink.opacity(PlanStripDrawing.ink(t)) : Theme.stores.mix(with: Theme.solar, by: t == .cheap ? 0 : t == .middle ? 0.5 : 1)
-            case let .planned(k, t): return grey ? Theme.ink.opacity(PlanStripDrawing.ink(t)) : PriceBarsDrawing.hue(k).opacity(PriceBarsDrawing.strength(t))
-            }
-        }
-
-        func body(grey: Bool) -> Color {
-            switch self {
-            case .past: return Theme.ink.opacity(0.05)
-            case .third: return Theme.ink.opacity(0.09)
-            case let .planned(k, _): return grey ? Theme.ink.opacity(0.09) : PriceBarsDrawing.hue(k).opacity(0.2)
-            }
-        }
-    }
 
     func draw(in g: inout GraphicsContext, size: CGSize) {
         let scale = max(g.environment.displayScale, 1)
@@ -96,8 +72,6 @@ struct NowPriceDrawing: ChartDrawing {
         let grey = price.grey
         let ghost = Theme.plan(g.environment.colorSchemeContrast)
         let chosen = grey ? nil : self.chosen
-        let priceScale = price.scale
-        func y(_ m: Double) -> CGFloat { layout.y(m, priceScale, plot: plot) }
 
         // The chosen pass's column, behind everything, from the band down
         // to the foot of the steps.
@@ -129,56 +103,68 @@ struct NowPriceDrawing: ChartDrawing {
         for (b, path) in runs { g.fill(path, with: .color(grey ? Theme.oldPlan : PlanStripDrawing.hue(b).opacity(ghost))) }
         for (b, path) in lit { g.fill(path, with: .color(PlanStripDrawing.hue(b))) }
 
-        // The scale: a hairline at half the top and at the top, each with
-        // its figure over it at the left, and zero at the foot.
+        // The day as HannesB's code draws it (`mk11`): a grid line every
+        // 100 with its figure above it, a column under every quarter
+        // filled by one vertical gradient from the cheapest's blue to the
+        // dearest's gold, and over it a 2 pt line in the quarter's own
+        // colour with its riser. The hours gone by are faint.
+        let zero = plot.maxY
+        let range = price.range
+        func yy(_ m: Double) -> CGFloat { zero - CGFloat(range.fraction(m)) * plot.height }
         var lines = Path()
-        for v in priceScale.lines { lines.addRect(CGRect(x: 0, y: snap(y(v)), width: width, height: px)) }
-        g.fill(lines, with: .color(Theme.ink.opacity(0.08)))
-        g.fill(Path(CGRect(x: 0, y: snap(y(0)), width: width, height: px)), with: .color(Theme.ink.opacity(0.14)))
-        var lastY: CGFloat?
-        for v in priceScale.lines.sorted(by: >) {
-            let text = g.resolve(ChartText.label(priceScale.label(v), size: layout.axis * 0.95))
-            let ly = y(v)
-            if let lastY, abs(ly - lastY) < text.measure(in: size).height + 2 { continue }
-            g.draw(text, at: CGPoint(x: 0, y: ly - 1.5), anchor: .bottomLeading)
-            lastY = ly
+        for v in range.lines { lines.addRect(CGRect(x: 0, y: snap(yy(v)), width: width, height: px)) }
+        g.fill(lines, with: .color(Theme.ink.opacity(0.07)))
+        for v in range.lines {
+            let text = g.resolve(ChartText.label(String(Int(v)), size: layout.axis * 0.95, color: Theme.ink3))
+            g.draw(text, at: CGPoint(x: 0, y: yy(v) - 1.5), anchor: .bottomLeading)
         }
-
-        // The steps: one path per stretch of equal ink, its riser drawn
-        // with it, over a body down to zero.
-        let zero = y(0)
-        for seg in segments() {
-            var line = Path(), body = Path()
-            var started = false
-            for i in seg.first...seg.last {
+        let known = price.minor.compactMap { $0 }
+        if let dmin = known.min(), let dmax = known.max() {
+            let low = Theme.dayLow, high = Theme.dayHigh
+            func mix(_ v: Double) -> Color { low.mix(with: high, by: dmax > dmin ? (v - dmin) / (dmax - dmin) : 0) }
+            // The fill: dayLow at 4 % at the foot, 22 % at the cheapest
+            // quarter's height, dayHigh at 36 % from the dearest's up.
+            let stops: [Gradient.Stop] = [
+                .init(color: low.opacity(0.04), location: 0),
+                .init(color: low.opacity(0.22), location: CGFloat(range.fraction(dmin))),
+                .init(color: high.opacity(0.36), location: CGFloat(range.fraction(dmax))),
+                .init(color: high.opacity(0.36), location: 1),
+            ]
+            let fill = GraphicsContext.Shading.linearGradient(Gradient(stops: stops), startPoint: CGPoint(x: 0, y: zero), endPoint: CGPoint(x: 0, y: plot.minY))
+            var pastBody = Path(), body = Path()
+            for i in price.minor.indices {
                 guard let m = price.minor[i] else { continue }
                 let s = NowPriceLayout.span(first: i, last: i, grid: grid, width: width, scale: scale)
-                let yy = y(m)
-                if !started {
-                    // Rise from the step before, where there is one.
-                    if i > 0, let prev = price.minor[i - 1] {
-                        line.move(to: CGPoint(x: s.x0, y: y(prev)))
-                        line.addLine(to: CGPoint(x: s.x0, y: yy))
-                    } else {
-                        line.move(to: CGPoint(x: s.x0, y: yy))
-                    }
-                    body.move(to: CGPoint(x: s.x0, y: zero))
-                    body.addLine(to: CGPoint(x: s.x0, y: yy))
-                    started = true
-                } else {
-                    line.addLine(to: CGPoint(x: s.x0, y: yy))
-                    body.addLine(to: CGPoint(x: s.x0, y: yy))
-                }
-                line.addLine(to: CGPoint(x: s.x1, y: yy))
-                body.addLine(to: CGPoint(x: s.x1, y: yy))
-                if i == seg.last {
-                    body.addLine(to: CGPoint(x: s.x1, y: zero))
-                    body.closeSubpath()
-                }
+                let r = CGRect(x: s.x0, y: yy(m), width: s.x1 - s.x0 + 0.6, height: zero - yy(m))
+                if price.live && i < price.nowIndex { pastBody.addRect(r) } else { body.addRect(r) }
             }
-            let bodyColor = seg.ink.body(grey: grey)
-            g.fill(body, with: .linearGradient(Gradient(colors: [bodyColor, bodyColor.opacity(0.15)]), startPoint: CGPoint(x: 0, y: plot.minY), endPoint: CGPoint(x: 0, y: zero)))
-            g.stroke(line, with: .color(seg.ink.line(grey: grey)), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            g.fill(body, with: fill)
+            var faint = g
+            faint.opacity = 0.35
+            faint.fill(pastBody, with: fill)
+            for i in price.minor.indices {
+                guard let m = price.minor[i] else { continue }
+                let s = NowPriceLayout.span(first: i, last: i, grid: grid, width: width, scale: scale)
+                let y = yy(m)
+                var one = Path()
+                one.addRect(CGRect(x: s.x0, y: y - 1, width: s.x1 - s.x0 + 1, height: 2))
+                if i + 1 < price.minor.count, let next = price.minor[i + 1] {
+                    let y2 = yy(next)
+                    one.addRect(CGRect(x: s.x1 - 1, y: min(y, y2) - 1, width: 2, height: abs(y2 - y) + 2))
+                }
+                var ctx = g
+                if price.live && i < price.nowIndex { ctx.opacity = 0.4 }
+                ctx.fill(one, with: .color(grey ? Theme.ink.opacity(0.5) : mix(m)))
+            }
+        }
+
+        // The cheapest two hours ahead: a band through the chart with a
+        // line at its foot.
+        if let cheap = price.cheapest, !grey {
+            let s = NowPriceLayout.span(first: cheap.first, last: cheap.first + 7, grid: grid, width: width, scale: scale)
+            let band = CGRect(x: s.x0, y: plot.minY, width: s.x1 - s.x0, height: plot.height)
+            g.fill(Path(roundedRect: band, cornerRadius: 3, style: .continuous), with: .color(Theme.dayLow.opacity(0.10)))
+            g.fill(Path(CGRect(x: band.minX, y: band.maxY - 2, width: band.width, height: 2)), with: .color(Theme.dayLow))
         }
 
         // Not priced yet: a hatched stub on zero, so a guess never looks
@@ -202,38 +188,29 @@ struct NowPriceDrawing: ChartDrawing {
             clipped.stroke(hatch, with: .color(Theme.ink3), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round))
         }
 
-        // The price now: a still dot on its step, with a ring of the
-        // card's ground. A price is not a live reading, so it never glows.
-        if let now = price.nowMinor {
-            let p = CGPoint(x: grid.x(atMs: price.nowMs, width: width), y: y(now))
+        // Now: a 1.5 pt line through the chart and a still dot on its step.
+        // A price is not a live reading, so it never glows.
+        if price.live, let now = price.nowMinor {
+            let x = grid.x(atMs: price.nowMs, width: width)
+            g.fill(Path(CGRect(x: x - 0.75, y: plot.minY - 4, width: 1.5, height: plot.height + 4)), with: .color(Theme.ink))
+            let p = CGPoint(x: x, y: yy(now))
             g.fill(Path(ellipseIn: CGRect(x: p.x - 5.5, y: p.y - 5.5, width: 11, height: 11)), with: .color(Theme.raised))
             g.fill(Path(ellipseIn: CGRect(x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7)), with: .color(Theme.ink))
         }
 
-        // The hours, with now named where it is.
-        ChartAxes.time(in: &g, plot: plot, size: size, grid: grid, ticks: price.ticks.map { ($0.ms, $0.label) }, nowMs: price.nowMs, nowWord: PriceChart.nowWord, axis: layout.axis)
-    }
+        // The hour ticks under the chart: 5 pt every sixth hour, 3 pt
+        // between; the labels follow.
+        var minorTicks = Path(), majorTicks = Path()
+        for h in 0...24 {
+            let x = min(width - 1, CGFloat(h) / 24 * width)
+            let r = CGRect(x: snap(x), y: plot.maxY + 1, width: 1, height: h % 6 == 0 ? 5 : 3)
+            if h % 6 == 0 { majorTicks.addRect(r) } else { minorTicks.addRect(r) }
+        }
+        g.fill(minorTicks, with: .color(Theme.ink3.opacity(0.6)))
+        g.fill(majorTicks, with: .color(Theme.ink3))
 
-    /// The quarters cut where the ink changes, so each stretch is one
-    /// stroke and one fill.
-    private func segments() -> [(first: Int, last: Int, ink: Ink)] {
-        func ink(_ i: Int) -> Ink {
-            let third = price.thirds[i] ?? .middle
-            if price.grid.endMs(i) <= price.nowMs { return .past }
-            if let k = price.planned[i] { return .planned(k, third) }
-            return .third(third)
-        }
-        var out: [(first: Int, last: Int, ink: Ink)] = []
-        for i in price.minor.indices {
-            guard price.minor[i] != nil else { continue }
-            let k = ink(i)
-            if let prev = out.last, prev.last == i - 1, prev.ink == k {
-                out[out.count - 1].last = i
-            } else {
-                out.append((i, i, k))
-            }
-        }
-        return out
+        // The hours, with now named where it is.
+        ChartAxes.time(in: &g, plot: plot, size: size, grid: grid, ticks: price.ticks.map { ($0.ms, $0.label) }, nowMs: price.live ? price.nowMs : nil, nowWord: PriceChart.nowWord, axis: layout.axis)
     }
 }
 
@@ -276,9 +253,12 @@ struct NowPriceOverlay: View {
         let x = ((s.x0 + s.x1) / 2 * scale).rounded() / scale + px / 2
         LockOn.rule(at: x, plot: area, px: px, in: &g)
         if let m = price.minor[i] {
-            let p = CGPoint(x: x, y: layout.y(m, price.scale, plot: plot))
-            g.fill(Path(ellipseIn: CGRect(x: p.x - 5.5, y: p.y - 5.5, width: 11, height: 11)), with: .color(Theme.raised))
-            g.fill(Path(ellipseIn: CGRect(x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7)), with: .color(Theme.ink))
+            let p = CGPoint(x: x, y: layout.y(m, price.range, plot: plot))
+            // A halo in the quarter's own colour, then a dot of 8 pt.
+            let known = price.minor.compactMap { $0 }
+            let t = (known.min().flatMap { lo in known.max().map { hi in hi > lo ? (m - lo) / (hi - lo) : 0 } }) ?? 0
+            g.fill(Path(ellipseIn: CGRect(x: p.x - 10, y: p.y - 10, width: 20, height: 20)), with: .color(Theme.dayLow.mix(with: Theme.dayHigh, by: t).opacity(0.28)))
+            g.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)), with: .color(Theme.ink))
         }
     }
 }

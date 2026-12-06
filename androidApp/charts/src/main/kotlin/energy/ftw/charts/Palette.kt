@@ -56,6 +56,9 @@ public data class Palette(
     /** A button's fill and edge on the ground. */
     val control: Color,
     val controlEdge: Color,
+    /** Now's day line, from the cheapest quarter's blue to the dearest's gold. */
+    val dayLow: Color,
+    val dayHigh: Color,
 ) {
     /** One hue per energy kind. The grid is magenta both ways and the home is ink. */
     public fun color(tone: Flow.Tone): Color = when (tone) {
@@ -104,6 +107,8 @@ public data class Palette(
             warn = p3(0xB0, 0x4A, 0x00),
             control = p3(0xE3, 0xE7, 0xEE),
             controlEdge = p3(0xC3, 0xCB, 0xD8),
+            dayLow = p3(0x4A, 0xA5, 0xC2),
+            dayHigh = p3(0xF0, 0xC4, 0x3A),
         )
 
         /** The dark look, the one the app opens in. */
@@ -127,6 +132,8 @@ public data class Palette(
             warn = p3(0xFF, 0x8A, 0x4C),
             control = p3(0x18, 0x20, 0x30),
             controlEdge = p3(0x2C, 0x36, 0x47),
+            dayLow = p3(0x4A, 0xA5, 0xC2),
+            dayHigh = p3(0xF0, 0xC4, 0x3A),
         )
 
         /** Light with increased contrast: ink3 becomes ink2. */
