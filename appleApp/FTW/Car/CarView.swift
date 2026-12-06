@@ -320,7 +320,14 @@ private struct CarClock: View {
         let readiness = lp.flatMap { $0.pluggedIn ? model.readiness($0) : nil }
         let short = CarClockMiddle.short(readiness, zone: zone)
         let endPct = CarClockMiddle.end(plugged: lp?.pluggedIn == true, paused: now == .paused, goalPct: goalPct, short: short, planEnd: dial.endPct, readiness: readiness)
-        let departMs: Double? = { switch readiness { case .onTrack(_, let by)?, .short(_, _, let by)?: return by; default: return nil } }()
+        // The drawing marks the departure whenever a goal stands, plugged in or
+        // not (`depOn`), so it falls back on the schedule's next deadline.
+        let departMs: Double? = {
+            switch readiness {
+            case .onTrack(_, let by)?, .short(_, _, let by)?: return by
+            default: return schedule.map { EVText.nextDeadlineMs($0, nowMs: minute, zone: zone) }
+            }
+        }()
         VStack(spacing: 10) {
             CarDialCard(
                 dial: dial,

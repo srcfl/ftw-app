@@ -60,6 +60,9 @@ struct PlanDialFace: View, Equatable {
     /// The rings outside the clock, innermost first. Nil draws the car as a
     /// dotted arc inside the band, as the widgets and the watch do.
     var rings: [PlanDial.Ring]?
+    /// The Charging clock's face: no sun track, and every third hour marked
+    /// longer and lighter, as `design/laddning.dc.html` draws it.
+    var carClock = false
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var renderingMode
@@ -70,7 +73,7 @@ struct PlanDialFace: View, Equatable {
     /// since the opening pass is nearly always chosen).
     private var ramp: Bool { size == .app && renderingMode == .fullColor && scheme == .dark }
 
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.dial == b.dial && a.grey == b.grey && a.size == b.size && a.lit == b.lit && a.rings == b.rings }
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.dial == b.dial && a.grey == b.grey && a.size == b.size && a.lit == b.lit && a.rings == b.rings && a.carClock == b.carClock }
 
     var body: some View {
         GeometryReader { geo in
@@ -82,7 +85,10 @@ struct PlanDialFace: View, Equatable {
                     g.ring(dial, radius: g.rim, gap: PlanDial.rimGap)
                         .stroke(Theme.ink.opacity(0.14), style: StrokeStyle(lineWidth: max(0.5, g.u), lineJoin: .round))
                     scale(g, hours: false).stroke(Theme.ink3.opacity(0.5), style: StrokeStyle(lineWidth: max(0.5, 1.2 * g.u), lineCap: .round, lineJoin: .round))
-                    scale(g, hours: true).stroke(Theme.ink3, style: StrokeStyle(lineWidth: max(0.8, 2 * g.u), lineCap: .round, lineJoin: .round))
+                    scale(g, hours: true, thirds: carClock ? false : nil).stroke(Theme.ink3, style: StrokeStyle(lineWidth: max(0.8, carClock ? 1.6 * g.u : 2 * g.u), lineCap: .round, lineJoin: .round))
+                    if carClock {
+                        scale(g, hours: true, thirds: true).stroke(Theme.ink2, style: StrokeStyle(lineWidth: max(0.8, 2 * g.u), lineCap: .round, lineJoin: .round))
+                    }
                     Figures(g: g, dial: dial)
                     if !grey, g.side >= 200 { SunDay(g: g, dial: dial, plan: sunPlan) }
                 }
@@ -90,7 +96,7 @@ struct PlanDialFace: View, Equatable {
                 // turn, so a quarter with nothing planned keeps the shape.
                 g.ring(dial, radius: g.band, gap: DialGeometry.gap)
                     .stroke(Theme.ink3.opacity(0.16), style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .butt, lineJoin: .round))
-                if size == .app {
+                if size == .app, !carClock {
                     g.ring(dial, radius: g.sun, gap: DialGeometry.gap)
                         .stroke(Theme.ink3.opacity(0.2), style: StrokeStyle(lineWidth: max(0.5, 1.5 * g.u), lineJoin: .round))
                     // Each ring's track, stopping either side of the seam
@@ -163,10 +169,12 @@ struct PlanDialFace: View, Equatable {
     // MARK: Paths
 
     /// The scale's marks: the hours, or the quarters between them.
-    private func scale(_ g: DialGeometry, hours: Bool) -> Path {
+    /// `thirds`: nil takes every mark of the kind; true only every third hour;
+    /// false the hours between them (the Charging clock's two kinds).
+    private func scale(_ g: DialGeometry, hours: Bool, thirds: Bool? = nil) -> Path {
         var p = Path()
-        for m in dial.scale where m.hour == hours {
-            let (from, to) = hours ? (170 * g.u, 177 * g.u) : (172 * g.u, 175 * g.u)
+        for m in dial.scale where m.hour == hours && (thirds == nil || m.third == thirds) {
+            let (from, to) = hours ? (thirds == true ? 169 * g.u : 170 * g.u, thirds == true ? 178 * g.u : 177 * g.u) : (172 * g.u, 175 * g.u)
             p.move(to: g.point(m.angle, from))
             p.addLine(to: g.point(m.angle, to))
         }
