@@ -12,10 +12,13 @@ import SwiftUI
 /// expects at the plan's end dashed. The middle says the level, the power
 /// now and what the car does, or under a finger what the plan does then.
 ///
-/// A plan is intent, so the band is a ghost and never glows; only a charge
-/// the box confirms live lights the level ring's glow, and it breathes
-/// unless Reduce Motion is on. The level is a fact: violet without glow,
-/// ink when FTW guessed it.
+/// As the drawing has it (`design/laddning.dc.html`, 6 Dec 2026, which goes
+/// before the earlier "a plan never glows"): the planned charge is a band
+/// with a glow under it, from the car's blue to the sun's gold by the level
+/// the plan has reached, and a light box over each quarter. There is no level
+/// ring and no goal to drag on the clock: the departure is a gold pin on the
+/// rim with the level the plan reaches then, and the goal is set on its own
+/// card. Only a charge the box confirms live pulses in the middle.
 ///
 /// A finger on the ring reads the plan a quarter at a time, as on the plan
 /// dial, but the car's clock does not wind on past its twelve hours. A
@@ -39,6 +42,8 @@ struct CarDialCard: View {
     /// The most the plan reaches by the goal's time, when that falls short
     /// of the goal (the box's shortfall).
     var short: (reachPct: Double, at: String)? = nil
+    /// When the car is to leave, which the clock marks if it falls in these twelve hours.
+    var departMs: Double? = nil
     /// The car's power now, and whether the box confirms it live.
     let watts: Double?
     let live: Bool
@@ -58,18 +63,16 @@ struct CarDialCard: View {
         // they read the clock, the goal and its lift from the finger,
         // which each body brings up to date, so a car that loads after the
         // tab appears is the one a drag sets.
-        let _ = finger.keep(dial: dial, goalPct: goalPct, setGoal: setGoal)
+        let _ = finger.keep(dial: dial, goalPct: goalPct, setGoal: nil)
         let goal = dragged ?? goalPct
         ZStack {
             PlanDialFace(dial: dial.time)
                 .equatable()
-            CarDialFace(dial: dial, levelPct: levelPct, guessed: guessed, goalPct: goal)
+            CarDialFace(dial: dial, levelPct: levelPct, guessed: guessed, goalPct: goal, departMs: departMs, endPct: endPct, isShort: short != nil)
                 .equatable()
-            if live, now == .charging, let levelPct { LevelGlow(pct: levelPct) }
             if live, now == .charging { CentrePulse() }
             CarHand(dial: dial, model: scrub)
             CarCentre(dial: dial, model: scrub, spoken: spoken, levelPct: levelPct, guessed: guessed, endPct: endPct, now: now, goalAt: goalAt, short: short, watts: watts, live: live)
-            if let goal { GoalBadge(pct: goal, dragging: dragged != nil) }
         }
         .aspectRatio(1, contentMode: .fit)
         .frame(maxWidth: Self.most)
@@ -310,11 +313,14 @@ struct CarDialFace: View, Equatable {
     let levelPct: Double?
     let guessed: Bool
     let goalPct: Double?
+    var departMs: Double? = nil
+    var endPct: Double? = nil
+    var isShort = false
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.dial == b.dial && a.levelPct == b.levelPct && a.guessed == b.guessed && a.goalPct == b.goalPct
+        a.dial == b.dial && a.levelPct == b.levelPct && a.guessed == b.guessed && a.goalPct == b.goalPct && a.departMs == b.departMs && a.endPct == b.endPct && a.isShort == b.isShort
     }
 
     var body: some View {
@@ -324,27 +330,40 @@ struct CarDialFace: View, Equatable {
             // A ghost in the dark; its whole hue on a light ground, as the
             // plan's band (Fredrik, 29 Nov 2026: "mer färg").
             let plan = light ? 1 : Theme.plan(contrast)
-            let r = Self.level * g.u, w = Self.levelWidth * g.u
             ZStack {
                 CarBand(dial: dial, g: g, light: light, from: levelPct ?? 0)
                     .mask(CarTurnFade(dial: dial.time))
-                Circle()
-                    .stroke(Theme.ink3.opacity(0.16), style: StrokeStyle(lineWidth: w))
-                    .frame(width: 2 * r, height: 2 * r)
-                    .position(g.centre)
-                if let levelPct, let end = dial.endPct, end > levelPct + 0.5 {
-                    g.arc(from: levelPct / 100 * 2 * .pi, to: end / 100 * 2 * .pi, radius: r)
-                        .stroke(Theme.car.opacity(plan), style: StrokeStyle(lineWidth: w * 0.45, lineCap: .round, lineJoin: .round, dash: [2 * g.u, 4 * g.u]))
-                }
-                if let levelPct, levelPct > 0 {
-                    g.arc(from: 0, to: max(0.02, min(1, levelPct / 100)) * 2 * .pi, radius: r)
-                        .stroke(guessed ? Theme.ink2 : Theme.car, style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round))
-                }
+                departure(g)
             }
             .frame(width: g.side, height: g.side)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
         .accessibilityHidden(true)
+    }
+
+    /// The departure: a gold pin from 126 to 152, a dot of 4.5 on the rim at
+    /// 160, and inside it the level the plan reaches by then at 13 pt/700
+    /// (`depPin`, `depX`, `depLv` in the drawing), orange when it falls short.
+    @ViewBuilder private func departure(_ g: DialGeometry) -> some View {
+        let t = dial.time
+        if let ms = departMs, ms > t.nowMs, ms < t.nowMs + 12 * 3_600_000 {
+            let a = t.angle(ms)
+            Path { p in
+                p.move(to: g.point(a, 126 * g.u))
+                p.addLine(to: g.point(a, 152 * g.u))
+            }
+            .stroke(Theme.solar, style: StrokeStyle(lineWidth: max(1.5, 2.5 * g.u), lineCap: .round))
+            Circle().fill(Theme.solar)
+                .overlay(Circle().stroke(Theme.ground, lineWidth: max(1, 2 * g.u)))
+                .frame(width: 9 * g.u, height: 9 * g.u)
+                .position(g.point(a, 160 * g.u))
+            if let endPct {
+                Text("\(Int(endPct.rounded())) %")
+                    .font(.system(size: 13 * g.u, weight: .bold).monospacedDigit())
+                    .foregroundStyle(isShort ? Theme.warn : Theme.solar)
+                    .position(g.point(a, 113 * g.u))
+            }
+        }
     }
 }
 
@@ -363,8 +382,8 @@ private struct CarBand: View {
     private var top: Double { max(dial.endPct ?? from, from + 1) }
 
     private func levelHue(_ i: Int) -> Color {
-        guard i < dial.quarters.count, let l = dial.quarters[i].levelPct else { return Theme.stores }
-        return Theme.stores.mix(with: Theme.solar, by: min(1, max(0, (l - from) / (top - from))))
+        guard i < dial.quarters.count, let l = dial.quarters[i].levelPct else { return Theme.planCarLow }
+        return Theme.planCarLow.mix(with: Theme.solar, by: min(1, max(0, (l - from) / (top - from))))
     }
 
     var body: some View {
@@ -383,8 +402,12 @@ private struct CarBand: View {
     private func band(_ run: PlanStrip.Run<Bool>) -> some View {
         let (path, from, to) = g.capped(dial.time, run, radius: g.band, width: g.bandWidth)
         let shading = g.shade(dial.time, run.first, run.last, from: from, to: to) { levelHue($0) }
-        return path.stroke(shading, style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .round, lineJoin: .round))
-            .shadow(color: Theme.stores.opacity(0.35), radius: 6 * g.u)
+        let stroke = StrokeStyle(lineWidth: g.bandWidth, lineCap: .round, lineJoin: .round)
+        // The drawing's glow (`pgw`): the band blurred 6 under itself.
+        return ZStack {
+            path.stroke(shading, style: stroke).blur(radius: light ? 0 : 6 * g.u)
+            path.stroke(shading, style: stroke)
+        }
     }
 
     private func box(_ i: Int) -> some View {

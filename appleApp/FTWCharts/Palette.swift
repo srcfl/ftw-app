@@ -72,6 +72,8 @@ enum Theme {
     static let planSunLow = Color("ftw.planSunLow")
     static let planSunHigh = Color("ftw.planSunHigh")
     static let planSunRise = Color("ftw.planSunRise")
+    /// The car band on the Charging clock, from here to the sun's gold (`passCol` in design/laddning.dc.html).
+    static let planCarLow = Color("ftw.planCarLow")
     static let dayLow = Color("ftw.dayLow")
     static let dayHigh = Color("ftw.dayHigh")
     static let priceCheap = Color("ftw.priceCheap")

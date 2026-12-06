@@ -71,6 +71,7 @@ public data class Palette(
     val savings: Color,
     /** The grid's trace while the home sells (`K.elnat.down`). */
     val gridSold: Color,
+    val planCarLow: Color,
     val planSunLow: Color,
     val planSunHigh: Color,
     val planSunRise: Color,
@@ -134,6 +135,7 @@ public data class Palette(
             peak = srgb(0x51, 0x77, 0x6A),
             savings = srgb(0x3A, 0x7F, 0x30),
             gridSold = srgb(0x9C, 0x97, 0x7A),
+            planCarLow = srgb(0x3A, 0x8B, 0xA3),
             planSunLow = srgb(0x3A, 0x30, 0x18),
             planSunHigh = srgb(0xFF, 0xD8, 0x6A),
             planSunRise = srgb(0x8A, 0x74, 0x40),
@@ -172,6 +174,7 @@ public data class Palette(
             peak = srgb(0x7F, 0xA8, 0x9A),
             savings = srgb(0x7B, 0xC9, 0x6F),
             gridSold = srgb(0x6E, 0x6B, 0x58),
+            planCarLow = srgb(0x3A, 0x8B, 0xA3),
             planSunLow = srgb(0x3A, 0x30, 0x18),
             planSunHigh = srgb(0xFF, 0xD8, 0x6A),
             planSunRise = srgb(0x8A, 0x74, 0x40),
