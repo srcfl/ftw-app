@@ -12,6 +12,11 @@ on:
   pull_request:
     paths: ['appleApp/**', 'protocol/**', '.github/workflows/apple.yml']
 
+# The pictures for review push a `-shots` branch and write one comment.
+permissions:
+  contents: write
+  pull-requests: write
+
 concurrency:
   group: apple-${{ github.ref }}
   cancel-in-progress: true
@@ -42,3 +47,21 @@ jobs:
           xcodebuild build -quiet -project FTW.xcodeproj -scheme FTW
           -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO
+      # Every tab of the demo, so whoever reviews the look sees it without
+      # a Mac (HannesB draws the design and has none). Only for a pull
+      # request from a branch of this repository: a fork's job gets a
+      # token that cannot push.
+      - name: Photograph every tab of the demo
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: >-
+          appleApp/scripts/pr-shots.sh
+          appleApp/build/ios/Build/Products/Debug-iphonesimulator/FTW.app
+          "$RUNNER_TEMP/shots"
+      - name: Put the pictures on the pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: appleApp/scripts/pr-shots-publish.sh "$RUNNER_TEMP/shots" "$PR" "$BRANCH" "$HEAD_SHA"

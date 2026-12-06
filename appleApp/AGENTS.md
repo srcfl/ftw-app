@@ -143,5 +143,8 @@ on GitHub's machines (Fredrik, 10 November 2026). The one workflow,
 `.github/workflows/apple.yml`, runs `swift test` and the simulator build on
 Sourceful's office Mac mini (org runner `mac-mini-m4`) for each push to main
 and each pull request (Fredrik, 11 November 2026: every build on the Mac
-mini). A release is `appleApp/scripts/release.sh` on this Mac
+mini). For a pull request from a branch of this repository it also
+photographs every tab of the demo (`scripts/pr-shots.sh`) and puts the
+pictures in one comment, for whoever reviews the look without a Mac.
+A release is `appleApp/scripts/release.sh` on this Mac
 ([RELEASING.md](RELEASING.md)).
