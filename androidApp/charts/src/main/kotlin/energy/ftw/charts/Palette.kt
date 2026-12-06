@@ -51,6 +51,8 @@ public data class Palette(
     val priceNormal: Color,
     /** A price in the dearer third. */
     val priceDear: Color,
+    /** A warning: a goal the car will not reach, a car not plugged in. */
+    val warn: Color,
 ) {
     /** One hue per energy kind. The grid is magenta both ways and the home is ink. */
     public fun color(tone: Flow.Tone): Color = when (tone) {
@@ -96,6 +98,7 @@ public data class Palette(
             priceCheap = p3(0x2F, 0x7D, 0x5B),
             priceNormal = p3(0x5F, 0x68, 0x78),
             priceDear = p3(0xB5, 0x50, 0x3A),
+            warn = p3(0xB0, 0x4A, 0x00),
         )
 
         /** The dark look, the one the app opens in. */
@@ -116,6 +119,7 @@ public data class Palette(
             priceCheap = p3(0x6F, 0xBF, 0x9A),
             priceNormal = p3(0x8C, 0x95, 0xA6),
             priceDear = p3(0xE8, 0x84, 0x6E),
+            warn = p3(0xFF, 0x8A, 0x4C),
         )
 
         /** Light with increased contrast: ink3 becomes ink2. */

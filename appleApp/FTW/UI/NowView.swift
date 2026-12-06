@@ -254,7 +254,7 @@ private struct PlanSlot: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            PlanSection(site: site, models: home.nodes, control: home.control, prices: home.prices, zoom: zoom)
+            PlanSection(site: site, models: home.nodes, control: home.control, prices: home.prices, loadpoints: home.loadpoints, zoom: zoom)
                 .opacity(nothingYet ? 0 : 1)
                 .allowsHitTesting(!nothingYet)
                 .accessibilityHidden(nothingYet)
@@ -413,9 +413,13 @@ private struct PlanSection: View {
     let models: NodeModels
     let control: ControlCheck
     let prices: PriceModel
+    let loadpoints: LoadpointsModel
     let zoom: Namespace.ID
     /// The pass a tap chose on the band.
     @State private var chosenID: String?
+    /// The night's sheet, from its card.
+    @State private var nightOpen = false
+    @Environment(\.openRoute) private var openRoute
     @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
     @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
 
@@ -431,7 +435,11 @@ private struct PlanSection: View {
         // The pass card stays the plan. Its line says what happens now when
         // that is not the plan, unless a tap chose a pass.
         let offPlan = shown.moment.state == .plan ? control.planWords : nil
+        // Heat, the car and the night in brief, under the flow (HannesB's
+        // design). Heat and the night wait for what Core sends.
+        let glance = HomeGlance.make(loadpoints: loadpoints.points, nowMs: minute, zone: site.session.box.flatMap { TimeZone(identifier: $0.tz) } ?? .current)
         VStack(alignment: .leading, spacing: StripPlace.cardGap) {
+            HomeCards(glance: glance, openCar: { openRoute(.car(nil)) }, openNight: { nightOpen = true })
             NowPriceCard(
                 price: price,
                 priceLabel: window.map { PriceShown.label(choice.kind(vatPermille: $0.vatPermille)) },
@@ -455,5 +463,6 @@ private struct PlanSection: View {
         // Capped where it is placed, so the cards' scaled sizes read the
         // cap too.
         .fitCap(.xLarge)
+        .sheet(isPresented: $nightOpen) { NightSheet(night: glance.nightSummary) }
     }
 }

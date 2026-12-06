@@ -943,6 +943,46 @@ import FTWShared
     }
 }
 
+// MARK: Home in brief
+
+@Suite struct HomeGlanceTests {
+    /// The car card as the drawing words it (docs/04-hem.md).
+    @Test func theCarCardReadsAsDrawn() {
+        AppWords.$language.withValue(.en) {
+            let goal = HomeGlance.car(goalPct: 80, depMin: 420, dayWord: "Tue", plugged: true, paused: false)
+            #expect(goal.label == "CAR · GOAL" && goal.big == "80 %" && goal.line == "07:00 Tue" && goal.tone == .quiet)
+            let none = HomeGlance.car(goalPct: nil, depMin: nil, dayWord: "", plugged: true, paused: false)
+            #expect(none.label == "CAR" && none.big == "–" && none.line == "no goal")
+            let out = HomeGlance.car(goalPct: 80, depMin: 420, dayWord: "today", plugged: false, paused: false)
+            #expect(out.line == "⚠ plug in" && out.tone == .warn)
+            let paused = HomeGlance.car(goalPct: 80, depMin: 420, dayWord: "today", plugged: true, paused: true)
+            #expect(paused.line == "paused" && paused.tone == .warn)
+            let short = HomeGlance.car(goalPct: 80, depMin: 420, dayWord: "today", plugged: true, paused: false, short: true, reachPct: 64)
+            #expect(short.label == "CAR · MAX" && short.big == "64 %" && short.line == "⚠ goal 80 %" && short.tone == .warn)
+        }
+    }
+
+    @Test func aGoalIsDueTodayOrOnTheNextDayItRuns() {
+        let zone = TimeZone(identifier: "Europe/Stockholm")!
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        // Monday 7 Dec 2026, 10:00: 17:00 is today, 07:00 is Tuesday.
+        let monday = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 10))!.timeIntervalSince1970 * 1000
+        AppWords.$language.withValue(.sv) {
+            #expect(HomeGlance.dayWord(depMin: 17 * 60, days: 0, nowMs: monday, zone: zone) == "idag")
+            #expect(HomeGlance.dayWord(depMin: 7 * 60, days: 0, nowMs: monday, zone: zone) == "tis")
+            // Only Fridays (bit 4): next is Friday.
+            #expect(HomeGlance.dayWord(depMin: 7 * 60, days: 1 << 4, nowMs: monday, zone: zone) == "fre")
+        }
+        #expect(HomeGlance.clock(420) == "07:00")
+    }
+
+    /// With no night from Core the card shows a dash and no sheet.
+    @Test func theNightWaitsForCore() {
+        let g = HomeGlance.make(loadpoints: [], nowMs: 0, zone: .gmt)
+        #expect(g.night.big == "–" && g.nightSummary == nil && g.heat == nil)
+    }
+}
+
 // MARK: Words
 
 @Suite struct NodeWordsTests {
