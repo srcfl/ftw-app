@@ -37,6 +37,19 @@ enum Theme {
     /// The car.
     static let car = Color("ftw.car")
 
+    /// A price by its level, as HannesB's drawing colours the bars: the
+    /// cheaper third, the middle and the dearer.
+    static let priceCheap = Color("ftw.priceCheap")
+    static let priceNormal = Color("ftw.priceNormal")
+    static let priceDear = Color("ftw.priceDear")
+    static func level(_ third: PriceChart.Third) -> Color {
+        switch third {
+        case .cheap: return priceCheap
+        case .middle: return priceNormal
+        case .dear: return priceDear
+        }
+    }
+
     /// A state: live, or confirmed.
     static let live = Color("ftw.live")
     /// A state: dispatch blocked, refused, failed.
@@ -55,8 +68,8 @@ enum Theme {
     }
 
     /// A price by its level against the hours around it, in ink: the
-    /// dearer, the stronger (0.32, 0.50, 0.80). No red and no green: a price
-    /// is a level, not a state.
+    /// dearer, the stronger (0.32, 0.50, 0.80), for places that draw no
+    /// colour (a grey or monochrome widget). Elsewhere `level` colours it.
     static func price(_ tone: PriceStrip.Tone) -> Color {
         switch tone {
         case .cheap, .negative: return ink.opacity(0.32)

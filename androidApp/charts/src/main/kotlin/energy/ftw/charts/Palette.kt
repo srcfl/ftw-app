@@ -45,6 +45,12 @@ public data class Palette(
     val live: Color,
     /** A state: dispatch blocked, refused, failed. */
     val alarm: Color,
+    /** A price in the cheaper third of its hours, as the drawing colours a bar. */
+    val priceCheap: Color,
+    /** A price in the middle third. */
+    val priceNormal: Color,
+    /** A price in the dearer third. */
+    val priceDear: Color,
 ) {
     /** One hue per energy kind. The grid is magenta both ways and the home is ink. */
     public fun color(tone: Flow.Tone): Color = when (tone) {
@@ -87,6 +93,9 @@ public data class Palette(
             car = p3(0x6A, 0x48, 0xD8),
             live = p3(0x2F, 0x7A, 0x00),
             alarm = p3(0xD7, 0x00, 0x15),
+            priceCheap = p3(0x2F, 0x7D, 0x5B),
+            priceNormal = p3(0x5F, 0x68, 0x78),
+            priceDear = p3(0xB5, 0x50, 0x3A),
         )
 
         /** The dark look, the one the app opens in. */
@@ -104,6 +113,9 @@ public data class Palette(
             car = p3(0x68, 0x89, 0x9A),
             live = p3(0x83, 0xF5, 0x2C),
             alarm = p3(0xFF, 0x45, 0x3A),
+            priceCheap = p3(0x6F, 0xBF, 0x9A),
+            priceNormal = p3(0x8C, 0x95, 0xA6),
+            priceDear = p3(0xE8, 0x84, 0x6E),
         )
 
         /** Light with increased contrast: ink3 becomes ink2. */

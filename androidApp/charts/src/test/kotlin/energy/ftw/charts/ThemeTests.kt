@@ -49,17 +49,17 @@ class ThemeTests {
     }
 
     /**
-     * An energy colour reads as a word on paper, and in dark its stroke
-     * alone carries 7:1, so the glow is extra and sunlight cannot erase a
-     * reading. Live and alarm read as words in both.
+     * An energy colour reads as a word, 4.5:1 on the ground in light and in
+     * dark (HannesB's drawing sets the dark hues). Live, alarm and the price
+     * levels read as words in both.
      */
     @Test
     fun energyAndStatesRead() {
-        for (role in energy + listOf("live", "alarm")) {
+        for (role in energy + listOf("live", "alarm", "priceCheap", "priceNormal", "priceDear")) {
             val light = ratio(role, "ground", Look.LIGHT)
             val dark = ratio(role, "ground", Look.DARK)
             assertTrue(light >= 4.5, "$role in light: ${"%.2f".format(light)}:1")
-            assertTrue(dark >= (if (role in energy) 7.0 else 4.5), "$role in dark: ${"%.2f".format(dark)}:1")
+            assertTrue(dark >= 4.5, "$role in dark: ${"%.2f".format(dark)}:1")
         }
     }
 

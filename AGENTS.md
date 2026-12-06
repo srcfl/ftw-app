@@ -510,7 +510,10 @@ The rules below put these into practice.
   (5 Dec 2026): `solar` `#F0C43A`, `gives` `#C0852D`, `stores` `#4AA5C2`, `grid`
   `#A7A285`, `car` `#68899A`; the code follows the drawing where a rule said
   otherwise. `live` and `alarm` are states, never levels.
-  A price is ink by its level, never red and green. One exception: a
+  A price is coloured by its level as HannesB's drawing has it (6 Dec 2026):
+  `priceCheap`, `priceNormal` and `priceDear` (green, grey, a warm red) in
+  the strength of the third; a grey or monochrome widget keeps ink by level.
+  One exception: a
   price ring that runs past the stretch before lays its excess in the
   sun's warm `solar` (HannesB's design, Fredrik 5 Dec 2026). No orange
   anywhere; the system tint is ink. On the plan, what the battery gives that the

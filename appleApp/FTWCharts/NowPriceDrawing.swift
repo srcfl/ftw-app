@@ -72,7 +72,7 @@ struct NowPriceDrawing: ChartDrawing {
         func line(grey: Bool) -> Color {
             switch self {
             case .past: return Theme.ink.opacity(0.3)
-            case let .third(t): return Theme.ink.opacity(PlanStripDrawing.ink(t))
+            case let .third(t): return grey ? Theme.ink.opacity(PlanStripDrawing.ink(t)) : Theme.level(t).opacity(PriceBarsDrawing.strength(t))
             case let .planned(k, t): return grey ? Theme.ink.opacity(PlanStripDrawing.ink(t)) : PriceBarsDrawing.hue(k).opacity(PriceBarsDrawing.strength(t))
             }
         }
