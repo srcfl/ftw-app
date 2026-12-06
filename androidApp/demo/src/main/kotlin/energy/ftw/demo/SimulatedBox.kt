@@ -450,6 +450,9 @@ public class SimulatedBox(
             f[Contract.FID.LOAD_W] = house.baseLoadW
             f[Contract.FID.EV_W] = house.evWatts
             f.putAll(phases)
+            // Both inverters report their rated AC power, so the box sends the
+            // sum as the sun's scale.
+            f[Contract.FID.PV_RATED_W] = 8_000.0
             return f
         }
 
@@ -506,6 +509,7 @@ public class SimulatedBox(
             "12" to def("grid_l2_da", "dA", "sdm630"),
             "13" to def("grid_l3_da", "dA", "sdm630"),
             "14" to def("grid_fuse_da", "dA", null),
+            "15" to def("pv_rated_w", "W", null),
         )
         sendBulk(
             Envelope(

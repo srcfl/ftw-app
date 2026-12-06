@@ -86,6 +86,11 @@ public enum NowFlow {
             }
             var meter: Double?
             if node == .battery { meter = level }
+            // The sun's output against what its inverters can give (the
+            // drawing's `mSol`); no scale from the box, no meter.
+            if node == .solar, raw != nil, let rated = fields[Contract.FID.pvRatedW], rated > 0 {
+                meter = min(1, shown / rated) * 100
+            }
             if node == .grid, let phases = GridPhases.read(fields: fields, live: freshness(node.fid).live) {
                 meter = phases.phases.compactMap(\.ofFuse).max().map { min(1, $0) * 100 }
             }

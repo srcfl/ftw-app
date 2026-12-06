@@ -286,7 +286,7 @@ public class LiveTrace private constructor(private val site: SiteModel?, @Suppre
          * a trace.
          */
         internal val UNTRACED: Set<Int> = setOf(
-            Contract.FID.MODE, Contract.FID.SRC_GRID, Contract.FID.SRC_PV, Contract.FID.SRC_BATTERY, Contract.FID.GRID_FUSE_DA,
+            Contract.FID.MODE, Contract.FID.SRC_GRID, Contract.FID.SRC_PV, Contract.FID.SRC_BATTERY, Contract.FID.GRID_FUSE_DA, Contract.FID.PV_RATED_W,
         ) + Contract.FID.GRID_PHASES
 
         /** Where the curve breaks: each run numbered from zero in order, so a chart draws one line per run. */

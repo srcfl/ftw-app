@@ -173,7 +173,7 @@ import FTWDemo
         typealias F = Contract.FID
         let ids: [(Int, String)] = [
             (F.gridL1DA, "grid_l1_da"), (F.gridL2DA, "grid_l2_da"), (F.gridL3DA, "grid_l3_da"),
-            (F.gridFuseDA, "grid_fuse_da"),
+            (F.gridFuseDA, "grid_fuse_da"), (F.pvRatedW, "pv_rated_w"),
         ]
         let extra = section("extra_fields").filter { $0.contains("{ name:") }
         #expect(extra.count == ids.count)

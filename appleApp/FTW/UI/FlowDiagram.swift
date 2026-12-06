@@ -479,9 +479,9 @@ struct NodeLabel: View, Equatable {
                 .padding(.top, 5 * scale - 2 * scale)
             } else if let pct = reading.meterPct {
                 // The battery's charge fills while it charges; the grid's
-                // share of the fuse only stands.
+                // share of the fuse and the sun's of its inverters only stand.
                 CarMeter(pct: pct, live: live, flow: live && reading.flowing ? (reading.node == .battery ? (reading.towardHome ? -1 : 1) : (reading.node == .grid && !reading.towardHome ? -1 : 0)) : 0,
-                         scale: scale, tint: reading.node == .grid ? (reading.meterPct ?? 0) >= 80 ? Theme.amber : Theme.grid : Theme.batteryNode)
+                         scale: scale, tint: NodeLabel.meterTint(reading))
                     .padding(.top, 5 * scale - 2 * scale)
             }
         }
@@ -494,6 +494,16 @@ struct NodeLabel: View, Equatable {
 }
 
 extension NodeLabel {
+    /// The meter's colour: the sun's gold, the grid's own until 80 % of the
+    /// fuse and amber from there, and the battery's.
+    static func meterTint(_ reading: NodeReading) -> Color {
+        switch reading.node {
+        case .solar: return Theme.solar
+        case .grid: return (reading.meterPct ?? 0) >= 80 ? Theme.amber : Theme.grid
+        default: return Theme.batteryNode
+        }
+    }
+
     @ViewBuilder private var symbol: some View {
         if reading.node == .grid {
             Pylon()
