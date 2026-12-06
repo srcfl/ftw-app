@@ -154,8 +154,8 @@ public enum PeriodRows {
     public static func make(_ node: EnergyNode, period: HistoryPeriod, energy: (String) -> DayEnergy?, car: (String) -> Double?, problem: String?) -> PeriodRow {
         var bars = [PeriodRow.Bar]()
         bars.reserveCapacity(period.days.count)
-        var sumIn = 0.0, sumOut = 0.0
-        var measured = 0, unrecorded = 0, gaps = 0, waiting = 0
+        var sumIn = 0.0, sumOut = 0.0, wholeIn = 0.0
+        var measured = 0, unrecorded = 0, gaps = 0, waiting = 0, whole = 0
         for (i, day) in period.days.enumerated() {
             if let t = period.todayIndex, i > t {
                 bars.append(.init(inWh: 0, outWh: 0, kind: .ahead))
@@ -191,6 +191,7 @@ public enum PeriodRows {
             let partial = node != .car && row?.withGaps == true
             if partial { gaps += 1 }
             let kind: PeriodRow.Bar.Kind = i == period.todayIndex ? .soFar : partial ? .gaps : .measured
+            if kind == .measured { whole += 1; wholeIn += flow.inWh }
             bars.append(.init(inWh: flow.inWh, outWh: flow.outWh, kind: kind))
         }
         let top = max(1_000, bars.filter { [.measured, .gaps, .soFar].contains($0.kind) }.map { max($0.inWh, $0.outWh) }.max() ?? 0)
@@ -203,7 +204,13 @@ public enum PeriodRows {
         if measured == 0 {
             return PeriodRow(node: node, line: NodeWords.text("Nothing recorded"), note: nil, known: true, bars: bars, topWh: top)
         }
-        let line = node == .car ? DayWords.car(wh: sumIn) : DayWords.line(node, EnergyToday(inWh: sumIn, outWh: sumOut, missingMs: 0))
+        var line = node == .car ? DayWords.car(wh: sumIn) : DayWords.line(node, EnergyToday(inWh: sumIn, outWh: sumOut, missingMs: 0))
+        // A week says the sun's and the home's mean per day, as drawn, over
+        // the days that are over and whole: today and a day with gaps would
+        // pull it down.
+        if !period.isYear, period.days.count == 7, node == .solar || node == .home, whole > 0 {
+            line = DayWords.withMean(line, perDayWh: wholeIn / Double(whole))
+        }
         var notes = [String]()
         let count = period.isYear ? months : days
         if unrecorded > 0 { notes.append(NodeWords.format("%@ not recorded", count(unrecorded))) }

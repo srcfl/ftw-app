@@ -61,10 +61,10 @@ import FTWShared
         let days = (8...14).map { row($0, 1_000) } + (15...21).map { row($0, 1_120) }
         let fortnight = Stamped(Savings.Answer(days: days, totals: nil, tz: "Europe/Stockholm"), asOfMs: 0, origin: .relay)
         AppWords.$language.withValue(.en) {
-            #expect(SavingsGlance.weekCompare(fortnight, money: SavingsMoney(currency: "SEK")) == "12\u{00A0}% MORE THAN 8–14 NOV")
+            #expect(SavingsGlance.weekCompare(fortnight, money: SavingsMoney(currency: "SEK")) == "+12\u{00A0}% VS 8–14 NOV")
         }
         AppWords.$language.withValue(.sv) {
-            #expect(SavingsGlance.weekCompare(fortnight, money: SavingsMoney(currency: "SEK")) == "12\u{00A0}% MER ÄN 8–14 NOV")
+            #expect(SavingsGlance.weekCompare(fortnight, money: SavingsMoney(currency: "SEK")) == "+12\u{00A0}% MOT 8–14 NOV")
         }
         // Too few days, or a week before that saved under a unit, says nothing.
         #expect(SavingsGlance.weekCompare(Stamped(Savings.Answer(days: Array(days.suffix(7)), totals: nil, tz: nil), asOfMs: 0, origin: .relay), money: SavingsMoney(currency: "SEK")) == nil)
@@ -85,10 +85,10 @@ import FTWShared
         let soFar = Savings.Answer(days: novDays, totals: Savings.Figures.summed(novDays, weights: novDays.map { _ in 1 }), tz: "Europe/Stockholm")
         let now = MonthKey(year: 2026, month: 11)
         AppWords.$language.withValue(.en) {
-            #expect(SavingsGlance.monthCompare(soFar, before: october, month: now, now: now, money: SavingsMoney(currency: "SEK")) == "10\u{00A0}% LESS THAN 1–21 OCT")
+            #expect(SavingsGlance.monthCompare(soFar, before: october, month: now, now: now, money: SavingsMoney(currency: "SEK")) == "−10\u{00A0}% VS OCTOBER")
             let g = SavingsGlance.history(.month, month: now, current: now, week: nil, monthSoFar: Stamped(soFar, asOfMs: Self.at(2026, 11, 21), origin: .relay),
                                           months: ["2026-10": Stamped(october, asOfMs: Self.at(2026, 11, 21), origin: .relay)], problem: nil, nowMs: Self.at(2026, 11, 21), currency: "SEK")
-            #expect(g.compare == "10\u{00A0}% LESS THAN 1–21 OCT")
+            #expect(g.compare == "−10\u{00A0}% VS OCTOBER")
             // October, over, shows the box's own month, against September.
             let sepDays = (1...30).map { row(9, $0, 1_000) }
             let september = Savings.Answer(days: sepDays, totals: Savings.Figures.summed(sepDays, weights: sepDays.map { _ in 1 }), tz: "Europe/Stockholm", month: "2026-09")
@@ -97,7 +97,9 @@ import FTWShared
                                              problem: nil, nowMs: Self.at(2026, 11, 21), currency: "SEK")
             #expect(past.reading.known)
             #expect(past.reading.figure == "310")
-            #expect(past.compare == "3\u{00A0}% MORE THAN SEPTEMBER")
+            #expect(past.compare == "+3\u{00A0}% VS SEPTEMBER")
+            #expect(past.reading.word == "Saved in October")
+            #expect(g.reading.word == "Saved in November")
             // Before the month has come, its shape; on a box that cannot name
             // a month, the month says why there is no figure.
             #expect(SavingsGlance.history(.month, month: now.adding(-1), current: now, week: nil, monthSoFar: nil, problem: nil, nowMs: 0, currency: "SEK").placeholder)
@@ -122,9 +124,9 @@ import FTWShared
             months["2026-03"] = month(3, 20_000)
             let g = SavingsGlance.history(.year, month: now, current: now, year: 2026, week: nil, monthSoFar: nil, months: months, problem: nil, nowMs: 0, currency: "SEK")
             #expect(g.reading.figure == "600")
-            #expect(g.reading.word == "Saved 2026")
-            // The mean counts the months the box priced.
-            #expect(g.compare == "MEAN 300\u{00A0}KR A MONTH")
+            #expect(g.reading.word == "Saved this year")
+            // The mean counts the months that are over and priced.
+            #expect(g.compare == "FEB · MEAN 400\u{00A0}KR A MONTH")
             let old = SavingsGlance.history(.year, month: now, current: now, year: 2026, week: nil, monthSoFar: nil, months: [:], monthsUnread: true, problem: nil, nowMs: 0, currency: "SEK")
             #expect(old.reading.lines == ["Update FTW on your box to see the year."])
         }
@@ -158,12 +160,14 @@ extension HistoryYearTests {
             SavingsGlance.history(.year, month: now, current: now, year: year, week: nil, monthSoFar: nil, months: months, problem: nil, nowMs: 0, currency: "SEK")
         }
         AppWords.$language.withValue(.en) {
-            // 690 kr against 1 January to 10 March 2025: 69 days at 8 kr.
+            // 690 kr against 1 January to 10 March 2025: 69 days at 8 kr,
+            // named by the year as the drawing names the month before.
             #expect(glance(2026).reading.figure == "690")
-            #expect(glance(2026).compare == "25\u{00A0}% MORE THAN 1 JAN–10 MAR 2025")
+            #expect(glance(2026).compare == "+25\u{00A0}% VS 2025")
         }
         AppWords.$language.withValue(.sv) {
-            #expect(glance(2026).compare == "25\u{00A0}% MER ÄN 1 JAN–10 MAR 2025")
+            #expect(glance(2026).compare == "+25\u{00A0}% MOT 2025")
+            #expect(glance(2026).reading.word == "Sparat i år")
         }
         // A year that is over against the whole year before.
         for m in 1...12 {
@@ -171,13 +175,14 @@ extension HistoryYearTests {
             months[String(format: "2024-%02d", m)] = Self.savedMonth(2024, m, days: 28, perDay: 1_250)
         }
         AppWords.$language.withValue(.en) {
-            #expect(glance(2025).compare == "20\u{00A0}% LESS THAN 2024")
+            #expect(glance(2025).compare == "−20\u{00A0}% VS 2024")
+            #expect(glance(2025).reading.word == "Saved 2025")
             // A month of the year before missing, or the year priced under 95 %
             // of its time: the mean.
             months["2024-05"] = Self.savedMonth(2024, 5, days: 28, perDay: 1_250, coverage: 0)
-            #expect(glance(2025).compare == "MEAN 280\u{00A0}KR A MONTH")
+            #expect(glance(2025).compare == "JAN–DEC · MEAN 280\u{00A0}KR A MONTH")
             months["2024-05"] = nil
-            #expect(glance(2025).compare == "MEAN 280\u{00A0}KR A MONTH")
+            #expect(glance(2025).compare == "JAN–DEC · MEAN 280\u{00A0}KR A MONTH")
         }
     }
 }
@@ -456,7 +461,7 @@ extension HistoryYearTests {
             SavingsGlance.history(.year, month: MonthKey(year: 2026, month: 10), current: MonthKey(year: 2026, month: 10), year: 2026, week: nil, monthSoFar: nil,
                                   months: s.months, problem: nil, nowMs: w.scheduler.nowMs, currency: "SEK")
         }
-        #expect(g.compare?.contains("THAN 1 JAN–12 OCT 2025") == true)
+        #expect(g.compare?.contains("VS 2025") == true)
     }
 }
 

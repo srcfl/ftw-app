@@ -293,9 +293,6 @@ private struct HistorySavings: View {
                         .padding(.top, 2)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.ink3)
             }
             .redacted(reason: glance.placeholder ? .placeholder : [])
             .contentShape(Rectangle())
@@ -316,8 +313,8 @@ private struct HistorySavings: View {
 }
 
 /// The savings as the first block (HannesB's design, Fredrik 5 Dec 2026):
-/// what the period cost against no solar or battery, in the box's words,
-/// and a bar per day or month of the box's own saving, over the line what
+/// what the period saved against no solar or battery, and a bar per day or
+/// month of the box's own saving, over the line what
 /// it saved and under it what it cost more, in the drawing's green with
 /// "kr" in a ring for its mark. Under Day the words alone: the box counts
 /// a day's saving once the day is over.
@@ -336,8 +333,8 @@ private struct SavingsBlock: View {
         let saved = (bars ?? []).map(\.inWh).max() ?? 0
         let cost = (bars ?? []).map(\.outWh).max() ?? 0
         let spark: DayRow.Spark = bars.map { .days($0, topWh: max(1, saved, cost)) } ?? .none
-        let axis: DayRow.Axis = period.map { .slots($0.axis(calendar: periods.calendar), count: $0.days.count) } ?? .none
-        var day = DayRow.Day(node: .home, line: glance.reading.lines.first ?? glance.reading.word, note: glance.reading.kicker,
+        let axis: DayRow.Axis = period.map { .slots($0.axis(calendar: periods.calendar), count: $0.days.count, today: $0.todayIndex) } ?? .none
+        var day = DayRow.Day(node: .home, line: glance.blockLine, note: glance.reading.kicker,
                              known: !glance.placeholder, spark: spark, elapsed: 1, opens: periods.span)
         day.savings = true
         day.unit = glance.reading.unit
@@ -471,7 +468,7 @@ private struct DayRow: View, Equatable {
         /// 00 06 12 18, at the strip's own quarter lines.
         case hours
         /// A week's, a month's or a year's labels, each under its bar.
-        case slots([HistoryPeriod.AxisLabel], count: Int)
+        case slots([HistoryPeriod.AxisLabel], count: Int, today: Int? = nil)
         case none
     }
 
@@ -623,7 +620,7 @@ private struct DayRow: View, Equatable {
                 }
                 switch day.axis {
                 case .hours: DayAxis()
-                case .slots(let labels, let count): PeriodAxis(labels: labels, count: count)
+                case .slots(let labels, let count, let today): PeriodAxis(labels: labels, count: count, today: today)
                 case .none: EmptyView()
                 }
             }
@@ -727,7 +724,7 @@ private struct DaySpark: View {
                 break
             case .days(let days, let top):
                 DayBars.draw(days, top: top, in: &g, size: size, base: base, twoWay: twoWay, look: look, dark: scheme == .dark,
-                             reach: twoWay ? base - 1.5 : nil)
+                             reach: twoWay ? base - 1.5 : nil, spaced: true)
             case .bars(let bars):
                 let top = max(1_000, bars.map(\.wh).max() ?? 0)
                 for b in bars where b.wh > 0 {
@@ -791,10 +788,20 @@ enum DayBars {
     /// battery's gold, which on a chart reads as the sun).
     static let underStrength = 0.5
 
+    /// Where bar `i` of `n` stands in History's rows, as HannesB drew them:
+    /// 12 pt between a week's bars, 7 between a year's, 3 between a
+    /// month's, and the bars share the rest.
+    static func frame(_ i: Int, of n: Int, width: CGFloat) -> (x: CGFloat, w: CGFloat) {
+        let gap: CGFloat = n <= 7 ? 12 : n <= 12 ? 7 : 3
+        let w = max(1, (width - gap * CGFloat(n - 1)) / CGFloat(n))
+        return (CGFloat(i) * (w + gap), w)
+    }
+
     /// A bar per day, in the three tenses' grammar: a day that is over is
     /// the box's measure, solid; one it recorded in part is fainter; today
     /// is hatched, energy on its way to a whole day; a day the box has no
-    /// record of is a dotted baseline; a day still to come is empty. The
+    /// record of is a dotted baseline; a day still to come is empty, or a
+    /// low stub in History's rows. The
     /// battery's charging and the grid's buying stand over the line, their
     /// other way hangs under it at `underStrength`. Never a glow: a day is
     /// never live.
@@ -802,18 +809,20 @@ enum DayBars {
     /// the height for a node that runs both ways, all of it for one that
     /// runs one way.
     static func draw(_ days: [PeriodRow.Bar], top: Double, in g: inout GraphicsContext, size: CGSize, base: CGFloat, twoWay: Bool, look: TraceLook, dark: Bool,
-                     widest: CGFloat = 22, reach given: CGFloat? = nil) {
+                     widest: CGFloat = 22, reach given: CGFloat? = nil, spaced: Bool = false) {
         guard !days.isEmpty else { return }
         let slot = size.width / CGFloat(days.count)
         let gap: CGFloat = slot > 8 ? 2 : 1
         // A week's few days stand apart as bars; a month's sit close.
-        let w = max(1, slot > 12 ? min(widest, slot * 0.6) : slot - gap)
+        let narrow = max(1, slot > 12 ? min(widest, slot * 0.6) : slot - gap)
         let reach = given ?? (twoWay ? size.height / 2 - 1.5 : size.height - 2)
         for (i, d) in days.enumerated() {
-            let x = CGFloat(i) * slot + (slot - w) / 2
+            let (x, w) = spaced ? frame(i, of: days.count, width: size.width) : (CGFloat(i) * slot + (slot - narrow) / 2, narrow)
             switch d.kind {
             case .ahead:
-                continue
+                // A day still to come: a low stub on the line, as drawn.
+                guard spaced else { continue }
+                g.fill(Path(roundedRect: CGRect(x: x, y: base - 3, width: w, height: 3), cornerRadius: 1), with: .color(Theme.hairline))
             case .unrecorded:
                 var dots = Path()
                 dots.move(to: CGPoint(x: x, y: base))
@@ -956,7 +965,7 @@ private struct PeriodList: View, Equatable {
                     let route = HomeRoute.history(node, focus)
                     NavigationLink(value: route) {
                         DayRow(day: Self.day(periods.row(node, period: period, nowMs: now), span: periods.span)
-                            .drawn(period.id, order: i + 1, axis: .slots(period.axis(calendar: periods.calendar), count: period.days.count)))
+                            .drawn(period.id, order: i + 1, axis: .slots(period.axis(calendar: periods.calendar), count: period.days.count, today: period.todayIndex)))
                             .equatable()
                     }
                     .buttonStyle(.plain)
@@ -975,20 +984,22 @@ private struct PeriodList: View, Equatable {
     }
 }
 
-/// The days under the strips, each label under its own bar.
+/// The days under the strips, each label under its own bar, today's in
+/// ink as drawn.
 private struct PeriodAxis: View {
     let labels: [HistoryPeriod.AxisLabel]
     let count: Int
+    var today: Int?
 
     var body: some View {
         GeometryReader { geo in
-            let slot = geo.size.width / CGFloat(max(count, 1))
             ForEach(labels, id: \.index) { label in
+                let bar = DayBars.frame(label.index, of: max(count, 1), width: geo.size.width)
                 Text(verbatim: label.text)
                     .font(Theme.mono())
-                    .foregroundStyle(Theme.ink3)
+                    .foregroundStyle(label.index == today ? Theme.ink : Theme.ink3)
                     .fixedSize()
-                    .position(x: (CGFloat(label.index) + 0.5) * slot, y: geo.size.height / 2)
+                    .position(x: bar.x + bar.w / 2, y: geo.size.height / 2)
             }
         }
         .frame(height: 16)
@@ -1017,12 +1028,13 @@ private struct PeriodFoot: View {
 private struct DayAxis: View {
     var body: some View {
         GeometryReader { geo in
-            ForEach(0..<4) { q in
+            // 00 to 24, the ends flush with the strip, as drawn.
+            ForEach(0..<5) { q in
                 Text(verbatim: String(format: "%02d", q * 6))
                     .font(Theme.mono())
                     .foregroundStyle(Theme.ink3)
                     .fixedSize()
-                    .position(x: q == 0 ? 8 : geo.size.width * CGFloat(q) / 4, y: geo.size.height / 2)
+                    .position(x: q == 0 ? 8 : q == 4 ? geo.size.width - 8 : geo.size.width * CGFloat(q) / 4, y: geo.size.height / 2)
             }
         }
         .frame(height: 16)
@@ -1086,7 +1098,7 @@ private struct PeakLink: View {
             let route = HomeRoute.peaks(Self.focus(periods, nowMs: now))
             Divider().overlay(Theme.line).padding(.leading, DayRow.indent)
             NavigationLink(value: route) {
-                PeakRowView(row: row, axis: period.map { .slots($0.axis(calendar: periods.calendar), count: $0.days.count) } ?? .none,
+                PeakRowView(row: row, axis: period.map { .slots($0.axis(calendar: periods.calendar), count: $0.days.count, today: $0.todayIndex) } ?? .none,
                             drawKey: period?.id ?? "day", order: order)
                     .equatable()
             }
@@ -1152,7 +1164,7 @@ private struct PeakRowView: View, Equatable {
                         .frame(height: 56)
                         .padding(.top, 6)
                         .accessibilityHidden(true)
-                    if case .slots(let labels, let count) = axis { PeriodAxis(labels: labels, count: count) }
+                    if case .slots(let labels, let count, let today) = axis { PeriodAxis(labels: labels, count: count, today: today) }
                 }
             }
         }
@@ -1301,7 +1313,7 @@ private struct PeakSpark: View {
             axis.addLine(to: CGPoint(x: size.width, y: base))
             g.stroke(axis, with: .color(Theme.ink.opacity(scheme == .dark ? 0.16 : 0.12)), lineWidth: 1)
             let bars = row.periodBars
-            DayBars.draw(bars, top: row.topKW * 1000, in: &g, size: size, base: base, twoWay: false, look: TraceLook(up: Theme.peak, down: Theme.peak), dark: scheme == .dark)
+            DayBars.draw(bars, top: row.topKW * 1000, in: &g, size: size, base: base, twoWay: false, look: TraceLook(up: Theme.peak, down: Theme.peak), dark: scheme == .dark, spaced: true)
             if let basis = row.basisKW, basis > 0 {
                 let y = base - (size.height - 2) * CGFloat(min(1, basis / row.topKW))
                 var line = Path()
