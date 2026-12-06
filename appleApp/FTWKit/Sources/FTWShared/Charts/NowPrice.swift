@@ -27,8 +27,8 @@ public struct NowPrice: Equatable, Sendable {
 
         public init(known: [Double]) {
             guard let a = known.min(), let b = known.max() else { lo = 0; hi = 100; return }
-            // From 50 under the day's lowest price, over at least 200 öre.
-            lo = a - 50
+            // From 50 under the day's lowest price, rounded down to ten, over at least 200 öre.
+            lo = ((a - 50) / 10).rounded(.down) * 10
             hi = max(lo + 200, ((b + 10) / 50).rounded(.up) * 50)
         }
 
