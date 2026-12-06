@@ -261,7 +261,10 @@ struct HomeView: View {
     /// A second tap on the open tab takes it back to its top.
     private var selection: Binding<HomeTab> {
         Binding(get: { tab }, set: { chosen in
-            if chosen == tab { paths[chosen] = [] } else { fresh[chosen, default: 0] += 1 }
+            // Whichever way, the tab opens on its main page: a subpage left open in
+            // it is closed (docs/01: the tab menu goes to the view, never to a subpage).
+            paths[chosen] = []
+            if chosen != tab { fresh[chosen, default: 0] += 1 }
             tab = chosen
         })
     }
