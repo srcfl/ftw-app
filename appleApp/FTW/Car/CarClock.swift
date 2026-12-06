@@ -319,40 +319,9 @@ struct CarDialFace: View, Equatable {
             // plan's band (Fredrik, 29 Nov 2026: "mer färg").
             let plan = light ? 1 : Theme.plan(contrast)
             let r = Self.level * g.u, w = Self.levelWidth * g.u
-            // The band takes its colour from the level the plan reaches: the
-            // blue of the level now to the sun's gold at the level at the
-            // plan's end, as the drawing has it. A plan with no level
-            // estimate stays the blue.
-            let from = levelPct ?? 0
-            let top = max(dial.endPct ?? from, from + 1)
-            func levelHue(_ i: Int) -> Color {
-                guard i < dial.quarters.count, let l = dial.quarters[i].levelPct else { return Theme.stores }
-                return Theme.stores.mix(with: Theme.solar, by: min(1, max(0, (l - from) / (top - from))))
-            }
             ZStack {
-                ZStack {
-                    ForEach(dial.runs, id: \.first) { run in
-                        let (path, from, to) = g.capped(dial.time, run, radius: g.band, width: g.bandWidth)
-                        path.stroke(g.shade(dial.time, run.first, run.last, from: from, to: to) { levelHue($0) },
-                                    style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .round, lineJoin: .round))
-                            .shadow(color: Theme.stores.opacity(0.35), radius: 6 * g.u)
-                    }
-                    // A light box per quarter over the band, stronger with
-                    // the power planned in it: 8 % at nothing, 50 % at the
-                    // most (HannesB's design).
-                    ForEach(dial.runs, id: \.first) { run in
-                        ForEach(Array(run.first...run.last), id: \.self) { i in
-                            if i < dial.quarters.count {
-                                let span = dial.time.span(i, i)
-                                let pad = (span.upperBound - span.lowerBound) * 0.05
-                                g.arc(from: dial.time.seam + span.lowerBound + pad, to: dial.time.seam + span.upperBound - pad, radius: g.band)
-                                    .stroke((light ? Theme.ground : Theme.ink).opacity(0.08 + 0.42 * min(1, dial.quarters[i].w / dial.fullW)),
-                                            style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .butt))
-                            }
-                        }
-                    }
-                }
-                .mask(CarTurnFade(dial: dial.time))
+                CarBand(dial: dial, g: g, light: light, from: levelPct ?? 0)
+                    .mask(CarTurnFade(dial: dial.time))
                 Circle()
                     .stroke(Theme.ink3.opacity(0.16), style: StrokeStyle(lineWidth: w))
                     .frame(width: 2 * r, height: 2 * r)
@@ -370,6 +339,55 @@ struct CarDialFace: View, Equatable {
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The car's planned charge round the turn. The band takes its colour
+/// from the level the plan reaches: the blue of the level now to the sun's
+/// gold at the level at the plan's end, as the drawing has it; a plan with
+/// no level estimate stays the blue. Over it, a light box per quarter,
+/// stronger with the power planned in it: 8 % at nothing, 50 % at the most
+/// (HannesB's design). Its own view, so the type checker sees it apart.
+private struct CarBand: View {
+    let dial: CarDial
+    let g: DialGeometry
+    let light: Bool
+    let from: Double
+
+    private var top: Double { max(dial.endPct ?? from, from + 1) }
+
+    private func levelHue(_ i: Int) -> Color {
+        guard i < dial.quarters.count, let l = dial.quarters[i].levelPct else { return Theme.stores }
+        return Theme.stores.mix(with: Theme.solar, by: min(1, max(0, (l - from) / (top - from))))
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach(dial.runs, id: \.first) { run in
+                band(run)
+            }
+            ForEach(dial.runs, id: \.first) { run in
+                ForEach(Array(run.first...run.last), id: \.self) { i in
+                    if i < dial.quarters.count { box(i) }
+                }
+            }
+        }
+    }
+
+    private func band(_ run: PlanStrip.Run<Bool>) -> some View {
+        let (path, from, to) = g.capped(dial.time, run, radius: g.band, width: g.bandWidth)
+        let shading = g.shade(dial.time, run.first, run.last, from: from, to: to) { levelHue($0) }
+        return path.stroke(shading, style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .round, lineJoin: .round))
+            .shadow(color: Theme.stores.opacity(0.35), radius: 6 * g.u)
+    }
+
+    private func box(_ i: Int) -> some View {
+        let span = dial.time.span(i, i)
+        let pad = (span.upperBound - span.lowerBound) * 0.05
+        let share = min(1, dial.quarters[i].w / dial.fullW)
+        let ink: Color = light ? Theme.ground : Theme.ink
+        return g.arc(from: dial.time.seam + span.lowerBound + pad, to: dial.time.seam + span.upperBound - pad, radius: g.band)
+            .stroke(ink.opacity(0.08 + 0.42 * share), style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .butt))
     }
 }
 
