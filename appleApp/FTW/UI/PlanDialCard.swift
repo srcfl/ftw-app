@@ -469,31 +469,78 @@ struct RingFilter: View {
     @Binding var heat: Bool
     let offersCar: Bool
     let offersHeat: Bool
+    @State private var open = false
 
+    /// The button and its menu as the drawing has them (`filterBtn`,
+    /// `filters` and the group "Ringar i klockan" in design/plan.dc.html):
+    /// a 44 pt disc 4 pt out at the dial's corner, three bars of 16, 10 and 4
+    /// in 20, and a menu of 168 over it with a dot in the ring's colour, the
+    /// name and a tick.
     var body: some View {
         let on = (offersCar && car) || (offersHeat && heat)
-        Menu {
-            Section(L("Rings on the clock")) {
-                if offersCar {
-                    Toggle(isOn: $car.animation(Theme.spring)) { Label(L("Charging"), systemImage: "bolt.car") }
+        ZStack(alignment: .bottomTrailing) {
+            if open {
+                Color.clear
+                    .frame(width: 2000, height: 2000)
+                    .contentShape(Rectangle())
+                    .onTapGesture { withAnimation(Theme.spring) { open = false } }
+                    .accessibilityHidden(true)
+                VStack(spacing: 2) {
+                    if offersCar { row(L("Charging"), color: Theme.car, isOn: $car) }
+                    if offersHeat { row(L("Heat"), color: Theme.grid, isOn: $heat) }
                 }
-                if offersHeat {
-                    Toggle(isOn: $heat.animation(Theme.spring)) { Label(L("Heat"), systemImage: "heat.waves") }
-                }
+                .padding(6)
+                .frame(width: 168)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.raised))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+                .shadow(color: .black.opacity(0.6), radius: 15, y: 12)
+                .offset(x: 2, y: -46)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(L("Rings on the clock"))
             }
-            // A menu's own ticks, in ink: the app's switches take the
-            // live green, which here would read as live.
-            .toggleStyle(.automatic)
-        } label: {
-            Image(systemName: "line.3.horizontal.decrease")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.ink)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(Theme.raised))
-                .overlay(Circle().strokeBorder(on ? Theme.ink3 : Theme.hairline, style: StrokeStyle(lineWidth: 1, lineJoin: .round)))
-                .contentShape(Circle())
+            Button { withAnimation(Theme.spring) { open.toggle() } } label: {
+                Bars()
+                    .stroke(Theme.ink2, style: StrokeStyle(lineWidth: 1.8 * 1.1, lineCap: .round))
+                    .frame(width: 22, height: 22)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Theme.raised))
+                    .overlay(Circle().strokeBorder(on ? Theme.ink3 : Theme.hairline, lineWidth: 1))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .offset(x: 4, y: 4)
+            .accessibilityLabel(L("Rings on the clock"))
+            .accessibilityIdentifier("plan.rings")
         }
-        .accessibilityLabel(L("Rings on the clock"))
-        .accessibilityIdentifier("plan.rings")
+    }
+
+    private func row(_ name: String, color: Color, isOn: Binding<Bool>) -> some View {
+        Button { withAnimation(Theme.spring) { isOn.wrappedValue.toggle() } } label: {
+            HStack(spacing: 10) {
+                Circle().fill(color).frame(width: 10, height: 10)
+                Text(name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(isOn.wrappedValue ? "✓" : "").foregroundStyle(Theme.ink)
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(isOn.wrappedValue ? L("On") : L("Off"))
+    }
+}
+
+/// The filter's icon: `M2 5h16M5 10h10M8 15h4` in a 20-unit square.
+private struct Bars: Shape {
+    func path(in r: CGRect) -> Path {
+        let k = r.width / 20
+        var p = Path()
+        for (x0, x1, y) in [(2.0, 18.0, 5.0), (5.0, 15.0, 10.0), (8.0, 12.0, 15.0)] {
+            p.move(to: CGPoint(x: r.minX + x0 * k, y: r.minY + y * k))
+            p.addLine(to: CGPoint(x: r.minX + x1 * k, y: r.minY + y * k))
+        }
+        return p
     }
 }
