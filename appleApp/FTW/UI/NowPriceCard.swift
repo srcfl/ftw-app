@@ -149,6 +149,7 @@ struct NowPriceCard: View, Equatable {
                 }
                 .id(fade.atMs)
             }
+            if day == 0 { NowPillBreath(price: price, width: width, layout: layout) }
             NowPriceOverlay(price: price, model: scrub, layout: layout)
             if day == 1, price.minor.allSatisfy({ $0 == nil }) {
                 Text(L("Tomorrow's prices are available after 13:00"))
@@ -486,8 +487,7 @@ private struct BatteryPassFace: View {
                         .fill(LinearGradient(colors: [hue.opacity(0.55), hue], startPoint: .leading, endPoint: .trailing))
                         .frame(width: w * cap)
                         .offset(x: w * (cur - cap))
-                    Circle().fill(hue).frame(width: 6, height: 6)
-                        .shadow(color: hue.opacity(0.7), radius: 3)
+                    PassDot(hue: hue, gives: pass.kind == .gives)
                         .offset(x: w * cur - 6, y: 0)
                 }
                 if let to = levels?.to {
@@ -501,4 +501,75 @@ private struct BatteryPassFace: View {
 
 private extension Double {
     var clamped: Double { Swift.min(100, Swift.max(0, self)) }
+}
+
+
+/// The dot at the end of a run under way, as `dotb` and `dotf` draw it
+/// every 2.4 s: a discharge's fades in and drifts 5 pt left as it goes,
+/// a charge's drifts in from the left and fades out. With Reduce Motion it
+/// stands still at half strength.
+private struct PassDot: View {
+    let hue: Color
+    let gives: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    private struct Phase {
+        var opacity = 0.0
+        var dx = 0.0
+    }
+
+    var body: some View {
+        let dot = Circle().fill(hue).frame(width: 6, height: 6).shadow(color: hue.opacity(0.7), radius: 3)
+        if reduce {
+            dot.opacity(0.5)
+        } else {
+            dot.keyframeAnimator(initialValue: Phase(opacity: 0, dx: gives ? 0 : -5), repeating: true) { v, p in
+                v.opacity(p.opacity).offset(x: p.dx)
+            } keyframes: { _ in
+                KeyframeTrack(\.opacity) {
+                    if gives {
+                        LinearKeyframe(0.9, duration: 0.6)
+                        LinearKeyframe(0, duration: 1.8)
+                    } else {
+                        LinearKeyframe(0.9, duration: 1.68)
+                        LinearKeyframe(0, duration: 0.72)
+                    }
+                }
+                KeyframeTrack(\.dx) {
+                    LinearKeyframe(gives ? -5 : 0, duration: 2.4)
+                }
+            }
+        }
+    }
+}
+
+/// The battery run under way breathes in the band, as `andas` has it:
+/// brightness up and a glow of its own colour, 3.2 s round. With Reduce
+/// Motion it keeps a still glow.
+struct NowPillBreath: View {
+    let price: NowPrice
+    let width: CGFloat
+    let layout: NowPriceLayout
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        if price.live, !price.grey, width > 0,
+           let run = price.batteryRuns.first(where: { $0.first <= price.nowIndex && price.nowIndex <= $0.last }) {
+            let s = NowPriceLayout.span(first: run.first, last: run.last, grid: price.grid, width: width, scale: 3)
+            let hue = PlanStripDrawing.hue(run.value)
+            let pill = Capsule().fill(hue).frame(width: max(2, s.x1 - s.x0), height: NowPriceLayout.band)
+            Group {
+                if reduce {
+                    pill.opacity(0.3).shadow(color: hue, radius: 4)
+                } else {
+                    pill.phaseAnimator([false, true]) { v, on in
+                        v.opacity(on ? 0.45 : 0).shadow(color: hue.opacity(on ? 1 : 0), radius: on ? 6 : 0)
+                    } animation: { _ in .easeInOut(duration: 1.6) }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .offset(x: s.x0)
+            .allowsHitTesting(false)
+        }
+    }
 }
