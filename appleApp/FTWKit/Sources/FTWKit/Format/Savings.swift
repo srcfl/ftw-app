@@ -737,7 +737,8 @@ struct SavingsMoney: Equatable {
     /// year's saving.
     func figure(_ minor: Double) -> String {
         let a = abs(minor) / 100
-        guard a >= 1_000 else { return AppWords.decimal(PowerFormat.fixed(a, a >= 100 ? 0 : 2)) }
+        // 999.6 rounds to a thousand, so it is grouped as one.
+        guard a.rounded() >= 1_000 else { return AppWords.decimal(PowerFormat.fixed(a, a >= 100 ? 0 : 2)) }
         var digits = Array(String(Int(a.rounded())))
         var i = digits.count - 3
         while i > 0 {

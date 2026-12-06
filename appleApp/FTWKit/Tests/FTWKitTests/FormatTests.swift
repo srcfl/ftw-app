@@ -107,6 +107,16 @@ import Testing
         #expect(EVText.readout(capped, amps: 16) == "16 A · 11.0 kW")
     }
 
+    /// Light means live: a plan's run moves on Hem only while a live
+    /// reading says the battery does it, past the idle 42 W.
+    @Test func theBatteryRunsOnlyOnALiveReading() {
+        #expect(Flow.BatteryNow.make(batteryW: 1_200, live: true) == .charges)
+        #expect(Flow.BatteryNow.make(batteryW: -1_200, live: true) == .discharges)
+        #expect(Flow.BatteryNow.make(batteryW: 1_200, live: false) == nil)
+        #expect(Flow.BatteryNow.make(batteryW: 40, live: true) == nil)
+        #expect(Flow.BatteryNow.make(batteryW: nil, live: true) == nil)
+    }
+
     @Test func flowUsesMagnitudesAndDirections() {
         let r = Flow.readings(fields: [F.gridW: -1500, F.pvW: -4000, F.batteryW: 1200, F.batterySoc: 612, F.loadW: 1300])
         let grid = r.nodes.first { $0.role == .grid }!

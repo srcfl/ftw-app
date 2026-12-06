@@ -893,6 +893,11 @@ public final class SiteModel {
         Explanation.explain(fields: session.fields, dispatchBlockedBy: session.dispatchBlockedBy, ceilingW: ceilingW)
     }
 
+    /// Which way the battery runs, only while the box confirms it live.
+    public var batteryNow: Flow.BatteryNow? {
+        Flow.BatteryNow.make(batteryW: session.fields[Contract.FID.batteryW], live: isLive)
+    }
+
     public var socPercent: Double? {
         session.fields[Contract.FID.batterySoc].map { ($0 / 10).rounded() }
     }

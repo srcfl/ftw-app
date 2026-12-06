@@ -1,11 +1,11 @@
 import XCTest
 
-/// Now is built to be read without scrolling. On the smallest and the
-/// largest iPhone that runs iOS 26, at the standard text size and the
-/// largest one that is not an accessibility size, its last element can be
-/// tapped where it stands, nothing on it moves while readings arrive, and
-/// every node opens its view. The status line opens the control sheet, the
-/// title's menu holds the rest.
+/// Hem opens on its flow: on the smallest and the largest iPhone that runs
+/// iOS 26, at the standard text size and the largest one that is not an
+/// accessibility size, the nodes and the status line take a tap where they
+/// stand, and the cards under them a short scroll down, as HannesB's
+/// drawing scrolls the page. Nothing on it moves while readings arrive, and
+/// every node opens its view. The status line opens the control sheet.
 ///
 ///     xcodebuild test -project FTW.xcodeproj -scheme FTW \
 ///       -destination 'platform=iOS Simulator,name=iPhone SE (3rd generation)' \
@@ -75,7 +75,7 @@ final class NowFitsTests: XCTestCase {
     }
 
     @MainActor
-    func testTheFootOfNowIsTappableWithoutScrolling() throws {
+    func testHemOpensOnItsFlowAndItsCardsAreInReach() throws {
         let app = launchDemo()
         assertNowFits(app, at: "the standard text size")
         // The mode and the planning style are changed in Plan alone.
@@ -148,9 +148,9 @@ final class NowFitsTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Savings"].waitForExistence(timeout: 5))
     }
 
-    /// Only the accessibility sizes may scroll.
+    /// The largest standard size keeps the flow on the first screen.
     @MainActor
-    func testAtTheLargestStandardTextSizeNowStillFits() throws {
+    func testAtTheLargestStandardTextSizeHemOpensOnItsFlow() throws {
         let app = launchDemo(text: Self.largest)
         assertNowFits(app, at: "the largest standard text size")
         shoot(app, "now-xxxl")
@@ -218,8 +218,9 @@ final class NowFitsTests: XCTestCase {
         let plan = app.buttons["now.plan"]
         XCTAssertTrue(plan.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
-        // Its left and its right.
+        // Its left and its right, once the page has brought it up.
         for spot in [CGVector(dx: 0.1, dy: 0.5), CGVector(dx: 0.9, dy: 0.5)] {
+            reach(app, plan)
             plan.coordinate(withNormalizedOffset: spot).tap()
             let planBar = app.navigationBars["Plan"]
             XCTAssertTrue(planBar.waitForExistence(timeout: 5), "\(spot) did not open the plan")
@@ -535,24 +536,37 @@ final class NowFitsTests: XCTestCase {
         }
     }
 
-    /// Now fits as it is laid out at launch, with no swipe: the price
-    /// card and the pass card at the foot sit inside the window and take a
-    /// tap, as do the nodes and the status line, and the page is no taller
-    /// than the screen gives it.
+    /// Hem as it opens, with no swipe: the nodes and the status line take a
+    /// tap. The page scrolls, as drawn, so the price card and the pass card
+    /// under the flow come into the window with a slow drag and take a tap
+    /// there.
     @MainActor
     private func assertNowFits(_ app: XCUIApplication, at size: String, file: StaticString = #filePath, line: UInt = #line) {
-        let window = app.windows.firstMatch.frame
-        for id in ["now.price", "now.plan"] {
-            let card = app.buttons[id]
-            XCTAssertTrue(card.waitForExistence(timeout: 5), "\(id) is missing at \(size)", file: file, line: line)
-            XCTAssertTrue(window.contains(card.frame), "\(id) at \(card.frame) is outside \(window) at \(size)", file: file, line: line)
-            XCTAssertTrue(card.isHittable, "\(id) cannot be tapped at \(size)", file: file, line: line)
-        }
         for node in ["solar", "battery", "home", "grid", "car"] {
             XCTAssertTrue(app.buttons["now.node.\(node)"].isHittable, "\(node) cannot be tapped at \(size)", file: file, line: line)
         }
         XCTAssertTrue(app.buttons["status.line"].isHittable, "the status line cannot be tapped at \(size)", file: file, line: line)
-        assertPagesFit(app, at: size, file: file, line: line)
+        let window = app.windows.firstMatch.frame
+        for id in ["now.price", "now.plan"] {
+            let card = app.buttons[id]
+            XCTAssertTrue(card.waitForExistence(timeout: 5), "\(id) is missing at \(size)", file: file, line: line)
+            reach(app, card)
+            XCTAssertTrue(window.contains(card.frame), "\(id) at \(card.frame) never came inside \(window) at \(size)", file: file, line: line)
+            XCTAssertTrue(card.isHittable, "\(id) cannot be tapped at \(size)", file: file, line: line)
+        }
+    }
+
+    /// Slow drags up Hem's page, with a hold so nothing flies on, until the
+    /// element is wholly in the window.
+    @MainActor
+    private func reach(_ app: XCUIApplication, _ element: XCUIElement) {
+        let window = app.windows.firstMatch.frame
+        let page = app.scrollViews.firstMatch
+        for _ in 0..<6 where !(window.contains(element.frame) && element.isHittable) {
+            page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 0.4)
+        }
     }
 
     /// No scroll view on screen holds more than its frame. PullPage puts a

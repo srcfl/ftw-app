@@ -10,6 +10,18 @@ public enum Flow {
     public static let idleW: Double = 42
 
     public enum Role: String, Sendable { case grid, pv, battery, ev, load }
+
+    /// Which way the battery runs on a reading the box confirms live, past
+    /// the idle 42 W; nil when it is not live or rests. A plan's run may
+    /// move on screen only while this says the battery does it.
+    public enum BatteryNow: Sendable, Equatable {
+        case charges, discharges
+
+        public static func make(batteryW: Double?, live: Bool) -> BatteryNow? {
+            guard live, let b = batteryW, abs(b) > idleW else { return nil }
+            return b > 0 ? .charges : .discharges
+        }
+    }
     public enum Corner: Sendable { case topLeft, topRight, bottomLeft, bottomRight }
 
     /// Colour meaning, not colour: the UI maps these to its palette.

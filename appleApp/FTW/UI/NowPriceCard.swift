@@ -37,6 +37,8 @@ struct NowPriceCard: View, Equatable {
     let zoom: Namespace.ID
     /// The pass a tap chose, by id, so it holds while the plan stands.
     @Binding var chosenID: String?
+    /// Read by the breathing run alone, so a reading redraws nothing else.
+    var site: SiteModel?
 
     @State private var scrub = ScrubModel()
     /// 0 is today, 1 tomorrow.
@@ -149,7 +151,7 @@ struct NowPriceCard: View, Equatable {
                 }
                 .id(fade.atMs)
             }
-            if day == 0 { NowPillBreath(price: price, width: width, layout: layout) }
+            if day == 0 { NowPillBreath(price: price, width: width, layout: layout, site: site) }
             NowPriceOverlay(price: price, model: scrub, layout: layout)
             if day == 1, price.minor.allSatisfy({ $0 == nil }) {
                 Text(L("Tomorrow's prices are available after 13:00"))
@@ -399,7 +401,7 @@ struct LevelNowColumns: View {
 
     var body: some View {
         if pass.isBattery {
-            BatteryPassFace(pass: pass, grey: grey, levelNow: site?.socPercent)
+            BatteryPassFace(pass: pass, grey: grey, levelNow: site?.socPercent, now: site?.batteryNow)
         } else {
             PassColumns(pass: pass, grey: grey, levelNow: site?.socPercent, oneRow: true)
                 .equatable()
@@ -416,6 +418,9 @@ private struct BatteryPassFace: View {
     let pass: PlanPass
     let grey: Bool
     let levelNow: Double?
+    /// Which way the battery runs on a live reading: the dot moves only
+    /// while it does what the run says.
+    var now: Flow.BatteryNow?
     @ScaledMetric(relativeTo: .headline) private var title: CGFloat = 17
     @ScaledMetric(relativeTo: .footnote) private var small: CGFloat = 13
 
@@ -487,8 +492,10 @@ private struct BatteryPassFace: View {
                         .fill(LinearGradient(colors: [hue.opacity(0.55), hue], startPoint: .leading, endPoint: .trailing))
                         .frame(width: w * cap)
                         .offset(x: w * (cur - cap))
-                    PassDot(hue: hue, gives: pass.kind == .gives)
-                        .offset(x: w * cur - 6, y: 0)
+                    if now == (pass.kind == .gives ? .discharges : .charges) {
+                        PassDot(hue: hue, gives: pass.kind == .gives)
+                            .offset(x: w * cur - 6, y: 0)
+                    }
                 }
                 if let to = levels?.to {
                     Capsule().fill(Theme.ink).frame(width: 2, height: 12)
@@ -544,17 +551,20 @@ private struct PassDot: View {
 }
 
 /// The battery run under way breathes in the band, as `andas` has it:
-/// brightness up and a glow of its own colour, 3.2 s round. With Reduce
+/// brightness up and a glow of its own colour, 3.2 s round, only while the
+/// box confirms live that the battery does what the run says. With Reduce
 /// Motion it keeps a still glow.
 struct NowPillBreath: View {
     let price: NowPrice
     let width: CGFloat
     let layout: NowPriceLayout
+    var site: SiteModel?
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
         if price.live, !price.grey, width > 0,
-           let run = price.batteryRuns.first(where: { $0.first <= price.nowIndex && price.nowIndex <= $0.last }) {
+           let run = price.batteryRuns.first(where: { $0.first <= price.nowIndex && price.nowIndex <= $0.last }),
+           site?.batteryNow == (run.value == .stores ? .charges : .discharges) {
             let s = NowPriceLayout.span(first: run.first, last: run.last, grid: price.grid, width: width, scale: 3)
             let hue = PlanStripDrawing.hue(run.value)
             let pill = Capsule().fill(hue).frame(width: max(2, s.x1 - s.x0), height: NowPriceLayout.band)

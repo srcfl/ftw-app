@@ -135,7 +135,7 @@ struct CarMeter: View {
             let f = fillOf(i)
             // The cell that fills next: it grows in from its left edge.
             if flow > 0, pct != nil, i == next, x < 10 {
-                let u = time.map { $0 / period } ?? 0.7
+                let u = time.map { $0.truncatingRemainder(dividingBy: period) / period } ?? 0.7
                 let scale = time == nil ? 0.5 : Self.keyed([(0, 0), (0.7, 1), (1, 1)], at: u)
                 let opacity = time == nil ? 1 : Self.keyed([(0, 0.6), (0.7, 1), (1, 0)], at: u)
                 clip.fill(Path(CGRect(x: box.minX, y: 0, width: box.width * scale, height: size.height)), with: .color(color.opacity(opacity)))

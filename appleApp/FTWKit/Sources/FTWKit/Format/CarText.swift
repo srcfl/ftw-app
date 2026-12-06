@@ -200,6 +200,15 @@ public enum CarText {
         return origin + " · " + CarWords.format("goal %@", AppWords.percent(goalPct))
     }
 
+    /// The level's line under Charging's controls, once the reading is a
+    /// quarter hour old: "Level 52 % · from the car · 3 h ago". The clock
+    /// shows the level; an old one says how old. An assumed level has its
+    /// "≈" on the clock and no time.
+    public static func ageNote(_ l: CarLevel, nowMs: Double, zone: TimeZone) -> String? {
+        guard l.source != .assumed, let at = l.atMs, nowMs - at >= 15 * 60_000 else { return nil }
+        return CarWords.format("Level %@", percent(l)) + " · " + origin(l, nowMs: nowMs, zone: zone)
+    }
+
     /// "72 %", or "≈ 22 %" for an estimate.
     public static func percent(_ l: CarLevel) -> String {
         (l.estimate ? "≈\u{00A0}" : "") + AppWords.percent(l.pct)

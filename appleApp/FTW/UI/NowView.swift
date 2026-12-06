@@ -480,7 +480,8 @@ private struct PlanSection: View {
                 placeholder: shown.moment.placeholder,
                 fade: NowPriceFade.make(models.planShare.before, price: price, prices: window?.slots),
                 zoom: zoom,
-                chosenID: $chosenID
+                chosenID: $chosenID,
+                site: site
             )
             .equatable()
             NowPassCard(

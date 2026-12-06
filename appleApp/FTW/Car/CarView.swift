@@ -413,6 +413,12 @@ private struct CarNotes: View {
 
     private func notes(model: LoadpointsModel, cars: CarsModel, site: SiteModel, zone: TimeZone) -> [(text: String, color: Color, id: String)] {
         var out: [(text: String, color: Color, id: String)] = []
+        // A level a quarter hour old says how old: every reading carries its age.
+        if let car, let level = cars.level(car), let note = CarText.ageNote(level, nowMs: site.minuteMs, zone: zone) {
+            out.append((note, Theme.ink2, "car.origin"))
+        } else if car == nil, let lp, let level = model.level(lp), level.origin == .carEarlier {
+            out.append((EVText.origin(level, zone: zone), Theme.ink2, "car.origin"))
+        }
         if let car {
             let goalPct = car.goal.map { CarsModel.schedule($0, nowMs: site.minuteMs, zone: zone) }.flatMap(CarText.goalPct)
             if let limit = CarText.limit(car, goalPct: goalPct) { out.append((limit, Theme.ink2, "")) }

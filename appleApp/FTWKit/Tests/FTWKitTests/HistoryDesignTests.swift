@@ -41,6 +41,7 @@ import FTWShared
             #expect(day.blockLine == "Mot utan sol och batteri")
             // A year's figure keeps its thousands apart, as drawn.
             #expect(SavingsMoney(currency: "SEK").figure(518_400) == "5\u{202F}184")
+            #expect(SavingsMoney(currency: "SEK").figure(99_960) == "1\u{202F}000")
             #expect(SavingsMoney(currency: "SEK").figure(12_345_600) == "123\u{202F}456")
             // A day gone by in the week before today by its weekday, as drawn;
             // one further back by its date.

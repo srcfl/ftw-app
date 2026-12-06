@@ -108,7 +108,9 @@ final class BoxUpdateTour: XCTestCase {
 
         let update = app.buttons["version.update"]
         XCTAssertTrue(reveal(update, in: app, timeout: 20, up: true), "the notice did not open the version page")
-        XCTAssertTrue(app.tabBars.buttons.element(boundBy: 3).isSelected, "the notice did not open Settings")
+        // Settings is the last tab: Charging stands before it in a home with a charger.
+        let tabs = app.tabBars.buttons
+        XCTAssertTrue(tabs.element(boundBy: tabs.count - 1).isSelected, "the notice did not open Settings")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "\(lang)-from-notice")
     }
