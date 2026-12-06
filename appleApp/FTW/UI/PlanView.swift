@@ -119,7 +119,8 @@ private struct PlanBody: View {
         // Under the block below, the pass card's sentence says it is the
         // plan rather than what the batteries do.
         let offPlan = moment.state == .plan && control.planWords != nil
-        let offersCar = !loadpoints.points.isEmpty
+        // The drawing's filter always has Bil (`filters` in design/plan.dc.html).
+        let offersCar = true
         let rings = PlanDial.Ring.shown(car: ringCar && offersCar, heat: ringHeat && dial.hasHeat)
         let filter = offersCar || dial.hasHeat ? RingFilter(car: $ringCar, heat: $ringHeat, offersCar: offersCar, offersHeat: dial.hasHeat) : nil
         VStack(spacing: 10) {

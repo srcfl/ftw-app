@@ -223,10 +223,6 @@ struct HomeView: View {
             tab = .car
             home.loadpoints.reread()
         }
-        // A home whose box has no charger has no Charging tab.
-        .onChange(of: home.loadpoints.loaded && home.loadpoints.points.isEmpty, initial: true) { _, none in
-            if none, tab == .car { tab = .now }
-        }
         // Now and the car read the chargers from one model, so a screen
         // appearing asks the box once; the cars after each hello.
         .onAppear {
@@ -266,11 +262,10 @@ struct HomeView: View {
         })
     }
 
-    /// Charging stands in a home with a charger, and while a home that
-    /// opens on it has not yet said whether it has one.
-    private var showsCar: Bool {
-        !home.loadpoints.points.isEmpty || (tab == .car && !home.loadpoints.loaded)
-    }
+    /// Charging is always in the menu: HannesB's drawing (`docs/01`, the
+    /// tab menu) hides only Värme, never Laddning, and Laddning has a state
+    /// for a car that is not plugged in. A box with no charger says so there.
+    private var showsCar: Bool { true }
 
     /// A route to the car from another tab switches to Charging on that
     /// car instead of opening it there.
