@@ -320,6 +320,7 @@ private struct CarClock: View {
         let readiness = lp.flatMap { $0.pluggedIn ? model.readiness($0) : nil }
         let short = CarClockMiddle.short(readiness, zone: zone)
         let endPct = CarClockMiddle.end(plugged: lp?.pluggedIn == true, paused: now == .paused, goalPct: goalPct, short: short, planEnd: dial.endPct, readiness: readiness)
+        let departMs: Double? = { switch readiness { case .onTrack(_, let by)?, .short(_, _, let by)?: return by; default: return nil } }()
         VStack(spacing: 10) {
             CarDialCard(
                 dial: dial,
@@ -330,6 +331,7 @@ private struct CarClock: View {
                 goalAt: goalAt,
                 endPct: endPct,
                 short: short,
+                departMs: departMs,
                 watts: watts.map(Flow.quantised),
                 live: live,
                 // The drag sets the next departure alone: off where no once

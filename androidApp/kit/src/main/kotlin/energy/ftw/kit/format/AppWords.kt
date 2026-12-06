@@ -95,6 +95,9 @@ public object AppWords {
 
     internal val sv: Map<String, String> = mapOf(
         "Apple Watch" to "Apple Watch",
+        // A switch's state, read aloud (the plan clock's ring filter)
+        "On" to "På",
+        "Off" to "Av",
         "Let the watch work without your iPhone" to "Låt klockan fungera utan din iPhone",
         "Works without your iPhone" to "Fungerar utan din iPhone",
         "The watch works through FTW Cloud when this iPhone is away. It never does more than this phone may." to "Klockan fungerar genom FTW Cloud när den här iPhonen är borta. Den gör aldrig mer än den här telefonen får.",

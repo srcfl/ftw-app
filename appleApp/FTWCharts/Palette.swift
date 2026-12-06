@@ -62,6 +62,18 @@ enum Theme {
     static let savings = Color("ftw.savings")
     /// The power peak's trace (`K.effekttopp`).
     static let peak = Color("ftw.peak")
+    /// The battery band on the plan clock, dark to light by the power the
+    /// plan moves (`chargeCol` and `giveCol` in `design/plan.dc.html`, KMAX 3.6 kW).
+    static let planChargeLow = Color("ftw.planChargeLow")
+    static let planChargeHigh = Color("ftw.planChargeHigh")
+    static let planGiveLow = Color("ftw.planGiveLow")
+    static let planGiveHigh = Color("ftw.planGiveHigh")
+    /// The sun on the plan clock (`sunCol`, the sunrise tick in `design/plan.dc.html`).
+    static let planSunLow = Color("ftw.planSunLow")
+    static let planSunHigh = Color("ftw.planSunHigh")
+    static let planSunRise = Color("ftw.planSunRise")
+    /// The car band on the Charging clock, from here to the sun's gold (`passCol` in design/laddning.dc.html).
+    static let planCarLow = Color("ftw.planCarLow")
     static let dayLow = Color("ftw.dayLow")
     static let dayHigh = Color("ftw.dayHigh")
     static let priceCheap = Color("ftw.priceCheap")

@@ -163,8 +163,9 @@ These hold whatever the drawing shows, since they are about the truth of
 the data, not the look:
 
 - **Light means live.** Only a reading the box confirms live (a live
-  carrier and `srcState` live) glows or moves. The cache, the past and
-  the plan hold still.
+  carrier and `srcState` live) moves or pulses. The cache and the past
+  hold still. A plan may glow where the drawing draws a glow (Fredrik,
+  6 Dec 2026), but it never moves.
 - **A plan or forecast never looks measured.**
 - **A gap stays a gap.** Data that is missing or on its way never shows
   as a value.

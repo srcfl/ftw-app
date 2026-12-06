@@ -119,7 +119,8 @@ private struct PlanBody: View {
         // Under the block below, the pass card's sentence says it is the
         // plan rather than what the batteries do.
         let offPlan = moment.state == .plan && control.planWords != nil
-        let offersCar = !loadpoints.points.isEmpty
+        // The drawing's filter always has Bil (`filters` in design/plan.dc.html).
+        let offersCar = true
         let rings = PlanDial.Ring.shown(car: ringCar && offersCar, heat: ringHeat && dial.hasHeat)
         let filter = offersCar || dial.hasHeat ? RingFilter(car: $ringCar, heat: $ringHeat, offersCar: offersCar, offersHeat: dial.hasHeat) : nil
         VStack(spacing: 10) {
@@ -442,28 +443,30 @@ private struct PassCard: View {
 /// Today's money from the box's own figures, as `plan.dc.html` has it:
 /// two cards side by side, the cost so far beside a home with no solar or
 /// battery, and the saving where the box's forecast puts it at midnight;
-/// one under the other where they do not fit. A copy kept on this phone or
+/// one under the other only at the accessibility sizes. A copy kept on this phone or
 /// a quarter hour old says when under them. A tap opens what the home
 /// saved, where the rest is said.
 private struct TodayCard: View {
     let money: TodayMoney
     @ScaledMetric(relativeTo: .title2) private var figure: CGFloat = 24
     @ScaledMetric(relativeTo: .caption2) private var foot: CGFloat = 10
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         NavigationLink(value: HomeRoute.savings) {
             VStack(alignment: .leading, spacing: 6) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 8) {
-                        card(money.cost)
-                        card(money.saving)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    VStack(spacing: 8) {
-                        card(money.cost)
-                        card(money.saving)
-                    }
+                // Two columns sharing the row, as the drawing's grid does
+                // (`repeat(2, minmax(0, 1fr))`); a line under a figure wraps
+                // rather than push the other card down. They stack only at
+                // the accessibility sizes, where a column is too narrow.
+                let both = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+                both {
+                    card(money.cost)
+                    card(money.saving)
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 .redacted(reason: money.placeholder ? .placeholder : [])
                 .accessibilityHidden(money.placeholder)
                 if !money.footer.trimmingCharacters(in: .whitespaces).isEmpty {

@@ -164,6 +164,9 @@ public struct PlanDial: Equatable, Sendable {
     /// sunset. Empty without a forecast: no sky is drawn rather than one
     /// worked out from the calendar.
     public let sun: [ClosedRange<Double>]
+    /// The whole of each day's daylight the forecast gives, gone by or not:
+    /// the drawing shows the sun that has been faintly (`spast`).
+    public let sunDays: [ClosedRange<Double>]
     /// Per quarter, read by a finger: "14:30", "98 ÖRE", "CHARGES ·
     /// 3,0 KW · CAR". Made once, so a drag costs a subscript.
     public let times: [String]
@@ -326,6 +329,7 @@ public struct PlanDial: Equatable, Sendable {
         landmarks = marks
         hasPlan = !battery.isEmpty
         // The forecast from now on: a guess at the sun gone by says nothing.
+        sunDays = (plan?.daylight?.sun ?? []).compactMap { $0.fromMs < $0.toMs ? $0.fromMs...$0.toMs : nil }
         sun = (plan?.daylight?.sun ?? []).compactMap { s in
             let from = max(s.fromMs, nowMs), to = min(s.toMs, grid.toMs)
             return from < to ? from...to : nil
@@ -691,6 +695,39 @@ public struct PlanDial: Equatable, Sendable {
             if b <= a { b += 2 * .pi }
             return a...b
         }
+    }
+
+    /// A stretch of today's daylight already gone by: where it sits round
+    /// the turn, and how far through its day it runs (0 to 1 from sunrise to
+    /// sunset), for the sun's faint tail (`spast`: from sunrise to 10 minutes
+    /// before now). Only on the first face; none without a forecast.
+    public struct SunGone: Equatable, Sendable {
+        public let along: ClosedRange<Double>
+        public let day: ClosedRange<Double>
+    }
+
+    public var sunGone: [SunGone] {
+        guard offset == 0 else { return [] }
+        let clock = ZoneClock.of(zone)
+        let midnight = nowMs - Double(clock.minuteOfDay(nowMs)) * 60_000
+        let end = nowMs - 0.16 * 3_600_000
+        return sunDays.compactMap { d in
+            guard d.lowerBound >= midnight, d.lowerBound < end else { return nil }
+            let hi = min(d.upperBound, end)
+            let a = along(d.lowerBound)
+            var b = along(hi)
+            if b <= a { b += 2 * .pi }
+            return SunGone(along: a...b, day: 0...((hi - d.lowerBound) / (d.upperBound - d.lowerBound)))
+        }
+    }
+
+    /// Where today's sun rose, as a distance round the turn from the seam,
+    /// when that was after midnight: the drawing's tick at sunrise.
+    public var sunRises: [Double] {
+        guard offset == 0 else { return [] }
+        let clock = ZoneClock.of(zone)
+        let midnight = nowMs - Double(clock.minuteOfDay(nowMs)) * 60_000
+        return sunDays.compactMap { $0.lowerBound >= midnight && $0.lowerBound < nowMs + Double(Self.count) * Self.quarterMs ? along($0.lowerBound) : nil }
     }
 
     /// How far round the turn from the seam `ms` sits, 0 up to 2π.

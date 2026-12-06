@@ -17,8 +17,9 @@ answers "Which car?" with `session.car.set`, from the notification's buttons
 or from the car view of the charger it names, which a tap on the
 notification opens (a tester, 1 Dec 2026: the tap opened the app with no
 way to choose). A box without `der.car` keeps the charger view.
-Since 5 Dec 2026 the car view is its own tab, Charging, in a home with a
-charger (HannesB's design, `design/laddning.dc.html`; Fredrik).
+Since 5 Dec 2026 the car view is its own tab, Charging (HannesB's design,
+`design/laddning.dc.html`; Fredrik). Since 6 Dec it shows in every home,
+as the drawing has it; a box with no charger says so there.
 On an owner's phone the car view also has what a tester found only on the
 box's page (xorath, 14 Nov 2026; Fredrik agreed they belong): "Only spare
 solar" beside the goal (`car.goal.set` with `surplus_only` alone, or
