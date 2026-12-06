@@ -75,7 +75,7 @@ fun Palette.roles(): Map<String, Color> = mapOf(
     "ink" to ink, "ink2" to ink2, "ink3" to ink3,
     "solar" to solar, "gives" to gives, "stores" to stores, "grid" to grid, "car" to car,
     "live" to live, "alarm" to alarm,
-    "priceCheap" to priceCheap, "priceNormal" to priceNormal, "priceDear" to priceDear, "warn" to warn, "amber" to amber, "control" to control, "controlEdge" to controlEdge, "dayLow" to dayLow, "dayHigh" to dayHigh, "nightCar" to nightCar, "batteryNode" to batteryNode, "peak" to peak, "savings" to savings, "gridSold" to gridSold, "planChargeLow" to planChargeLow, "planChargeHigh" to planChargeHigh, "planGiveLow" to planGiveLow, "planGiveHigh" to planGiveHigh,
+    "priceCheap" to priceCheap, "priceNormal" to priceNormal, "priceDear" to priceDear, "warn" to warn, "amber" to amber, "control" to control, "controlEdge" to controlEdge, "dayLow" to dayLow, "dayHigh" to dayHigh, "nightCar" to nightCar, "batteryNode" to batteryNode, "peak" to peak, "savings" to savings, "gridSold" to gridSold, "planSunLow" to planSunLow, "planSunHigh" to planSunHigh, "planSunRise" to planSunRise, "planChargeLow" to planChargeLow, "planChargeHigh" to planChargeHigh, "planGiveLow" to planGiveLow, "planGiveHigh" to planGiveHigh,
 )
 
 /** Relative luminance, with the primaries of sRGB. */

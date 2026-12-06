@@ -116,7 +116,7 @@ struct PlanDialFace: View, Equatable {
     private func marks(_ g: DialGeometry, plan: Double, sunPlan: Double) -> some View {
         ZStack {
             if size == .app { PriceRing(g: g, dial: dial) }
-            SunArc(g: g, dial: dial, grey: grey, plan: sunPlan)
+            SunArc(g: g, dial: dial, grey: grey, plan: sunPlan, ramp: ramp)
             // On a light ground the band takes its whole hue, as a ghost
             // there reads pastel (Fredrik, 29 Nov 2026: "mer färg").
             let band = scheme == .light ? 1 : plan
@@ -340,18 +340,47 @@ private struct SunArc: View {
     let grey: Bool
     /// `Theme.planSun`, or 1 on a tinted face.
     let plan: Double
+    /// The drawing's sun (`sunCol`, `spast`, the sunrise tick): a colour from
+    /// dark to bright by the forecast, a faint tail of the sun gone by, and a
+    /// tick where it rose. Phone, full colour, dark ground.
+    var ramp = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         // As the band: a faint sun on a light ground starts stronger.
         let least = scheme == .light ? 0.45 : 0.15
         ZStack {
+            if ramp, !grey {
+                // 0.3 + 0.62 of the forecast's depth, as `sunT` in the drawing.
+                let colour: (Double) -> Color = { Theme.planSunLow.mix(with: Theme.planSunHigh, by: 0.3 + 0.62 * $0) }
+                ForEach(Array(dial.sunGone.enumerated()), id: \.offset) { _, gone in
+                    let a = max(gone.along.lowerBound, DialGeometry.gap), b = min(gone.along.upperBound, 2 * .pi - DialGeometry.gap)
+                    let n = 24
+                    ForEach(0..<n, id: \.self) { k in
+                        let t0 = Double(k) / Double(n), t1 = Double(k + 1) / Double(n)
+                        let day = gone.day.lowerBound + (gone.day.upperBound - gone.day.lowerBound) * (t0 + t1) / 2
+                        g.arc(from: dial.seam + a + (b - a) * t0, to: dial.seam + a + (b - a) * t1 + 0.004, radius: g.sun)
+                            .stroke(colour(pow(sin(.pi * day), 1.2)).opacity(0.42), style: StrokeStyle(lineWidth: max(1, 2 * g.u), lineCap: .butt))
+                    }
+                }
+                ForEach(Array(dial.sunRises.enumerated()), id: \.offset) { _, rise in
+                    Path { p in
+                        p.move(to: g.point(dial.seam + rise, g.sun - 5 * g.u))
+                        p.addLine(to: g.point(dial.seam + rise, g.sun + 5 * g.u))
+                    }
+                    .stroke(Theme.planSunRise, style: StrokeStyle(lineWidth: max(1, 1.5 * g.u), lineCap: .round))
+                }
+            }
             ForEach(dial.sunRuns, id: \.first) { run in
                 let span = dial.span(run.first, run.last)
                 let a = max(span.lowerBound, DialGeometry.gap), b = min(span.upperBound, 2 * .pi - DialGeometry.gap)
                 let path = g.arc(from: dial.seam + a, to: dial.seam + max(a + 0.0001, b), radius: g.sun)
                 if grey {
                     path.stroke(Theme.ink3, style: StrokeStyle(lineWidth: g.sunWidth, lineCap: .round, lineJoin: .round))
+                } else if ramp {
+                    path.stroke(g.shade(dial, run.first, run.last, from: a, to: b) {
+                        Theme.planSunLow.mix(with: Theme.planSunHigh, by: 0.3 + 0.62 * (dial.sunReach($0) ?? 0))
+                    }, style: StrokeStyle(lineWidth: g.sunWidth, lineCap: .round, lineJoin: .round))
                 } else {
                     path.stroke(g.shade(dial, run.first, run.last, from: a, to: b) {
                         Theme.solar.opacity(plan * (least + (1 - least) * (dial.sunReach($0) ?? 0)))

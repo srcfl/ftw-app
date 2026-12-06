@@ -68,6 +68,10 @@ enum Theme {
     static let planChargeHigh = Color("ftw.planChargeHigh")
     static let planGiveLow = Color("ftw.planGiveLow")
     static let planGiveHigh = Color("ftw.planGiveHigh")
+    /// The sun on the plan clock (`sunCol`, the sunrise tick in `design/plan.dc.html`).
+    static let planSunLow = Color("ftw.planSunLow")
+    static let planSunHigh = Color("ftw.planSunHigh")
+    static let planSunRise = Color("ftw.planSunRise")
     static let dayLow = Color("ftw.dayLow")
     static let dayHigh = Color("ftw.dayHigh")
     static let priceCheap = Color("ftw.priceCheap")
