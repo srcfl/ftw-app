@@ -115,7 +115,8 @@ import Testing
         #expect(c.quarters[80].doing == "Discharges 1.8 kW")
         #expect(c.quarters[88].doing == "Charges 3.0 kW")
         #expect(c.quarters[10].doing == "")
-        #expect(c.quarters[10].price == "70")
+        #expect(c.quarters[10].range == "02:30–02:45")
+        #expect(c.quarters[10].price == "30")
         #expect(c.landmarks.isSuperset(of: [0, 95, 80]))
     }
 

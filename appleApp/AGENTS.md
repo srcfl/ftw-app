@@ -18,7 +18,7 @@ or from the car view of the charger it names, which a tap on the
 notification opens (a tester, 1 Dec 2026: the tap opened the app with no
 way to choose). A box without `der.car` keeps the charger view.
 Since 5 Dec 2026 the car view is its own tab, Charging, in a home with a
-charger ([Charging](../AGENTS.md#charging); HannesB's design, Fredrik).
+charger (HannesB's design, `design/laddning.dc.html`; Fredrik).
 On an owner's phone the car view also has what a tester found only on the
 box's page (xorath, 14 Nov 2026; Fredrik agreed they belong): "Only spare
 solar" beside the goal (`car.goal.set` with `surplus_only` alone, or
@@ -77,10 +77,9 @@ are about Swift and iOS as such.
   `ObservableObject`, and no UIKit except the camera and `ChartPinchGuard`,
   which keeps a pinch on a chart from the zoom transition's own gesture
   (SwiftUI has no say over that gesture). Colours live in
-  one asset catalog, not in code (see [The look](../AGENTS.md#the-look-phosphor)).
-- **iOS 26's design.** System components (`List`, `Form`,
-  `NavigationStack`, system button styles), so Liquid Glass appears where
-  the system puts it. SF Symbols with symbol effects.
+  one asset catalog, not in code (see [The look](../AGENTS.md#the-look)).
+- **iOS 26's own parts** (`List`, `Form`, `NavigationStack`, system
+  buttons, Liquid Glass) wherever the drawing does not draw its own.
 - **A window wider than it is high**
   ([the rule](../AGENTS.md#feel-and-speed)).
   Review it in the simulator with a build that allows landscape:
@@ -95,7 +94,7 @@ are about Swift and iOS as such.
 ## The look on iPhone
 
 - The 0.3 names in `FTW/UI/Theme.swift` (`fg`, `surface`, `accent` and the
-  rest) point at the roles in [The look](../AGENTS.md#the-look-phosphor)
+  rest) point at the roles in [The look](../AGENTS.md#the-look)
   until each screen is rebuilt. New code reads
   the roles.
 

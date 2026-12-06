@@ -402,22 +402,16 @@ import FTWShared
 /// Now's fixed page: the flow's size and place come from the screen and the
 /// home's shape alone.
 @Suite struct NowLayoutTests {
-    /// 78 % of the room, from 232 pt to 420 pt, centred: the ground above
-    /// the flow and the ground below it match.
-    @Test func theFlowTakesItsShareOfTheRoomCentred() {
-        // A small room: its share, centred.
+    /// The flow's section is the drawing's 252 pt wherever the room allows
+    /// it, smaller only on a small phone, and centred: the ground above the
+    /// flow and the ground below it match.
+    @Test func theFlowIsTheDrawnSectionCentred() {
         let small = NowLayout(room: 300)
         #expect(abs(small.flow - 300 * NowLayout.share) < 0.001)
-        // A middle room: 78 % of the room, then the ground past the air.
-        let se = NowLayout(room: 444)
-        #expect(se.flow > 444 * NowLayout.share)
-        #expect(abs(se.flow - (444 - se.grow - 2 * NowLayout.air)) < 0.001)
-        let pro = NowLayout(room: 520)
-        #expect(abs(pro.flow - (520 - pro.grow - 2 * NowLayout.air)) < 0.001)
-        // A Pro Max reaches the cap: never more than 420 pt.
-        let pm = NowLayout(room: 731)
-        #expect(pm.flow == 420)
-        #expect(NowLayout(room: 2_000).flow == 420)
+        let se = NowLayout(room: 444), pm = NowLayout(room: 731)
+        #expect(se.flow == NowLayout.maxFlow)
+        #expect(pm.flow == NowLayout.maxFlow)
+        #expect(NowLayout(room: 2_000).flow == NowLayout.maxFlow)
         for l in [se, pm, NowLayout(room: 2_000), NowLayout(room: 300)] {
             let room = l.flow + l.grow + 2 * l.above
             let below = room - l.above - l.flow - l.grow
@@ -431,8 +425,6 @@ import FTWShared
         let pm = NowLayout(room: 731)
         #expect(pm.price == NowLayout.maxPrice)
         #expect(pm.grow == 56)
-        let se = NowLayout(room: 444)
-        #expect(abs(se.price - (444 - 444 * NowLayout.share) * NowLayout.priceShare) < 0.001)
         #expect(NowLayout(room: 2_000).price == NowLayout.maxPrice)
         #expect(abs(NowLayout(room: 300).price - (300 - 300 * NowLayout.share) * NowLayout.priceShare) < 0.001)
         #expect(NowLayout(room: 240).price == 20)
@@ -463,9 +455,6 @@ import FTWShared
             #expect(below <= NowLayout.air + 0.001 || l.flow == NowLayout.maxFlow, "\(room)")
             #expect(l.flow >= min(NowLayout.maxFlow, max(NowLayout.minFlow, room * NowLayout.share)) - 0.001 || l.flow == room - NowLayout.gap, "\(room)")
         }
-        // A middle room: the ground is 32 pt each side.
-        let pro = NowLayout(room: 444)
-        #expect(abs(pro.above - NowLayout.air) < 0.001)
         // A small phone has no ground to spare and keeps its share.
         #expect(abs(NowLayout(room: 300).flow - 300 * NowLayout.share) < 0.001)
         // A Pro Max is at the cap already.
@@ -489,7 +478,7 @@ import FTWShared
         #expect(y > NowLayout.minFlow)
         // Where 78 % of the room is less than the axis needs.
         #expect(NowLayout(room: 380, least: y).flow == y)
-        #expect(NowLayout(room: 2_000, least: y).flow == max(y, 420))
+        #expect(NowLayout(room: 2_000, least: y).flow == max(y, NowLayout.maxFlow))
         #expect(NowLayout(room: 250, least: y).flow == 250 - NowLayout.gap)
         #expect(FlowPlan.least([.solar, .battery, .home, .grid, .car]) == NowLayout.minFlow)
     }

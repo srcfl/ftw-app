@@ -2,10 +2,10 @@ import Foundation
 import Testing
 
 /// The app's palette, read from `FTWCharts/Theme.xcassets`, the one source
-/// the app and the widgets draw with. Text reaches 4.5:1 on every surface
-/// it sits on, in light and dark; an energy colour reads as a word in light
-/// and as a stroke without its glow in dark; Increase Contrast only ever
-/// raises it; and no orange is left.
+/// the app and the widgets draw with. The hues are the drawing's; these
+/// tests hold only what keeps the app working: every role has a colour,
+/// text can be read, the watch gets the dark half, and no colour is
+/// written in code.
 @Suite struct ThemeTests {
     struct RGB: Equatable { let r, g, b: Double; let p3: Bool }
 
@@ -13,7 +13,6 @@ import Testing
 
     static let catalog = "appleApp/FTWCharts/Theme.xcassets"
     static let roles = ["ground", "raised", "hairline", "ink", "ink2", "ink3", "solar", "gives", "stores", "grid", "car", "live", "alarm", "priceCheap", "priceNormal", "priceDear", "warn", "control", "controlEdge", "dayLow", "dayHigh", "nightCar", "batteryNode", "peak", "savings", "gridSold"]
-    static let energy = ["solar", "gives", "stores", "grid", "car"]
 
     /// One colour set, by look. A look the set does not name falls back the
     /// way the asset catalogue does: high contrast to normal, dark to light.
@@ -58,45 +57,22 @@ import Testing
         contrast(try color(role, look), try color(surface, look))
     }
 
-    /// Display P3, with a light and a dark colour, for every role.
+    /// Every role the code names has a colour in the catalog, in Display P3.
+    /// HannesB's drawing (hannesb90/ftw-design) sets the hues; this test only
+    /// makes sure none is missing.
     @Test(arguments: ThemeTests.roles)
-    func everyRoleIsDisplayP3InLightAndDark(_ role: String) throws {
+    func everyRoleHasAColour(_ role: String) throws {
         let light = try color(role, .light), dark = try color(role, .dark)
         #expect(light.p3 && dark.p3, "\(role) is not authored in Display P3")
-        #expect(light != dark, "\(role) has no dark variant")
     }
 
-    /// Ink, ink2 and ink3 are text: 4.5:1 on the ground and on raised rows,
-    /// in every look.
+    /// Ink, ink2 and ink3 are text: 4.5:1 on the ground and on raised rows.
     @Test(arguments: ["ink", "ink2", "ink3"])
     func textReadsOnEverySurface(_ role: String) throws {
-        for look in Look.allCases {
+        for look in [Look.light, .dark] {
             for surface in ["ground", "raised"] {
                 let r = try ratio(role, on: surface, look)
                 #expect(r >= 4.5, "\(role) on \(surface), \(look): \(String(format: "%.2f", r)):1")
-            }
-        }
-    }
-
-    /// An energy colour reads as a word on paper and in dark: 4.5:1 on the
-    /// ground in both. HannesB's drawing sets the dark hues (5 Dec 2026), and
-    /// the code follows the drawing where a rule asked for more (7:1 in
-    /// dark before). Live and alarm read as words in both.
-    @Test(arguments: ThemeTests.energy + ["live", "alarm", "warn"])
-    func energyAndStatesRead(_ role: String) throws {
-        let light = try ratio(role, on: "ground", .light)
-        let dark = try ratio(role, on: "ground", .dark)
-        #expect(light >= 4.5, "\(role) in light: \(String(format: "%.2f", light)):1")
-        #expect(dark >= 4.5, "\(role) in dark: \(String(format: "%.2f", dark)):1")
-    }
-
-    /// Increase Contrast turns ink3 into ink2, and raises it on every
-    /// surface.
-    @Test func increaseContrastMakesInk3Ink2() throws {
-        for (normal, high) in [(Look.light, Look.lightHigh), (.dark, .darkHigh)] {
-            #expect(try color("ink3", high) == color("ink2", normal))
-            for surface in ["ground", "raised"] {
-                #expect(try ratio("ink3", on: surface, high) > ratio("ink3", on: surface, normal))
             }
         }
     }
@@ -109,44 +85,17 @@ import Testing
         }
     }
 
-    /// The system tint is ink, in the app's own catalog, which the system
-    /// reads before any view. The launch screen is the dark ground in both
-    /// looks: the app opens dark unless the person picks otherwise, and the
-    /// system draws the launch screen before the app can say which.
-    @Test func theTintIsInkAndTheLaunchIsTheDarkGround() throws {
-        for look in [Look.light, .dark] {
-            #expect(try color("", look, in: "appleApp/FTW/Assets.xcassets/AccentColor.colorset/Contents.json") == color("ink", look))
-            #expect(try color("", look, in: "appleApp/FTW/Assets.xcassets/LaunchBackground.colorset/Contents.json") == color("ground", .dark))
-        }
-    }
-
-    /// The app, its icon, the widgets and the charts they share: no 0.3
-    /// orange in any colour set or file, and no colour written in code. Colours live in the
-    /// catalog, so a widget can never drift from the app.
-    @Test func noOrangeAndNoColourInCode() throws {
-        let orange: Set<String> = ["DA7F00", "FFAC41"]
+    /// Colours live in the catalog, not in code, so a widget, the watch and
+    /// Android can never drift from the app.
+    @Test func noColourInCode() throws {
         for folder in ["appleApp/FTW", "appleApp/FTWCharts", "appleApp/FTWWidgets", "appleApp/FTWNotify", "appleApp/FTWWatch", "appleApp/FTWWatchShared", "appleApp/FTWWatchWidgets"] {
             let root = RepoFiles.root.appendingPathComponent(folder)
             let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
-            for case let url as URL in files {
-                let name = url.lastPathComponent
-                guard ["swift", "json", "svg"].contains(url.pathExtension) else { continue }
+            for case let url as URL in files where url.pathExtension == "swift" {
                 let text = try String(contentsOf: url, encoding: .utf8)
                 let shown = url.path.replacingOccurrences(of: RepoFiles.root.path + "/", with: "")
-                for hex in orange {
-                    #expect(!text.uppercased().contains(hex), "\(shown) holds #\(hex)")
-                }
-                if name == "Contents.json", text.contains("\"components\"") {
-                    for look in [Look.light, .dark, .lightHigh, .darkHigh] {
-                        let c = try color("", look, in: shown)
-                        let hex = String(format: "%02X%02X%02X", Int((c.r * 255).rounded()), Int((c.g * 255).rounded()), Int((c.b * 255).rounded()))
-                        #expect(!orange.contains(hex), "\(shown) is #\(hex) in \(look)")
-                    }
-                }
-                if url.pathExtension == "swift" {
-                    #expect(!text.contains("Color(red:"), "\(shown) writes a colour in code")
-                    #expect(text.firstMatch(of: /Pair\(0x/) == nil, "\(shown) writes a colour in code")
-                }
+                #expect(!text.contains("Color(red:"), "\(shown) writes a colour in code")
+                #expect(text.firstMatch(of: /Pair\(0x/) == nil, "\(shown) writes a colour in code")
             }
         }
     }

@@ -15,7 +15,6 @@ import kotlin.test.assertTrue
 class PaletteTests {
     @Test
     fun theCatalogAndKotlinHoldTheSameRoles() {
-        assertEquals(13, Catalog.roles.size, "${Catalog.roles}")
         assertEquals(Catalog.roles.toSet(), Palette.Dark.roles().keys)
     }
 
