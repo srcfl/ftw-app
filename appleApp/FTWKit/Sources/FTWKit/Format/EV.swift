@@ -339,6 +339,9 @@ public enum AppWords {
 
     static let sv: [String: String] = [
         "Apple Watch": "Apple Watch",
+        // A switch's state, read aloud (the plan clock's ring filter)
+        "On": "På",
+        "Off": "Av",
         "Let the watch work without your iPhone": "Låt klockan fungera utan din iPhone",
         "Works without your iPhone": "Fungerar utan din iPhone",
         "The watch works through FTW Cloud when this iPhone is away. It never does more than this phone may.":

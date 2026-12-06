@@ -11,6 +11,18 @@
         }
       },
       "idiom": "universal"
+    },
+    {
+      "color": {
+        "color-space": "srgb",
+        "components": {
+          "alpha": "1.000",
+          "red": "0x8F",
+          "green": "0xD6",
+          "blue": "0xEA"
+        }
+      },
+      "idiom": "watch"
     }
   ],
   "info": {

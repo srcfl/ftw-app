@@ -237,7 +237,7 @@ private struct Band: View {
                     let a = max(span.lowerBound + trim, DialGeometry.gap), b = min(span.upperBound - trim, 2 * .pi - DialGeometry.gap)
                     if b - a > 0.02 * 2 * .pi / 12 {
                         g.arc(from: dial.seam + a, to: dial.seam + b, radius: g.band)
-                            .stroke(Color.white.opacity(0.08 + 0.42 * (dial.reach(i) ?? 0)), style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .butt))
+                            .stroke(Color.white.opacity(0.08 + 0.42 * (dial.reach(i) ?? 0)), style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .butt, lineJoin: .round))
                     }
                 }
             }
@@ -360,7 +360,7 @@ private struct SunArc: View {
                         let t0 = Double(k) / Double(n), t1 = Double(k + 1) / Double(n)
                         let day = gone.day.lowerBound + (gone.day.upperBound - gone.day.lowerBound) * (t0 + t1) / 2
                         g.arc(from: dial.seam + a + (b - a) * t0, to: dial.seam + a + (b - a) * t1 + 0.004, radius: g.sun)
-                            .stroke(colour(pow(sin(.pi * day), 1.2)).opacity(0.42), style: StrokeStyle(lineWidth: max(1, 2 * g.u), lineCap: .butt))
+                            .stroke(colour(pow(sin(.pi * day), 1.2)).opacity(0.42), style: StrokeStyle(lineWidth: max(1, 2 * g.u), lineCap: .butt, lineJoin: .round))
                     }
                 }
                 ForEach(Array(dial.sunRises.enumerated()), id: \.offset) { _, rise in
@@ -368,7 +368,7 @@ private struct SunArc: View {
                         p.move(to: g.point(dial.seam + rise, g.sun - 5 * g.u))
                         p.addLine(to: g.point(dial.seam + rise, g.sun + 5 * g.u))
                     }
-                    .stroke(Theme.planSunRise, style: StrokeStyle(lineWidth: max(1, 1.5 * g.u), lineCap: .round))
+                    .stroke(Theme.planSunRise, style: StrokeStyle(lineWidth: max(1, 1.5 * g.u), lineCap: .round, lineJoin: .round))
                 }
             }
             ForEach(dial.sunRuns, id: \.first) { run in
