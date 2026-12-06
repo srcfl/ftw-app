@@ -64,9 +64,11 @@ struct PlanDialFace: View, Equatable {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var renderingMode
 
-    /// The band as drawn in the design: full colour, dark ground, the phone's
-    /// dial, no chosen pass (a chosen pass keeps the plan's ghost).
-    private var ramp: Bool { size == .app && renderingMode == .fullColor && scheme == .dark && lit == nil }
+    /// The band and the sun as drawn in the design: full colour, dark ground,
+    /// the phone's dial. The drawing has no chosen pass to stand out, so a
+    /// chosen pass changes nothing here (before, it switched all of this off,
+    /// since the opening pass is nearly always chosen).
+    private var ramp: Bool { size == .app && renderingMode == .fullColor && scheme == .dark }
 
     nonisolated static func == (a: Self, b: Self) -> Bool { a.dial == b.dial && a.grey == b.grey && a.size == b.size && a.lit == b.lit && a.rings == b.rings }
 
@@ -102,7 +104,7 @@ struct PlanDialFace: View, Equatable {
                     .mask(TurnFade(dial: dial, on: size == .app))
                 // A pass someone chose stands at full strength wherever it
                 // falls on the turn.
-                if !grey, lit != nil {
+                if !grey, lit != nil, !ramp {
                     Band(g: g, dial: dial, strength: 1, runs: runs(lit: true))
                 }
             }
@@ -127,10 +129,10 @@ struct PlanDialFace: View, Equatable {
                     // The drawing's glow: the band blurred under itself
                     // (`filter="url(#gw)"`, deviation 6), then its quarter boxes.
                     ZStack {
-                        Band(g: g, dial: dial, strength: 1, runs: runs(lit: false), ramp: true).blur(radius: 6 * g.u)
-                        Band(g: g, dial: dial, strength: 1, runs: runs(lit: false), ramp: true)
+                        Band(g: g, dial: dial, strength: 1, runs: dial.batteryRuns, ramp: true).blur(radius: 6 * g.u)
+                        Band(g: g, dial: dial, strength: 1, runs: dial.batteryRuns, ramp: true)
                     }
-                    Band.boxes(g, dial, runs(lit: false))
+                    Band.boxes(g, dial, dial.batteryRuns)
                 } else {
                     Band(g: g, dial: dial, strength: lit == nil ? band : band * 0.6, runs: runs(lit: false))
                 }
