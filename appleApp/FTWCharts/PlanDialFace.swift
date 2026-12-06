@@ -36,9 +36,12 @@ import WidgetKit
 /// the turn's last three hours, sharp at the hand, and a sun on the next
 /// day says so on the rim.
 ///
-/// Every mark is a still path. Nothing glows: a plan is intent, not a
-/// reading, so in full colour every hue is a ghost at `Theme.plan`, as on
-/// Now's strip. A tinted or clear face is one colour already.
+/// Every mark is a still path. On the phone in full colour on a dark ground
+/// the battery's band is drawn as HannesB's drawing has it (`design/plan.dc.html`,
+/// 6 Dec 2026: the drawing goes before the earlier "nothing glows"): whole
+/// colour dark to light by the power, a glow under it and a light box per
+/// quarter. Elsewhere every hue is a ghost at `Theme.plan`, as on Now's strip.
+/// A tinted or clear face is one colour already.
 struct PlanDialFace: View, Equatable {
     enum Size: Equatable {
         /// The phone's plan view and the watch app: the scale, the hours,
@@ -60,6 +63,10 @@ struct PlanDialFace: View, Equatable {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var renderingMode
+
+    /// The band as drawn in the design: full colour, dark ground, the phone's
+    /// dial, no chosen pass (a chosen pass keeps the plan's ghost).
+    private var ramp: Bool { size == .app && renderingMode == .fullColor && scheme == .dark && lit == nil }
 
     nonisolated static func == (a: Self, b: Self) -> Bool { a.dial == b.dial && a.grey == b.grey && a.size == b.size && a.lit == b.lit && a.rings == b.rings }
 
@@ -116,7 +123,17 @@ struct PlanDialFace: View, Equatable {
             if grey {
                 Band(g: g, dial: dial, strength: nil, runs: dial.batteryRuns)
             } else {
-                Band(g: g, dial: dial, strength: lit == nil ? band : band * 0.6, runs: runs(lit: false))
+                if ramp {
+                    // The drawing's glow: the band blurred under itself
+                    // (`filter="url(#gw)"`, deviation 6), then its quarter boxes.
+                    ZStack {
+                        Band(g: g, dial: dial, strength: 1, runs: runs(lit: false), ramp: true).blur(radius: 6 * g.u)
+                        Band(g: g, dial: dial, strength: 1, runs: runs(lit: false), ramp: true)
+                    }
+                    Band.boxes(g, dial, runs(lit: false))
+                } else {
+                    Band(g: g, dial: dial, strength: lit == nil ? band : band * 0.6, runs: runs(lit: false))
+                }
             }
             if let rings {
                 ForEach(Array(rings.enumerated()), id: \.element) { k, ring in
@@ -176,13 +193,24 @@ private struct Band: View {
     let dial: PlanDial
     let strength: Double?
     let runs: [PlanStrip.Run<PlanDial.Battery>]
+    /// The drawing's own band (`bseg` in `design/plan.dc.html`): whole
+    /// colour from dark to light by the power, and a light box per quarter.
+    /// Only on the phone's dial in full colour on a dark ground.
+    var ramp = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ZStack {
             ForEach(runs, id: \.first) { run in
                 let (path, from, to) = g.capped(dial, run, radius: g.band, width: g.bandWidth)
-                if let strength {
+                if let strength, ramp {
+                    let (low, high) = run.value == .stores ? (Theme.planChargeLow, Theme.planChargeHigh) : (Theme.planGiveLow, Theme.planGiveHigh)
+                    path.stroke(g.shade(dial, run.first, run.last, from: from, to: to) { low.mix(with: high, by: dial.reach($0) ?? 0) },
+                                style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .round, lineJoin: .round))
+                    if run.value == .gives {
+                        sold(run, from: from, to: to).fill(Theme.grid.opacity(strength))
+                    }
+                } else if let strength {
                     let hue = run.value == .stores ? Theme.stores : Theme.gives
                     path.stroke(g.shade(dial, run.first, run.last, from: from, to: to) { hue.opacity(strength * Self.power(dial, $0, light: scheme == .light)) },
                                 style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .round, lineJoin: .round))
@@ -192,6 +220,25 @@ private struct Band: View {
                     }
                 } else {
                     path.stroke(Theme.oldPlan, style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .round, lineJoin: .round))
+                }
+            }
+        }
+    }
+
+    /// The light box over each quarter of a run, from the band's inner to its
+    /// outer edge, 0.012 h short of the next (`iq`, `gq` in the drawing),
+    /// white at 0.08 up to 0.5 with the power.
+    static func boxes(_ g: DialGeometry, _ dial: PlanDial, _ runs: [PlanStrip.Run<PlanDial.Battery>]) -> some View {
+        ZStack {
+            ForEach(runs, id: \.first) { run in
+                ForEach(Array(run.first...run.last), id: \.self) { i in
+                    let span = dial.span(i, i)
+                    let trim = 0.012 * 2 * .pi / 12
+                    let a = max(span.lowerBound + trim, DialGeometry.gap), b = min(span.upperBound - trim, 2 * .pi - DialGeometry.gap)
+                    if b - a > 0.02 * 2 * .pi / 12 {
+                        g.arc(from: dial.seam + a, to: dial.seam + b, radius: g.band)
+                            .stroke(Color.white.opacity(0.08 + 0.42 * (dial.reach(i) ?? 0)), style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .butt))
+                    }
                 }
             }
         }

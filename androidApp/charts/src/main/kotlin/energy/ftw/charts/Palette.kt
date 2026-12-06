@@ -71,6 +71,10 @@ public data class Palette(
     val savings: Color,
     /** The grid's trace while the home sells (`K.elnat.down`). */
     val gridSold: Color,
+    val planChargeLow: Color,
+    val planChargeHigh: Color,
+    val planGiveLow: Color,
+    val planGiveHigh: Color,
 ) {
     /** One hue per energy kind. The grid is magenta both ways and the home is ink. */
     public fun color(tone: Flow.Tone): Color = when (tone) {
@@ -127,6 +131,10 @@ public data class Palette(
             peak = srgb(0x51, 0x77, 0x6A),
             savings = srgb(0x3A, 0x7F, 0x30),
             gridSold = srgb(0x9C, 0x97, 0x7A),
+            planChargeLow = srgb(0x1E, 0x4A, 0x5A),
+            planChargeHigh = srgb(0x8F, 0xD6, 0xEA),
+            planGiveLow = srgb(0x5A, 0x4A, 0x1A),
+            planGiveHigh = srgb(0xF0, 0xC4, 0x3A),
         )
 
         /** The dark look, the one the app opens in. */
@@ -158,6 +166,10 @@ public data class Palette(
             peak = srgb(0x7F, 0xA8, 0x9A),
             savings = srgb(0x7B, 0xC9, 0x6F),
             gridSold = srgb(0x6E, 0x6B, 0x58),
+            planChargeLow = srgb(0x1E, 0x4A, 0x5A),
+            planChargeHigh = srgb(0x8F, 0xD6, 0xEA),
+            planGiveLow = srgb(0x5A, 0x4A, 0x1A),
+            planGiveHigh = srgb(0xF0, 0xC4, 0x3A),
         )
 
         /** Light with increased contrast: ink3 becomes ink2. */

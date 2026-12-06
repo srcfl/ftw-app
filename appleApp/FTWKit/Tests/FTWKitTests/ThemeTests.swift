@@ -12,7 +12,7 @@ import Testing
     enum Look: CaseIterable { case light, dark, lightHigh, darkHigh }
 
     static let catalog = "appleApp/FTWCharts/Theme.xcassets"
-    static let roles = ["ground", "raised", "hairline", "ink", "ink2", "ink3", "solar", "gives", "stores", "grid", "car", "live", "alarm", "priceCheap", "priceNormal", "priceDear", "warn", "amber", "control", "controlEdge", "dayLow", "dayHigh", "nightCar", "batteryNode", "peak", "savings", "gridSold"]
+    static let roles = ["ground", "raised", "hairline", "ink", "ink2", "ink3", "solar", "gives", "stores", "grid", "car", "live", "alarm", "priceCheap", "priceNormal", "priceDear", "warn", "amber", "control", "controlEdge", "dayLow", "dayHigh", "nightCar", "batteryNode", "peak", "savings", "gridSold", "planChargeLow", "planChargeHigh", "planGiveLow", "planGiveHigh"]
 
     /// One colour set, by look. A look the set does not name falls back the
     /// way the asset catalogue does: high contrast to normal, dark to light.
