@@ -432,6 +432,7 @@ private struct PlanSection: View {
         let window = prices.prices.map(choice.apply)
         let shown = models.planShare.shown(nowMs: minute)
         let price = NowPrice.build(shown.entry, moment: shown.moment, prices: window?.slots, currency: window?.currency)
+        let tomorrow = NowPrice.build(shown.entry, moment: shown.moment, prices: window?.slots, currency: window?.currency, dayOffset: 1)
         // The pass card stays the plan. Its line says what happens now when
         // that is not the plan, unless a tap chose a pass.
         let offPlan = shown.moment.state == .plan ? control.planWords : nil
@@ -442,6 +443,7 @@ private struct PlanSection: View {
             HomeCards(glance: glance, openCar: { openRoute(.car(nil)) }, openNight: { nightOpen = true })
             NowPriceCard(
                 price: price,
+                tomorrow: tomorrow,
                 priceLabel: window.map { PriceShown.label(choice.kind(vatPermille: $0.vatPermille)) },
                 unit: PriceUnits.unit(window?.currency).label,
                 placeholder: shown.moment.placeholder,

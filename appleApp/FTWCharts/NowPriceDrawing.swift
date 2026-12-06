@@ -46,9 +46,8 @@ struct NowPriceLayout: Equatable {
 
 /// Now's price card, in one Canvas: the battery's band over the day, the
 /// day as a line with a gradient body (blue at the cheapest quarter, gold
-/// at the dearest), a grid line every 100 with its figure, the cheapest
-/// two hours ahead as a band, now as a rule with a dot, and the hours
-/// under it. It never sees a finger.
+/// at the dearest), a grid line every 100 with its figure, now as a dot
+/// with a halo and a mark among the hours. It never sees a finger.
 ///
 /// The band is the plan, so its runs are a ghost at `Theme.plan`; the run
 /// a tap chose stands in full colour over a faint column of its colour.
@@ -57,6 +56,14 @@ struct NowPriceLayout: Equatable {
 /// box could not make, or from a box this phone cannot reach draws its
 /// marks in ink. Nothing glows: a price and a plan are not live readings.
 struct NowPriceDrawing: ChartDrawing {
+    /// A price's colour on the day line: the cheapest quarter's blue to the
+    /// dearest's gold, by where it falls between them.
+    static func tint(_ price: NowPrice, _ m: Double) -> Color {
+        let known = price.minor.compactMap { $0 }
+        guard let lo = known.min(), let hi = known.max(), hi > lo else { return Theme.dayLow }
+        return Theme.dayLow.mix(with: Theme.dayHigh, by: (m - lo) / (hi - lo))
+    }
+
     let price: NowPrice
     var layout = NowPriceLayout()
     /// The pass a tap chose, or the one the card opens on.
@@ -158,18 +165,9 @@ struct NowPriceDrawing: ChartDrawing {
             }
         }
 
-        // The cheapest two hours ahead: a band through the chart with a
-        // line at its foot.
-        if let cheap = price.cheapest, !grey {
-            let s = NowPriceLayout.span(first: cheap.first, last: cheap.first + 7, grid: grid, width: width, scale: scale)
-            let band = CGRect(x: s.x0, y: plot.minY, width: s.x1 - s.x0, height: plot.height)
-            g.fill(Path(roundedRect: band, cornerRadius: 3, style: .continuous), with: .color(Theme.dayLow.opacity(0.10)))
-            g.fill(Path(CGRect(x: band.minX, y: band.maxY - 2, width: band.width, height: 2)), with: .color(Theme.dayLow))
-        }
-
         // Not priced yet: a hatched stub on zero, so a guess never looks
         // like a price.
-        if !price.pending.isEmpty {
+        if price.live, !price.pending.isEmpty {
             var stubs = Path(), hatch = Path()
             let stub = max(6, plot.height / 5)
             for run in price.pending {
@@ -188,14 +186,14 @@ struct NowPriceDrawing: ChartDrawing {
             clipped.stroke(hatch, with: .color(Theme.ink3), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round))
         }
 
-        // Now: a 1.5 pt line through the chart and a still dot on its step.
-        // A price is not a live reading, so it never glows.
+        // Now: a halo and an 8 pt dot on its step, as `dot11` and `halo11`
+        // draw them at rest. A price is not a live reading, so it never
+        // glows.
         if price.live, let now = price.nowMinor {
             let x = grid.x(atMs: price.nowMs, width: width)
-            g.fill(Path(CGRect(x: x - 0.75, y: plot.minY - 4, width: 1.5, height: plot.height + 4)), with: .color(Theme.ink))
             let p = CGPoint(x: x, y: yy(now))
-            g.fill(Path(ellipseIn: CGRect(x: p.x - 5.5, y: p.y - 5.5, width: 11, height: 11)), with: .color(Theme.raised))
-            g.fill(Path(ellipseIn: CGRect(x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7)), with: .color(Theme.ink))
+            g.fill(Path(ellipseIn: CGRect(x: p.x - 10, y: p.y - 10, width: 20, height: 20)), with: .color(NowPriceDrawing.tint(price, now).opacity(0.28)))
+            g.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)), with: .color(Theme.ink))
         }
 
         // The hour ticks under the chart: 5 pt every sixth hour, 3 pt
@@ -203,14 +201,19 @@ struct NowPriceDrawing: ChartDrawing {
         var minorTicks = Path(), majorTicks = Path()
         for h in 0...24 {
             let x = min(width - 1, CGFloat(h) / 24 * width)
-            let r = CGRect(x: snap(x), y: plot.maxY + 1, width: 1, height: h % 6 == 0 ? 5 : 3)
+            let r = CGRect(x: snap(x), y: plot.maxY + 5, width: 1, height: h % 6 == 0 ? 5 : 3)
             if h % 6 == 0 { majorTicks.addRect(r) } else { minorTicks.addRect(r) }
         }
         g.fill(minorTicks, with: .color(Theme.ink3.opacity(0.6)))
         g.fill(majorTicks, with: .color(Theme.ink3))
+        // And now, a 2 × 11 pt mark among them (`nowD11`).
+        if price.live {
+            let x = grid.x(atMs: price.nowMs, width: width)
+            g.fill(Path(roundedRect: CGRect(x: x - 1, y: plot.maxY + 5, width: 2, height: 11), cornerRadius: 1), with: .color(Theme.ink))
+        }
 
         // The hours, with now named where it is.
-        ChartAxes.time(in: &g, plot: plot, size: size, grid: grid, ticks: price.ticks.map { ($0.ms, $0.label) }, nowMs: price.live ? price.nowMs : nil, nowWord: PriceChart.nowWord, axis: layout.axis)
+        ChartAxes.time(in: &g, plot: plot, size: size, grid: grid, ticks: price.ticks.map { ($0.ms, $0.label) }, nowMs: nil, nowWord: PriceChart.nowWord, axis: layout.axis)
     }
 }
 

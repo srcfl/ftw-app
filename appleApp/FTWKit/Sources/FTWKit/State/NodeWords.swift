@@ -302,6 +302,10 @@ public enum NodeWords {
         // Price
         "Price now": "Elpris nu",
         "Details": "Detaljer",
+        "Price today": "Idag",
+        "Price tomorrow": "Imorgon",
+        "Show the price for": "Visa elpriset för",
+        "Tomorrow's prices are available after 13:00": "Morgondagens priser finns tillgängliga efter kl 13:00",
         "Prices ahead": "Priser framåt",
         "Cheapest 2 h: %@–%@ · %@": "Billigast 2 h: %@–%@ · %@",
 
