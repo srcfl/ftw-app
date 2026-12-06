@@ -149,7 +149,7 @@ public object Words {
         "Price now" to "Pris nu",
         "Cheapest %@" to "Billigast %@",
         "Cheapest now until %@" to "Billigast nu till %@",
-        "tomorrow %@" to "i morgon %@",
+        "tomorrow %@" to "imorgon %@",
         "cheapest %@" to "billigast %@",
         "cheapest now" to "billigast nu",
         "No prices after %@ · open FTW" to "Inga priser efter %@ · öppna FTW",

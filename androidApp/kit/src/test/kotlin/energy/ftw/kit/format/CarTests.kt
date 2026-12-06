@@ -388,7 +388,7 @@ class CarTextTests {
             assertEquals("Next: tomorrow 17:00", EVText.nextGoal(car, nowMs = nowMs, zone = zone, phone = zone))
         }
         AppWords.withLanguage(Language.SV) {
-            assertEquals("Nästa gång: i morgon 17:00 UTC. FTW:s klocka går på UTC.", EVText.nextGoal(car, nowMs = nowMs, zone = zone, phone = stockholm))
+            assertEquals("Nästa gång: imorgon 17:00 UTC. FTW:s klocka går på UTC.", EVText.nextGoal(car, nowMs = nowMs, zone = zone, phone = stockholm))
         }
     }
 

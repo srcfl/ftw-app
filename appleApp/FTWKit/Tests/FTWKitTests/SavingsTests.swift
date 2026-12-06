@@ -155,7 +155,7 @@ import FTWShared
         #expect(g.reading.lines == ["Kostade 33,70\u{00A0}kr · utan sol och batteri 52,10\u{00A0}kr", "Boxen hade priser för 80\u{00A0}% av tiden."])
         #expect(g.footer == "PER 14:32")
         #expect(g.chart.tags[0] == "FRE 9 OKT  10,00\u{00A0}KR")
-        #expect(g.chart.labels.map(\.text) == ["FRE", "LÖR", "SÖN", "MÅN", "TIS", "ONS", "I DAG"])
+        #expect(g.chart.labels.map(\.text) == ["FRE", "LÖR", "SÖN", "MÅN", "TIS", "ONS", "IDAG"])
         let week = AppWords.$language.withValue(.sv) {
             SavingsGlance.make(period: .week, answer: Stamped(Savings.answer(Self.wire(rows, totals: 7_840)), asOfMs: Self.now, origin: .relay), nowMs: Self.now, currency: "SEK")
         }

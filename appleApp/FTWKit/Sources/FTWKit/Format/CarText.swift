@@ -141,7 +141,7 @@ public enum CarWords {
         "The car's limit by %@": "Bilens gräns till %@",
         "%1$@ by %2$@": "%1$@ till %2$@",
         "today": "idag",
-        "tomorrow %@": "i morgon %@",
+        "tomorrow %@": "imorgon %@",
         "Monday": "måndag", "Tuesday": "tisdag", "Wednesday": "onsdag", "Thursday": "torsdag",
         "Friday": "fredag", "Saturday": "lördag", "Sunday": "söndag",
         "Charging goal": "Laddmål",

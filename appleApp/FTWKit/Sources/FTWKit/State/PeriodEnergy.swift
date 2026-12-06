@@ -367,7 +367,7 @@ public final class PeriodEnergyModel {
     /// Over Day's rows: "TODAY", "YESTERDAY" or "TUE 25 NOV".
     public nonisolated static func dayTitle(back: Int, nowMs: Double, calendar: Calendar) -> String {
         // Today and yesterday carry their date too (HannesB's design,
-        // Fredrik 5 Dec 2026: "I DAG · LÖR 28 NOV").
+        // Fredrik 5 Dec 2026: "IDAG · LÖR 28 NOV").
         let date = SavingsGlance.dayText(HistoryPeriod.day(nowMs: nowMs, back: max(0, back), calendar: calendar).key, calendar: calendar)
         switch back {
         case ...0: return (NodeWords.text("Today") + " · " + date).uppercased()

@@ -474,9 +474,10 @@ enum Calm {
         #expect(chart.planned[9] == nil && chart.planned[21] == nil)
         // Without a plan, as the widgets build it, nothing is coloured.
         #expect(PriceChart.build(slots, currency: "SEK", nowMs: from, clock: Self.clock).planned.allSatisfy { $0 == nil })
-        // The line names each run with its kind, so its words take the bars' colours.
-        #expect(chart.planParts.map(\.kind) == [.stores, .gives])
-        #expect(chart.planLine.hasPrefix(chart.planParts[0].text + " · " + chart.planParts[1].text))
+        // VoiceOver's line names the charging run before the discharging one.
+        #expect(chart.planLine.hasPrefix("CHARGES "))
+        #expect(chart.planLine.contains(" · DISCHARGES "))
+        #expect(chart.planLine.hasSuffix(" ÖRE"))
     }
 
     /// xorath, 21 Nov 2026, from elklocka: the day's high and low, each

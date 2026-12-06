@@ -1,14 +1,12 @@
 import FTWShared
 import SwiftUI
 
-/// The price view's chart (HannesB's design, Fredrik 5 Dec 2026): one
-/// stepped line over a filled body, a price holding across its slot or
-/// its day, standing on zero as every price does. Each step takes the
-/// colour of what the plan does then, stronger the dearer, as Now's strip
-/// and the bars before it; where the plan does nothing it is ink by
-/// thirds. What has gone by today is fainter, as is a day or month the box
-/// holds only part of; a slot or day it holds nothing for is a dotted
-/// baseline. Dashed lines at three to five round prices carry their
+/// The price view's chart, as `elpris.dc.html` draws it: one stepped line
+/// over a filled body, a price holding across its slot or its day, on the
+/// scale `PriceScale.drawn` gives. The line runs from the cheapest
+/// price's blue to the dearest's gold by height. What has gone by today
+/// is fainter, as is a day or month the box holds only part of; a slot or
+/// day it holds nothing for is a dotted baseline. Dashed lines at three to five round prices carry their
 /// figures in the right gutter, the average is a dotted rule with its word
 /// and figure there, now is a thin rule with a dot on the line, the
 /// cheapest two hours are bracketed and named under the plot, and the

@@ -37,7 +37,7 @@ import FTWShared
             #expect(PeriodEnergyModel.dayTitle(back: 3, nowMs: now, calendar: Self.calendar) == "THU 26 NOV")
         }
         AppWords.$language.withValue(.sv) {
-            #expect(PeriodEnergyModel.dayTitle(back: 0, nowMs: now, calendar: Self.calendar) == "I DAG · SÖN 29 NOV")
+            #expect(PeriodEnergyModel.dayTitle(back: 0, nowMs: now, calendar: Self.calendar) == "IDAG · SÖN 29 NOV")
             #expect(PeriodEnergyModel.dayTitle(back: 3, nowMs: now, calendar: Self.calendar) == "TOR 26 NOV")
             #expect(HistorySpan.today.label == "Dag")
         }

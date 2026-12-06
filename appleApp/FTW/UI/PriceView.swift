@@ -363,17 +363,15 @@ private struct PricePage: View, Equatable {
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .accessibilityElement()
             .accessibilityLabel(L("Electricity price"))
+            .accessibilityValue(chart.planLine)
             .accessibilityHint(L("Drag to read the price."))
             .accessibilityChartDescriptor(PriceDescriptor(chart: chart))
             .accessibilityIdentifier("price.chart")
-            if !chart.planParts.isEmpty {
-                PlanAtThesePrices(line: chart.planLine, parts: chart.planParts, unit: " " + PriceUnits.unit(chart.currency).label.uppercased())
-                    .padding(.top, 16)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             if let rings = screen.rings {
                 PriceRings(rings: rings, unit: PriceUnits.unit(chart.currency).label, compare: screen.compare)
-                    .padding(.top, 28)
+                    .padding(.top, 18)
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                    .padding(.top, 22)
             }
         }
     }
@@ -398,14 +396,14 @@ private struct PriceHero: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(figure)
-                    .font(Theme.figure(figureSize))
+                    .font(Theme.figure(figureSize, weight: .bold))
                     .tracking(-1)
                     .foregroundStyle(priced ? Theme.ink : Theme.ink3)
                     .contentTransition(.numericText())
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .layoutPriority(1)
-                Text(chart.unit)
+                Text(PriceUnits.unit(chart.currency).label)
                     .font(.system(size: unit, weight: .semibold))
                     .foregroundStyle(Theme.ink2)
                     .lineLimit(1)
@@ -478,13 +476,14 @@ private struct PriceRings: View {
                             .foregroundStyle(Theme.ink2)
                             .lineLimit(1)
                         ZStack {
-                            Circle().stroke(Theme.ink.opacity(0.1), lineWidth: 7)
-                            Circle()
+                            // r 43 in a 96 box, as the drawing's SVG has it.
+                            Circle().inset(by: 5).stroke(Theme.hairline, lineWidth: 7)
+                            Circle().inset(by: 5)
                                 .trim(from: 0, to: ring.fill)
                                 .stroke(Theme.dayLow, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                                 .opacity(ring.fill > 0.005 ? 1 : 0)
-                            Circle()
+                            Circle().inset(by: 5)
                                 .trim(from: 0, to: ring.over)
                                 .stroke(Theme.dayHigh, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
@@ -537,34 +536,6 @@ private struct PriceRings: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("Price against the period before"))
         .accessibilityIdentifier("price.rings")
-    }
-}
-
-/// What the plan already read does at these prices, a line per run in
-/// the kickers' mono and in the colour of the steps it names, so it is the
-/// chart's legend too: `CHARGES 10:30–15:15 AT 38–55 ÖRE`, then
-/// `DISCHARGES 16–21 AT 59–133 ÖRE` (Erik, 21 Nov 2026).
-private struct PlanAtThesePrices: View {
-    let line: String
-    let parts: [PriceChart.PlanPart]
-    let unit: String
-    @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 10.5
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-                Text(verbatim: part.text + unit)
-                    .foregroundStyle(PriceBarsDrawing.hue(part.kind))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-        }
-        .font(.system(size: min(size, 15), weight: .medium, design: .monospaced))
-        .tracking(0.5)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(line)
-        .accessibilityIdentifier("price.plan")
     }
 }
 

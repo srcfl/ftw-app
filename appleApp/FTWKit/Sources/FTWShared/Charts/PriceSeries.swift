@@ -102,7 +102,6 @@ extension PriceChart {
             tag: tags,
             doing: doing,
             planLine: "",
-            planParts: [],
             currency: currency,
             edges: names + [names.last ?? ""],
             sums: sums,

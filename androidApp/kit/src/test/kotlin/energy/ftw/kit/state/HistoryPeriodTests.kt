@@ -100,7 +100,7 @@ class HistoryPeriodTests {
         AppWords.withLanguage(Language.SV) {
             assertEquals("15–21 NOV · HITTILLS", week.title(nov, ZONE))
             assertEquals("OKTOBER", october.title(nov, ZONE))
-            assertEquals(listOf("I dag", "Vecka", "Månad"), HistorySpan.entries.map { it.label })
+            assertEquals(listOf("Idag", "Vecka", "Månad"), HistorySpan.entries.map { it.label })
         }
     }
 

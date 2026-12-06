@@ -1248,7 +1248,7 @@ final class DemoRig {
             #expect(named.contains("Thu") && named.contains("Oct") && named.contains("22") && named.contains("11:09–12:09"))
         }
         AppWords.$language.withValue(.sv) {
-            #expect(TimelineLabel.window(today, nowMs: now, clock: clock) == "I dag")
+            #expect(TimelineLabel.window(today, nowMs: now, clock: clock) == "Idag")
             #expect(TimelineLabel.window(today.transformed(anchor: 0, destination: 1, magnification: 1, nowMs: now), nowMs: now, clock: clock) == "I går")
         }
         #expect(DayWords.line(.battery, inWh: 1_900, outWh: 300).hasPrefix("Charged") || AppWords.language == .sv)

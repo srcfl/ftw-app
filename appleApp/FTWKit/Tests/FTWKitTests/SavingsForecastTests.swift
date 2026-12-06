@@ -61,7 +61,7 @@ import FTWShared
         AppWords.$language.withValue(.sv) {
             let g = SavingsGlance.history(.today, month: current, current: current, week: week, monthSoFar: nil, problem: nil, nowMs: now, currency: "SEK")
             #expect(g.reading.figure == "15,60")
-            #expect(g.reading.word == "Sparat i dag, prognos")
+            #expect(g.reading.word == "Sparat idag, prognos")
             #expect(g.compare == "I GÅR 8,34\u{00A0}KR")
             #expect(g.reading.lines == ["Planen lägger till 18,00\u{00A0}kr till midnatt", "Batteriet: 2,0\u{00A0}kWh mindre vid midnatt, värt 2,40\u{00A0}kr"])
         }

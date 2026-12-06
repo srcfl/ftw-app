@@ -204,9 +204,8 @@ public struct PricePeriod: Hashable, Sendable {
 /// history, midnight to midnight, with both midnights on the axis.
 public enum PriceDay {
     public static func chart(_ slots: [PriceSlot], fromMs: Double, toMs: Double, nowMs: Double, plan: PlanEntry?, currency: String, clock: ZoneClock) -> PriceChart {
-        let holdsNow = nowMs >= fromMs && nowMs < toMs
         var chart = PriceChart.build(slots, currency: currency, nowMs: nowMs, fromMs: fromMs, spanMs: toMs - fromMs,
-                                     everyHours: holdsNow ? 3 : 6, plan: plan, clock: clock)
+                                     everyHours: 6, plan: plan, clock: clock)
         chart.hours = [PriceChart.Tick(ms: fromMs, label: String(clock.label(fromMs).prefix(2)))] + chart.hours
             + [PriceChart.Tick(ms: toMs, label: String(clock.label(toMs).prefix(2)))]
         return chart
