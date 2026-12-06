@@ -33,13 +33,8 @@ public struct TodayMoney: Equatable, Sendable {
     public var placeholder: Bool
     /// "SAVED ON THIS PHONE · AS OF 14:10" for a copy kept on this phone,
     /// "AS OF 14:10" once a quarter hour old, as the savings screen says
-    /// it; " " while fresh, so the line holds its room.
+    /// it; " " while fresh, and the card then shows no line.
     public var footer: String
-
-    /// The widest the footer gets, for the room it holds.
-    public static var widestFooter: String {
-        (NodeWords.text("SAVED ON THIS PHONE") + " · " + NodeWords.format("AS OF %@", AppWords.text("Wed") + " 23:59")).uppercased()
-    }
 
     /// Today's row of the week, on the household's clock.
     public static func make(_ week: Stamped<Savings.Answer>?, problem: String? = nil, nowMs: Double, currency: String) -> TodayMoney {

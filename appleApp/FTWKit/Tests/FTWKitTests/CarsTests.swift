@@ -51,6 +51,14 @@ import FTWShared
             #expect(CarText.percent(level) == "72\u{00A0}%")
             #expect(CarText.origin(level, nowMs: read, zone: CarTextTests.stockholm) == "from the car · 1 h ago")
             #expect(CarText.origin(level, nowMs: read + 3 * 3_600_000, zone: CarTextTests.stockholm) == "from the car · 4 h ago")
+            // Charging says it under the controls once it is a quarter hour
+            // old, and nothing while it is fresh.
+            #expect(CarText.ageNote(level, nowMs: read, zone: CarTextTests.stockholm) == "Level 72\u{00A0}% · from the car · 1 h ago")
+            #expect(CarText.ageNote(level, nowMs: read - 4_067_000 + 14 * 60_000, zone: CarTextTests.stockholm) == nil)
+            var assumed = level
+            assumed.source = .assumed
+            assumed.atMs = nil
+            #expect(CarText.ageNote(assumed, nowMs: read, zone: CarTextTests.stockholm) == nil)
             // The car's limit is said only where it keeps FTW from the goal.
             #expect(CarText.limit(car, goalPct: 90) == "The car stops at 80\u{00A0}%, under its goal.")
             #expect(CarText.limit(car, goalPct: 80) == nil)

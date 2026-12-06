@@ -3,7 +3,7 @@ import SwiftUI
 
 /// FTW's palette and type on the phone, shared by the app and the widgets.
 /// Every value lives in `Theme.xcassets` beside this file, one colour set
-/// per role with its dark variant, authored in Display P3, so the system
+/// per role with its dark variant, in sRGB as the drawing is, so the system
 /// switches them and both targets read the same source.
 ///
 /// Light means live: only a reading the box has confirmed live may glow or
@@ -37,6 +37,44 @@ enum Theme {
     /// The car.
     static let car = Color("ftw.car")
 
+    /// A button's fill and its edge on the ground, as the drawing has them
+    /// (Change, the stepper, Restore).
+    static let control = Color("ftw.control")
+    static let controlEdge = Color("ftw.controlEdge")
+    /// A warning in the drawing's orange: a goal the car will not reach, a car
+    /// not plugged in, a paused charge (Now's car card and Charging).
+    static let warn = Color("ftw.warn")
+    /// The drawing's amber on Now: the pass card's kicker, a grid near its
+    /// fuse, the last cell of a meter that empties.
+    static let amber = Color("ftw.amber")
+    /// The price ring on the plan's and the car's clock, in the drawing's
+    /// three colours: the cheaper third, the middle and the dearer.
+    /// Now's day line, from the cheapest quarter's blue to the dearest's
+    /// gold (HannesB's drawing, `mk11`).
+    /// The car on the night sheet's lanes (`COL.bil` in ux.js).
+    static let nightCar = Color("ftw.nightCar")
+    /// The battery as a node: its label, meter, trace and pass bar (#33B3D8
+    /// in `nu.dc.html` and `detalj.dc.html`); the plan's own pills stay `stores`.
+    static let batteryNode = Color("ftw.batteryNode")
+    /// The grid's trace while the home sells (`K.elnat.down`).
+    static let gridSold = Color("ftw.gridSold")
+    /// Savings on the detail page (`K.besparing.up`).
+    static let savings = Color("ftw.savings")
+    /// The power peak's trace (`K.effekttopp`).
+    static let peak = Color("ftw.peak")
+    static let dayLow = Color("ftw.dayLow")
+    static let dayHigh = Color("ftw.dayHigh")
+    static let priceCheap = Color("ftw.priceCheap")
+    static let priceNormal = Color("ftw.priceNormal")
+    static let priceDear = Color("ftw.priceDear")
+    static func level(_ third: PriceChart.Third) -> Color {
+        switch third {
+        case .cheap: return priceCheap
+        case .middle: return priceNormal
+        case .dear: return priceDear
+        }
+    }
+
     /// A state: live, or confirmed.
     static let live = Color("ftw.live")
     /// A state: dispatch blocked, refused, failed.
@@ -55,8 +93,8 @@ enum Theme {
     }
 
     /// A price by its level against the hours around it, in ink: the
-    /// dearer, the stronger (0.32, 0.50, 0.80). No red and no green: a price
-    /// is a level, not a state.
+    /// dearer, the stronger (0.32, 0.50, 0.80), for places that draw no
+    /// colour (a grey or monochrome widget). Elsewhere `level` colours it.
     static func price(_ tone: PriceStrip.Tone) -> Color {
         switch tone {
         case .cheap, .negative: return ink.opacity(0.32)

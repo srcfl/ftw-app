@@ -95,3 +95,30 @@ public struct PriceScale: Equatable, Sendable {
         return 10 * decade
     }
 }
+
+extension PriceScale {
+    /// The scale of the price view's charts as HannesB's drawing has it
+    /// (5 Dec 2026), in the unit drawn: the foot 50 below the cheapest price
+    /// (never under zero while no price is), the top the dearest plus
+    /// 25 or 14 % of the span from the foot, whichever is more, and grid lines at the
+    /// first of 10, 25, 50, 100, 200, 500, 1 000 or 2 000 that gives no more
+    /// than four and a half of them. Now's strip, the lanes, the dial, the
+    /// widgets and the watch keep `PriceScale`, which stands on zero.
+    public static func drawn(_ known: [Double], currency: String) -> (lower: Double, upper: Double, ticks: [Double]) {
+        let shown = known.map { PriceUnits.display($0, currency) }.filter(\.isFinite)
+        guard let lo = shown.min(), let hi = shown.max() else {
+            let zero = PriceScale([], currency: currency)
+            return (PriceUnits.display(zero.bottom, currency), PriceUnits.display(zero.top, currency), zero.ticks.map { PriceUnits.display($0, currency) })
+        }
+        let bottom = lo >= 0 ? max(0, lo - 50) : lo - 50
+        let top = hi + max(25, 0.14 * (hi - bottom))
+        let step = [10.0, 25, 50, 100, 200, 500, 1_000, 2_000].first { (top - bottom) / $0 <= 4.5 } ?? 2_000
+        var ticks = [Double]()
+        var v = (bottom / step).rounded(.up) * step
+        while v <= top + 1e-9 {
+            ticks.append(v)
+            v += step
+        }
+        return (bottom, top, ticks)
+    }
+}

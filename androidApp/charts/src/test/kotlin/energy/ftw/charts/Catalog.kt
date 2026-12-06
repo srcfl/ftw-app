@@ -14,7 +14,7 @@ enum class Look(val dark: Boolean, val high: Boolean) {
 }
 
 /** One colour as the catalog writes it: 0 to 1 per channel. */
-data class Rgb(val r: Double, val g: Double, val b: Double, val alpha: Double, val p3: Boolean) {
+data class Rgb(val r: Double, val g: Double, val b: Double, val alpha: Double, val srgb: Boolean) {
     /** The channels as the 0–255 bytes the catalog writes. */
     val bytes: List<Int> get() = listOf(r, g, b).map { Math.round(it * 255).toInt() }
 }
@@ -54,7 +54,7 @@ object Catalog {
                 val v = comps[k] ?: fail("$role has no $k")
                 return if (v.startsWith("0x")) v.drop(2).toInt(16) / 255.0 else v.toDouble()
             }
-            byLook[marks] = Rgb(channel("red"), channel("green"), channel("blue"), channel("alpha"), color["color-space"] == "display-p3")
+            byLook[marks] = Rgb(channel("red"), channel("green"), channel("blue"), channel("alpha"), color["color-space"] == "srgb")
         }
         val wanted = when (look) {
             Look.LIGHT -> listOf(emptySet())
@@ -75,12 +75,13 @@ fun Palette.roles(): Map<String, Color> = mapOf(
     "ink" to ink, "ink2" to ink2, "ink3" to ink3,
     "solar" to solar, "gives" to gives, "stores" to stores, "grid" to grid, "car" to car,
     "live" to live, "alarm" to alarm,
+    "priceCheap" to priceCheap, "priceNormal" to priceNormal, "priceDear" to priceDear, "warn" to warn, "amber" to amber, "control" to control, "controlEdge" to controlEdge, "dayLow" to dayLow, "dayHigh" to dayHigh, "nightCar" to nightCar, "batteryNode" to batteryNode, "peak" to peak, "savings" to savings, "gridSold" to gridSold,
 )
 
-/** Relative luminance, with the primaries of Display P3. */
+/** Relative luminance, with the primaries of sRGB. */
 fun luminance(c: Color): Double {
     fun lin(x: Double): Double = if (x <= 0.040_45) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4)
-    return 0.228_975 * lin(c.red.toDouble()) + 0.691_739 * lin(c.green.toDouble()) + 0.079_287 * lin(c.blue.toDouble())
+    return 0.2126 * lin(c.red.toDouble()) + 0.7152 * lin(c.green.toDouble()) + 0.0722 * lin(c.blue.toDouble())
 }
 
 /** The contrast ratio of two colours, 1 to 21. */

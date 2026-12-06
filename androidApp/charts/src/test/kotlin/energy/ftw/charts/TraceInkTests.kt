@@ -57,8 +57,8 @@ class TraceInkTests {
     @Test
     fun aDecayingGlowFadesAndThenGoes() {
         val half = TraceInk.strokes(battery, isLive = true, dark = true, ink = dark.ink2, strength = 0.5)
-        // A P3 colour keeps its alpha as a half float.
-        assertEquals(0.06f, half.up[0].color.alpha / dark.stores.alpha, 1e-3f)
+        // An sRGB colour keeps its alpha in eight bits.
+        assertEquals(0.06f, half.up[0].color.alpha / dark.stores.alpha, 1f / 255)
         assertFalse(TraceInk.strokes(battery, isLive = true, dark = true, ink = dark.ink2, strength = 0.0).glows)
     }
 

@@ -141,7 +141,7 @@ public enum CarWords {
         "The car's limit by %@": "Bilens gräns till %@",
         "%1$@ by %2$@": "%1$@ till %2$@",
         "today": "idag",
-        "tomorrow %@": "i morgon %@",
+        "tomorrow %@": "imorgon %@",
         "Monday": "måndag", "Tuesday": "tisdag", "Wednesday": "onsdag", "Thursday": "torsdag",
         "Friday": "fredag", "Saturday": "lördag", "Sunday": "söndag",
         "Charging goal": "Laddmål",
@@ -162,6 +162,20 @@ public enum CarWords {
         "GOAL": "LADDMÅL",
         "ESTIMATED TOTAL": "BERÄKNAT TOTALPRIS",
         "Set the level by hand": "Ange manuell batterinivå",
+        "Enter the level by hand": "Ange manuell batterinivå",
+        "Charge plan · level": "Laddplan · nivå",
+        "If the level is unknown, enter it here.": "Om nivån är okänd, ange den här.",
+        "WEEKLY SCHEDULE ACTIVE": "AKTIVT VECKOSCHEMA",
+        "ONE-OFF GOAL": "ENGÅNGSMÅL",
+        "⚠ WON'T MAKE IT": "⚠ HINNER EJ",
+        "goal %@ · too little time": "mål %@ · för kort tid",
+        "A later departure or a lower goal will do.": "Senare avresa eller lägre mål räcker.",
+        "CHARGE NOW": "LADDA NU",
+        "FTW charges when the price is lowest and is done by %@.": "FTW laddar när priset är lägst och är klar till %@.",
+        "Paused. FTW does not charge until you choose Plan or Charge now.": "Pausad. FTW laddar inte förrän du väljer Plan eller Ladda nu.",
+        "Charges at once, whatever the price, to %@.": "Laddar direkt, oavsett pris, mot %@.",
+        "full": "full",
+        "With no goal, FTW charges only from spare solar.": "Utan mål laddar FTW bara med solöverskott.",
         "Charge level": "Laddnivå",
         "Charge plan": "Laddplan",
         "Price low · normal · high": "Pris låg · normal · hög",
@@ -184,6 +198,15 @@ public enum CarText {
     public static func originAndGoal(_ origin: String, goalPct: Double?) -> String {
         guard let goalPct else { return origin }
         return origin + " · " + CarWords.format("goal %@", AppWords.percent(goalPct))
+    }
+
+    /// The level's line under Charging's controls, once the reading is a
+    /// quarter hour old: "Level 52 % · from the car · 3 h ago". The clock
+    /// shows the level; an old one says how old. An assumed level has its
+    /// "≈" on the clock and no time.
+    public static func ageNote(_ l: CarLevel, nowMs: Double, zone: TimeZone) -> String? {
+        guard l.source != .assumed, let at = l.atMs, nowMs - at >= 15 * 60_000 else { return nil }
+        return CarWords.format("Level %@", percent(l)) + " · " + origin(l, nowMs: nowMs, zone: zone)
     }
 
     /// "72 %", or "≈ 22 %" for an estimate.

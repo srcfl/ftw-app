@@ -33,6 +33,12 @@ struct CarDialCard: View {
     let now: CarDial.Now
     /// When the goal is due, "07:00".
     let goalAt: String?
+    /// Where the plan takes the level by then, for "20 → 80 %" over the
+    /// figure; nil without a goal the plan works to.
+    var endPct: Double? = nil
+    /// The most the plan reaches by the goal's time, when that falls short
+    /// of the goal (the box's shortfall).
+    var short: (reachPct: Double, at: String)? = nil
     /// The car's power now, and whether the box confirms it live.
     let watts: Double?
     let live: Bool
@@ -60,8 +66,9 @@ struct CarDialCard: View {
             CarDialFace(dial: dial, levelPct: levelPct, guessed: guessed, goalPct: goal)
                 .equatable()
             if live, now == .charging, let levelPct { LevelGlow(pct: levelPct) }
+            if live, now == .charging { CentrePulse() }
             CarHand(dial: dial, model: scrub)
-            CarCentre(dial: dial, model: scrub, spoken: spoken, levelPct: levelPct, guessed: guessed, now: now, goalAt: goalAt, watts: watts, live: live)
+            CarCentre(dial: dial, model: scrub, spoken: spoken, levelPct: levelPct, guessed: guessed, endPct: endPct, now: now, goalAt: goalAt, short: short, watts: watts, live: live)
             if let goal { GoalBadge(pct: goal, dragging: dragged != nil) }
         }
         .aspectRatio(1, contentMode: .fit)
@@ -222,8 +229,8 @@ struct CarDialCard: View {
 
     private var spokenValue: String {
         if let spoken { return dial.spoken(spoken) }
-        let rows = dial.rest(now, goalAt: goalAt).map { "\($0.label) \($0.text)".lowercased() }
-        return ([CarDial.level(levelPct, guessed: guessed).lowercased()] + rows).joined(separator: ", ")
+        let rows = dial.rest(now, goalAt: goalAt, short: short).map { "\($0.label) \($0.text)".lowercased() }
+        return ([CarDial.level(levelPct, guessed: guessed, endPct: endPct).lowercased()] + rows).joined(separator: ", ")
     }
 
     #if DEBUG
@@ -319,14 +326,8 @@ struct CarDialFace: View, Equatable {
             let plan = light ? 1 : Theme.plan(contrast)
             let r = Self.level * g.u, w = Self.levelWidth * g.u
             ZStack {
-                ZStack {
-                    ForEach(dial.runs, id: \.first) { run in
-                        let (path, from, to) = g.capped(dial.time, run, radius: g.band, width: g.bandWidth)
-                        path.stroke(g.shade(dial.time, run.first, run.last, from: from, to: to) { Theme.car.opacity(plan * dial.strength($0, light: light)) },
-                                    style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .round, lineJoin: .round))
-                    }
-                }
-                .mask(CarTurnFade(dial: dial.time))
+                CarBand(dial: dial, g: g, light: light, from: levelPct ?? 0)
+                    .mask(CarTurnFade(dial: dial.time))
                 Circle()
                     .stroke(Theme.ink3.opacity(0.16), style: StrokeStyle(lineWidth: w))
                     .frame(width: 2 * r, height: 2 * r)
@@ -344,6 +345,55 @@ struct CarDialFace: View, Equatable {
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The car's planned charge round the turn. The band takes its colour
+/// from the level the plan reaches: the blue of the level now to the sun's
+/// gold at the level at the plan's end, as the drawing has it; a plan with
+/// no level estimate stays the blue. Over it, a light box per quarter,
+/// stronger with the power planned in it: 8 % at nothing, 50 % at the most
+/// (HannesB's design). Its own view, so the type checker sees it apart.
+private struct CarBand: View {
+    let dial: CarDial
+    let g: DialGeometry
+    let light: Bool
+    let from: Double
+
+    private var top: Double { max(dial.endPct ?? from, from + 1) }
+
+    private func levelHue(_ i: Int) -> Color {
+        guard i < dial.quarters.count, let l = dial.quarters[i].levelPct else { return Theme.stores }
+        return Theme.stores.mix(with: Theme.solar, by: min(1, max(0, (l - from) / (top - from))))
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach(dial.runs, id: \.first) { run in
+                band(run)
+            }
+            ForEach(dial.runs, id: \.first) { run in
+                ForEach(Array(run.first...run.last), id: \.self) { i in
+                    if i < dial.quarters.count { box(i) }
+                }
+            }
+        }
+    }
+
+    private func band(_ run: PlanStrip.Run<Bool>) -> some View {
+        let (path, from, to) = g.capped(dial.time, run, radius: g.band, width: g.bandWidth)
+        let shading = g.shade(dial.time, run.first, run.last, from: from, to: to) { levelHue($0) }
+        return path.stroke(shading, style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .round, lineJoin: .round))
+            .shadow(color: Theme.stores.opacity(0.35), radius: 6 * g.u)
+    }
+
+    private func box(_ i: Int) -> some View {
+        let span = dial.time.span(i, i)
+        let pad = (span.upperBound - span.lowerBound) * 0.05
+        let share = min(1, dial.quarters[i].w / dial.fullW)
+        let ink: Color = light ? Theme.ground : Theme.ink
+        return g.arc(from: dial.time.seam + span.lowerBound + pad, to: dial.time.seam + span.upperBound - pad, radius: g.band)
+            .stroke(ink.opacity(0.08 + 0.42 * share), style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .butt))
     }
 }
 
@@ -387,6 +437,51 @@ private struct LevelGlow: View {
                         .stroke(Theme.car.opacity(0.8 * phase), style: StrokeStyle(lineWidth: CarDialFace.levelWidth * g.u * 1.6, lineCap: .round, lineJoin: .round))
                         .blur(radius: 6 * g.u)
                         .frame(width: g.side, height: g.side)
+                        .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// The blue pulse in the middle while the car charges live (HannesB's
+/// design): a soft disc of the battery's blue starts small at the centre,
+/// swells out over three seconds and fades, and begins again. It is faint
+/// at first, strongest a tenth of the way out and gone by 45 %. Under
+/// Reduce Motion it stands still at 35 %; with Reduce Transparency it is
+/// not drawn.
+private struct CentrePulse: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    /// The seconds one pulse takes.
+    static let period: Double = 3
+
+    /// The disc's size, against its resting radius, and its opacity, at `x`
+    /// (0 to 1) of a pulse: 0.6 to 5.6 times, eased out; opacity from 0 up
+    /// to 0.6 at a tenth, down to 0 at 45 %, and 0 after.
+    static func frame(_ x: Double) -> (scale: Double, opacity: Double) {
+        let e = 1 - pow(1 - x, 3)
+        let o: Double
+        if x < 0.1 { o = 0.6 * x / 0.1 } else if x < 0.45 { o = 0.6 * (0.45 - x) / 0.35 } else { o = 0 }
+        return (0.6 + 5 * e, o)
+    }
+
+    var body: some View {
+        if !reduceTransparency {
+            TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : 1.0 / 30, paused: reduceMotion)) { t in
+                let x = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period) / Self.period
+                let f = reduceMotion ? (scale: 1.0, opacity: 0.35) : Self.frame(x)
+                GeometryReader { geo in
+                    let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: .app)
+                    let r = 30 * g.u * f.scale
+                    Circle().fill(Theme.stores)
+                        .frame(width: 2 * r, height: 2 * r)
+                        .opacity(f.opacity)
+                        .blur(radius: 12 * g.u)
+                        .position(g.centre)
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 }
             }
@@ -445,14 +540,16 @@ private struct CarCentre: View {
     let spoken: Int?
     let levelPct: Double?
     let guessed: Bool
+    let endPct: Double?
     let now: CarDial.Now
     let goalAt: String?
+    let short: (reachPct: Double, at: String)?
     let watts: Double?
     let live: Bool
 
     var body: some View {
         let i = model.index ?? spoken
-        let rows = i.map { dial.under($0) } ?? dial.rest(now, goalAt: goalAt)
+        let rows = i.map { dial.under($0) } ?? dial.rest(now, goalAt: goalAt, short: short)
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
             let small = max(9, side * 0.028)
@@ -461,7 +558,7 @@ private struct CarCentre: View {
                     .font(.system(size: small, weight: .medium, design: .monospaced))
                     .tracking(1.2)
                     .foregroundStyle(Theme.ink2)
-                Text(i.map { dial.time.prices[$0] } ?? CarDial.level(levelPct, guessed: guessed))
+                Text(i.map { dial.time.prices[$0] } ?? CarDial.level(levelPct, guessed: guessed, endPct: endPct))
                     .font(.system(size: small, weight: .medium, design: .monospaced))
                     .tracking(1.2)
                     .foregroundStyle(Theme.ink2)
@@ -504,6 +601,7 @@ private struct CarCentre: View {
         case .gives: return Theme.gives
         case .sells: return Theme.grid
         case .faint: return Theme.ink2
+        case .warn: return Theme.amber
         }
     }
 }
@@ -511,20 +609,27 @@ private struct CarCentre: View {
 /// What the clock's colours mean, under it in one centred row or two.
 struct CarDialLegend: View {
     var body: some View {
-        FlowRow(spacing: 14) {
-            item(C("Charge level")) { Capsule().fill(Theme.car).frame(width: 14, height: 4) }
-            item(C("Charge plan")) { Capsule().fill(Theme.car.opacity(0.5)).frame(width: 14, height: 6) }
+        FlowRow(spacing: 16, rowSpacing: 8, centred: true) {
+            item(C("Departure")) { Capsule().fill(Theme.solar).frame(width: 3, height: 12) }
+            item(C("Charge plan · level")) {
+                // The plan from the level now to the level at its end, with
+                // a light box per quarter over it.
+                Capsule()
+                    .fill(LinearGradient(colors: [Theme.stores, Theme.solar], startPoint: .leading, endPoint: .trailing))
+                    .overlay(HStack(spacing: 1) { ForEach(0..<4, id: \.self) { _ in Rectangle().fill(Theme.ink.opacity(0.35)).frame(width: 4) } }
+                        .mask(Capsule()))
+                    .frame(width: 22, height: 8)
+            }
             item(C("Price low · normal · high")) {
                 HStack(spacing: 2) {
-                    ForEach([PriceChart.Third.cheap, .middle, .dear], id: \.self) { t in
-                        Capsule().fill(Theme.ink.opacity(PlanStripDrawing.ink(t) * 0.6)).frame(width: 5, height: 3)
+                    ForEach([Theme.priceCheap, Theme.priceNormal, Theme.priceDear], id: \.self) { c in
+                        Capsule().fill(c).frame(width: 7, height: 4)
                     }
                 }
             }
         }
-        .font(Theme.mono(.caption2))
+        .font(.system(size: 12))
         .foregroundStyle(Theme.ink2)
-        // Mono stops growing at accessibility1.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -533,7 +638,7 @@ struct CarDialLegend: View {
     private func item<Mark: View>(_ text: String, @ViewBuilder mark: () -> Mark) -> some View {
         HStack(spacing: 6) {
             mark()
-            Text(text.uppercased()).fixedSize(horizontal: false, vertical: true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

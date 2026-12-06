@@ -32,11 +32,11 @@ import FTWShared
 
     /// The drawing's phone, an iPhone 17 Pro with the demo's home at the
     /// default text size: its column runs 659 pt, from the bar to 16 pt
-    /// over the tab bar, as the simulator measured it, and the ring stands about as tall as HannesB drew
-    /// it, 290 pt, over a chart about 70 pt tall.
+    /// over the tab bar, as the simulator measured it, and the flow's
+    /// section is the 252 pt HannesB drew (`nu.dc.html`).
     @Test func theDrawingsPhone() {
         let pro = StripPlace(column: 659, plan: Self.block)
-        #expect(abs(pro.now.flow - 290) < 15, "\(pro.now.flow)")
+        #expect(pro.now.flow == NowLayout.maxFlow, "\(pro.now.flow)")
         #expect(pro.grow > 10 && pro.grow < 40, "\(pro.grow)")
     }
 

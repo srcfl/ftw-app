@@ -125,7 +125,7 @@ import AppKit
         let en = moment(entry(), .en)
         #expect(en.spoken == "1.8 kWh net to the grid today. in 6.5 · out 8.3 kWh. earned 4.20 kr. at 16:55")
         let sv = moment(entry(importWh: 8_300, exportWh: 6_500, costMinor: 1_240, coverage: 0.5), .sv)
-        #expect(sv.spoken == "1,8 kWh netto från nätet i dag. in 8,3 · ut 6,5 kWh. kostnad 12,40 kr. delvis. kl 16:55")
+        #expect(sv.spoken == "1,8 kWh netto från nätet idag. in 8,3 · ut 6,5 kWh. kostnad 12,40 kr. delvis. kl 16:55")
     }
 
     // MARK: The cost's mark
@@ -185,7 +185,7 @@ import AppKit
         let moments = GridGlance.moments(nil, nowMs: at(13, 12), calendar: calendar, language: .sv)
         #expect(moments.count == 1)
         #expect(moments[0].state == .nothing)
-        #expect(moments[0].emptyText == "Öppna FTW för att se nätet i dag")
+        #expect(moments[0].emptyText == "Öppna FTW för att se nätet idag")
         #expect(moments[0].timeText == nil)
     }
 
@@ -342,7 +342,7 @@ import AppKit
             #expect(swedish != word.rawValue)
             #expect(word.rawValue.components(separatedBy: "%@").count == swedish.components(separatedBy: "%@").count, "\(word.rawValue)")
         }
-        #expect(GridGlance.title(.sv) == "Nätet i dag")
+        #expect(GridGlance.title(.sv) == "Nätet idag")
         #expect(GridGlance.title(.en) == "Grid today")
     }
 

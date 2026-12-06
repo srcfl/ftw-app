@@ -55,11 +55,8 @@ struct PriceView: View {
     var body: some View {
         PullScroll {
             VStack(alignment: .leading, spacing: 0) {
-                Picker(L("Which prices"), selection: $tab.animation(Theme.spring)) {
-                    ForEach(PriceTab.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("price.tab")
+                PriceTabs(tab: $tab.animation(Theme.spring))
+                    .accessibilityIdentifier("price.tab")
                 if let period {
                     SpanTabs(span: $span.animation(Theme.spring)) { back = 1 }
                         .padding(.top, 12)
@@ -94,6 +91,37 @@ struct PriceView: View {
             home.priceHistory.show(nil)
         }
         .onChange(of: period) { _, next in home.priceHistory.show(next) }
+    }
+}
+
+/// Idag, Imorgon and Historik as `elpris.dc.html` draws them: a pill of
+/// 4 pt round three tabs of 36 pt, the chosen one lit.
+private struct PriceTabs: View {
+    @Binding var tab: PriceTab
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(PriceTab.allCases, id: \.self) { t in
+                Button { tab = t } label: {
+                    Text(t.label)
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(t == tab ? Theme.ink : Theme.ink2)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background { if t == tab { Capsule().fill(Theme.ink.opacity(0.1)) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(t == tab ? [.isSelected] : [])
+            }
+        }
+        .padding(4)
+        .background(Theme.ink.opacity(0.04), in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.hairline))
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("Which prices"))
     }
 }
 
@@ -240,7 +268,7 @@ private struct PriceBody: View {
             // it has them, and the phone asks again after the hour they
             // usually come.
             let tomorrowOut = home.prices.slots(fromMs: tomorrow, toMs: after).contains { $0.startMs >= tomorrow }
-            let early = clock.minuteOfDay(nowMs) < 14 * 60
+            let early = clock.minuteOfDay(nowMs) < 13 * 60
             let nowIndex = chart.nowIndex
             return PriceScreen(
                 chart: chart,
@@ -335,17 +363,15 @@ private struct PricePage: View, Equatable {
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .accessibilityElement()
             .accessibilityLabel(L("Electricity price"))
+            .accessibilityValue(chart.planLine)
             .accessibilityHint(L("Drag to read the price."))
             .accessibilityChartDescriptor(PriceDescriptor(chart: chart))
             .accessibilityIdentifier("price.chart")
-            if !chart.planParts.isEmpty {
-                PlanAtThesePrices(line: chart.planLine, parts: chart.planParts, unit: " " + PriceUnits.unit(chart.currency).label.uppercased())
-                    .padding(.top, 16)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             if let rings = screen.rings {
                 PriceRings(rings: rings, unit: PriceUnits.unit(chart.currency).label, compare: screen.compare)
-                    .padding(.top, 28)
+                    .padding(.top, 18)
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                    .padding(.top, 22)
             }
         }
     }
@@ -359,7 +385,7 @@ private struct PriceHero: View {
     let screen: PriceScreen
     let scrub: ScrubModel
     @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 60
-    @ScaledMetric(relativeTo: .title2) private var unit: CGFloat = 22
+    @ScaledMetric(relativeTo: .title2) private var unit: CGFloat = 24
 
     var body: some View {
         let spanMean = scrub.span.flatMap(chart.mean)
@@ -370,25 +396,26 @@ private struct PriceHero: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(figure)
-                    .font(Theme.figure(figureSize))
+                    .font(Theme.figure(figureSize, weight: .bold))
                     .tracking(-1)
                     .foregroundStyle(priced ? Theme.ink : Theme.ink3)
                     .contentTransition(.numericText())
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .layoutPriority(1)
-                Text(chart.unit)
-                    .font(.system(size: unit, weight: .medium))
+                Text(PriceUnits.unit(chart.currency).label)
+                    .font(.system(size: unit, weight: .semibold))
                     .foregroundStyle(Theme.ink2)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
             Text(word)
-                .font(.headline)
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(Theme.ink2)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .padding(.top, 6)
                 .accessibilityIdentifier("price.when")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -449,15 +476,16 @@ private struct PriceRings: View {
                             .foregroundStyle(Theme.ink2)
                             .lineLimit(1)
                         ZStack {
-                            Circle().stroke(Theme.ink.opacity(0.12), lineWidth: 7)
-                            Circle()
+                            // r 43 in a 96 box, as the drawing's SVG has it.
+                            Circle().inset(by: 5).stroke(Theme.hairline, lineWidth: 7)
+                            Circle().inset(by: 5)
                                 .trim(from: 0, to: ring.fill)
-                                .stroke(Theme.ink, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                                .stroke(Theme.dayLow, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                                 .opacity(ring.fill > 0.005 ? 1 : 0)
-                            Circle()
+                            Circle().inset(by: 5)
                                 .trim(from: 0, to: ring.over)
-                                .stroke(Theme.solar, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                                .stroke(Theme.dayHigh, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                                 .opacity(ring.over > 0.005 ? 1 : 0)
                             VStack(spacing: 0) {
@@ -468,12 +496,12 @@ private struct PriceRings: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.5)
                                 Text(unit)
-                                    .font(.caption2)
+                                    .font(.system(size: 11))
                                     .foregroundStyle(Theme.ink3)
                             }
                             .padding(.horizontal, 12)
                         }
-                        .frame(width: 92, height: 92)
+                        .frame(width: 96, height: 96)
                         .animation(Theme.spring, value: ring.fill)
                         .animation(Theme.spring, value: ring.over)
                         Text(ring.change.isEmpty ? " " : ring.change)
@@ -508,34 +536,6 @@ private struct PriceRings: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("Price against the period before"))
         .accessibilityIdentifier("price.rings")
-    }
-}
-
-/// What the plan already read does at these prices, a line per run in
-/// the kickers' mono and in the colour of the steps it names, so it is the
-/// chart's legend too: `CHARGES 10:30–15:15 AT 38–55 ÖRE`, then
-/// `DISCHARGES 16–21 AT 59–133 ÖRE` (Erik, 21 Nov 2026).
-private struct PlanAtThesePrices: View {
-    let line: String
-    let parts: [PriceChart.PlanPart]
-    let unit: String
-    @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 10.5
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-                Text(verbatim: part.text + unit)
-                    .foregroundStyle(PriceBarsDrawing.hue(part.kind))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-        }
-        .font(.system(size: min(size, 15), weight: .medium, design: .monospaced))
-        .tracking(0.5)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(line)
-        .accessibilityIdentifier("price.plan")
     }
 }
 

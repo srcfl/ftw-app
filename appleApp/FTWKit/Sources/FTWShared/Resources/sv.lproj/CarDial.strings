@@ -2,7 +2,8 @@
 "BATTERY %@" = "BATTERI %@";
 "NOW" = "NU";
 "NEXT" = "NÄSTA";
-"GOAL" = "MÅL";
+"READY" = "KLAR";
+"MAX" = "MAX";
 "PLAN" = "PLAN";
 "OWN POWER" = "EGEN EL";
 "LEVEL" = "NIVÅ";

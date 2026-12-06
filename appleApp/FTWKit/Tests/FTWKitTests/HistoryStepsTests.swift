@@ -37,7 +37,7 @@ import FTWShared
             #expect(PeriodEnergyModel.dayTitle(back: 3, nowMs: now, calendar: Self.calendar) == "THU 26 NOV")
         }
         AppWords.$language.withValue(.sv) {
-            #expect(PeriodEnergyModel.dayTitle(back: 0, nowMs: now, calendar: Self.calendar) == "I DAG · SÖN 29 NOV")
+            #expect(PeriodEnergyModel.dayTitle(back: 0, nowMs: now, calendar: Self.calendar) == "IDAG · SÖN 29 NOV")
             #expect(PeriodEnergyModel.dayTitle(back: 3, nowMs: now, calendar: Self.calendar) == "TOR 26 NOV")
             #expect(HistorySpan.today.label == "Dag")
         }
@@ -83,7 +83,7 @@ import FTWShared
             let day = HistoryPeriod.day(nowMs: now, back: 5, calendar: Self.calendar)
             let d = SavingsGlance.history(.today, month: current, current: current, day: day, week: nil, monthSoFar: nil, months: months, problem: nil, nowMs: now, currency: "SEK")
             #expect(d.reading.figure == "11.20")
-            #expect(d.reading.word == "Saved Fri 27 Nov")
+            #expect(d.reading.word == "Saved on Friday")
             #expect(d.footer == " ")
             // A month not here yet holds the shape.
             let early = SavingsGlance.history(.today, month: current, current: current, day: HistoryPeriod.day(nowMs: now, back: 40, calendar: Self.calendar),
@@ -94,8 +94,8 @@ import FTWShared
             let week = HistoryPeriod.week(nowMs: Self.at(2026, 11, 29), calendar: Self.calendar)
             let w = SavingsGlance.history(.week, month: current, current: current, pastWeek: week, week: nil, monthSoFar: nil, months: months, problem: nil, nowMs: now, currency: "SEK")
             #expect(w.reading.figure == "78.40")
-            #expect(w.reading.word == "Saved 23–29 Nov")
-            #expect(w.compare == "12\u{00A0}% MORE THAN WEEK 47")
+            #expect(w.reading.word == "Saved week 48")
+            #expect(w.compare == "+12\u{00A0}% VS WEEK 47")
             #expect(w.footer == " ")
         }
     }

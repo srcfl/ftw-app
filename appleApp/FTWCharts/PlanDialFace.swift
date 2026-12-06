@@ -225,8 +225,8 @@ private struct Band: View {
     }
 }
 
-/// A ring outside the clock: the car's charging in its violet, or the heat
-/// the box writes in ink2, as the home is ink, held to a light ghost in
+/// A ring outside the clock: the car's charging in its slate, or the heat
+/// the box writes in the drawing's warm grey (`Theme.grid`, `#A7A285`), held to a light ghost in
 /// both looks so it reads as a plan and never as a frame round the clock.
 /// Each run a stroke with round ends inside its time, where the plan runs
 /// it, stronger with more power, as the band. A plan, so never a glow;
@@ -240,7 +240,7 @@ private struct OuterRing: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let hue = ring == .car ? Theme.car : Theme.ink2
+        let hue = ring == .car ? Theme.car : Theme.grid
         // The heat stays a ghost on a light ground too; the car takes its
         // hue there as the band does.
         let (least, most) = ring == .heat ? (0.3, 0.8) : (scheme == .light ? 0.75 : 0.4, 1.0)
@@ -272,7 +272,7 @@ private struct PriceRing: View {
                 let trim = 1.2 * .pi / 180
                 let a = max(span.lowerBound, PlanDial.rimGap) + trim, b = min(span.upperBound, 2 * .pi - PlanDial.rimGap) - trim
                 g.arc(from: dial.seam + a, to: dial.seam + max(a + 0.0001, b), radius: g.price)
-                    .stroke(Theme.ink.opacity(PlanDialFace.priceInk(run.value)), style: StrokeStyle(lineWidth: g.priceWidth, lineCap: .round, lineJoin: .round))
+                    .stroke(Theme.level(run.value), style: StrokeStyle(lineWidth: g.priceWidth, lineCap: .round, lineJoin: .round))
             }
         }
     }

@@ -354,18 +354,18 @@ internal enum class GridWord(val raw: String) {
     companion object {
         /** `Grid.strings`, keyed by the English. */
         val sv: Map<String, String> = mapOf(
-            "Grid today" to "Nätet i dag",
+            "Grid today" to "Nätet idag",
             "Today's energy from the grid and what it cost, as your box counted it." to "Dagens el från nätet och vad den kostade, som din box räknade.",
             "in %@ · out %@ kWh" to "in %@ · ut %@ kWh",
             "at %@" to "kl %@",
             "last %@" to "senast %@",
             "partial" to "delvis",
             "no prices" to "inga priser",
-            "Open FTW to see today's grid" to "Öppna FTW för att se nätet i dag",
+            "Open FTW to see today's grid" to "Öppna FTW för att se nätet idag",
             "Today's figures aren't here yet · open FTW" to "Dagens siffror har inte kommit än · öppna FTW",
-            "%@ kWh net from the grid today" to "%@ kWh netto från nätet i dag",
-            "%@ kWh net to the grid today" to "%@ kWh netto till nätet i dag",
-            "%@ kWh net with the grid today" to "%@ kWh netto mot nätet i dag",
+            "%@ kWh net from the grid today" to "%@ kWh netto från nätet idag",
+            "%@ kWh net to the grid today" to "%@ kWh netto till nätet idag",
+            "%@ kWh net with the grid today" to "%@ kWh netto mot nätet idag",
             "cost %@" to "kostnad %@",
             "earned %@" to "tjänat %@",
             "bought, net" to "köpt netto",

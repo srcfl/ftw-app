@@ -256,7 +256,7 @@ import FTWDemo
             #expect(EVText.nextGoal(car, nowMs: nowMs, zone: zone, phone: zone) == "Next: tomorrow 17:00")
         }
         AppWords.$language.withValue(.sv) {
-            #expect(EVText.nextGoal(car, nowMs: nowMs, zone: zone, phone: Self.stockholm) == "Nästa gång: i morgon 17:00 UTC. FTW:s klocka går på UTC.")
+            #expect(EVText.nextGoal(car, nowMs: nowMs, zone: zone, phone: Self.stockholm) == "Nästa gång: imorgon 17:00 UTC. FTW:s klocka går på UTC.")
         }
     }
 

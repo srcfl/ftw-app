@@ -83,7 +83,7 @@ public class PlanDial private constructor(
      */
     public val sun: List<ClosedFloatingPointRange<Double>>,
     /**
-     * Per quarter, read by a finger: "14:30", "98 ÖRE/KWH", "CHARGES · 3,0
+     * Per quarter, read by a finger: "14:30", "98 ÖRE", "CHARGES · 3,0
      * KW · CAR". Made once, so a drag costs a subscript.
      */
     public val times: List<String>,
@@ -483,7 +483,8 @@ public class PlanDial private constructor(
             }
             marks.addAll(goals.keys)
 
-            val perKwh = unit.perKwh.uppercase(Locale.ROOT)
+            // "186 ÖRE", as the drawing's middle says it.
+            val unitWord = unit.label.uppercase(Locale.ROOT)
             // The forecast from now on: a guess at the sun gone by says nothing.
             val sun = (plan?.daylight?.sun ?: emptyList()).mapNotNull { s ->
                 val from = max(s.fromMs, nowMs)
@@ -495,7 +496,7 @@ public class PlanDial private constructor(
             val midnight = nowMs + (1440 - clock.minuteOfDay(nowMs)) * 60_000.0
             val times = (0 until count).map { i -> clock.label(if (i == 0) nowMs else grid.startMs(i)) }
             val tomorrowFrom = (0 until count).firstOrNull { grid.startMs(it) >= midnight } ?: count
-            val priceTexts = minors.map { m -> m?.let { figure(it) + " " + perKwh } ?: DialWord.NO_PRICE.text }
+            val priceTexts = minors.map { m -> m?.let { figure(it) + " " + unitWord } ?: DialWord.NO_PRICE.text }
             val doing = quarters.map { q ->
                 val parts = ArrayList<String>()
                 val w = q.batteryW
@@ -621,7 +622,7 @@ internal enum class DialWord(val raw: String) {
             "DISCHARGES · SELLS" to "LADDAR UR · SÄLJER",
             "WAITS" to "VILAR",
             "NO PLAN" to "INGEN PLAN",
-            "CAR" to "BILEN",
+            "CAR" to "BIL",
             "TO %@" to "TILL %@",
             "NOW" to "NU",
             "NEXT" to "NÄSTA",

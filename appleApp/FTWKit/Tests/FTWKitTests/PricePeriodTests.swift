@@ -130,7 +130,7 @@ import FTWShared
         #expect(chart.hours.first?.ms == from && chart.hours.last?.ms == to)
         #expect(chart.hours.first?.label == "00" && chart.hours.last?.label == "00")
         #expect(chart.nowIndex != nil)
-        #expect(chart.domain.lower == 0)
+        #expect(chart.domain.lower == max(0, (chart.minor.compactMap { $0 }.min() ?? 0) - 50))
     }
 
     // MARK: The box's rows

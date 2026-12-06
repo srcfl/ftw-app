@@ -21,7 +21,7 @@ public enum HomeTab: String, CaseIterable, Hashable, Sendable {
     public var title: String {
         let sv = AppWords.language == .sv
         switch self {
-        case .now: return sv ? "Nu" : "Now"
+        case .now: return sv ? "Hem" : "Home"
         case .car: return sv ? "Laddning" : "Charging"
         case .plan: return sv ? "Plan" : "Plan"
         case .history: return sv ? "Historik" : "History"
@@ -60,6 +60,14 @@ public enum DayWords {
     /// box has said.
     public static func shape(_ node: EnergyNode) -> String {
         line(node, EnergyToday(inWh: 0, outWh: 0, missingMs: 0))
+    }
+
+    /// "Made 26 kWh · mean 4.3/day": the unit said once when both share it.
+    public static func withMean(_ line: String, perDayWh: Double) -> String {
+        var mean = AppWords.energy(perDayWh)
+        let unit = "\u{00A0}kWh"
+        if line.hasSuffix(unit), mean.hasSuffix(unit) { mean.removeLast(unit.count) }
+        return NodeWords.format("%@ · mean %@/day", line, mean)
     }
 
     /// The car from the box's energy ledger, which counts it apart.

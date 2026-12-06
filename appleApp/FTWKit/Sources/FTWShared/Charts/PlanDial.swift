@@ -103,6 +103,8 @@ public struct PlanDial: Equatable, Sendable {
     /// What colours a line in the middle: the kind it names.
     public enum Tint: Equatable, Sendable {
         case stores, gives, sells, car, solar, ink, faint
+        /// A goal the plan will not reach, in the drawing's amber.
+        case warn
     }
 
     /// A line in the middle: a faint label and what it says, "NEXT ·
@@ -162,7 +164,7 @@ public struct PlanDial: Equatable, Sendable {
     /// sunset. Empty without a forecast: no sky is drawn rather than one
     /// worked out from the calendar.
     public let sun: [ClosedRange<Double>]
-    /// Per quarter, read by a finger: "14:30", "98 ÖRE/KWH", "CHARGES ·
+    /// Per quarter, read by a finger: "14:30", "98 ÖRE", "CHARGES ·
     /// 3,0 KW · CAR". Made once, so a drag costs a subscript.
     public let times: [String]
     /// The first quarter on the next day by the household's clock, where
@@ -305,7 +307,7 @@ public struct PlanDial: Equatable, Sendable {
         if let cheapest { marks.formUnion([cheapest.lowerBound, cheapest.upperBound]) }
         marks.formUnion(goals.keys)
 
-        let perKwh = unit.perKwh.uppercased()
+        let unitWord = unit.label.uppercased()
         self.grid = grid
         self.quarters = quarters
         fullW = max(Self.leastFullW, quarters.compactMap { $0.batteryW.map(abs) }.max() ?? 0)
@@ -333,7 +335,7 @@ public struct PlanDial: Equatable, Sendable {
         let midnight = nowMs + Double(1440 - clock.minuteOfDay(nowMs)) * 60_000
         times = (0..<count).map { i in clock.label(i == 0 ? nowMs : grid.startMs(i)) }
         tomorrowFrom = (0..<count).first { grid.startMs($0) >= midnight } ?? count
-        self.prices = minors.map { m in m.map { figure($0) + " " + perKwh } ?? DialWord.noPrice.text }
+        self.prices = minors.map { m in m.map { figure($0) + " " + unitWord } ?? DialWord.noPrice.text }
         // Each turn's prices by thirds of its own range, as the strip under
         // the dial reads the same twelve hours.
         thirds = (0..<count).map { i in
@@ -415,6 +417,16 @@ public struct PlanDial: Equatable, Sendable {
         guard let i else { return rest + rings.map { $0 == .car ? carRest : heatRest } }
         let base = rings.contains(.car) ? [under[i][0], sunUnder[i]] : under[i]
         return base + rings.map { $0 == .car ? carUnder[i] : heatUnder[i] }
+    }
+
+    /// The rings' line under the clock, as `plan.dc.html` has it: with no
+    /// finger down each ring's power now or from when it starts ("CAR FROM
+    /// 22:30", "HEAT FROM 18:30"), under a finger its power then.
+    public func ringLines(_ i: Int?, rings: [Ring]) -> [Row] {
+        rings.map { r in
+            guard let i else { return r == .car ? carRest : heatRest }
+            return r == .car ? carUnder[i] : heatUnder[i]
+        }
     }
 
     /// What the battery does in a quarter, in a word, and its colour.

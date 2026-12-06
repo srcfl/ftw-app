@@ -918,6 +918,95 @@ import FTWShared
     }
 }
 
+// MARK: Meters
+
+@Suite struct NodeMeterTests {
+    private let live = { (_: Int) in NodeFreshness(carrier: .relay, srcState: .live, ageMs: 0, sourceName: nil) }
+
+    /// The battery's meter is its charge; the grid's is the busiest phase's
+    /// share of the main fuse (HannesB's design, 6 Dec 2026).
+    @Test func theBatteryAndTheGridCarryAMeter() {
+        let F = Contract.FID.self
+        let fields: [Int: Double] = [F.gridW: 2_000, F.batteryW: -500, F.batterySoc: 612, F.loadW: 2_500,
+                                     F.gridL1DA: 100, F.gridL2DA: 160, F.gridL3DA: -40, F.gridFuseDA: 200]
+        let readings = NowFlow.readings(fields: fields, freshness: live)
+        #expect(readings.first { $0.node == .battery }?.meterPct == 61)
+        #expect(readings.first { $0.node == .grid }?.meterPct == 80)
+        #expect(readings.first { $0.node == .home }?.meterPct == nil)
+    }
+
+    /// With no phases or no fuse the grid shows no meter, never an empty one.
+    @Test func aGridWithNoFuseShowsNoMeter() {
+        let F = Contract.FID.self
+        let readings = NowFlow.readings(fields: [F.gridW: 1_000, F.gridL1DA: 100], freshness: live)
+        #expect(readings.first { $0.node == .grid }?.meterPct == nil)
+    }
+}
+
+// MARK: Home in brief
+
+@Suite struct HomeGlanceTests {
+    /// The car card as the drawing words it (docs/04-hem.md).
+    @Test func theCarCardReadsAsDrawn() {
+        AppWords.$language.withValue(.en) {
+            let goal = HomeGlance.car(goalPct: 80, depMin: 420, dayWord: "Tue", plugged: true, paused: false)
+            #expect(goal.label == "CAR · GOAL" && goal.big == "80 %" && goal.line == "07:00 Tue" && goal.tone == .quiet)
+            let none = HomeGlance.car(goalPct: nil, depMin: nil, dayWord: "", plugged: true, paused: false)
+            #expect(none.label == "CAR" && none.big == "–" && none.line == "no goal")
+            let out = HomeGlance.car(goalPct: 80, depMin: 420, dayWord: "today", plugged: false, paused: false)
+            #expect(out.line == "⚠ plug in" && out.tone == .warn)
+            let paused = HomeGlance.car(goalPct: 80, depMin: 420, dayWord: "today", plugged: true, paused: true)
+            #expect(paused.line == "paused" && paused.tone == .warn)
+            let short = HomeGlance.car(goalPct: 80, depMin: 420, dayWord: "today", plugged: true, paused: false, short: true, reachPct: 64)
+            #expect(short.label == "CAR · MAX" && short.big == "64 %" && short.line == "⚠ goal 80 %" && short.tone == .warn)
+            // With a charge window planned, the line runs from its start to the goal.
+            let window = HomeGlance.car(goalPct: 80, depMin: 420, dayWord: "Tue", plugged: true, paused: false, fromMin: 22 * 60 + 30)
+            #expect(window.line == "22:30 → 07:00")
+        }
+    }
+
+    /// The plan's next window, on the household clock, and the box's
+    /// shortfall: the card says when it charges and what it reaches.
+    @Test func theCarCardReadsThePlan() throws {
+        let zone = TimeZone(identifier: "Europe/Stockholm")!
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        func ms(_ d: Int, _ h: Int, _ m: Int = 0) -> Double { cal.date(from: DateComponents(year: 2026, month: 12, day: d, hour: h, minute: m))!.timeIntervalSince1970 * 1000 }
+        let now = ms(7, 18)
+        var lp = Loadpoint(try JSON(parsing: Array(#"{"id":"garage"}"#.utf8)))
+        lp.pluggedIn = true
+        lp.schedule = Loadpoint.Schedule(socPct: 80, timeOfDayMinUTC: 360, clockMin: 420, surplusUnlockPct: 100, recurring: true, days: 0, finishAtVehicleLimit: false)
+        lp.planWindows = [Loadpoint.Window(fromMs: ms(7, 12), toMs: ms(7, 13), peakW: nil, energyWh: nil),
+                          Loadpoint.Window(fromMs: ms(8, 2), toMs: ms(8, 4), peakW: nil, energyWh: nil),
+                          Loadpoint.Window(fromMs: ms(7, 22, 30), toMs: ms(8, 1), peakW: nil, energyWh: nil)]
+        AppWords.$language.withValue(.en) {
+            let onTrack = HomeGlance.make(loadpoints: [lp], nowMs: now, zone: zone)
+            #expect(onTrack.car.line == "22:30 → 07:00" && onTrack.car.label == "CAR · GOAL")
+            let short = HomeGlance.make(loadpoints: [lp], nowMs: now, zone: zone) { _ in .short(reachPct: 64, targetPct: 80, byMs: ms(8, 7)) }
+            #expect(short.car.label == "CAR · MAX" && short.car.big == "64 %" && short.car.line == "⚠ goal 80 %")
+        }
+    }
+
+    @Test func aGoalIsDueTodayOrOnTheNextDayItRuns() {
+        let zone = TimeZone(identifier: "Europe/Stockholm")!
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        // Monday 7 Dec 2026, 10:00: 17:00 is today, 07:00 is Tuesday.
+        let monday = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 10))!.timeIntervalSince1970 * 1000
+        AppWords.$language.withValue(.sv) {
+            #expect(HomeGlance.dayWord(depMin: 17 * 60, days: 0, nowMs: monday, zone: zone) == "idag")
+            #expect(HomeGlance.dayWord(depMin: 7 * 60, days: 0, nowMs: monday, zone: zone) == "tis")
+            // Only Fridays (bit 4): next is Friday.
+            #expect(HomeGlance.dayWord(depMin: 7 * 60, days: 1 << 4, nowMs: monday, zone: zone) == "fre")
+        }
+        #expect(HomeGlance.clock(420) == "07:00")
+    }
+
+    /// With no night from Core the card shows a dash and no sheet.
+    @Test func theNightWaitsForCore() {
+        let g = HomeGlance.make(loadpoints: [], nowMs: 0, zone: .gmt)
+        #expect(g.night.big == "–" && g.nightSummary == nil && g.heat == nil)
+    }
+}
+
 // MARK: Words
 
 @Suite struct NodeWordsTests {
@@ -939,7 +1028,7 @@ import FTWShared
         let files = [
             "appleApp/FTW/UI/NowView.swift", "appleApp/FTW/UI/FlowDiagram.swift", "appleApp/FTW/UI/NodeView.swift",
             "appleApp/FTW/UI/NodeHistory.swift", "appleApp/FTW/UI/ModeSheet.swift",
-            "appleApp/FTW/UI/PlanStrip.swift", "appleApp/FTW/UI/PlanView.swift", "appleApp/FTWKit/Sources/FTWKit/State/PlanShare.swift",
+            "appleApp/FTW/UI/PlanView.swift", "appleApp/FTWKit/Sources/FTWKit/State/PlanShare.swift",
             "appleApp/FTWKit/Sources/FTWKit/State/EnergyNode.swift", "appleApp/FTWKit/Sources/FTWKit/State/NowFlow.swift",
             "appleApp/FTWKit/Sources/FTWKit/State/ModeModel.swift", "appleApp/FTWKit/Sources/FTWKit/State/PlanModel.swift",
             "appleApp/FTWKit/Sources/FTWKit/State/HistoryModel.swift", "appleApp/FTW/UI/PairView.swift", "appleApp/FTW/UI/NodeTimeline.swift",
@@ -1107,12 +1196,12 @@ final class DemoRig {
         #expect(HomeTab.shown(charger: true) == HomeTab.allCases)
         #expect(HomeTab.shown(charger: false) == [.now, .plan, .history, .home])
         AppWords.$language.withValue(.en) {
-            #expect(HomeTab.allCases.map(\.title) == ["Now", "Charging", "Plan", "History", "Settings"])
+            #expect(HomeTab.allCases.map(\.title) == ["Home", "Charging", "Plan", "History", "Settings"])
             #expect(HomeTab.home.symbol == "gearshape")
             #expect(HomeTab.car.symbol == "ev.charger")
         }
         AppWords.$language.withValue(.sv) {
-            #expect(HomeTab.allCases.map(\.title) == ["Nu", "Laddning", "Plan", "Historik", "Inställningar"])
+            #expect(HomeTab.allCases.map(\.title) == ["Hem", "Laddning", "Plan", "Historik", "Inställningar"])
             #expect(EnergyNode.home.title != HomeTab.home.title)
         }
     }
@@ -1159,7 +1248,7 @@ final class DemoRig {
             #expect(named.contains("Thu") && named.contains("Oct") && named.contains("22") && named.contains("11:09–12:09"))
         }
         AppWords.$language.withValue(.sv) {
-            #expect(TimelineLabel.window(today, nowMs: now, clock: clock) == "I dag")
+            #expect(TimelineLabel.window(today, nowMs: now, clock: clock) == "Idag")
             #expect(TimelineLabel.window(today.transformed(anchor: 0, destination: 1, magnification: 1, nowMs: now), nowMs: now, clock: clock) == "I går")
         }
         #expect(DayWords.line(.battery, inWh: 1_900, outWh: 300).hasPrefix("Charged") || AppWords.language == .sv)

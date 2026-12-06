@@ -228,7 +228,7 @@ import Testing
         #expect(d.when(goal) == "TOMORROW 04:30" && d.when(six) == "18:00")
         #expect(d.day(six) == nil && d.day(d.tomorrowFrom - 1) == nil)
         #expect(d.times[d.tomorrowFrom] == "00:00")
-        #expect(d.prices[six] == "160 ÖRE/KWH")
+        #expect(d.prices[six] == "160 ÖRE")
         #expect(d.under[six][0] == .init(label: "PLAN", text: "DISCHARGES · 2.0 KW", tint: .gives))
         #expect(d.under[ten][0] == .init(label: "PLAN", text: "CHARGES · 3.0 KW", tint: .stores))
         #expect(d.under[goal] == [.init(label: "PLAN", text: "WAITS", tint: .ink), .init(label: "CAR", text: "TO 80\u{00A0}%", tint: .car)])

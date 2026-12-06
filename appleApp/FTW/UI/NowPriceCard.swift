@@ -1,4 +1,5 @@
 import FTWKit
+import FTWShared
 import SwiftUI
 
 /// Now's two cards under the ring (HannesB's design, Fredrik 5 Dec 2026):
@@ -23,6 +24,8 @@ enum NowCards {
 /// drag redraws those and nothing else.
 struct NowPriceCard: View, Equatable {
     let price: NowPrice
+    /// The day after, behind the "Imorgon" tab.
+    let tomorrow: NowPrice
     /// Which price the chart is, "TOTAL INCL. VAT".
     let priceLabel: String?
     /// "öre", after a price.
@@ -34,8 +37,12 @@ struct NowPriceCard: View, Equatable {
     let zoom: Namespace.ID
     /// The pass a tap chose, by id, so it holds while the plan stands.
     @Binding var chosenID: String?
+    /// Read by the breathing run alone, so a reading redraws nothing else.
+    var site: SiteModel?
 
     @State private var scrub = ScrubModel()
+    /// 0 is today, 1 tomorrow.
+    @State private var day = 0
     @State private var width: CGFloat = 0
     /// Where the chart sits in the card, for the band's tap targets.
     @State private var canvas: CGRect = .zero
@@ -44,29 +51,63 @@ struct NowPriceCard: View, Equatable {
     @ScaledMetric(relativeTo: .footnote) private var small: CGFloat = 13
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.price == b.price && a.priceLabel == b.priceLabel && a.unit == b.unit && a.placeholder == b.placeholder
+        a.price == b.price && a.tomorrow == b.tomorrow && a.priceLabel == b.priceLabel && a.unit == b.unit && a.placeholder == b.placeholder
             && a.fade == b.fade && a.zoom == b.zoom && a.chosenID == b.chosenID
     }
 
     /// Mono stops growing at accessibility1.
     private var layout: NowPriceLayout { NowPriceLayout(axis: min(axis, 15)) }
 
-    /// The words at rest under the price: when the box planned, if the plan
-    /// is kept or old, and which price this is.
-    private var rest: String {
-        [price.kicker, priceLabel].compactMap { $0 }.joined(separator: " · ")
+    /// The day the card shows.
+    private var page: NowPrice { day == 1 ? tomorrow : price }
+
+    /// "Idag" and "Imorgon" in the card's top corner, as drawn: a pill of
+    /// 13 pt, the chosen one lit, each a 44 pt target.
+    private var tabs: some View {
+        HStack(spacing: 0) {
+            ForEach([0, 1], id: \.self) { d in
+                Button {
+                    guard day != d else { return }
+                    scrub.lift()
+                    withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.4)) { day = d }
+                } label: {
+                    Text(L(d == 0 ? "Price today" : "Price tomorrow"))
+                        .font(.system(size: small, weight: .semibold))
+                        .foregroundStyle(day == d ? Theme.ink : Theme.ink2)
+                        .padding(.horizontal, 11).padding(.vertical, 5)
+                        .background { if day == d { Capsule().fill(Theme.ink.opacity(0.1)).overlay(Capsule().strokeBorder(Theme.hairline)) } }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(day == d ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("Show the price for"))
+        .padding(.top, 5)
+        .padding(.trailing, 10)
     }
 
     var body: some View {
+        ZStack(alignment: .topTrailing) {
+            link
+            tabs
+        }
+    }
+
+    private var link: some View {
         NavigationLink(value: HomeRoute.price(nil)) {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .top, spacing: 8) {
-                    NowPriceHead(price: price, rest: rest, unit: unit, model: scrub, placeholder: placeholder)
+                    NowPriceHead(price: page, kicker: price.kicker, unit: unit, model: scrub, placeholder: placeholder)
                     Spacer(minLength: 0)
-                    details
                 }
-                chart
+                chart(page)
+                    .id(day)
+                    .transition(.asymmetric(insertion: .move(edge: day == 1 ? .trailing : .leading), removal: .move(edge: day == 1 ? .leading : .trailing)))
             }
+            .clipped()
             .padding(.top, 14)
             .padding(.horizontal, 16)
             .padding(.bottom, 10)
@@ -79,13 +120,15 @@ struct NowPriceCard: View, Equatable {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(L("Price now"))
-        .accessibilityValue(price.nowMinor == nil ? "" : "\(price.quarters[price.nowIndex].price ?? "") \(unit)")
+        .accessibilityValue(price.nowMinor == nil ? "" : "\(price.quarters[price.nowIndex].price ?? "") \(unit)" + (priceLabel.map { ", " + $0.lowercased() } ?? ""))
         .accessibilityHint(L("Opens the price ahead."))
         .accessibilityIdentifier("now.price")
         .overlay(alignment: .topLeading) {
-            NowPassTargets(price: price, chosenID: $chosenID)
-                .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
-                .offset(x: canvas.minX, y: canvas.minY)
+            if day == 0 {
+                NowPassTargets(price: price, chosenID: $chosenID)
+                    .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
+                    .offset(x: canvas.minX, y: canvas.minY)
+            }
         }
         .coordinateSpace(.named(Self.space))
         .sensoryFeedback(.selection, trigger: chosenID)
@@ -96,34 +139,30 @@ struct NowPriceCard: View, Equatable {
 
     private static let space = "now.price"
 
-    /// "Details ›", the card's one way out, in the header's corner.
-    private var details: some View {
-        HStack(spacing: 6) {
-            Text(L("Details"))
-                .font(.system(size: small, weight: .semibold))
-                .foregroundStyle(Theme.ink2)
-            Image(systemName: "chevron.right")
-                .font(.system(size: small * 0.8, weight: .semibold))
-                .foregroundStyle(Theme.ink3)
-        }
-        .lineLimit(1)
-        .frame(minHeight: 32, alignment: .top)
-        .accessibilityHidden(true)
-    }
-
-    private var chart: some View {
-        let chosen = price.pass(chosenID)
+    private func chart(_ price: NowPrice) -> some View {
+        let chosen = day == 0 ? price.pass(chosenID) : nil
         return ZStack {
             ChartSurface(drawing: NowPriceDrawing(price: price, layout: layout, chosen: chosen))
                 .equatable()
-            if let fade {
+            if let fade, day == 0 {
                 MovedFade(fresh: fade.fresh, mask: QuarterColumns(grid: fade.old.grid, quarters: fade.moved), ground: Theme.raised) {
                     ChartSurface(drawing: NowPriceDrawing(price: fade.old, layout: layout, chosen: fade.old.passes.first { $0.id == chosen?.id }))
                         .equatable()
                 }
                 .id(fade.atMs)
             }
+            if day == 0 { NowPillBreath(price: price, width: width, layout: layout, site: site) }
             NowPriceOverlay(price: price, model: scrub, layout: layout)
+            if day == 1, price.minor.allSatisfy({ $0 == nil }) {
+                Text(L("Tomorrow's prices are available after 13:00"))
+                    .font(.system(size: small))
+                    .foregroundStyle(Theme.ink2)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.hairline, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                    .allowsHitTesting(false)
+            }
         }
         // At its least on a short page; Now grows it with the room there is.
         .frame(minHeight: layout.least, maxHeight: layout.most)
@@ -142,8 +181,8 @@ struct NowPriceCard: View, Equatable {
     }
 
     private func follow(_ x: CGFloat) {
-        guard width > 0, let i = price.grid.index(atX: min(max(x, 0), width - 0.5), width: width) else { return }
-        scrub.move(to: i, landmark: price.landmarks.contains(i))
+        guard width > 0, let i = page.grid.index(atX: min(max(x, 0), width - 0.5), width: width) else { return }
+        scrub.move(to: i, landmark: page.landmarks.contains(i))
     }
 
     #if DEBUG
@@ -187,7 +226,8 @@ struct NowPriceFade: Equatable {
 /// and the finger's quarter swaps in with no animation.
 private struct NowPriceHead: View {
     let price: NowPrice
-    let rest: String
+    /// "PLANNED 14:05" or "OLD PLAN · 14:05", where the plan is kept or old.
+    let kicker: String?
     let unit: String
     let model: ScrubModel
     let placeholder: Bool
@@ -195,16 +235,18 @@ private struct NowPriceHead: View {
     @ScaledMetric(relativeTo: .subheadline) private var unitSize: CGFloat = 15
     @ScaledMetric(relativeTo: .footnote) private var small: CGFloat = 13
     @ScaledMetric(relativeTo: .caption) private var tip: CGFloat = 12
-    @ScaledMetric(relativeTo: .caption2) private var kicker: CGFloat = 10.5
 
     var body: some View {
         let finger = model.index
-        let i = min(max(finger ?? price.nowIndex, 0), price.quarters.count - 1)
+        // At rest: the price now, or tomorrow's cheapest two hours' first
+        // quarter, as the drawing's `q11` has it.
+        let rest = price.live ? price.nowIndex : (price.cheapest?.first ?? 0)
+        let i = min(max(finger ?? rest, 0), price.quarters.count - 1)
         let q = price.quarters[i]
         let doing = finger == nil ? "" : q.doing
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(verbatim: q.price ?? "—")
+                Text(verbatim: q.price ?? "–")
                     .font(Theme.figure(figure, weight: .bold))
                     .foregroundStyle(q.price == nil ? Theme.ink3 : Theme.ink)
                     .contentTransition(.numericText())
@@ -213,34 +255,40 @@ private struct NowPriceHead: View {
                     .foregroundStyle(Theme.ink2)
             }
             .redacted(reason: placeholder && price.nowMinor == nil ? .placeholder : [])
-            Text(verbatim: q.range)
-                .font(Theme.figure(small))
-                .foregroundStyle(Self.tint(price, i))
-                .padding(.top, 4)
-            // The words at rest and the finger's share one line.
+            // At rest "Detaljer ›"; under a finger the quarter's span in
+            // its price's colour and what the plan does then, on one line.
             ZStack(alignment: .leading) {
-                Text(rest)
-                    .font(.system(size: min(kicker, 15), weight: .medium, design: .monospaced))
-                    .tracking(0.5)
-                    .foregroundStyle(Theme.ink3)
-                    .opacity(finger == nil ? 1 : 0)
-                Text(verbatim: doing.isEmpty ? " " : doing)
-                    .font(.system(size: tip, weight: .semibold))
-                    .foregroundStyle(Self.doingTint(price, i))
+                HStack(spacing: 6) {
+                    Text(L("Details"))
+                        .font(.system(size: small, weight: .semibold))
+                        .foregroundStyle(Theme.ink2)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: small * 0.8, weight: .semibold))
+                        .foregroundStyle(Theme.ink3)
+                    if let kicker {
+                        Text(kicker)
+                            .font(.system(size: tip, weight: .medium, design: .monospaced))
+                            .foregroundStyle(Theme.ink3)
+                    }
+                }
+                .opacity(finger == nil ? 1 : 0)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: q.range)
+                        .font(Theme.figure(small))
+                        .foregroundStyle(price.minor[i].map { NowPriceDrawing.tint(price, $0) } ?? Theme.ink2)
+                    Text(verbatim: doing)
+                        .font(.system(size: tip, weight: .semibold))
+                        .foregroundStyle(Self.doingTint(price, i))
+                }
+                .opacity(finger == nil ? 0 : 1)
             }
-            .padding(.top, 3)
+            .padding(.top, 4)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .transaction { if finger != nil { $0.animation = nil } }
         .animation(Theme.spring, value: price.nowIndex)
-    }
-
-    /// The quarter's span in the colour the plan gives its step; ink where
-    /// the plan does nothing, or is old.
-    static func tint(_ price: NowPrice, _ i: Int) -> Color {
-        guard !price.grey, let k = price.planned[i] else { return Theme.ink2 }
-        return PriceBarsDrawing.hue(k)
+        .accessibilityHidden(false)
     }
 
     /// What the plan does then, in the battery's colour, else the car's.
@@ -262,7 +310,7 @@ private struct NowPassTargets: View {
         GeometryReader { geo in
             let width = geo.size.width
             let chosen = price.pass(chosenID)?.id
-            ForEach(price.passes.filter(\.isBattery)) { pass in
+            ForEach(price.passes.filter { $0.isBattery && $0.first < price.grid.count }) { pass in
                 let r = rect(pass, width: width)
                 Button {
                     chosenID = pass.id
@@ -343,16 +391,195 @@ struct NowPassCard: View {
     }
 }
 
-/// The pass's columns with the battery's level now. Only this reads the
-/// site, so a reading redraws the columns, and only when the whole
-/// percent moves.
-private struct LevelNowColumns: View {
+/// The pass's columns with the battery's level now, on Hem's pass card
+/// and Plan's. Only this reads the site, so a reading redraws the
+/// columns, and only when the whole percent moves.
+struct LevelNowColumns: View {
     let pass: PlanPass
     var grey = false
     var site: SiteModel?
 
     var body: some View {
-        PassColumns(pass: pass, grey: grey, levelNow: site?.socPercent, oneRow: true)
-            .equatable()
+        if pass.isBattery {
+            BatteryPassFace(pass: pass, grey: grey, levelNow: site?.socPercent, now: site?.batteryNow)
+        } else {
+            PassColumns(pass: pass, grey: grey, levelNow: site?.socPercent, oneRow: true)
+                .equatable()
+        }
+    }
+}
+
+/// The battery's pass as HannesB drew it: BATTERI over what it does and
+/// when, TOPPRIS at the right, a bar of the charge with a bright cap and a
+/// dot where a run under way has got to, a tick at the level the run
+/// leaves it at, and under it the level from and to and the energy in all.
+/// A car's pass keeps the three columns.
+private struct BatteryPassFace: View {
+    let pass: PlanPass
+    let grey: Bool
+    let levelNow: Double?
+    /// Which way the battery runs on a live reading: the dot moves only
+    /// while it does what the run says.
+    var now: Flow.BatteryNow?
+    @ScaledMetric(relativeTo: .headline) private var title: CGFloat = 17
+    @ScaledMetric(relativeTo: .footnote) private var small: CGFloat = 13
+
+    var body: some View {
+        let levels = pass.levels(levelNow: levelNow)
+        let hue = grey ? Theme.ink3 : (pass.kind == .gives ? Theme.gives : Theme.batteryNode)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(PlanWord.passBattery.text)
+                        .font(Theme.mono()).tracking(1.4)
+                        .foregroundStyle(grey ? Theme.ink3 : Theme.amber)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(pass.state).font(.system(size: title, weight: .semibold))
+                        Text(pass.whenText).font(.system(size: small)).foregroundStyle(Theme.ink2).monospacedDigit()
+                    }
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(PlanWord.passTopPrice.text)
+                        .font(Theme.mono()).tracking(1.4)
+                        .foregroundStyle(Theme.ink2)
+                    Text(pass.peak ?? "—").font(.system(size: title, weight: .semibold)).monospacedDigit()
+                }
+            }
+            .foregroundStyle(grey ? Theme.ink3 : Theme.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            bar(levels: levels, hue: hue)
+                .frame(height: 8)
+                .accessibilityHidden(true)
+            HStack {
+                Text(range(levels))
+                Spacer(minLength: 8)
+                Text(pass.totalText ?? "")
+            }
+            .font(.system(size: small))
+            .monospacedDigit()
+            .foregroundStyle(Theme.ink2)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(pass.spoken)
+    }
+
+    private func range(_ levels: (from: Double, to: Double)?) -> String {
+        if let levels { return "\(Int(levels.from.rounded())) → \(Int(levels.to.rounded())) %" }
+        return levelNow.map { "\(Int($0.rounded())) %" } ?? ""
+    }
+
+    /// The charge up to now in the battery's blue, its last 4.5 % a
+    /// brighter cap while a run is under way, the dot on its end, and a
+    /// white tick where the run ends.
+    private func bar(levels: (from: Double, to: Double)?, hue: Color) -> some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let cur = ((pass.running ? levels?.from : levelNow) ?? 0).clamped / 100
+            let cap = pass.running && levels != nil ? 0.045 : 0
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.ink.opacity(0.1))
+                UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 4, bottomTrailingRadius: cap > 0 ? 0 : 4, topTrailingRadius: cap > 0 ? 0 : 4)
+                    .fill((grey ? Theme.ink3 : Theme.batteryNode).opacity(0.55))
+                    .frame(width: w * max(0, cur - cap))
+                if cap > 0 {
+                    UnevenRoundedRectangle(bottomTrailingRadius: 4, topTrailingRadius: 4)
+                        .fill(LinearGradient(colors: [hue.opacity(0.55), hue], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: w * cap)
+                        .offset(x: w * (cur - cap))
+                    if now == (pass.kind == .gives ? .discharges : .charges) {
+                        PassDot(hue: hue, gives: pass.kind == .gives)
+                            .offset(x: w * cur - 6, y: 0)
+                    }
+                }
+                if let to = levels?.to {
+                    Capsule().fill(Theme.ink).frame(width: 2, height: 12)
+                        .offset(x: w * min(0.99, max(0.01, to / 100)) - 1)
+                }
+            }
+        }
+    }
+}
+
+private extension Double {
+    var clamped: Double { Swift.min(100, Swift.max(0, self)) }
+}
+
+
+/// The dot at the end of a run under way, as `dotb` and `dotf` draw it
+/// every 2.4 s: a discharge's fades in and drifts 5 pt left as it goes,
+/// a charge's drifts in from the left and fades out. With Reduce Motion it
+/// stands still at half strength.
+private struct PassDot: View {
+    let hue: Color
+    let gives: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    private struct Phase {
+        var opacity = 0.0
+        var dx = 0.0
+    }
+
+    var body: some View {
+        let dot = Circle().fill(hue).frame(width: 6, height: 6).shadow(color: hue.opacity(0.7), radius: 3)
+        if reduce {
+            dot.opacity(0.5)
+        } else {
+            dot.keyframeAnimator(initialValue: Phase(opacity: 0, dx: gives ? 0 : -5), repeating: true) { v, p in
+                v.opacity(p.opacity).offset(x: p.dx)
+            } keyframes: { _ in
+                KeyframeTrack(\.opacity) {
+                    if gives {
+                        LinearKeyframe(0.9, duration: 0.6)
+                        LinearKeyframe(0, duration: 1.8)
+                    } else {
+                        LinearKeyframe(0.9, duration: 1.68)
+                        LinearKeyframe(0, duration: 0.72)
+                    }
+                }
+                KeyframeTrack(\.dx) {
+                    LinearKeyframe(gives ? -5 : 0, duration: 2.4)
+                }
+            }
+        }
+    }
+}
+
+/// The battery run under way breathes in the band, as `andas` has it:
+/// brightness up and a glow of its own colour, 3.2 s round, only while the
+/// box confirms live that the battery does what the run says. With Reduce
+/// Motion it keeps a still glow.
+struct NowPillBreath: View {
+    let price: NowPrice
+    let width: CGFloat
+    let layout: NowPriceLayout
+    var site: SiteModel?
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        if price.live, !price.grey, width > 0,
+           let run = price.batteryRuns.first(where: { $0.first <= price.nowIndex && price.nowIndex <= $0.last }),
+           site?.batteryNow == (run.value == .stores ? .charges : .discharges) {
+            let s = NowPriceLayout.span(first: run.first, last: run.last, grid: price.grid, width: width, scale: 3)
+            let hue = PlanStripDrawing.hue(run.value)
+            let pill = Capsule().fill(hue).frame(width: max(2, s.x1 - s.x0), height: NowPriceLayout.band)
+            Group {
+                if reduce {
+                    pill.opacity(0.3).shadow(color: hue, radius: 4)
+                } else {
+                    pill.phaseAnimator([false, true]) { v, on in
+                        v.opacity(on ? 0.45 : 0).shadow(color: hue.opacity(on ? 1 : 0), radius: on ? 6 : 0)
+                    } animation: { _ in .easeInOut(duration: 1.6) }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .offset(x: s.x0)
+            .allowsHitTesting(false)
+        }
     }
 }

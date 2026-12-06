@@ -145,7 +145,7 @@ class GridGlanceTests {
         val en = moment(entry(), GridLanguage.en)
         assertEquals("1.8 kWh net to the grid today. in 6.5 · out 8.3 kWh. earned 4.20 kr. at 16:55", en.spoken)
         val sv = moment(entry(importWh = 8_300.0, exportWh = 6_500.0, costMinor = 1_240.0, coverage = 0.5), GridLanguage.sv)
-        assertEquals("1,8 kWh netto från nätet i dag. in 8,3 · ut 6,5 kWh. kostnad 12,40 kr. delvis. kl 16:55", sv.spoken)
+        assertEquals("1,8 kWh netto från nätet idag. in 8,3 · ut 6,5 kWh. kostnad 12,40 kr. delvis. kl 16:55", sv.spoken)
     }
 
     // The cost's mark
@@ -209,7 +209,7 @@ class GridGlanceTests {
         val moments = GridGlance.moments(null, nowMs = at(13, 12), zone = zone, language = GridLanguage.sv)
         assertEquals(1, moments.size)
         assertEquals(GridGlance.State.NOTHING, moments[0].state)
-        assertEquals("Öppna FTW för att se nätet i dag", moments[0].emptyText)
+        assertEquals("Öppna FTW för att se nätet idag", moments[0].emptyText)
         assertNull(moments[0].timeText)
     }
 
@@ -403,7 +403,7 @@ class GridGlanceTests {
             assertEquals(word.raw.split("%@").size, swedish.split("%@").size, word.raw)
             assertEquals(swedish, GridLanguage.sv.text(word))
         }
-        assertEquals("Nätet i dag", GridGlance.title(GridLanguage.sv))
+        assertEquals("Nätet idag", GridGlance.title(GridLanguage.sv))
         assertEquals("Grid today", GridGlance.title(GridLanguage.en))
     }
 }

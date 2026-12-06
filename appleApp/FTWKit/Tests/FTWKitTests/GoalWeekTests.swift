@@ -127,8 +127,8 @@ import Testing
         AppWords.$language.withValue(.sv) {
             #expect(GoalWeek.range(GoalWeek.weekdays) == "MÅN–FRE")
             #expect(GoalWeek.line(weekdays) == "80\u{00A0}% till 07:00")
-            #expect(GoalWeek.day(CarTextTests.t + 20 * 3_600_000, nowMs: CarTextTests.t, zone: CarTextTests.stockholm) == "i morgon tisdag")
-            #expect(GoalWeek.departure(once, ms: CarTextTests.t + 18 * 3_600_000, nowMs: CarTextTests.t, zone: CarTextTests.stockholm) == "i morgon tisdag · bara nästa gång")
+            #expect(GoalWeek.day(CarTextTests.t + 20 * 3_600_000, nowMs: CarTextTests.t, zone: CarTextTests.stockholm) == "imorgon tisdag")
+            #expect(GoalWeek.departure(once, ms: CarTextTests.t + 18 * 3_600_000, nowMs: CarTextTests.t, zone: CarTextTests.stockholm) == "imorgon tisdag · bara nästa gång")
         }
     }
 }

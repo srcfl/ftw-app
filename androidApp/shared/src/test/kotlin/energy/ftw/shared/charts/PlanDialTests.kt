@@ -276,7 +276,7 @@ class PlanDialTests {
         assertTrue(d.`when`(goal) == "TOMORROW 04:30" && d.`when`(six) == "18:00")
         assertTrue(d.day(six) == null && d.day(d.tomorrowFrom - 1) == null)
         assertEquals("00:00", d.times[d.tomorrowFrom])
-        assertEquals("160 ÖRE/KWH", d.prices[six])
+        assertEquals("160 ÖRE", d.prices[six])
         assertEquals("DISCHARGES · 2.0 KW", d.doing[six])
         assertEquals("CHARGES · 3.0 KW", d.doing[ten])
         assertEquals("WAITS · CAR TO 80 %", d.doing[goal])

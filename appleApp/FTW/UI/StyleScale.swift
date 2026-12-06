@@ -14,9 +14,10 @@ import SwiftUI
 /// and each step goes to the box. With Reduce Motion the thumb jumps.
 ///
 /// The style is how far the plan trusts the sun's forecast, so the scale
-/// is the sun's gold (HannesB, 29 Nov 2026): a groove from faint to bright,
-/// lit from the careful end to the thumb, a dim sun at the careful end and
-/// a bright one at the bold, and the scale's name between them.
+/// is the sun's gold, as `plan.dc.html` draws it: a thin line from dark to
+/// bright gold, a small dot at each stop in the line's own gold, a narrow
+/// ink bar at the chosen one, a dim sun by CAREFUL, a bright one by BOLD
+/// and "☀ SUN FORECAST" between them.
 ///
 /// Two shapes share the logic: a straight scale, used, and a short arc in
 /// the dial's ticks (`-FTWStyleControl arc`), kept to compare the two.
@@ -28,6 +29,10 @@ struct StyleScale: View {
     /// `style.scale` in the mode sheet; the one under Plan's rows has its
     /// own, so a test finds the one it means while the sheet covers Plan.
     var id = "style.scale"
+    /// The caption names the style before its help; Plan's mode row names
+    /// it already, so there the caption is the help alone, but for the
+    /// largest sizes, where the row does not.
+    var namesStyle = true
     #if DEBUG
     /// With `-FTWStyleScrub YES`, this scale moves itself a few stops and
     /// lets go, for recordings. `reveal` scrolls it into view first, and
@@ -58,7 +63,9 @@ struct StyleScale: View {
     @ScaledMetric(relativeTo: .caption2) private var kicker: CGFloat = 10.5
 
     private static let styles = ModeModel.styles
+    /// The room either end keeps for the finger, and the bar's size.
     private static let thumb: CGFloat = 28
+    private static let bar = CGSize(width: 3, height: 20)
 
     /// The box's style, or the one asked for while it is on its way.
     private var boxStop: Int? { mode.shownStyle.flatMap { s in Self.styles.firstIndex(of: s) } }
@@ -90,7 +97,7 @@ struct StyleScale: View {
         VStack(alignment: .leading, spacing: 8) {
             ends
             track
-                .frame(height: look == .line ? 32 : 84)
+                .frame(height: look == .line ? 28 : 84)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
                 // The screen's leading 20 pt are the back swipe's; a finger
                 // past the careful end still lands on its stop, clamped.
@@ -121,14 +128,18 @@ struct StyleScale: View {
     }
 
     /// "CAREFUL" at one end and "BOLD" at the other, each by its sun, and
-    /// the scale's name between them where it fits, in the kickers' mono.
+    /// "☀ SUN FORECAST" between them where it fits, in the kickers' mono.
     private var ends: some View {
         HStack(spacing: 6) {
             Self.sun(bright: false)
             Text(verbatim: L("Careful").uppercased())
             Spacer(minLength: 8)
             ViewThatFits(in: .horizontal) {
-                Text(verbatim: L("Planning style").uppercased()).foregroundStyle(Theme.ink3.opacity(0.7))
+                HStack(spacing: 5) {
+                    Image(systemName: "sun.max").font(.system(size: min(kicker, 15) + 1, weight: .semibold))
+                    Text(verbatim: L("sun forecast").uppercased())
+                }
+                .foregroundStyle(Theme.ink3)
                 Color.clear.frame(width: 0, height: 0)
             }
             Spacer(minLength: 8)
@@ -165,10 +176,9 @@ struct StyleScale: View {
             }
             if let stop, size.width > 0 {
                 let p = point(Self.styles.count == 1 ? 0.5 : ModeModel.fraction(of: stop), in: size)
-                Circle()
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                     .fill(Theme.ink)
-                    .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
-                    .frame(width: Self.thumb, height: Self.thumb)
+                    .frame(width: Self.bar.width, height: Self.bar.height)
                     .position(p)
                     .animation(reduceMotion ? nil : Theme.spring, value: stop)
                     .transition(.opacity)
@@ -176,7 +186,7 @@ struct StyleScale: View {
         }
     }
 
-    /// The groove and its five stops; the stop the thumb is on is ink.
+    /// The line and its five stops; the one the bar is on draws no dot.
     private func draw(_ context: inout GraphicsContext, _ size: CGSize) {
         let n = Self.styles.count
         var groove = Path()
@@ -189,23 +199,16 @@ struct StyleScale: View {
             for i in 1...40 { groove.addLine(to: point(Double(i) / 40, in: size)) }
         }
         let start = point(0, in: size), end = point(1, in: size)
-        context.stroke(groove, with: .linearGradient(Gradient(colors: [Theme.solar.opacity(0.12), Theme.solar.opacity(0.4)]), startPoint: start, endPoint: end),
+        context.stroke(groove, with: .linearGradient(Gradient(colors: [Theme.solar.opacity(0.2), Theme.solar]), startPoint: start, endPoint: end),
                        style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-        // Lit from the careful end to the thumb.
-        if let stop, look == .line {
-            var lit = Path()
-            lit.move(to: start)
-            lit.addLine(to: point(ModeModel.fraction(of: stop), in: size))
-            context.stroke(lit, with: .linearGradient(Gradient(colors: [Theme.solar.opacity(0.35), Theme.solar]), startPoint: start, endPoint: end),
-                           style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-        }
         for i in 0..<n {
             let f = ModeModel.fraction(of: i)
             let colour = i == stop ? Theme.ink : Theme.solar.opacity(0.35 + 0.65 * f)
             switch look {
             case .line:
+                guard i != stop else { continue }
                 let p = point(f, in: size)
-                context.fill(Path(ellipseIn: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6)), with: .color(colour))
+                context.fill(Path(roundedRect: CGRect(x: p.x - 2, y: p.y - 2, width: 4, height: 4), cornerRadius: 2), with: .color(colour))
             case .arc:
                 // A tick across the arc, as the dial draws its quarters.
                 let (inner, outer) = (point(f, in: size, radius: -9), point(f, in: size, radius: 9))
@@ -237,7 +240,13 @@ struct StyleScale: View {
     }
 
     private func describe(_ s: ModeModel.Style) -> some View {
-        Text("\(Text(L(s.name)).fontWeight(.semibold).foregroundStyle(Theme.ink)) · \(Text(L(s.brief)).foregroundStyle(Theme.ink2))")
+        Group {
+            if namesStyle || typeSize.isAccessibilitySize {
+                Text("\(Text(L(s.name)).fontWeight(.semibold).foregroundStyle(Theme.ink)) · \(Text(L(s.brief)).foregroundStyle(Theme.ink2))")
+            } else {
+                Text(L(s.brief))
+            }
+        }
             .font(.subheadline)
             .foregroundStyle(Theme.ink2)
             .lineLimit(typeSize.isAccessibilitySize ? nil : 1)

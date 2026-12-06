@@ -2,12 +2,12 @@
   "colors": [
     {
       "color": {
-        "color-space": "display-p3",
+        "color-space": "srgb",
         "components": {
           "alpha": "1.000",
-          "red": "0x6A",
-          "green": "0x48",
-          "blue": "0xD8"
+          "red": "0x57",
+          "green": "0x73",
+          "blue": "0x82"
         }
       },
       "idiom": "universal"
@@ -20,24 +20,24 @@
         }
       ],
       "color": {
-        "color-space": "display-p3",
+        "color-space": "srgb",
         "components": {
           "alpha": "1.000",
-          "red": "0xB6",
-          "green": "0x9C",
-          "blue": "0xFF"
+          "red": "0x68",
+          "green": "0x89",
+          "blue": "0x9A"
         }
       },
       "idiom": "universal"
     },
     {
       "color": {
-        "color-space": "display-p3",
+        "color-space": "srgb",
         "components": {
           "alpha": "1.000",
-          "red": "0xB6",
-          "green": "0x9C",
-          "blue": "0xFF"
+          "red": "0x68",
+          "green": "0x89",
+          "blue": "0x9A"
         }
       },
       "idiom": "watch"

@@ -2,32 +2,17 @@ import Charts
 import FTWKit
 import SwiftUI
 
-/// The plan, opened from Now: the next twelve hours round the plan dial, a
-/// clock that a finger winds on into the rest of the plan, or
-/// the whole plan the box sent in lanes (to tomorrow's last priced quarter
-/// in the evening), then each thing the box means to do,
-/// when, and why, in the box's own reasons. The dial is the default; the
-/// lanes are one tap away in the toolbar, and the phone keeps the viewer's
-/// choice.
-///
-/// On the dial the first screen is the dial, what its colours mean and
-/// the cheapest hours, with the cards under them. Now's strip is Now's
-/// alone (Fredrik, 30 Nov 2026: the price chart stood on both tabs, and
-/// the price card opens the price). The lanes keep their strip.
-///
-/// HannesB's design (Fredrik, 5 Dec 2026): "Plan ahead" with a Clock and
-/// Bars toggle; a filter on the clock for rings outside it, the car's
-/// charging and the heat the box writes; and under it the pass, today's
-/// money from the box's own figures, the price and the mode.
+/// The plan, as `plan.dc.html` draws it: the next twelve hours round the
+/// plan dial, a clock that a finger winds on into the rest of the plan; a
+/// filter on the clock for rings outside it, the car's charging and the
+/// heat the box writes; under it the pass, today's money from the box's
+/// own figures, the price and the mode.
 struct PlanView: View {
     @Environment(\.pull) private var pull
     let app: AppModel
     let home: HomeModels
     @State private var choosingMode = false
-    /// The viewer's own choice, kept on this phone. `-FTWPlanStyle lanes`
-    /// at launch holds it there, for screenshots and tests.
-    @AppStorage("FTWPlanStyle") private var style: PlanStyle = .dial
-    /// A finger scrubs the dial or the lanes: the page holds still under it.
+    /// A finger scrubs the dial: the page holds still under it.
     @State private var dialHolds = false
     @State private var dialTouch = DialTouch()
 
@@ -40,7 +25,7 @@ struct PlanView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    PlanBody(site: home.site, models: models, control: home.control, loadpoints: home.loadpoints, prices: home.prices, savings: home.savings, style: style, chooseMode: { choosingMode = true }, dialHolds: $dialHolds, dialTouch: dialTouch) { levers in
+                    PlanBody(site: home.site, models: models, control: home.control, loadpoints: home.loadpoints, prices: home.prices, savings: home.savings, chooseMode: { choosingMode = true }, dialHolds: $dialHolds, dialTouch: dialTouch) { levers in
                         withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(levers ? PlanBody.leversID : PlanBody.topID, anchor: levers ? .bottom : .top) }
                     }
                 }
@@ -64,22 +49,8 @@ struct PlanView: View {
         .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable { await pull() }
         .background(Theme.ground)
-        .navigationTitle(PlanGlance.title)
+        .navigationTitle(HomeTab.plan.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Picker(L("Show the plan as"), selection: $style.animation(.easeInOut(duration: 0.25))) {
-                    ForEach(PlanStyle.allCases, id: \.self) { s in
-                        Image(systemName: s.symbol)
-                            .accessibilityLabel(s.label)
-                            .tag(s)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
-                .accessibilityIdentifier("plan.style")
-            }
-        }
         .onAppear {
             // The forecast gives the dial its sky: the same read the sun's
             // and the home's views make.
@@ -105,27 +76,6 @@ struct PlanView: View {
     }
 }
 
-/// How the plan view draws the plan: round on the dial, or straight in
-/// lanes. The toggle names them Clock and Bars (HannesB's design, Fredrik
-/// 5 Dec 2026); the stored keys stay, so a viewer's choice holds.
-enum PlanStyle: String, CaseIterable {
-    case dial, lanes
-
-    var label: String {
-        switch self {
-        case .dial: return L("Clock")
-        case .lanes: return L("Bars")
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .dial: return "circle.dashed"
-        case .lanes: return "chart.bar.xaxis"
-        }
-    }
-}
-
 private struct PlanBody: View {
     let site: SiteModel
     let models: NodeModels
@@ -133,7 +83,6 @@ private struct PlanBody: View {
     let loadpoints: LoadpointsModel
     let prices: PriceModel
     let savings: SavingsModel
-    let style: PlanStyle
     let chooseMode: () -> Void
     @Binding var dialHolds: Bool
     let dialTouch: DialTouch
@@ -142,108 +91,53 @@ private struct PlanBody: View {
     let reveal: (Bool) -> Void
     @State private var dials = DialMemo()
     @State private var strips = StripMemo()
-    /// The pass a tap chose on the strip, lit on the dial too.
-    @State private var chosenID: String?
     @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
     @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
-    /// The rings outside the clock, kept on this phone. `-FTWPlanRingCar
-    /// YES` and `-FTWPlanRingHeat YES` at launch switch them on, for
-    /// screenshots.
-    @AppStorage("FTWPlanRingCar") private var ringCar = false
-    @AppStorage("FTWPlanRingHeat") private var ringHeat = false
-    @Namespace private var zoom
+    /// The rings outside the clock, kept on this phone and on from the
+    /// start, as the drawing has them (HannesB's design); the filter at the
+    /// dial's foot switches either off. `-FTWPlanRingCar NO` and
+    /// `-FTWPlanRingHeat NO` at launch switch them off, for screenshots.
+    @AppStorage("FTWPlanRingCar") private var ringCar = true
+    @AppStorage("FTWPlanRingHeat") private var ringHeat = true
 
     static let topID = "plan.top"
     static let leversID = "plan.levers"
 
     var body: some View {
         // The plan marks the minute: it redraws once a minute, not a second.
-        // The lanes show the whole plan the box sent; the dial twelve hours,
-        // as on a clock, and a finger winds it on through the rest.
+        // The dial shows twelve hours, as a clock does, and a finger winds
+        // it on through the rest.
         let minute = site.minuteMs
-        let moment = models.planShare.moment(nowMs: minute, whole: style == .lanes)
+        let moment = models.planShare.moment(nowMs: minute, whole: false)
         let entry = models.planShare.entry
-        let quarters = Int(((moment.toMs - minute) / PlanStrip.quarterMs).rounded(.up)) + 1
-        // The price this phone chose to show, in the strip and its header.
-        let choice = PriceShown(fees: fees, vat: vat)
-        let window = prices.prices.map(choice.apply)
+        // The price this phone chose to show, for the passes' top price.
+        let window = prices.prices.map(PriceShown(fees: fees, vat: vat).apply)
         let reach = PlanGlance.reach(entry, fromMs: minute, calendar: ZoneClock.of(moment.timeZone).calendar)
-        let dial = style == .dial ? dials.dial(entry, nowMs: minute, untilMs: reach) : nil
-        let strip = strips.strip(entry, moment: moment, hasCar: !loadpoints.points.isEmpty, quarters: style == .lanes ? quarters : PlanStrip.count, prices: window?.slots)
-        let chosen = strip.passes.first { $0.id == chosenID } ?? PlanPass.opening(strip.passes)
-        // Under the block below, the strip's line says it is the plan
-        // rather than show "Charges" as a figure.
+        let dial = dials.dial(entry, nowMs: minute, untilMs: reach)
+        let strip = strips.strip(entry, moment: moment, hasCar: !loadpoints.points.isEmpty, quarters: PlanStrip.count, prices: window?.slots)
+        let chosen = PlanPass.opening(strip.passes)
+        // Under the block below, the pass card's sentence says it is the
+        // plan rather than what the batteries do.
         let offPlan = moment.state == .plan && control.planWords != nil
-        // The lanes: the same strip as Now's over the whole plan, with the
-        // passes, the price from zero, the chosen pass's figures and the
-        // battery's level.
-        let stripView = PlanStripView(
-            strip: strip,
-            sentence: offPlan ? ControlWords.format("The plan: %@", moment.nextText) : moment.nextText,
-            shorter: offPlan ? moment.nextShorter.map { ControlWords.format("The plan: %@", $0) } : moment.nextShorter,
-            placeholder: moment.placeholder,
-            priceNow: priceNow(window, minute),
-            unit: PriceUnits.unit(prices.prices?.currency).label.uppercased(),
-            zoom: zoom,
-            chosenID: $chosenID,
-            opensPlan: false,
-            sentenceFirst: offPlan,
-            levelHeight: 50,
-            leastPrice: 56,
-            priceLabel: window.map { PriceShown.label(choice.kind(vatPermille: $0.vatPermille)) },
-            touch: dialTouch,
-            holds: $dialHolds,
-            site: site
-        )
-        .equatable()
-        .fitCap(.xLarge)
-        if style == .dial {
-            if let dial {
-                // The clock, what its colours mean and the cheapest hours,
-                // then the cards. The strip that stood under the clock was
-                // Now's again, and the price card opens the price (Fredrik,
-                // 30 Nov 2026).
-                let offersCar = !loadpoints.points.isEmpty
-                let rings = PlanDial.Ring.shown(car: ringCar && offersCar, heat: ringHeat && dial.hasHeat)
-                let filter = offersCar || dial.hasHeat ? RingFilter(car: $ringCar, heat: $ringHeat, offersCar: offersCar, offersHeat: dial.hasHeat) : nil
-                VStack(spacing: 10) {
-                    PlanDialCard(dial: dial, grey: moment.isGrey, fade: DialFade.make(models.planShare.before, dial: dial, nowMs: minute), lit: chosen.map { $0.startMs...$0.endMs }, holds: $dialHolds, touch: dialTouch, rings: rings, filter: filter)
-                    legend(dial: dial, strip: strip, rings: rings)
-                    CheapestLine(text: dial.cheapestText, grey: strip.grey)
-                }
-                .transition(.opacity)
-                .id(Self.topID)
-            }
-            nowBlock(moment)
-            cards(strip: strip, chosen: chosen, moment: moment, entry: entry, minute: minute, offPlan: offPlan)
-        } else {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(moment.summary)
-                    .font(.headline)
-                    .foregroundStyle(moment.isGrey ? Theme.fgDim : Theme.fg)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .redacted(reason: moment.placeholder ? .placeholder : [])
-                Text(stateLine(moment))
-                    .font(.footnote)
-                    .foregroundStyle(moment.state == .boxStale ? Theme.alarm : Theme.fgDim)
-            }
-            .transition(.opacity)
-            .id(Self.topID)
-            nowBlock(moment)
-            VStack(alignment: .leading, spacing: 10) {
-                stripView
-                notes(strip: strip, moment: moment, entry: entry, minute: minute)
-            }
+        let offersCar = !loadpoints.points.isEmpty
+        let rings = PlanDial.Ring.shown(car: ringCar && offersCar, heat: ringHeat && dial.hasHeat)
+        let filter = offersCar || dial.hasHeat ? RingFilter(car: $ringCar, heat: $ringHeat, offersCar: offersCar, offersHeat: dial.hasHeat) : nil
+        VStack(spacing: 10) {
+            PlanDialCard(dial: dial, grey: moment.isGrey, fade: DialFade.make(models.planShare.before, dial: dial, nowMs: minute), lit: chosen.map { $0.startMs...$0.endMs }, holds: $dialHolds, touch: dialTouch, rings: rings, filter: filter)
+            legend(dial: dial, strip: strip, rings: rings)
         }
-        PriceRow(prices: prices, minute: minute, card: style == .dial)
-        Levers(mode: models.mode, loadpoints: loadpoints, minute: minute, cards: style == .dial, choose: chooseMode, reveal: reveal)
+        .id(Self.topID)
+        nowBlock(moment)
+        cards(strip: strip, chosen: chosen, moment: moment, entry: entry, minute: minute, offPlan: offPlan)
+        PriceRow(prices: prices, minute: minute)
+        Levers(mode: models.mode, choose: chooseMode, reveal: reveal)
             .id(Self.leversID)
     }
 
     /// What each colour means, under the dial: the rings shown first.
     private func legend(dial: PlanDial, strip: PlanStrip, rings: [PlanDial.Ring]) -> some View {
         Legend(sun: !dial.sun.isEmpty, sells: dial.quarters.contains { $0.soldW > 0 } || strip.battery.contains(.sells),
-               car: rings.contains(.car), heat: rings.contains(.heat), price: dial.thirds.contains { $0 != nil }, centred: true)
+               car: rings.contains(.car), heat: rings.contains(.heat), price: dial.thirds.contains { $0 != nil })
     }
 
     /// Under the dial: the moved line, then the pass in a card with when
@@ -260,7 +154,8 @@ private struct PlanBody: View {
         PassCard(pass: chosen,
                  sentence: offPlan ? ControlWords.format("The plan: %@", moment.nextText) : moment.nextText,
                  placeholder: moment.placeholder, grey: strip.grey,
-                 planned: plannedLine(moment, zone: moment.timeZone), alarm: moment.state == .boxStale,
+                 planned: moment.state == .boxStale || moment.state == .old ? plannedLine(moment, zone: moment.timeZone) : nil,
+                 alarm: moment.state == .boxStale,
                  site: site)
             .padding(.top, 8)
         TodayCard(money: TodayMoney.make(savings.week, problem: savings.problem, nowMs: minute, currency: entry.currency))
@@ -278,42 +173,6 @@ private struct PlanBody: View {
         }
     }
 
-    /// Under the lanes' strip: what each colour means, the moved line, and
-    /// the mono lines on the saving and the style. The lanes say when the
-    /// box planned over them.
-    @ViewBuilder private func notes(strip: PlanStrip, moment: PlanGlance.Moment, entry: PlanEntry, minute: Double) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Legend(sells: strip.battery.contains(.sells), car: strip.hasCar || !loadpoints.points.isEmpty,
-                   level: strip.levelPct.contains { $0 != nil })
-            MovedLine(text: models.planShare.moved)
-            // Mono stops growing at accessibility1.
-            Group {
-                // What the planner reckons the plan saves, only where it
-                // compares honestly.
-                if let saving = models.plan.saving?.text(currency: entry.currency, nowMs: minute, zone: moment.timeZone) {
-                    Text(saving).foregroundStyle(Theme.ink2)
-                }
-                // What the plan rests on: the prices are known, the sun and
-                // the home's use are a forecast, and a style other than
-                // balanced leans on it less or more.
-                if let lean = styleLine {
-                    Text(lean).foregroundStyle(Theme.ink3)
-                }
-            }
-            .font(Theme.mono())
-            .tracking(0.5)
-            .fixedSize(horizontal: false, vertical: true)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        }
-    }
-
-    /// The price now in whole units, for the strip's header.
-    private func priceNow(_ window: Prices?, _ minute: Double) -> String? {
-        guard let window else { return nil }
-        let current = window.slots.first { minute >= $0.startMs && minute < $0.startMs + $0.durationMs }
-        return current.map { PriceStrip.whole($0.totalMinor, window.currency) }
-    }
-
     /// "PLANNED 16:51", or that the box could not.
     private func plannedLine(_ m: PlanGlance.Moment, zone: TimeZone) -> String {
         if m.state == .boxStale { return L("Your box couldn't plan ahead just now, so it runs on safe defaults.") }
@@ -321,45 +180,6 @@ private struct PlanBody: View {
         return PlanDial.planned(atMs: at, old: m.state == .old, zone: zone)
     }
 
-    /// "CAREFUL WITH THE FORECAST", when the planning style is not
-    /// balanced. Nothing when it is, or before the box has said.
-    private var styleLine: String? {
-        guard let style = models.mode.shownStyle, style.key != "balanced" else { return nil }
-        return NodeWords.format("%@ with the forecast", NodeWords.text(style.name)).uppercased()
-    }
-
-    /// When the box made it, or that it could not.
-    private func stateLine(_ m: PlanGlance.Moment) -> String {
-        if m.state == .boxStale { return L("Your box couldn't plan ahead just now, so it runs on safe defaults.") }
-        guard let at = models.plan.receivedAtMs ?? m.readAtMs else { return L("Reading the plan from your box…") }
-        return NodeWords.format("Planned %@", AppWords.clock(at, zone: m.timeZone))
-    }
-}
-
-/// Under the legend: the cheapest hours ahead in mono, after a pill in the
-/// cheap third's ink, as the price ring and the legend draw it. The line
-/// keeps its room when there is nothing cheap to name.
-private struct CheapestLine: View {
-    let text: String?
-    let grey: Bool
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Capsule()
-                .fill(Theme.ink.opacity(PlanDialFace.priceInk(.cheap)))
-                .frame(width: 14, height: 4)
-            Text(text ?? " ")
-                .font(Theme.mono())
-                .tracking(0.5)
-                .foregroundStyle(grey ? Theme.ink3 : Theme.ink2)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .opacity(text == nil ? 0 : 1)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .accessibilityHidden(text == nil)
-        .accessibilityIdentifier("plan.cheapest")
-    }
 }
 
 /// The dial worked out once per plan and minute, so a body that runs again
@@ -394,36 +214,30 @@ private final class StripMemo {
     }
 }
 
-/// What each colour means, in short words. Under the dial it stands right
-/// under the clock in one centred row, or two (HannesB, 29 Nov 2026):
-/// charging and discharging as the band draws them, darker to brighter;
-/// magenta, the grid's colour, for what the battery gives that the home
-/// sells, while the plan sells; the car; the sun's thin gold arc with its
-/// orb, the box's sun forecast (xorath, 3 Nov 2026, found nothing that said
-/// so); and the grey price ring by thirds. On the lanes it lists the
-/// battery's level too, flush left.
+/// What each colour means, in short words, right under the clock in one
+/// centred row or more: the rings first, "Car charging ›" opening
+/// Charging as the drawing's link does; charging and discharging as the
+/// band draws them; magenta for what the battery gives that the home
+/// sells, while the plan sells; the sun's thin arc with its orb, the box's
+/// sun forecast; and the grey price ring by thirds.
 private struct Legend: View {
     var sun = false
     var sells = false
     var car = false
     var heat = false
-    var level = false
     var price = false
-    var centred = false
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// One line each, or as many as the words need at the largest sizes.
     private var lines: Int? { typeSize.isAccessibilitySize ? nil : 1 }
 
-    enum Item: Hashable { case charges, discharges, sells, car, heat, sun, price, level }
+    enum Item: Hashable { case charges, discharges, sells, car, heat, sun, price }
 
-    /// Under the dial the rings come first, as the design has them.
+    /// The rings come first, as the drawing has them.
     private var items: [Item] {
-        let battery: [Item] = [.charges, .discharges] + (sells ? [.sells] : [])
-        let rest: [Item] = (sun ? [.sun] : []) + (price ? [.price] : []) + (level ? [.level] : [])
-        if centred { return (car ? [.car] : []) + (heat ? [.heat] : []) + battery + rest }
-        return battery + (car ? [.car] : []) + rest
+        (car ? [.car] : []) + (heat ? [.heat] : []) + [.charges, .discharges] + (sells ? [.sells] : [])
+            + (sun ? [.sun] : []) + (price ? [.price] : [])
     }
 
     var body: some View {
@@ -438,16 +252,16 @@ private struct Legend: View {
                 ForEach(all, id: \.self) { view($0) }
             }
         }
-        .frame(maxWidth: .infinity, alignment: centred ? .center : .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
         .font(.caption)
         .foregroundStyle(Theme.ink2)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     /// `items` in `n` rows, as even as they go.
     private func rows(_ items: [Item], _ n: Int) -> some View {
         let per = (items.count + n - 1) / n
-        return VStack(alignment: centred ? .center : .leading, spacing: 6) {
+        return VStack(alignment: .center, spacing: 6) {
             ForEach(Array(stride(from: 0, to: items.count, by: per)), id: \.self) { k in
                 row(Array(items[k..<min(items.count, k + per)]))
             }
@@ -465,7 +279,19 @@ private struct Legend: View {
         case .charges: swatch(Theme.stores, L("charging").capitalizedFirst)
         case .discharges: swatch(Theme.gives, L("discharging").capitalizedFirst)
         case .sells: swatch(Theme.grid, L("selling").capitalizedFirst)
-        case .car: swatch(Theme.car, centred ? L("Car charging") : L("Car"))
+        case .car:
+            NavigationLink(value: HomeRoute.car(nil)) {
+                HStack(spacing: 4) {
+                    swatch(Theme.car, L("Car charging"))
+                    Text(verbatim: "›").foregroundStyle(Theme.ink3)
+                }
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, -12)
+            .accessibilityHint(L("Opens Charging."))
+            .accessibilityIdentifier("plan.legend.car")
         case .heat: swatch(Theme.ink2, L("Heat"))
         case .sun:
             // The dial's sun in small: a thin arc brightest at its middle,
@@ -489,11 +315,6 @@ private struct Legend: View {
                 }
                 Text(L("price low · normal · high").capitalizedFirst).lineLimit(lines)
             }
-        case .level:
-            HStack(spacing: 6) {
-                Capsule().fill(Theme.ink2).frame(width: 12, height: 1.75)
-                Text(L("battery level").capitalizedFirst).lineLimit(lines)
-            }
         }
     }
 
@@ -509,13 +330,12 @@ private struct Legend: View {
     }
 }
 
-/// The price the plan stands on, in one row, and the way to its chart.
-/// Under the dial a card, its figure at the size of the pass's.
+/// The price the plan stands on, in a card of one row, and the way to its
+/// chart: "ELPRIS 430 öre ›", as the drawing has it.
 private struct PriceRow: View {
     let prices: PriceModel
     let minute: Double
-    var card = false
-    @ScaledMetric(relativeTo: .title3) private var figure: CGFloat = 20
+    @ScaledMetric(relativeTo: .title3) private var figure: CGFloat = 22
 
     var body: some View {
         if let window = prices.prices {
@@ -525,20 +345,21 @@ private struct PriceRow: View {
                     Kicker(L("Electricity price"))
                     Spacer(minLength: 8)
                     if let current {
-                        Text("\(Text(AppWords.decimal(PriceStrip.text(current.totalMinor, window.currency))).font(Theme.figure(card ? figure : 15)).foregroundStyle(Theme.fg)) \(Text(PriceUnits.unit(window.currency).perKwh).font(card ? .footnote : .caption2).foregroundStyle(Theme.fgMuted))")
+                        Text("\(Text(AppWords.decimal(PriceStrip.text(current.totalMinor, window.currency))).font(Theme.figure(figure)).foregroundStyle(Theme.ink)) \(Text(PriceUnits.unit(window.currency).label).font(.footnote).foregroundStyle(Theme.ink2))")
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                             .contentTransition(.numericText())
                     }
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.fgMuted)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.ink3)
+                        .padding(.leading, 6)
                 }
                 .padding(.vertical, 10)
-                .padding(.horizontal, card ? PlanCard.inset : 0)
-                .frame(minHeight: card ? 54 : 44)
+                .padding(.horizontal, PlanCard.inset)
+                .frame(minHeight: 54)
                 .contentShape(Rectangle())
-                .modifier(PlanCard(on: card))
+                .modifier(PlanCard())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("plan.price")
@@ -581,16 +402,16 @@ private struct PassCard: View {
     let sentence: String
     let placeholder: Bool
     let grey: Bool
-    /// "PLANNED 15:26", or that the box could not plan.
-    let planned: String
+    /// "PLAN FROM 14:05" for a plan gone old, or that the box could not
+    /// plan; nil while the plan is fresh, as the drawing has no foot.
+    let planned: String?
     let alarm: Bool
     var site: SiteModel?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let pass, !placeholder {
-                PassColumns(pass: pass, grey: grey, levelNow: site?.socPercent, oneRow: true)
-                    .equatable()
+                LevelNowColumns(pass: pass, grey: grey, site: site)
             } else {
                 Text(sentence)
                     .font(.subheadline)
@@ -601,76 +422,57 @@ private struct PassCard: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 14)
             }
-            Rectangle().fill(Theme.hairline).frame(height: 1)
-            Text(planned)
-            .foregroundStyle(alarm ? Theme.alarm : Theme.ink3)
-            .font(Theme.mono())
-            .tracking(0.5)
-            .fixedSize(horizontal: false, vertical: true)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            if let planned {
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+                Text(planned)
+                    .foregroundStyle(alarm ? Theme.alarm : Theme.ink3)
+                    .font(Theme.mono())
+                    .tracking(0.5)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+            }
         }
         .modifier(PlanCard())
         .animation(.easeOut(duration: 0.2), value: sentence)
     }
 }
 
-/// Today's money from the box's own figures (HannesB's design, Fredrik
-/// 5 Dec 2026): the cost so far beside a home with no solar or battery,
-/// and the saving where the box's forecast puts it at midnight. Two
-/// columns with a hairline between them, or one under the other where they
-/// do not fit. A copy kept on this phone or a quarter hour old says when
-/// at the foot, in a line that holds its room while fresh, so the card
-/// keeps its height. A tap opens what the home saved, where the rest is
-/// said.
+/// Today's money from the box's own figures, as `plan.dc.html` has it:
+/// two cards side by side, the cost so far beside a home with no solar or
+/// battery, and the saving where the box's forecast puts it at midnight;
+/// one under the other where they do not fit. A copy kept on this phone or
+/// a quarter hour old says when under them. A tap opens what the home
+/// saved, where the rest is said.
 private struct TodayCard: View {
     let money: TodayMoney
-    @ScaledMetric(relativeTo: .title3) private var figure: CGFloat = 19
+    @ScaledMetric(relativeTo: .title2) private var figure: CGFloat = 24
     @ScaledMetric(relativeTo: .caption2) private var foot: CGFloat = 10
 
     var body: some View {
         NavigationLink(value: HomeRoute.savings) {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 0) {
-                        column(money.cost, lines: 2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding([.horizontal, .top], 14)
-                            .padding(.bottom, 8)
-                        Rectangle().fill(Theme.hairline).frame(width: 1)
-                        column(money.saving, lines: 1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding([.horizontal, .top], 14)
-                            .padding(.bottom, 8)
+                    HStack(alignment: .top, spacing: 8) {
+                        card(money.cost)
+                        card(money.saving)
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    VStack(alignment: .leading, spacing: 0) {
-                        column(money.cost, lines: 2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(14)
-                        Rectangle().fill(Theme.hairline).frame(height: 1)
-                        column(money.saving, lines: 1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding([.horizontal, .top], 14)
-                            .padding(.bottom, 8)
+                    VStack(spacing: 8) {
+                        card(money.cost)
+                        card(money.saving)
                     }
                 }
                 .redacted(reason: money.placeholder ? .placeholder : [])
                 .accessibilityHidden(money.placeholder)
-                // The widest the line gets holds its room, so the card
-                // keeps its height when the box's word replaces the kept
-                // copy.
-                ZStack(alignment: .topLeading) {
-                    footer(TodayMoney.widestFooter).hidden()
+                if !money.footer.trimmingCharacters(in: .whitespaces).isEmpty {
                     footer(money.footer)
-                        .contentTransition(.opacity)
+                        .padding(.horizontal, 4)
+                        .transition(.opacity)
                 }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 12)
             }
             .contentShape(Rectangle())
-            .modifier(PlanCard())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -679,34 +481,32 @@ private struct TodayCard: View {
         .animation(.easeOut(duration: 0.2), value: money)
     }
 
-    /// The line under the figure holds `lines` lines however short it
-    /// is, so a figure that wraps it, or a reason that does not, moves
-    /// nothing.
-    private func column(_ c: TodayMoney.Column, lines: Int) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    /// One card: the kicker, the figure and a line under it, which wraps
+    /// rather than cut, since the baseline's figure is the point of it.
+    private func card(_ c: TodayMoney.Column) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             Text(c.kicker)
                 .font(Theme.mono())
-                .tracking(0.5)
+                .tracking(1.4)
                 .foregroundStyle(Theme.ink2)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Text(c.figure)
                 .font(Theme.figure(figure))
                 .foregroundStyle(c.known ? Theme.ink : Theme.ink3)
                 .contentTransition(.numericText())
                 .minimumScaleFactor(0.7)
                 .lineLimit(1)
-            // The baseline's figure wraps rather than cut: it is the
-            // point of the line.
-            ZStack(alignment: .topLeading) {
-                // Redaction draws the reserve as one line: kept whole.
-                Text(Array(repeating: "X", count: lines).joined(separator: "\n")).hidden().unredacted()
-                Text(c.sub)
-                    .foregroundStyle(Theme.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .font(.footnote)
+            Text(c.sub)
+                .font(.footnote)
+                .foregroundStyle(Theme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .modifier(PlanCard())
     }
 
     /// `SAVED ON THIS PHONE · AS OF 14:10`, as under the savings.
@@ -866,51 +666,34 @@ private struct MovedLine: View {
     }
 }
 
-/// What the person can change, at the foot of the plan: the car's goal,
-/// the mode, and while the plan runs its style as a scale with five stops.
-/// Under the dial the mode stands in a card with the scale in it (HannesB,
-/// 29 Nov 2026), and the mode's row names the style too: "Plan · Careful".
-/// The car's card gave way to the car's ring on the clock (HannesB's
-/// design, Fredrik 5 Dec 2026); the lanes keep the car's row.
+/// What the person can change, at the foot of the plan: the mode, and
+/// while the plan runs its style as a scale with five stops, in one card
+/// whose mode row names the style too: "Plan · Careful".
 private struct Levers: View {
     let mode: ModeModel
-    let loadpoints: LoadpointsModel
-    let minute: Double
-    var cards = false
     let choose: () -> Void
     let reveal: (Bool) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: cards ? 16 : 0) {
-            if !cards, let lp = loadpoints.points.first {
-                NavigationLink(value: HomeRoute.car(lp.id)) {
-                    row(L("Car"), value: Text(goal(lp)), tint: Theme.ink, symbol: "chevron.right")
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("plan.car")
-                Divider().overlay(Theme.hairline)
+        VStack(alignment: .leading, spacing: 0) {
+            modeRow
+                .frame(minHeight: 54)
+            if showsScale {
+                Divider().overlay(Theme.hairline).padding(.horizontal, -PlanCard.inset)
+                #if DEBUG
+                StyleScale(mode: mode, id: "plan.style.scale", namesStyle: false, drives: true, reveal: reveal)
+                    .padding(.top, 14)
+                    .padding(.bottom, 16)
+                #else
+                StyleScale(mode: mode, id: "plan.style.scale", namesStyle: false)
+                    .padding(.top, 14)
+                    .padding(.bottom, 16)
+                #endif
             }
-            VStack(alignment: .leading, spacing: 0) {
-                modeRow
-                    .frame(minHeight: cards ? 54 : 44)
-                if showsScale {
-                    if cards { Divider().overlay(Theme.hairline).padding(.horizontal, -PlanCard.inset) }
-                    #if DEBUG
-                    StyleScale(mode: mode, id: "plan.style.scale", drives: true, reveal: reveal)
-                        .padding(.top, cards ? 14 : 6)
-                        .padding(.bottom, cards ? 16 : 12)
-                    #else
-                    StyleScale(mode: mode, id: "plan.style.scale")
-                        .padding(.top, cards ? 14 : 6)
-                        .padding(.bottom, cards ? 16 : 12)
-                    #endif
-                }
-            }
-            .padding(.horizontal, cards ? PlanCard.inset : 0)
-            .modifier(PlanCard(on: cards && label != nil))
         }
+        .padding(.horizontal, PlanCard.inset)
+        .modifier(PlanCard(on: label != nil))
     }
 
     /// The one place the mode changes. While a change is on its way the row
@@ -936,11 +719,11 @@ private struct Levers: View {
         }
     }
 
-    /// Under the dial "Plan · Careful", the mode quiet and the style in
-    /// ink; else, and at the largest sizes where the scale's caption names
-    /// the style, the label as it is.
+    /// "Plan · Careful", the mode quiet and the style in ink; at the
+    /// largest sizes, where the scale's caption names the style, the label
+    /// as it is.
     private func styled(_ label: String) -> Text {
-        guard cards, showsScale, !typeSize.isAccessibilitySize, let style = mode.shownStyle else { return Text(label) }
+        guard showsScale, !typeSize.isAccessibilitySize, let style = mode.shownStyle else { return Text(label) }
         return Text("\(Text(label + " ·").foregroundStyle(Theme.ink3).fontWeight(.medium)) \(Text(L(style.name)))")
     }
 
@@ -955,18 +738,12 @@ private struct Levers: View {
         return showsScale && ModeWords.isPlan(key) ? L("Plan") : mode.label
     }
 
-    /// "80 % by 07:00 on weekdays", the goal the plan charges for.
-    private func goal(_ lp: Loadpoint) -> String {
-        guard let s = lp.schedule else { return L("No goal") }
-        return EVText.goal(s, at: Date(timeIntervalSince1970: minute / 1000), zone: loadpoints.zone)
-    }
-
     private func row(_ kicker: String, value: Text, tint: Color, symbol: String?) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Kicker(kicker)
             Spacer(minLength: 8)
             value
-                .font(cards ? .body.weight(.semibold) : .subheadline.weight(.semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(tint)
                 .multilineTextAlignment(.trailing)
             if let symbol {

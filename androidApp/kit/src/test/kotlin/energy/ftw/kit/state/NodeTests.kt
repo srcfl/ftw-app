@@ -519,11 +519,11 @@ class HomeTabTests {
     fun theTabsInBothLanguages() {
         assertEquals(listOf(HomeTab.NOW, HomeTab.PLAN, HomeTab.HISTORY, HomeTab.HOME), HomeTab.entries)
         AppWords.withLanguage(Language.EN) {
-            assertEquals(listOf("Now", "Plan", "History", "Settings"), HomeTab.entries.map { it.title })
+            assertEquals(listOf("Home", "Plan", "History", "Settings"), HomeTab.entries.map { it.title })
             assertEquals("gearshape", HomeTab.HOME.symbol)
         }
         AppWords.withLanguage(Language.SV) {
-            assertEquals(listOf("Nu", "Plan", "Historik", "Inställningar"), HomeTab.entries.map { it.title })
+            assertEquals(listOf("Hem", "Plan", "Historik", "Inställningar"), HomeTab.entries.map { it.title })
             assertTrue(EnergyNode.HOME.title != HomeTab.HOME.title)
         }
     }
@@ -570,7 +570,7 @@ class HomeTabTests {
             assertTrue(named.contains("Thu") && named.contains("Oct") && named.contains("22") && named.contains("11:09–12:09"), named)
         }
         AppWords.withLanguage(Language.SV) {
-            assertEquals("I dag", TimelineLabel.window(today, now, clock))
+            assertEquals("Idag", TimelineLabel.window(today, now, clock))
             assertEquals("I går", TimelineLabel.window(today.transformed(anchor = 0.0, destination = 1.0, magnification = 1.0, nowMs = now), now, clock))
         }
         assertTrue(DayWords.line(EnergyNode.BATTERY, inWh = 1_900.0, outWh = 300.0).startsWith("Charged") || AppWords.language == Language.SV)

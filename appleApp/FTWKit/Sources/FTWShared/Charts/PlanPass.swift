@@ -45,6 +45,22 @@ public struct PlanPass: Equatable, Sendable, Identifiable {
     /// the plan says; nil for a car, or where the plan holds none.
     let fromPct: Double?
     let toPct: Double?
+    /// The energy a battery run moves from now on, in Wh; nil for a car.
+    public let totalWh: Double?
+    /// The dearest price the strip holds, written with its unit: the
+    /// battery card's "TOP PRICE".
+    public let peak: String?
+    /// The run is under way.
+    public let running: Bool
+    /// What the battery card says it does: "Discharges", "Charges".
+    public var state: String { kind == .stores ? PlanWord.passCharges.text : kind == .gives ? PlanWord.passDischarges.text : "" }
+    /// When, as the battery card writes it: "09:45–11:00" under way,
+    /// "discharges 22:00" after.
+    public let whenText: String
+    /// "total 3,2 kWh", or nil for a car.
+    public var totalText: String? {
+        totalWh.map { PlanWord.passTotal.format(Words.decimal(String(format: "%.1f", $0 / 1000))) }
+    }
     public var id: String { "\(kind.rawValue)-\(Int64(startMs))" }
 
     /// A battery pass with no words, for a card to keep a pass's room while
@@ -52,7 +68,7 @@ public struct PlanPass: Equatable, Sendable, Identifiable {
     public static let shape = PlanPass(
         kind: .gives, startMs: 0, endMs: 0, first: 0, last: 0,
         figures: (0..<3).map { _ in Figure(title: " ", tint: .ink, value: " ", sub: " ") },
-        spoken: "", underWayToPct: nil, fromPct: 0, toPct: 0
+        spoken: "", underWayToPct: nil, fromPct: 0, toPct: 0, totalWh: nil, peak: nil, running: false, whenText: ""
     )
 
     /// Where the run takes the level, from and to, with a run under way
@@ -114,6 +130,7 @@ public struct PlanPass: Equatable, Sendable, Identifiable {
 
             var figures: [Figure]
             var what: String
+            var runWh: Double?
             switch kind {
             case .gives, .stores:
                 // The energy the run moves from now on, and the level it
@@ -130,6 +147,7 @@ public struct PlanPass: Equatable, Sendable, Identifiable {
                 case let (nil, b?): "→ " + PlanGlance.percent(b)
                 default: "—"
                 }
+                runWh = wh
                 let gives = kind == .gives
                 let third: Figure
                 if gives {
@@ -164,7 +182,10 @@ public struct PlanPass: Equatable, Sendable, Identifiable {
             let before = kind == .car || underWay ? nil : slots.last { abs($0.startMs + $0.durationMs - e.startMs) < 1 }?.levelPct
             return PlanPass(kind: kind, startMs: e.startMs, endMs: e.endMs, first: first, last: last, figures: figures, spoken: what,
                             underWayToPct: kind != .car && underWay ? e.endLevelPct : nil,
-                            fromPct: before, toPct: kind == .car ? nil : e.endLevelPct)
+                            fromPct: before, toPct: kind == .car ? nil : e.endLevelPct,
+                            totalWh: runWh, peak: minor.compactMap { $0 }.max().map(price), running: underWay,
+                            whenText: underWay ? clock.label(e.startMs) + "–" + clock.label(e.endMs)
+                                : (kind == .gives ? PlanWord.passGivesAt : PlanWord.passStoresAt).format(clock.label(e.startMs)))
         }
     }
 

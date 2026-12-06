@@ -982,6 +982,11 @@ internal enum class PlanWord(val raw: String) {
     PASS_READY_BY("ready by %@"),
     PASS_TOWARD("toward %@"),
     PASS_AGAIN_LATER("charges again later"),
+    PASS_RESTS("Rests"),
+    PASS_NO_PLAN("no plan the next 12 h"),
+    PASS_GIVES_AT("discharges %@"),
+    PASS_STORES_AT("charges %@"),
+    PASS_TOTAL("total %@ kWh"),
     ;
 
     public val text: String get() = Words.text(raw, sv)
@@ -1076,6 +1081,11 @@ internal enum class PlanWord(val raw: String) {
             "ready by %@" to "klar till %@",
             "toward %@" to "mot %@",
             "charges again later" to "laddar igen senare",
+            "Rests" to "Vilar",
+            "no plan the next 12 h" to "ingen plan närmaste 12 h",
+            "discharges %@" to "laddar ur %@",
+            "charges %@" to "laddar %@",
+            "total %@ kWh" to "totalt %@ kWh",
         )
     }
 }

@@ -18,6 +18,60 @@ import FTWShared
         return Stamped(Savings.Answer(days: rows, totals: nil, tz: "Europe/Stockholm", month: nil), asOfMs: at(2026, 11, 25, 12), origin: .relay)
     }
 
+    // MARK: The drawing's words
+
+    /// The hero names the span ("this week"), and the savings block says
+    /// its figure against no solar or battery; under Day the words alone,
+    /// since the day's figure is a forecast or the day before's.
+    @Test func theSavingsBlockSaysItsFigureAgainstNoSolarOrBattery() {
+        let now = Self.at(2026, 11, 25, 12)
+        let week = HistoryPeriod.week(nowMs: now, calendar: Self.calendar)
+        let current = MonthKey(year: 2026, month: 11)
+        AppWords.$language.withValue(.sv) {
+            let g = SavingsGlance.history(.week, month: current, current: current, openWeek: week, week: Self.answer(19...25) { $0 >= 23 ? 1_100 : 500 },
+                                          monthSoFar: nil, problem: nil, nowMs: now, currency: "SEK")
+            #expect(g.reading.word == "Sparat denna vecka")
+            #expect(g.blockLine == "33,00\u{00A0}kr mot utan sol och batteri")
+            let lost = SavingsGlance.history(.week, month: current, current: current, openWeek: week, week: Self.answer(19...25) { _ in -500 },
+                                             monthSoFar: nil, problem: nil, nowMs: now, currency: "SEK")
+            #expect(lost.reading.word == "Kostade mer denna vecka")
+            #expect(lost.blockLine == "15,00\u{00A0}kr mer än utan sol och batteri")
+            let day = SavingsGlance.history(.today, month: current, current: current, week: Self.answer(19...25) { _ in 500 },
+                                            monthSoFar: nil, problem: nil, nowMs: now, currency: "SEK")
+            #expect(day.blockLine == "Mot utan sol och batteri")
+            // A year's figure keeps its thousands apart, as drawn.
+            #expect(SavingsMoney(currency: "SEK").figure(518_400) == "5\u{202F}184")
+            #expect(SavingsMoney(currency: "SEK").figure(99_960) == "1\u{202F}000")
+            #expect(SavingsMoney(currency: "SEK").figure(12_345_600) == "123\u{202F}456")
+            // A day gone by in the week before today by its weekday, as drawn;
+            // one further back by its date.
+            #expect(SavingsGlance.recent(day: "2026-11-20", today: "2026-11-25", calendar: Self.calendar).text == "i fredags")
+            #expect(SavingsGlance.recent(day: "2026-11-24", today: "2026-11-25", calendar: Self.calendar).text == "i går")
+            #expect(!SavingsGlance.recent(day: "2026-11-18", today: "2026-11-25", calendar: Self.calendar).text.hasPrefix("i "))
+        }
+    }
+
+    /// A week says the sun's and the home's mean per day over its whole
+    /// days, today left out; the battery and the grid say none.
+    @Test func aWeekSaysItsMeanPerWholeDay() {
+        let now = Self.at(2026, 11, 25, 12)
+        let p = HistoryPeriod.week(nowMs: now, calendar: Self.calendar)
+        var days = [String: DayEnergy]()
+        for d in p.begun {
+            days[d.key] = DayEnergy(day: d.key, importWh: 5_000, exportWh: 1_000, pvWh: 2_000, chargedWh: 3_000, dischargedWh: 2_500, loadWh: 9_000,
+                                    coverageMs: d.lengthMs, periodMs: d.lengthMs)
+        }
+        days["2026-11-25"]?.pvWh = 400
+        AppWords.$language.withValue(.en) {
+            // 2 + 2 + 0.4 kWh; the mean over Monday and Tuesday alone.
+            #expect(PeriodRows.make(.solar, period: p, energy: { days[$0] }, car: { _ in nil }, problem: nil).line == "Made 4.4\u{00A0}kWh · mean 2.0/day")
+            #expect(PeriodRows.make(.grid, period: p, energy: { days[$0] }, car: { _ in nil }, problem: nil).line == "Bought 15\u{00A0}kWh · sold 3.0\u{00A0}kWh")
+        }
+        AppWords.$language.withValue(.sv) {
+            #expect(PeriodRows.make(.home, period: p, energy: { days[$0] }, car: { _ in nil }, problem: nil).line == "Använt 27\u{00A0}kWh · snitt 9,0/dag")
+        }
+    }
+
     // MARK: The calendar week's savings
 
     /// Wednesday 25 Nov: the week so far is Monday to today, out of the
@@ -33,8 +87,8 @@ import FTWShared
                                           fortnight: fortnight, problem: nil, nowMs: now, currency: "SEK")
             // Three days of 11 kr, not the seven days before.
             #expect(g.reading.figure == "33.00")
-            #expect(g.reading.word == "Saved 23–25 Nov")
-            #expect(g.compare == "10\u{00A0}% MORE THAN WEEK 47")
+            #expect(g.reading.word == "Saved this week")
+            #expect(g.compare == "+10\u{00A0}% VS WEEK 47")
         }
     }
 

@@ -145,7 +145,7 @@ class SavingsGlanceTests {
         assertEquals(listOf("Kostade 33,70 kr · utan sol och batteri 52,10 kr", "Boxen hade priser för 80 % av tiden."), g.reading.lines)
         assertEquals("PER 14:32", g.footer)
         assertEquals("FRE 9 OKT  10,00 KR", g.chart.tags[0])
-        assertEquals(listOf("FRE", "LÖR", "SÖN", "MÅN", "TIS", "ONS", "I DAG"), g.chart.labels.map { it.text })
+        assertEquals(listOf("FRE", "LÖR", "SÖN", "MÅN", "TIS", "ONS", "IDAG"), g.chart.labels.map { it.text })
         val week = AppWords.withLanguage(Language.SV) {
             SavingsGlance.make(Savings.Period.WEEK, Stamped(Savings.answer(wire(rows, totals = 7_840.0)), NOW, StampOrigin.RELAY), nowMs = NOW, currency = "SEK")
         }

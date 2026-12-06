@@ -44,7 +44,7 @@ struct FlowDiagram: View {
             let width = Self.nodeWidth(geo.size.width)
             // A car's corner carries its meter under the word: every label
             // keeps that room, so the rows line up.
-            let label = RingGeometry.labelHeight(name: nameSize, figure: figureSize, word: wordSize) + (nodes.contains(.car) ? NodeLabel.meterRow : 0)
+            let label = RingGeometry.labelHeight(name: nameSize, figure: figureSize, word: wordSize) + (readings.contains { $0.node == .car || $0.meterPct != nil } ? NodeLabel.meterRow : 0)
             let axis = nodes.contains { [.top, .bottom].contains(FlowPlan.spot($0, among: nodes)) }
             let ring = RingGeometry(size: geo.size, label: label, labelWidth: width, axis: axis)
             ZStack {
@@ -457,7 +457,7 @@ struct NodeLabel: View, Equatable {
                     .minimumScaleFactor(0.75)
                 if spot.trailing { symbol }
             }
-            .foregroundStyle(live ? hue : Theme.ink2)
+            .foregroundStyle(live ? (reading.node == .battery ? Theme.batteryNode : hue) : Theme.ink2)
             .lineLimit(1)
             NodeValue(watts: reading.watts, size: figure, unit: unit)
                 .foregroundStyle(reading.watts == nil || !live ? Theme.ink2 : Theme.ink)
@@ -471,12 +471,18 @@ struct NodeLabel: View, Equatable {
             if car {
                 HStack(spacing: 6) {
                     CarMeter(pct: reading.levelPct, assumed: reading.levelAssumed, live: live,
-                             charging: live && reading.flowing && !reading.towardHome, scale: scale)
+                             sweep: live && reading.flowing && !reading.towardHome, scale: scale)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9 * scale, weight: .bold))
                         .foregroundStyle(Theme.ink3)
                 }
                 .padding(.top, 5 * scale - 2 * scale)
+            } else if let pct = reading.meterPct {
+                // The battery's charge fills while it charges; the grid's
+                // share of the fuse only stands.
+                CarMeter(pct: pct, live: live, flow: live && reading.flowing ? (reading.node == .battery ? (reading.towardHome ? -1 : 1) : (reading.node == .grid && !reading.towardHome ? -1 : 0)) : 0,
+                         scale: scale, tint: reading.node == .grid ? (reading.meterPct ?? 0) >= 80 ? Theme.amber : Theme.grid : Theme.batteryNode)
+                    .padding(.top, 5 * scale - 2 * scale)
             }
         }
         .overlay { LockOnBrackets(on: lockedOn) }
@@ -488,10 +494,32 @@ struct NodeLabel: View, Equatable {
 }
 
 extension NodeLabel {
-    private var symbol: some View {
-        Image(systemName: NodeLook.symbol(reading.node, levelPct: reading.levelPct, flowing: reading.flowing))
-            .font(.system(size: name, weight: .semibold))
-            .contentTransition(.symbolEffect(.replace))
+    @ViewBuilder private var symbol: some View {
+        if reading.node == .grid {
+            Pylon()
+                .stroke(style: StrokeStyle(lineWidth: 2 * name / 24 * 1.5, lineCap: .round, lineJoin: .round))
+                .frame(width: name * 16 / 15, height: name * 16 / 15)
+        } else {
+            Image(systemName: NodeLook.symbol(reading.node, levelPct: reading.levelPct, flowing: reading.flowing))
+                .font(.system(size: name, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
+        }
+    }
+}
+
+/// The grid's mark as HannesB drew it: a pylon on a 24 pt grid
+/// (`M8 21l4-18 4 18M9.5 14.5h5M6.5 7.5h11M5 7.5l7 7 7-7M8.8 17.5h6.4`).
+struct Pylon: Shape {
+    func path(in rect: CGRect) -> Path {
+        let k = min(rect.width, rect.height) / 24
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * k, y: rect.minY + y * k) }
+        var path = Path()
+        path.move(to: p(8, 21)); path.addLine(to: p(12, 3)); path.addLine(to: p(16, 21))
+        path.move(to: p(9.5, 14.5)); path.addLine(to: p(14.5, 14.5))
+        path.move(to: p(6.5, 7.5)); path.addLine(to: p(17.5, 7.5))
+        path.move(to: p(5, 7.5)); path.addLine(to: p(12, 14.5)); path.addLine(to: p(19, 7.5))
+        path.move(to: p(8.8, 17.5)); path.addLine(to: p(15.2, 17.5))
+        return path
     }
 }
 
@@ -503,12 +531,10 @@ extension NodeLabel {
 struct HubLabel: View, Equatable {
     let reading: NodeReading
     let diameter: CGFloat
-    @ScaledMetric(relativeTo: .largeTitle) private var scaledFigure: CGFloat = 40
-    @ScaledMetric(relativeTo: .subheadline) private var scaledUnit: CGFloat = 15
-    @ScaledMetric(relativeTo: .caption) private var scaledWord: CGFloat = 12
-    private var figure: CGFloat { min(scaledFigure, diameter * 0.36) }
-    private var unit: CGFloat { min(scaledUnit, diameter * 0.15) }
-    private var word: CGFloat { min(scaledWord, diameter * 0.12) }
+    @ScaledMetric(relativeTo: .largeTitle) private var scaledFigure: CGFloat = 32
+    @ScaledMetric(relativeTo: .subheadline) private var scaledUnit: CGFloat = 13
+    private var figure: CGFloat { min(scaledFigure, diameter * 0.42) }
+    private var unit: CGFloat { min(scaledUnit, diameter * 0.17) }
     @Environment(\.lockedOn) private var lockedOn
     /// The figure on screen, held on a rounding edge.
     @State private var held: Double?
@@ -519,26 +545,28 @@ struct HubLabel: View, Equatable {
         let live = reading.freshness.live
         let shown = reading.watts.map { Flow.quantised($0, holding: held) }
         let parts = shown.map(PowerFormat.parts)
-        VStack(spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(parts.map { AppWords.decimal($0.text) } ?? "—")
-                    .font(Theme.figure(figure, weight: .bold))
-                    .tracking(-0.02 * figure)
-                    .foregroundStyle(reading.watts == nil || !live ? Theme.ink2 : Theme.ink)
-                    .contentTransition(.numericText(value: shown ?? 0))
-                    .animation(Theme.spring, value: shown)
-                    .onChange(of: shown, initial: true) { _, now in held = now }
-                Text(parts?.unit ?? "W")
-                    .font(.system(size: unit, weight: .medium))
-                    .foregroundStyle(Theme.ink2)
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            Text(EnergyNode.home.title)
-                .font(.system(size: word))
-                .foregroundStyle(Theme.ink3)
+        // As drawn: the figure at 32 pt in the middle of the disc, the top
+        // of its unit 17 pt under the middle, and the top of a 22 pt house
+        // 54 pt under it, in the ring's gap (nu.dc.html).
+        ZStack {
+            Text(parts.map { AppWords.decimal($0.text) } ?? "—")
+                .font(Theme.figure(figure, weight: .bold))
+                .tracking(-0.02 * figure)
+                .foregroundStyle(reading.watts == nil || !live ? Theme.ink2 : Theme.ink)
+                .contentTransition(.numericText(value: shown ?? 0))
+                .animation(Theme.spring, value: shown)
+                .onChange(of: shown, initial: true) { _, now in held = now }
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
+            Text(parts?.unit ?? "W")
+                .font(.system(size: unit, weight: .medium))
+                .foregroundStyle(Theme.ink2)
+                .offset(y: diameter * (17 + 7.5) / 76)
+            Image(systemName: "house.fill")
+                .font(.system(size: diameter * 22 / 76 * 0.95))
+                .foregroundStyle(Theme.ink3)
+                .offset(y: diameter * (54 + 11) / 76)
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, 10)
         .frame(width: diameter, height: diameter)
@@ -603,7 +631,7 @@ enum NodeLook {
     static func hue(_ r: NodeReading) -> Color {
         switch r.node {
         case .solar: return Theme.solar
-        case .battery: return r.tone == .discharging ? Theme.gives : Theme.stores
+        case .battery: return r.tone == .discharging ? Theme.gives : Theme.batteryNode
         case .home: return Theme.ink
         case .grid: return Theme.grid
         case .car: return Theme.car

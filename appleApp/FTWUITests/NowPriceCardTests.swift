@@ -18,8 +18,16 @@ final class NowPriceCardTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FTWDemo", "YES", "-FTWFrameLog", env["FTW_FRAMES"] ?? "NO", "-AppleLanguages", "(\(lang))", "-AppleLocale", lang == "sv" ? "sv_SE" : "en_US"]
         app.launch()
+        // The research ask stands over Now until it is answered once.
+        let notNow = app.buttons["research.notNow"]
+        if notNow.waitForExistence(timeout: 5) { notNow.tap() }
         let card = app.buttons["now.price"]
         XCTAssertTrue(card.waitForExistence(timeout: 15))
+        // Now scrolls; bring the whole card above the tab bar.
+        let bar = app.tabBars.firstMatch
+        for _ in 0..<3 where card.frame.maxY > bar.frame.minY {
+            app.swipeUp(velocity: .slow)
+        }
         return (app, card)
     }
 
@@ -40,9 +48,13 @@ final class NowPriceCardTests: XCTestCase {
         sweep(card, from: 0.9, to: -0.05, velocity: .default, hold: 0.5)
         sweep(card, from: 0.3, to: 0.4, velocity: .slow, hold: 1)
         XCTAssertFalse(app.navigationBars["Electricity price"].exists, "a drag opened the price")
-        XCTAssertFalse(app.navigationBars["Plan ahead"].exists, "a drag opened the plan")
+        XCTAssertFalse(app.navigationBars["Plan"].exists, "a drag opened the plan")
         XCTAssertTrue(app.buttons["now.node.home"].isHittable)
-        XCTAssertEqual(card.frame, frame, "the card moved")
+        // Now scrolls, so a sideways drag may nudge it a fraction of a
+        // point; a jump under the finger is more.
+        XCTAssertEqual(card.frame.minY, frame.minY, accuracy: 1, "the card moved")
+        XCTAssertEqual(card.frame.width, frame.width, accuracy: 1, "the card changed size")
+        XCTAssertEqual(card.frame.height, frame.height, accuracy: 1, "the card changed size")
     }
 
     /// At the largest text Now is a list that scrolls; the price card and

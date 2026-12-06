@@ -116,13 +116,19 @@ import Testing
         #expect(CarDial.level(20, guessed: false) == "BATTERY 20\u{00A0}%")
         #expect(CarDial.level(20, guessed: true) == "BATTERY ≈\u{00A0}20\u{00A0}%")
         #expect(CarDial.level(nil, guessed: false) == "BATTERY –")
+        #expect(CarDial.level(20, guessed: false, endPct: 80) == "20 → 80\u{00A0}%")
+        #expect(CarDial.level(20, guessed: true, endPct: 42) == "≈\u{00A0}20 → 42\u{00A0}%")
         #expect(d.rest(.waits, goalAt: "07:00") == [
             .init(label: "NOW", text: "WAITS", tint: .faint),
             .init(label: "NEXT", text: "CHARGES 01:00", tint: .car),
         ])
         #expect(d.rest(.charging, goalAt: "07:00") == [
             .init(label: "NOW", text: "CHARGING", tint: .car),
-            .init(label: "GOAL", text: "07:00", tint: .ink),
+            .init(label: "READY", text: "07:00", tint: .ink),
+        ])
+        #expect(d.rest(.waits, goalAt: "07:00", short: (42, "07:00")) == [
+            .init(label: "NOW", text: "WAITS", tint: .faint),
+            .init(label: "MAX", text: "42\u{00A0}% 07:00", tint: .warn),
         ])
         #expect(d.rest(.unplugged, goalAt: "07:00") == [.init(label: "NOW", text: "NOT PLUGGED IN", tint: .faint)])
         #expect(d.rest(.paused, goalAt: nil) == [.init(label: "NOW", text: "PAUSED", tint: .ink)])

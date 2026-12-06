@@ -191,6 +191,8 @@ public struct SavingsGlance: Equatable, Sendable {
         public var known: Bool
         /// Two lines at most.
         public var lines: [String]
+        /// The span cost more than it would have with no solar or battery.
+        public var lost = false
     }
 
     public var period: Savings.Period
@@ -200,12 +202,29 @@ public struct SavingsGlance: Equatable, Sendable {
     public var footer: String
     /// Nothing from the box yet: the shape of the screen, redacted.
     public var placeholder: Bool
-    /// "12 % MORE THAN 15–21 NOV", mono, under History's hero.
+    /// "+12 % VS WEEK 47", mono, under History's hero.
     public var compare: String? = nil
+
+    /// The savings block's line under History, as HannesB drew it: "90 kr
+    /// against no solar or battery". Under Day the words alone, since the
+    /// day's figure is a forecast or the day before's; the box's own words
+    /// while it has no figure.
+    public var blockLine: String {
+        if period == .day { return AppWords.text("Against no solar or battery") }
+        guard reading.known else { return reading.lines.first ?? reading.word }
+        return AppWords.format(reading.lost ? "%@ more than with no solar or battery" : "%@ against no solar or battery",
+                               reading.figure + "\u{00A0}" + reading.unit)
+    }
 
     /// The period from the answer that holds it: the day and the week from
     /// the last seven days, the month from the month so far.
     public static func make(period: Savings.Period, answer: Stamped<Savings.Answer>?, problem: String? = nil, nowMs: Double, currency: String) -> SavingsGlance {
+        make(period: period, answer: answer, problem: problem, nowMs: nowMs, currency: currency, name: nil)
+    }
+
+    /// The same, with the span named as History's hero names it ("this
+    /// week", "in November") in place of its dates.
+    static func make(period: Savings.Period, answer: Stamped<Savings.Answer>?, problem: String?, nowMs: Double, currency: String, name: Phrase?) -> SavingsGlance {
         guard let answer else { return waiting(period, problem: problem, currency: currency) }
         let a = answer.value
         let zone = EVText.householdZone(boxTZ: a.tz)
@@ -238,7 +257,7 @@ public struct SavingsGlance: Equatable, Sendable {
             }
         case .week, .month:
             let first = a.days.first?.day ?? last.day
-            let span = first == last.day ? Self.when(day: last.day, today: today, calendar: calendar) : Self.range(first, last.day, calendar: calendar)
+            let span = name ?? (first == last.day ? Self.when(day: last.day, today: today, calendar: calendar) : Self.range(first, last.day, calendar: calendar))
             if let totals = a.totals {
                 reading = Self.reading(totals, when: span, money: money)
             } else {
@@ -264,7 +283,7 @@ public struct SavingsGlance: Equatable, Sendable {
                                          AppWords.energy(abs(f.storedWh)), money.text(abs(f.storedMinor))))
         }
         return Reading(figure: money.figure(f.closingMinor), unit: money.unit, word: AppWords.text(more ? "Cost more today, forecast" : "Saved today, forecast"),
-                       kicker: nil, known: true, lines: lines)
+                       kicker: nil, known: true, lines: lines, lost: more)
     }
 
     /// What the hero and the lines say for one row or one span's totals.
@@ -294,7 +313,7 @@ public struct SavingsGlance: Equatable, Sendable {
             lines.append(AppWords.format("Bought %@, sold %@", AppWords.energy(f.importWh), AppWords.energy(f.exportWh)))
         }
         return Reading(figure: money.figure(f.savedMinor), unit: money.unit, word: word,
-                       kicker: f.partial ? AppWords.text("PARTIAL") : nil, known: true, lines: lines)
+                       kicker: f.partial ? AppWords.text("PARTIAL") : nil, known: true, lines: lines, lost: more)
     }
 
     /// Why a partial span is partial (srcfl/ftw#2144): the box did not know
@@ -324,6 +343,18 @@ public struct SavingsGlance: Equatable, Sendable {
         if day == today { return Phrase(text: "", isToday: true) }
         if day == yesterday(today, calendar: calendar) { return Phrase(text: AppWords.text("yesterday")) }
         return Phrase(text: dayText(day, calendar: calendar))
+    }
+
+    /// "yesterday", "on Thursday" for the rest of the week before today,
+    /// else "Tue 14 Oct": a day gone by as History's hero names it.
+    static func recent(day: String, today: String, calendar: Calendar) -> Phrase {
+        let w = when(day: day, today: today, calendar: calendar)
+        guard !w.isToday, day != yesterday(today, calendar: calendar),
+              let a = Savings.dayParts(day).flatMap({ calendar.date(from: $0) }),
+              let b = Savings.dayParts(today).flatMap({ calendar.date(from: $0) }),
+              let back = calendar.dateComponents([.day], from: a, to: b).day, back > 0, back < 7 else { return w }
+        let names = ["on Monday", "on Tuesday", "on Wednesday", "on Thursday", "on Friday", "on Saturday", "on Sunday"]
+        return Phrase(text: AppWords.text(names[(calendar.component(.weekday, from: a) + 5) % 7]))
     }
 
     /// The day before `today`, by name.
@@ -423,7 +454,8 @@ public struct SavingsGlance: Equatable, Sendable {
             // The calendar week so far: its days among the last seven, held
             // against the same weekdays of the week before.
             if let openWeek, let week {
-                var g = make(period: .week, answer: Self.days(week, in: openWeek), problem: problem, nowMs: nowMs, currency: currency)
+                var g = make(period: .week, answer: Self.days(week, in: openWeek), problem: problem, nowMs: nowMs, currency: currency,
+                             name: Phrase(text: AppWords.text("this week")))
                 g.compare = openWeekCompare(fortnight, week: openWeek, money: money)
                 return quiet(g, week, nowMs: nowMs)
             }
@@ -436,11 +468,13 @@ public struct SavingsGlance: Equatable, Sendable {
                 guard let shown = months[month.description], shown.value.month == month.description else {
                     return monthsUnread ? pastMonth(month, now: current, currency: currency) : waiting(.month, problem: problem, currency: currency)
                 }
-                var g = make(period: .month, answer: shown, problem: problem, nowMs: nowMs, currency: currency)
+                var g = make(period: .month, answer: shown, problem: problem, nowMs: nowMs, currency: currency,
+                             name: Phrase(text: AppWords.format("in %@", month.title(now: current))))
                 g.compare = compare(shown.value.totals, before.flatMap { $0.month == nil ? nil : $0.totals }, against: month.adding(-1).title(now: current), money: money)
                 return silent(g)
             }
-            var g = make(period: .month, answer: monthSoFar, problem: problem, nowMs: nowMs, currency: currency)
+            var g = make(period: .month, answer: monthSoFar, problem: problem, nowMs: nowMs, currency: currency,
+                         name: Phrase(text: AppWords.format("in %@", month.title(now: current))))
             g.compare = monthCompare(monthSoFar?.value, before: before, month: month, now: current, money: money)
             return quiet(g, monthSoFar, nowMs: nowMs)
         case .year:
@@ -461,7 +495,7 @@ public struct SavingsGlance: Equatable, Sendable {
     }
 
     /// The calendar week so far against the same weekdays of the week
-    /// before, from the last fourteen days: "12 % MORE THAN WEEK 47".
+    /// before, from the last fourteen days: "+12 % VS WEEK 47".
     static func openWeekCompare(_ fortnight: Stamped<Savings.Answer>?, week: HistoryPeriod, money: SavingsMoney) -> String? {
         guard let fortnight, let start = week.days.first else { return nil }
         let calendar = EVText.calendar(EVText.householdZone(boxTZ: fortnight.value.tz))
@@ -509,7 +543,7 @@ public struct SavingsGlance: Equatable, Sendable {
             return monthsUnread ? unread(.day, NodeWords.text("Update FTW on your box to see this day."), currency: currency) : waiting(.day, problem: problem, currency: currency)
         }
         let calendar = EVText.calendar(EVText.householdZone(boxTZ: held.tz))
-        let when = Self.when(day: day.key, today: Savings.dayName(nowMs, calendar: calendar), calendar: calendar)
+        let when = Self.recent(day: day.key, today: Savings.dayName(nowMs, calendar: calendar), calendar: calendar)
         guard let d = held.rows.first else {
             let reading = Reading(figure: "—", unit: money.unit, word: AppWords.format("Saved %@", when.text), kicker: nil, known: false, lines: [])
             return SavingsGlance(period: .day, reading: reading, chart: .empty, footer: " ", placeholder: false)
@@ -525,7 +559,7 @@ public struct SavingsGlance: Equatable, Sendable {
             return monthsUnread ? unread(.week, NodeWords.text("Update FTW on your box to see weeks this far back."), currency: currency) : waiting(.week, problem: problem, currency: currency)
         }
         let calendar = EVText.calendar(EVText.householdZone(boxTZ: held.tz))
-        let span = range(first.key, last.key, calendar: calendar)
+        let span = p.weekNumber.map { Phrase(text: NodeWords.format("week %@", String($0))) } ?? range(first.key, last.key, calendar: calendar)
         guard !held.rows.isEmpty else {
             let reading = Reading(figure: "—", unit: money.unit, word: AppWords.format("Saved %@", span.text), kicker: nil, known: false, lines: [])
             return SavingsGlance(period: .week, reading: reading, chart: .empty, footer: " ", placeholder: false)
@@ -586,12 +620,27 @@ public struct SavingsGlance: Equatable, Sendable {
             return SavingsGlance(period: .month, reading: reading, chart: .empty, footer: footer, placeholder: false)
         }
         let total = Savings.Figures.summed(withTotals.map(\.0), weights: withTotals.map(\.1))
-        let reading = Self.reading(total, when: Phrase(text: String(year)), money: money)
-        let priced = withTotals.map(\.0).filter(\.priced)
-        let mean = priced.isEmpty ? nil : priced.reduce(0) { $0 + $1.savedMinor } / Double(priced.count)
+        let reading = Self.reading(total, when: Phrase(text: year == current.year ? AppWords.text("this year") : String(year)), money: money)
         let line = yearCompare(year, current: current, months: months, money: money)
-            ?? mean.map { NodeWords.format("Mean %@ a month", money.text($0)).uppercased() }
+            ?? yearMean(year, current: current, months: months, money: money)
         return SavingsGlance(period: .month, reading: reading, chart: .empty, footer: footer, placeholder: false, compare: line)
+    }
+
+    /// "JAN–NOV · MEAN 471 KR A MONTH": the mean of the year's months that
+    /// are over and priced, as the drawing says a year with none before it.
+    static func yearMean(_ year: Int, current: MonthKey, months: [String: Stamped<Savings.Answer>], money: SavingsMoney) -> String? {
+        let last = year == current.year ? current.month - 1 : 12
+        guard last >= 1 else { return nil }
+        let whole = (1...last).compactMap { m -> (Int, Savings.Figures)? in
+            let key = MonthKey(year: year, month: m).description
+            guard let a = months[key]?.value, a.month == key, let t = a.totals, t.priced else { return nil }
+            return (m, t)
+        }
+        guard let first = whole.first, let end = whole.last else { return nil }
+        let mean = whole.reduce(0) { $0 + $1.1.savedMinor } / Double(whole.count)
+        let name = { (m: Int) in AppWords.text(AppWords.monthLabels[m - 1]) }
+        let span = first.0 == end.0 ? name(first.0) : name(first.0) + "–" + name(end.0)
+        return NodeWords.format("%@ · mean %@ a month", span, money.text(mean)).uppercased()
     }
 
     /// The year so far against the same days of the year before; a year
@@ -607,7 +656,6 @@ public struct SavingsGlance: Equatable, Sendable {
         let open = year == current.year
         let last = open ? current.month : 12
         var now = [(Savings.Figures, Double)](), before = [(Savings.Figures, Double)]()
-        var lastDay: String?
         for m in 1...max(1, last) {
             guard let a = answer(year, m), let totals = a.totals, let b = answer(year - 1, m) else { return nil }
             now.append((totals, Double(a.days.count)))
@@ -615,16 +663,15 @@ public struct SavingsGlance: Equatable, Sendable {
                 // This month so far against the same days of it a year ago.
                 guard let day = a.days.last.flatMap({ Savings.dayParts($0.day)?.day }) else { return nil }
                 let same = b.days.filter { (Savings.dayParts($0.day)?.day ?? 99) <= day }
-                guard let end = same.last else { return nil }
+                guard !same.isEmpty else { return nil }
                 before.append((Savings.Figures.summed(same, weights: same.map { _ in 1 }), Double(same.count)))
-                lastDay = end.day
             } else {
                 guard let t = b.totals else { return nil }
                 before.append((t, Double(b.days.count)))
             }
         }
-        let calendar = EVText.calendar(EVText.householdZone(boxTZ: answer(year - 1, 1)?.tz))
-        let against = lastDay.map { range(String(format: "%04d-01-01", year - 1), $0, calendar: calendar).text + " " + String(year - 1) } ?? String(year - 1)
+        // Named by the year alone, as the drawing names the month before.
+        let against = String(year - 1)
         return compare(Savings.Figures.summed(now.map(\.0), weights: now.map(\.1)),
                        Savings.Figures.summed(before.map(\.0), weights: before.map(\.1)), against: against, money: money)
     }
@@ -643,12 +690,12 @@ public struct SavingsGlance: Equatable, Sendable {
         guard let soFar, let totals = soFar.totals, let before, before.month != nil,
               let lastDay = soFar.days.last.flatMap({ Savings.dayParts($0.day)?.day }) else { return nil }
         let same = before.days.filter { (Savings.dayParts($0.day)?.day ?? 99) <= lastDay }
-        guard let first = same.first, let last = same.last else { return nil }
-        let calendar = EVText.calendar(EVText.householdZone(boxTZ: before.tz))
-        return compare(totals, Savings.Figures.summed(same, weights: same.map { _ in 1 }), against: range(first.day, last.day, calendar: calendar).text, money: money)
+        guard !same.isEmpty else { return nil }
+        // Its same days, named by the month as the drawing does.
+        return compare(totals, Savings.Figures.summed(same, weights: same.map { _ in 1 }), against: month.adding(-1).title(now: now), money: money)
     }
 
-    /// "12 % MORE THAN 15–21 NOV": the saving against one before it, said
+    /// "+12 % VS WEEK 47": the saving against one before it, said
     /// only when both are priced in whole and the one before saved at
     /// least one unit.
     static func compare(_ now: Savings.Figures?, _ before: Savings.Figures?, against: String, money: SavingsMoney) -> String? {
@@ -658,7 +705,7 @@ public struct SavingsGlance: Equatable, Sendable {
         if abs(change) < 0.5 {
             text = NodeWords.format("Same as %@", against)
         } else {
-            text = NodeWords.format(change > 0 ? "%@ more than %@" : "%@ less than %@", AppWords.percent(abs(change)), against)
+            text = NodeWords.format(change > 0 ? "+%@ vs %@" : "−%@ vs %@", AppWords.percent(abs(change)), against)
         }
         return text.uppercased()
     }
@@ -686,10 +733,19 @@ struct SavingsMoney: Equatable {
         unit = GridGlance.currencyUnit(currency)
     }
 
-    /// "18,40", "126"
+    /// "18,40", "126", "5 184": thousands apart, as the drawing writes a
+    /// year's saving.
     func figure(_ minor: Double) -> String {
         let a = abs(minor) / 100
-        return AppWords.decimal(PowerFormat.fixed(a, a >= 100 ? 0 : 2))
+        // 999.6 rounds to a thousand, so it is grouped as one.
+        guard a.rounded() >= 1_000 else { return AppWords.decimal(PowerFormat.fixed(a, a >= 100 ? 0 : 2)) }
+        var digits = Array(String(Int(a.rounded())))
+        var i = digits.count - 3
+        while i > 0 {
+            digits.insert("\u{202F}", at: i)
+            i -= 3
+        }
+        return String(digits)
     }
 
     /// "18,40 kr"

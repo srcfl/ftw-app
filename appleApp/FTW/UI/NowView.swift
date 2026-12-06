@@ -1,28 +1,23 @@
 import FTWKit
 import SwiftUI
 
-/// Now, the first screen, read at a glance and never scrolled: the energy
-/// flowing through the home right now, and what comes next. The title is
-/// the home's name, and the status line under it says whether this is now
-/// and who controls the home; the mode changes in Plan. Every node of the
-/// flow opens its own view, the car's corner the car's; the price card
-/// opens the price, and the pass card under it the plan (HannesB's design,
-/// Fredrik 5 Dec 2026).
+/// Now, the first screen, titled "Hem" as HannesB's drawing has it
+/// (`design/nu.dc.html`): the energy flowing through the home right now,
+/// and what comes next. The status line under the title says whether this
+/// is now and who controls the home; the mode changes in Plan. Every node
+/// of the flow opens its own view, the car's corner the car's; the price
+/// card opens the price, and the pass card under it the plan.
 ///
-/// One fixed page, laid out from the height of the screen (`NowLayout`):
-/// the two cards hold the foot, the flow gets a share of the room above
-/// them and sits in its middle, and the price card's chart takes a share
-/// of what the flow leaves. Each part keeps its size whatever arrives, so
-/// nothing moves when the box answers (`StripPlace`). In a window wider than it is high, as
-/// the iPhone app gets on an iPad turned on its side, the flow and the plan
-/// stand side by side instead, each its own column (a tester's iPad,
-/// 10 Nov 2026: stacked in that window the corners ran into each other).
-/// At the accessibility sizes each node gets a row of its own instead, so
-/// its figure can grow with the text.
+/// One page that scrolls, as drawn: the flow at its drawn height, then the
+/// price card, the pass card and the home in brief (`HomeCards`). Each
+/// part keeps its size whatever arrives, so nothing moves when the box
+/// answers (`StripPlace`). In a window wider than it is high, as the iPhone
+/// app gets on an iPad turned on its side, the flow and the plan stand side
+/// by side instead, each its own column. At the accessibility sizes each
+/// node gets a row of its own, so its figure can grow with the text.
 ///
 /// Until an owner answers it, the one-time research ask stands over the
-/// page (`ResearchAsk`; Fredrik, 1 Dec 2026: very visible), and the flow
-/// and the plan lay out in the room it leaves.
+/// page (`ResearchAsk`; Fredrik, 1 Dec 2026: very visible).
 ///
 /// Lane 0 drives it. Nothing here asks the box on a timer: the readings
 /// arrive on the stream, the price when the day or the published window
@@ -75,10 +70,16 @@ struct NowView: View {
                 if typeSize.isAccessibilitySize {
                     NowList(app: app, home: home, zoom: zoom)
                 } else {
-                    PullPage { _ in
-                        VStack(spacing: 0) {
-                            ResearchAsk(research: home.research)
-                            NowPage(app: app, home: home, zoom: zoom)
+                    GeometryReader { geo in
+                        if StripPlace.sideBySide(geo.size) {
+                            PullPage { _ in
+                                VStack(spacing: 0) {
+                                    ResearchAsk(research: home.research)
+                                    NowPage(app: app, home: home, zoom: zoom)
+                                }
+                            }
+                        } else {
+                            NowScroll(app: app, home: home, zoom: zoom)
                         }
                     }
                 }
@@ -107,8 +108,39 @@ private struct ResearchAsk: View {
     }
 }
 
-/// The fixed page. The plan holds the foot at a height that does not
-/// depend on what the plan says; the flow is placed in the room above.
+/// Now as HannesB drew it (`nu.dc.html`): a page that scrolls under the
+/// tab bar, the flow in its 252 pt section 34 pt under the title, 60 pt of
+/// air, then the price card, the pass card and the cards in brief. The
+/// flow keeps its size whatever stands over it, the research ask too.
+private struct NowScroll: View {
+    let app: AppModel
+    let home: HomeModels
+    let zoom: Namespace.ID
+
+    var body: some View {
+        let least = FlowPlan.least(FlowSection.readings(site: home.site, loadpoints: home.loadpoints).map(\.node))
+        PullScroll {
+            VStack(spacing: 0) {
+                ResearchAsk(research: home.research)
+                VStack(spacing: 0) {
+                    FlowSection(site: home.site, loadpoints: home.loadpoints, cars: home.cars, zoom: zoom, canCommand: home.site.canConfigure && home.site.heardFromBox)
+                        .frame(height: max(least, NowLayout.maxFlow))
+                        .padding(.horizontal, 4)
+                        .padding(.top, 34)
+                    PlanSlot(app: app, home: home, zoom: zoom)
+                        .padding(.top, 60)
+                }
+                .frame(maxWidth: NowColumn.readable)
+                .padding(.horizontal, 16)
+                .padding(.bottom, StripPlace.foot)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// The page in a window wider than it is high: the flow and the plan side
+/// by side, each column laid out from the window's height.
 private struct NowPage: View {
     let app: AppModel
     let home: HomeModels
@@ -254,7 +286,7 @@ private struct PlanSlot: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            PlanSection(site: site, models: home.nodes, control: home.control, prices: home.prices, zoom: zoom)
+            PlanSection(site: site, models: home.nodes, control: home.control, prices: home.prices, loadpoints: home.loadpoints, zoom: zoom)
                 .opacity(nothingYet ? 0 : 1)
                 .allowsHitTesting(!nothingYet)
                 .accessibilityHidden(nothingYet)
@@ -413,9 +445,13 @@ private struct PlanSection: View {
     let models: NodeModels
     let control: ControlCheck
     let prices: PriceModel
+    let loadpoints: LoadpointsModel
     let zoom: Namespace.ID
     /// The pass a tap chose on the band.
     @State private var chosenID: String?
+    /// The night's sheet, from its card.
+    @State private var nightOpen = false
+    @Environment(\.openRoute) private var openRoute
     @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
     @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
 
@@ -428,18 +464,24 @@ private struct PlanSection: View {
         let window = prices.prices.map(choice.apply)
         let shown = models.planShare.shown(nowMs: minute)
         let price = NowPrice.build(shown.entry, moment: shown.moment, prices: window?.slots, currency: window?.currency)
+        let tomorrow = NowPrice.build(shown.entry, moment: shown.moment, prices: window?.slots, currency: window?.currency, dayOffset: 1)
         // The pass card stays the plan. Its line says what happens now when
         // that is not the plan, unless a tap chose a pass.
         let offPlan = shown.moment.state == .plan ? control.planWords : nil
+        // Heat, the car and the night in brief, under the flow (HannesB's
+        // design). Heat and the night wait for what Core sends.
+        let glance = HomeGlance.make(loadpoints: loadpoints.points, nowMs: minute, zone: loadpoints.zone, readiness: loadpoints.readiness)
         VStack(alignment: .leading, spacing: StripPlace.cardGap) {
             NowPriceCard(
                 price: price,
+                tomorrow: tomorrow,
                 priceLabel: window.map { PriceShown.label(choice.kind(vatPermille: $0.vatPermille)) },
                 unit: PriceUnits.unit(window?.currency).label,
                 placeholder: shown.moment.placeholder,
                 fade: NowPriceFade.make(models.planShare.before, price: price, prices: window?.slots),
                 zoom: zoom,
-                chosenID: $chosenID
+                chosenID: $chosenID,
+                site: site
             )
             .equatable()
             NowPassCard(
@@ -451,9 +493,11 @@ private struct PlanSection: View {
                 zoom: zoom,
                 site: site
             )
+            HomeCards(glance: glance, openCar: { openRoute(.car(nil)) }, openNight: { nightOpen = true })
         }
         // Capped where it is placed, so the cards' scaled sizes read the
         // cap too.
         .fitCap(.xLarge)
+        .sheet(isPresented: $nightOpen) { NightSheet(night: glance.nightSummary) }
     }
 }

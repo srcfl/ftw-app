@@ -25,11 +25,6 @@ public struct PriceChart: Equatable, Sendable {
     }
 
     /// One part of the plan's line, with what it says the battery does.
-    public struct PlanPart: Equatable, Sendable {
-        public var kind: Planned
-        public var text: String
-    }
-
     /// An hour label on the time axis.
     public struct Tick: Equatable, Sendable {
         public var ms: Double
@@ -63,8 +58,8 @@ public struct PriceChart: Equatable, Sendable {
     /// prices are all one.
     public var high: Int?
     public var low: Int?
-    /// Zero at the foot and the round top of `PriceScale` over the dearest,
-    /// as every price in the app stands (Erik, 1 Nov 2026).
+    /// The foot 50 below the cheapest price and a top over the dearest, as
+    /// HannesB's drawing has the price view (`PriceScale.drawn`).
     public var domain: YDomain
     /// The y axis: three to five round prices with their figures.
     public var lines: [Line]
@@ -99,11 +94,9 @@ public struct PriceChart: Equatable, Sendable {
     /// first time in the window the battery charges and the first it
     /// discharges, each with the prices it meets, `CHARGES 09:15–15:30 AT
     /// 58–90 · DISCHARGES 17–20 AT 150–176 ÖRE`. Empty with no plan, or
-    /// none for the battery. The page shows `planParts`, a line each.
+    /// none for the battery. HannesB's drawing shows no such line, so the
+    /// page draws none; VoiceOver reads it with the chart.
     public var planLine: String
-    /// The line's parts in order, each with its kind, so the words can
-    /// take the colour of the bars they name.
-    public var planParts: [PlanPart]
     public var currency: String
     /// The clock at each slot's edge: entry `i` starts slot `i`, the last
     /// ends the window.
@@ -208,8 +201,10 @@ public struct PriceChart: Equatable, Sendable {
         }
 
         let scale = PriceScale(known, currency: currency)
-        let domain = YDomain(lower: PriceUnits.display(scale.bottom, currency), upper: PriceUnits.display(scale.top, currency))
-        let lines = scale.ticks.map { Line(value: PriceUnits.display($0, currency), label: scale.label($0)) }
+        let drawn = PriceScale.drawn(known, currency: currency)
+        let domain = YDomain(lower: drawn.lower, upper: drawn.upper)
+        let perMinor = PriceUnits.unit(currency).scale
+        let lines = drawn.ticks.map { Line(value: $0, label: scale.label($0 / perMinor)) }
         let meanMinor = known.isEmpty ? nil : known.reduce(0, +) / Double(known.count)
 
         let unit = PriceUnits.unit(currency)
@@ -235,7 +230,7 @@ public struct PriceChart: Equatable, Sendable {
         if toMs > nowMs, case .some(nil) = minor.last, let lastKnown = minor.lastIndex(where: { $0 != nil }) {
             pending = (lastKnown + 1)...(count - 1)
             if clock.minuteOfDay(grid.startMs(lastKnown + 1)) == 0 {
-                pendingText = clock.minuteOfDay(nowMs) < 14 * 60 ? PriceWord.tomorrowAround.text : PriceWord.tomorrow.text
+                pendingText = clock.minuteOfDay(nowMs) < 13 * 60 ? PriceWord.tomorrowAround.text : PriceWord.tomorrow.text
             }
         }
 
@@ -298,7 +293,7 @@ public struct PriceChart: Equatable, Sendable {
 
         let planParts = plan.map { Self.planParts($0, grid: grid, minor: minor, currency: currency, clock: clock) } ?? []
         let unitWord = " " + PriceUnits.unit(currency).label.uppercased()
-        let planLine = planParts.isEmpty ? "" : planParts.map(\.text).joined(separator: " · ") + unitWord
+        let planLine = planParts.isEmpty ? "" : planParts.joined(separator: " · ") + unitWord
 
         var sums = [0.0], counts = [0]
         for m in minor {
@@ -332,7 +327,6 @@ public struct PriceChart: Equatable, Sendable {
             tag: tags,
             doing: doing,
             planLine: planLine,
-            planParts: planParts,
             currency: currency,
             edges: edges,
             sums: sums,
@@ -344,9 +338,9 @@ public struct PriceChart: Equatable, Sendable {
     /// The plan's first run of storing and of giving power inside the
     /// grid's window, in the order they come, each with the range of the
     /// prices under it in whole units.
-    static func planParts(_ plan: PlanEntry, grid: SlotGrid, minor: [Double?], currency: String, clock: ZoneClock) -> [PlanPart] {
+    static func planParts(_ plan: PlanEntry, grid: SlotGrid, minor: [Double?], currency: String, clock: ZoneClock) -> [String] {
         let runs = PlanGlance.events(plan, fromMs: grid.fromMs, toMs: grid.toMs).filter { $0.kind == .charge || $0.kind == .discharge }
-        var parts: [(startMs: Double, part: PlanPart)] = []
+        var parts: [(startMs: Double, part: String)] = []
         for kind in [PlanGlance.Kind.charge, .discharge] {
             guard let e = runs.first(where: { $0.kind == kind }) else { continue }
             let a = max(e.startMs, grid.fromMs), b = min(e.endMs, grid.toMs)
@@ -357,7 +351,7 @@ public struct PriceChart: Equatable, Sendable {
             let range = whole(lo) == whole(hi) ? whole(lo) : whole(lo) + "–" + whole(hi)
             let onHours = clock.minuteOfDay(a) % 60 == 0 && clock.minuteOfDay(b) % 60 == 0
             let span = onHours ? String(clock.label(a).prefix(2)) + "–" + String(clock.label(b).prefix(2)) : clock.label(a) + "–" + clock.label(b)
-            parts.append((a, PlanPart(kind: kind == .charge ? .stores : .gives, text: (kind == .charge ? PriceWord.stores : PriceWord.gives).format(span, range))))
+            parts.append((a, (kind == .charge ? PriceWord.stores : PriceWord.gives).format(span, range)))
         }
         return parts.sorted { $0.startMs < $1.startMs }.map(\.part)
     }
