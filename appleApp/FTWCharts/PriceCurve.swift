@@ -60,7 +60,7 @@ struct PriceCurveDrawing: ChartDrawing {
             let figure = g.resolve(ChartText.label(line.label, size: axis, color: Theme.ink3))
             g.draw(figure, at: CGPoint(x: plot.maxX + 4, y: ly), anchor: .leading)
         }
-        g.stroke(grid, with: .color(Theme.ink.opacity(0.16)), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round, dash: [3, 3]))
+        g.stroke(grid, with: .color(Theme.ink.opacity(0.1)), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round, dash: [5, 5]))
 
         // The steps, a path per look, so a redraw fills a handful.
         var lines: [Style: Path] = [:]
@@ -78,7 +78,7 @@ struct PriceCurveDrawing: ChartDrawing {
                 continue
             }
             let faint = (chart.nowIndex.map { i < $0 } ?? false) || (chart.partial.indices.contains(i) && chart.partial[i])
-            let style = Style(kind: chart.planned[i], third: third, faint: faint)
+            let style = Style(kind: nil, third: .middle, faint: faint)
             let top = y(v)
             var line = lines[style] ?? Path()
             line.move(to: CGPoint(x: x0, y: previous ?? top))
@@ -90,11 +90,26 @@ struct PriceCurveDrawing: ChartDrawing {
             bodies[style] = body
             previous = top
         }
+        // As `elpris.dc.html` has it: one gradient from the cheapest price's
+        // blue at its height to the dearest's gold at its, under the line
+        // and, in three stops, under the body; the hours gone by faint.
+        let known = chart.shown.compactMap { $0 }
+        let lowY = known.min().map { y($0) } ?? plot.maxY, highY = known.max().map { y($0) } ?? plot.minY
+        let lineShade: GraphicsContext.Shading = known.min() == known.max()
+            ? .color(Theme.dayLow)
+            : .linearGradient(Gradient(colors: [Theme.dayLow, Theme.dayHigh]), startPoint: CGPoint(x: 0, y: lowY), endPoint: CGPoint(x: 0, y: highY))
+        let bodyShade = GraphicsContext.Shading.linearGradient(
+            Gradient(stops: [.init(color: Theme.dayLow.opacity(0.03), location: 0), .init(color: Theme.dayLow.opacity(0.2), location: 0.45), .init(color: Theme.dayHigh.opacity(0.38), location: 1)]),
+            startPoint: CGPoint(x: 0, y: plot.maxY), endPoint: CGPoint(x: 0, y: highY))
         for (style, body) in bodies {
-            g.fill(body, with: .color(color(style).opacity(style.faint ? 0.07 : 0.16)))
+            var c = g
+            c.opacity = style.faint ? 0.35 : 1
+            c.fill(body, with: bodyShade)
         }
         for (style, line) in lines {
-            g.stroke(line, with: .color(color(style).opacity(style.faint ? 0.45 : 1)), style: StrokeStyle(lineWidth: style.faint ? 2 : 2.5, lineCap: .round, lineJoin: .round))
+            var c = g
+            c.opacity = style.faint ? 0.4 : 1
+            c.stroke(line, with: lineShade, style: StrokeStyle(lineWidth: style.faint ? 2 : 2.5, lineCap: .round, lineJoin: .round))
         }
         g.stroke(gaps, with: .color(Theme.ink3), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round, dash: [0.5, 4]))
 
@@ -102,13 +117,13 @@ struct PriceCurveDrawing: ChartDrawing {
         var zero = Path()
         zero.move(to: CGPoint(x: plot.minX, y: baseline + px / 2))
         zero.addLine(to: CGPoint(x: plot.maxX, y: baseline + px / 2))
-        g.stroke(zero, with: .color(Theme.ink.opacity(0.35)), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round))
+        g.stroke(zero, with: .color(Theme.ink.opacity(0.5)), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round))
 
         if let averageY {
             var average = Path()
             average.move(to: CGPoint(x: plot.minX, y: averageY))
             average.addLine(to: CGPoint(x: plot.maxX, y: averageY))
-            g.stroke(average, with: .color(Theme.ink2), style: StrokeStyle(lineWidth: px * 2, lineCap: .butt, lineJoin: .round, dash: [1, 3]))
+            g.stroke(average, with: .color(Theme.ink2), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round, dash: [1.5, 5]))
             let word = g.resolve(ChartText.label(PriceChart.averageWord, size: axis))
             let figure = g.resolve(ChartText.label(chart.meanText, size: axis, color: Theme.ink2))
             g.draw(word, at: CGPoint(x: plot.maxX + 4, y: averageY - 1), anchor: .bottomLeading)
@@ -149,8 +164,10 @@ struct PriceCurveDrawing: ChartDrawing {
             var rule = Path()
             rule.move(to: CGPoint(x: nx, y: plot.minY))
             rule.addLine(to: CGPoint(x: nx, y: plot.maxY))
-            g.stroke(rule, with: .color(Theme.ink.opacity(0.6)), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round))
+            g.stroke(rule, with: .color(Theme.ink), style: StrokeStyle(lineWidth: px, lineCap: .butt, lineJoin: .round))
             if let v = chart.shown[i] {
+                let t = known.min().flatMap { lo in known.max().map { hi in hi > lo ? (v - lo) / (hi - lo) : 0 } } ?? 0
+                g.fill(Path(ellipseIn: CGRect(x: nx - 10, y: y(v) - 10, width: 20, height: 20)), with: .color(Theme.dayLow.mix(with: Theme.dayHigh, by: t).opacity(0.32)))
                 g.fill(Path(ellipseIn: CGRect(x: nx - 4, y: y(v) - 4, width: 8, height: 8)), with: .color(Theme.ink))
             }
         }
@@ -176,17 +193,6 @@ struct PriceCurveDrawing: ChartDrawing {
         } else if !chart.cheapestText.isEmpty {
             let text = PriceBarsDrawing.fitted(chart.cheapestText, size: kicker, width: size.width - plot.minX, color: Theme.ink2, in: g)
             g.draw(text, at: CGPoint(x: plot.minX, y: textY), anchor: .topLeading)
-        }
-    }
-
-    /// The colour of a step: the plan's hue where it acts, stronger the
-    /// dearer, else ink by third.
-    func color(_ style: Style) -> Color {
-        if let kind = style.kind { return PriceBarsDrawing.hue(kind).opacity(PriceBarsDrawing.strength(style.third)) }
-        switch style.third {
-        case .cheap: return Theme.ink.opacity(0.5)
-        case .middle: return Theme.ink.opacity(0.7)
-        case .dear: return Theme.ink.opacity(0.92)
         }
     }
 }
