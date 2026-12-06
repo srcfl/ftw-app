@@ -36,23 +36,26 @@ import Testing
         return NowPrice.build(entry, moment: PlanGlance.live(entry, nowMs: t, calendar: calendar), prices: prices ?? self.prices())
     }
 
-    /// From midnight until noon, as drawn; then from twelve hours before the
-    /// hour now runs in, so eleven hours or more lie ahead. Always a day of
-    /// 96 quarters.
-    @Test func theDayStartsAtMidnightUntilNoon() {
+    /// Midnight to midnight, as the drawing's code has it (`mk11`), today
+    /// or tomorrow; always 96 quarters.
+    @Test func theDayRunsMidnightToMidnight() {
         #expect(window(at(12, 8)) == [at(12, 0), at(13, 0)])
-        #expect(window(at(12, 12, 21)) == [at(12, 0), at(13, 0)])
-        #expect(window(at(12, 20, 5)) == [at(12, 8), at(13, 8)])
-        #expect(window(at(12, 23, 59)) == [at(12, 11), at(13, 11)])
-        for t in stride(from: at(12, 0), to: at(13, 0), by: 7 * 60_000) {
-            let w = NowPrice.window(nowMs: t, clock: clock)
-            #expect(w.toMs - t > 11 * 3_600_000, "\(t)")
-            #expect(w.fromMs <= t)
-        }
+        #expect(window(at(12, 23, 59)) == [at(12, 0), at(13, 0)])
         let c = card(at: at(12, 20, 5))
         #expect(c.grid.count == 96 && c.minor.count == 96 && c.quarters.count == 96)
-        #expect(c.grid.firstMs == at(12, 8))
-        #expect(c.nowIndex == 48)
+        #expect(c.grid.firstMs == at(12, 0))
+        #expect(c.nowIndex == 80 && c.live)
+        let w = NowPrice.window(nowMs: at(12, 20, 5), clock: clock, dayOffset: 1)
+        #expect([w.fromMs, w.toMs] == [at(13, 0), at(14, 0)])
+    }
+
+    /// Tomorrow has no now: no price now, and the plan's marks all stand.
+    @Test func tomorrowHasNoNow() {
+        let entry = glance.night()
+        let t = at(12, 20, 5)
+        let c = NowPrice.build(entry, moment: PlanGlance.live(entry, nowMs: t, calendar: calendar), prices: prices(), dayOffset: 1)
+        #expect(!c.live && c.nowMinor == nil && c.grid.firstMs == at(13, 0))
+        #expect(c.battery[24] == .gives)
     }
 
     /// The staircase stands on zero under a round top, as every price in
@@ -69,17 +72,17 @@ import Testing
     /// the past is history, not plan.
     @Test func thePlanColoursOnlyWhatIsAhead() {
         let c = card(at: at(12, 20, 5))
-        #expect(c.planned[0..<48].allSatisfy { $0 == nil })
-        #expect(c.battery[0..<48].allSatisfy { $0 == nil })
-        #expect(c.planned[48] == .gives)
+        #expect(c.planned[0..<80].allSatisfy { $0 == nil })
+        #expect(c.battery[0..<80].allSatisfy { $0 == nil })
+        #expect(c.planned[80] == .gives)
         #expect(c.batteryRuns == [
-            .init(first: 48, count: 5, value: .gives),
-            .init(first: 56, count: 6, value: .stores),
-            .init(first: 88, count: 8, value: .gives),
+            .init(first: 80, count: 5, value: .gives),
+            .init(first: 88, count: 6, value: .stores),
         ])
-        // 01:00 is 68 quarters after 08:00; the car charges to 04:45.
-        #expect(c.planned[68] == .car && c.planned[82] == .car && c.planned[83] == nil)
+        // The night's passes lie past this day's grid: 06:00 the next day
+        // is quarter 120, the car's 01:00 quarter 100.
         #expect(c.passes.map(\.kind) == [.gives, .stores, .car, .gives])
+        #expect(c.passes[2].first == 100 && c.passes[3].first == 120)
         #expect(c.pass(nil)?.kind == .gives)
         #expect(c.pass(c.passes[1].id) == c.passes[1])
         #expect(c.pass("gone")?.kind == .gives)
@@ -99,30 +102,29 @@ import Testing
     @Test func theHoursEverySix() {
         #expect(card(at: at(12, 12, 21)).ticks.map(\.label) == ["00", "06", "12", "18", "24"])
         let evening = card(at: at(12, 20, 5))
-        #expect(evening.ticks.map(\.label) == ["12", "18", "00", "06"])
-        #expect(evening.ticks.map(\.ms) == [at(12, 12), at(12, 18), at(13, 0), at(13, 6)])
+        #expect(evening.ticks.map(\.label) == ["00", "06", "12", "18", "24"])
+        #expect(evening.ticks.map(\.ms) == [at(12, 0), at(12, 6), at(12, 12), at(12, 18), at(13, 0)])
     }
 
     /// What a finger reads: the quarter's span and price, and what the plan
     /// does then with the battery's power, in the battery's word pair.
     @Test func whatAFingerReads() {
         let c = card(at: at(12, 20, 5))
-        #expect(c.quarters[48].range == "20:00–20:15")
-        #expect(c.quarters[48].price == "160")
-        #expect(c.quarters[48].doing == "Discharges 1.8 kW")
-        #expect(c.quarters[56].doing == "Charges 3.0 kW")
-        #expect(c.quarters[70].doing == "Car charges")
+        #expect(c.quarters[80].range == "20:00–20:15")
+        #expect(c.quarters[80].price == "160")
+        #expect(c.quarters[80].doing == "Discharges 1.8 kW")
+        #expect(c.quarters[88].doing == "Charges 3.0 kW")
         #expect(c.quarters[10].doing == "")
         #expect(c.quarters[10].price == "70")
-        #expect(c.landmarks.isSuperset(of: [0, 95, 48]))
+        #expect(c.landmarks.isSuperset(of: [0, 95, 80]))
     }
 
     /// Quarters the market has not priced are pending, never a level; the
     /// past without a price is just empty.
     @Test func unpricedQuartersAhead() {
-        let c = card(at: at(12, 20, 5), prices: prices(until: at(13, 0)))
-        #expect(c.pending == [.init(first: 64, count: 32, value: true)])
-        #expect(c.minor[64] == nil && c.minor[63] == 70)
+        let c = card(at: at(12, 20, 5), prices: prices(until: at(12, 22)))
+        #expect(c.pending == [.init(first: 88, count: 8, value: true)])
+        #expect(c.minor[88] == nil && c.minor[87] == 70)
         let early = card(at: at(12, 20, 5), prices: prices().filter { $0.startMs >= at(12, 10) })
         #expect(early.minor[0] == nil)
         #expect(early.pending.allSatisfy { $0.first >= early.nowIndex })
@@ -141,10 +143,10 @@ import Testing
         }
         let old = card(at: t)
         let new = NowPrice.build(moved, moment: PlanGlance.live(moved, nowMs: t, calendar: calendar), prices: prices())
-        #expect(new.moved(from: old) == Array(56...61) + Array(72...77))
+        #expect(new.moved(from: old) == Array(88...93))
         #expect(old.moved(from: old).isEmpty)
         // Another day is not a move.
-        #expect(card(at: at(12, 12)).moved(from: old).isEmpty)
+        #expect(card(at: at(13, 12)).moved(from: old).isEmpty)
     }
 
     /// A plan kept from an earlier launch says when the box made it.

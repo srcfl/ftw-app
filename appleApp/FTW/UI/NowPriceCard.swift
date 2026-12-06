@@ -263,7 +263,7 @@ private struct NowPassTargets: View {
         GeometryReader { geo in
             let width = geo.size.width
             let chosen = price.pass(chosenID)?.id
-            ForEach(price.passes.filter(\.isBattery)) { pass in
+            ForEach(price.passes.filter { $0.isBattery && $0.first < price.grid.count }) { pass in
                 let r = rect(pass, width: width)
                 Button {
                     chosenID = pass.id

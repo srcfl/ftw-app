@@ -101,10 +101,10 @@ struct NowPriceDrawing: ChartDrawing {
 
         // The chosen pass's column, behind everything, from the band down
         // to the foot of the steps.
-        if let chosen {
+        if let chosen, chosen.first < grid.count {
             let first = max(chosen.first, price.nowIndex)
-            if first <= chosen.last {
-                let s = NowPriceLayout.span(first: first, last: chosen.last, grid: grid, width: width, scale: scale)
+            if first <= min(chosen.last, grid.count - 1) {
+                let s = NowPriceLayout.span(first: first, last: min(chosen.last, grid.count - 1), grid: grid, width: width, scale: scale)
                 let rect = CGRect(x: max(0, s.x0 - 2), y: 0, width: min(width, s.x1 + 2) - max(0, s.x0 - 2), height: plot.maxY)
                 let hue = PlanStripDrawing.hue(chosen.kind)
                 g.fill(Path(roundedRect: rect, cornerRadius: 5, style: .continuous),

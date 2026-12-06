@@ -6,16 +6,13 @@ import Foundation
 /// reads on each quarter. Worked out once per minute or per plan, so a
 /// finger costs a subscript. A view only maps it to its size.
 ///
-/// The day runs from midnight until noon, as drawn; after noon it starts
-/// twelve hours before the hour now runs in, so the next eleven hours or
-/// more always show. The past keeps its prices in ink; only
-/// the hours ahead take the plan's colours, since what the battery did is
-/// history, not plan.
+/// The day runs from midnight to midnight, as HannesB's code draws it
+/// (`mk11` in nu.dc.html), today or tomorrow. The past keeps its prices
+/// faint; only the hours ahead take the plan's colours, since what the
+/// battery did is history, not plan.
 public struct NowPrice: Equatable, Sendable {
     public static let quarterMs: Double = 15 * 60_000
     public static let count = 96
-    /// After noon the window starts this long before the hour now runs in.
-    public static let backMs: Double = 12 * 3_600_000
 
     /// What a finger reads on one quarter.
     public struct Quarter: Equatable, Sendable {
@@ -67,8 +64,11 @@ public struct NowPrice: Equatable, Sendable {
     public let grey: Bool
     public let currency: String
 
+    /// The card shows today; tomorrow has no "now".
+    public let live: Bool
+
     /// The price now.
-    public var nowMinor: Double? { minor.indices.contains(nowIndex) ? minor[nowIndex] : nil }
+    public var nowMinor: Double? { live && minor.indices.contains(nowIndex) ? minor[nowIndex] : nil }
 
     /// The pass a tap chose, else the battery's run under way or next.
     public func pass(_ id: String?) -> PlanPass? {
@@ -82,24 +82,25 @@ public struct NowPrice: Equatable, Sendable {
         return (0..<Self.count).filter { old.battery[$0] != battery[$0] || old.planned[$0] != planned[$0] }
     }
 
-    /// The day the card shows: from midnight until noon, then from twelve
-    /// hours before the hour now runs in.
-    public static func window(nowMs: Double, clock: ZoneClock) -> (fromMs: Double, toMs: Double) {
-        let midnight = clock.calendar.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000)).timeIntervalSince1970 * 1000
-        let back = clock.alignDown(nowMs, stepMs: 3_600_000) - backMs
-        let from = max(midnight, back)
-        return (from, from + Double(count) * quarterMs)
+    /// The day the card shows: midnight to midnight, today or the day
+    /// after (`dayOffset` 1), always 96 quarters.
+    public static func window(nowMs: Double, clock: ZoneClock, dayOffset: Int = 0) -> (fromMs: Double, toMs: Double) {
+        let cal = clock.calendar
+        let today = cal.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000))
+        let from = cal.date(byAdding: .day, value: dayOffset, to: today) ?? today
+        let fromMs = from.timeIntervalSince1970 * 1000
+        return (fromMs, fromMs + Double(count) * quarterMs)
     }
 
     /// The card at the moment's minute, from the prices this phone chose
     /// to show (else the ones under the plan) and the plan the moment was
     /// read from.
-    public static func build(_ entry: PlanEntry?, moment: PlanGlance.Moment, prices shown: [PriceSlot]?, currency given: String? = nil) -> NowPrice {
+    public static func build(_ entry: PlanEntry?, moment: PlanGlance.Moment, prices shown: [PriceSlot]?, currency given: String? = nil, dayOffset: Int = 0) -> NowPrice {
         let clock = ZoneClock.of(moment.timeZone)
         let nowMs = moment.atMs
-        let window = Self.window(nowMs: nowMs, clock: clock)
+        let window = Self.window(nowMs: nowMs, clock: clock, dayOffset: dayOffset)
         let grid = SlotGrid(firstMs: window.fromMs, stepMs: quarterMs, count: count, fromMs: window.fromMs, toMs: window.toMs)
-        let nowIndex = grid.index(atMs: nowMs) ?? 0
+        let nowIndex = dayOffset == 0 ? (grid.index(atMs: nowMs) ?? 0) : 0
         let currency = given ?? entry?.currency ?? "SEK"
 
         let prices = (shown ?? entry?.prices ?? []).filter { $0.totalMinor.isFinite && $0.durationMs > 0 }.sorted { $0.startMs < $1.startMs }
@@ -162,8 +163,16 @@ public struct NowPrice: Equatable, Sendable {
             t += 3_600_000
         }
 
-        // The passes meet the prices still to come, as the band draws them.
-        let ahead = minor.indices.map { $0 < nowIndex ? nil : minor[$0] }
+        // The passes are looked up over this day and the next, so that
+        // the card under the price still finds the night's run in the
+        // evening. They meet the prices still to come, as the band draws
+        // them; a pass that starts after this day lies past its grid.
+        let reach = SlotGrid(firstMs: window.fromMs, stepMs: quarterMs, count: 2 * count, fromMs: window.fromMs, toMs: window.fromMs + Double(2 * count) * quarterMs)
+        let ahead: [Double?] = (0..<(2 * count)).map { i in
+            let start = reach.startMs(i)
+            guard dayOffset != 0 || start + quarterMs > nowMs else { return nil }
+            return covering(prices, from: start, to: start + quarterMs)?.totalMinor
+        }
 
         let kicker: String?
         switch (moment.state, moment.readAtMs) {
@@ -183,7 +192,7 @@ public struct NowPrice: Equatable, Sendable {
             batteryRuns: PlanStrip.runs(battery),
             pending: PlanStrip.runs(minor.indices.map { minor[$0] == nil && grid.endMs($0) > nowMs ? true : nil }),
             scale: PriceScale(known, currency: currency),
-            passes: PlanPass.passes(entry, grid: grid, nowMs: nowMs, minor: ahead, clock: clock),
+            passes: PlanPass.passes(entry, grid: reach, nowMs: nowMs, minor: ahead, clock: clock),
             ticks: ticks,
             landmarks: landmarks,
             quarters: (0..<count).map { i in
@@ -193,7 +202,8 @@ public struct NowPrice: Equatable, Sendable {
             },
             kicker: kicker,
             grey: moment.isGrey,
-            currency: currency
+            currency: currency,
+            live: dayOffset == 0
         )
     }
 
