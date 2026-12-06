@@ -32,6 +32,12 @@ private struct HomeBar<Title: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // The bar is a solid band with the page's own ground, so the page
+            // scrolls under it and nothing shows through: the title and the
+            // live line stay as locked as the tab menu.
+            .toolbarBackground(Theme.surface, for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+            .scrollEdgeEffectStyle(.hard, for: .top)
             .toolbar {
                 // One item as wide as the bar allows, its lines at the
                 // leading edge. The bar centres a title that fits and moves
