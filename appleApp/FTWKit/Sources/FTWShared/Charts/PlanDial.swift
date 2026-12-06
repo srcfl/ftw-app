@@ -164,7 +164,7 @@ public struct PlanDial: Equatable, Sendable {
     /// sunset. Empty without a forecast: no sky is drawn rather than one
     /// worked out from the calendar.
     public let sun: [ClosedRange<Double>]
-    /// Per quarter, read by a finger: "14:30", "98 ÖRE/KWH", "CHARGES ·
+    /// Per quarter, read by a finger: "14:30", "98 ÖRE", "CHARGES ·
     /// 3,0 KW · CAR". Made once, so a drag costs a subscript.
     public let times: [String]
     /// The first quarter on the next day by the household's clock, where
