@@ -42,6 +42,7 @@ final class ChargeControlsTour: XCTestCase {
     @MainActor
     private func leave(_ app: XCUIApplication) {
         let plan = app.buttons["car.control.plan"]
+        if plan.exists { reveal(app, plan) }
         if plan.exists, plan.isHittable { plan.tap() }
         Thread.sleep(forTimeInterval: 2)
     }
@@ -57,15 +58,16 @@ final class ChargeControlsTour: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
     }
 
-    /// Bring an element onto the page between the title and the bar, by slow
-    /// swipes held at their end so the page does not fly on.
+    /// Bring an element onto the page between the title and the tab bar,
+    /// by slow swipes held at their end so the page does not fly on. Plan,
+    /// Charge now and Pause scroll with the page, under the clock.
     @MainActor
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 15), "\(element) never showed")
         let window = app.windows.firstMatch
-        let bar = app.buttons["car.control.plan"]
+        let tabs = app.tabBars.firstMatch
         for _ in 0..<14 {
-            let floor = bar.exists ? bar.frame.minY - 12 : window.frame.maxY - 140
+            let floor = tabs.exists ? tabs.frame.minY - 12 : window.frame.maxY - 140
             let frame = element.frame
             if frame.minY > window.frame.minY + 130, frame.maxY < floor { break }
             let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
@@ -106,7 +108,9 @@ final class ChargeControlsTour: XCTestCase {
         XCTAssertTrue(text(app, "The home battery keeps its power.").waitForExistence(timeout: 10), "the battery never stopped")
 
         // Charge now, then a slower speed while it runs.
-        app.buttons["car.control.chargeNow"].tap()
+        let chargeNow = app.buttons["car.control.chargeNow"]
+        reveal(app, chargeNow)
+        chargeNow.tap()
         XCTAssertTrue(text(app, "The plan waits until you go back to it.").waitForExistence(timeout: 15), "Charge now never answered")
         let speed = app.sliders["car.speed"]
         reveal(app, speed)

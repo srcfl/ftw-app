@@ -72,12 +72,13 @@ final class EveryCarGoalTour: XCTestCase {
     @MainActor
     func testTheTitlePicksTheCarThatIsAwayAndItsGoal() throws {
         let app = launch(["-FTWTab", "car"])
-        XCTAssertEqual(names(app).label, "Model Y")
+        // The pill says the car and what it does: "Model Y · Plugged in".
+        XCTAssertTrue(names(app).label.hasPrefix("Model Y"), "the pill says \(names(app).label)")
         pick(app, "Zoe")
-        XCTAssertTrue(app.buttons["car.pick"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["car.pick"].label, "Zoe")
-        XCTAssertTrue(app.staticTexts["car.charger"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["car.charger"].label, "Not plugged in")
+        let pill = app.buttons["car.pick"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 5))
+        XCTAssertTrue(pill.label.hasPrefix("Zoe"), "the pill says \(pill.label)")
+        XCTAssertTrue(pill.label.contains("Not plugged in"), "the pill does not say Zoe is away: \(pill.label)")
         // Zoe has no goal: the suggested one, in one tap.
         let use = text(app, "Use 80")
         XCTAssertTrue(use.waitForExistence(timeout: 5), "no way to Zoe's goal")
@@ -100,8 +101,23 @@ final class EveryCarGoalTour: XCTestCase {
         let goal = app.buttons["car.settings.goal"]
         XCTAssertTrue(goal.waitForExistence(timeout: 10), "Zoe's page has no goal")
         goal.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["goal.editor"].waitForExistence(timeout: 5), "the goal did not open")
-        app.navigationBars.buttons["Save"].tap()
+        // The goals per day on a box with `car.goals`, as the demo is, or
+        // the one goal's editor on a box without.
+        let week = app.descendants(matching: .any)["goals.sheet"]
+        let one = app.descendants(matching: .any)["goal.editor"]
+        let end = Date().addingTimeInterval(5)
+        while !week.exists, !one.exists, Date() < end { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertTrue(week.exists || one.exists, "the goal did not open")
+        if week.exists {
+            // Zoe has no goal: the week opens empty on the weekdays, so turn
+            // the goal on for them, at the suggested time and level.
+            let on = app.switches["goals.on"]
+            XCTAssertTrue(on.waitForExistence(timeout: 5), "no switch for the chosen days")
+            on.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            app.buttons["goals.done"].tap()
+        } else {
+            app.navigationBars.buttons["Save"].tap()
+        }
         XCTAssertTrue(text(app, "by 07:00").waitForExistence(timeout: 10), "the page never showed the saved goal")
     }
 
