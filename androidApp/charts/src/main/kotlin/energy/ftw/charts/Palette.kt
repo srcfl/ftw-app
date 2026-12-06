@@ -61,6 +61,14 @@ public data class Palette(
     val dayHigh: Color,
     /** The car on the night sheet's lanes. */
     val nightCar: Color,
+    /** The battery as a node: label, meter, trace and pass bar. */
+    val batteryNode: Color,
+    /** The power peak's trace (`K.effekttopp`). */
+    val peak: Color,
+    /** Savings on the detail page (`K.besparing.up`). */
+    val savings: Color,
+    /** The grid's trace while the home sells (`K.elnat.down`). */
+    val gridSold: Color,
 ) {
     /** One hue per energy kind. The grid is magenta both ways and the home is ink. */
     public fun color(tone: Flow.Tone): Color = when (tone) {
@@ -112,6 +120,10 @@ public data class Palette(
             dayLow = p3(0x4A, 0xA5, 0xC2),
             dayHigh = p3(0xF0, 0xC4, 0x3A),
             nightCar = p3(0x9F, 0xC2, 0xD2),
+            batteryNode = p3(0x33, 0xB3, 0xD8),
+            peak = p3(0x7F, 0xA8, 0x9A),
+            savings = p3(0x7B, 0xC9, 0x6F),
+            gridSold = p3(0x6E, 0x6B, 0x58),
         )
 
         /** The dark look, the one the app opens in. */
@@ -138,6 +150,10 @@ public data class Palette(
             dayLow = p3(0x4A, 0xA5, 0xC2),
             dayHigh = p3(0xF0, 0xC4, 0x3A),
             nightCar = p3(0x9F, 0xC2, 0xD2),
+            batteryNode = p3(0x33, 0xB3, 0xD8),
+            peak = p3(0x7F, 0xA8, 0x9A),
+            savings = p3(0x7B, 0xC9, 0x6F),
+            gridSold = p3(0x6E, 0x6B, 0x58),
         )
 
         /** Light with increased contrast: ink3 becomes ink2. */

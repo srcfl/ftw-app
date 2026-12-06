@@ -421,7 +421,7 @@ private struct BatteryPassFace: View {
 
     var body: some View {
         let levels = pass.levels(levelNow: levelNow)
-        let hue = grey ? Theme.ink3 : (pass.kind == .gives ? Theme.gives : Theme.stores)
+        let hue = grey ? Theme.ink3 : (pass.kind == .gives ? Theme.gives : Theme.batteryNode)
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -480,7 +480,7 @@ private struct BatteryPassFace: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.ink.opacity(0.1))
                 UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 4, bottomTrailingRadius: cap > 0 ? 0 : 4, topTrailingRadius: cap > 0 ? 0 : 4)
-                    .fill((grey ? Theme.ink3 : Theme.stores).opacity(0.55))
+                    .fill((grey ? Theme.ink3 : Theme.batteryNode).opacity(0.55))
                     .frame(width: w * max(0, cur - cap))
                 if cap > 0 {
                     UnevenRoundedRectangle(bottomTrailingRadius: 4, topTrailingRadius: 4)

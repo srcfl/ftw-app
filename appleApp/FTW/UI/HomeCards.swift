@@ -190,7 +190,7 @@ struct NightSheet: View {
     private static func hue(_ k: NightSummary.Kind) -> Color {
         switch k {
         case .car: return Theme.nightCar
-        case .battery: return Theme.stores
+        case .battery: return Theme.batteryNode
         case .gives: return Theme.gives
         case .heat, .solar: return Theme.solar
         }

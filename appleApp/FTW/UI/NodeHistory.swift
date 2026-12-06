@@ -78,7 +78,7 @@ enum NodeChartLook {
     static func color(_ node: EnergyNode) -> Color {
         switch node {
         case .solar: return Theme.solar
-        case .battery: return Theme.stores
+        case .battery: return Theme.batteryNode
         case .home: return Theme.ink
         case .grid: return Theme.grid
         case .car: return Theme.car
@@ -88,8 +88,8 @@ enum NodeChartLook {
     static func look(_ node: EnergyNode) -> TraceLook {
         let words = node.directions
         switch node {
-        case .battery: return TraceLook(up: Theme.stores, down: Theme.stores, upWord: words.map { "↑ " + $0.up.uppercased() }, downWord: words.map { "↓ " + $0.down.uppercased() })
-        case .grid: return TraceLook(up: Theme.grid, down: Theme.grid, upWord: words.map { "↑ " + $0.up.uppercased() }, downWord: words.map { "↓ " + $0.down.uppercased() })
+        case .battery: return TraceLook(up: Theme.batteryNode, down: Theme.gives, upWord: words.map { "↑ " + $0.up.uppercased() }, downWord: words.map { "↓ " + $0.down.uppercased() })
+        case .grid: return TraceLook(up: Theme.grid, down: Theme.gridSold, upWord: words.map { "↑ " + $0.up.uppercased() }, downWord: words.map { "↓ " + $0.down.uppercased() })
         default: return TraceLook(up: color(node), down: color(node))
         }
     }

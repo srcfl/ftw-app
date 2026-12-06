@@ -481,7 +481,7 @@ struct NodeLabel: View, Equatable {
                 // The battery's charge fills while it charges; the grid's
                 // share of the fuse only stands.
                 CarMeter(pct: pct, live: live, flow: live && reading.flowing ? (reading.node == .battery ? (reading.towardHome ? -1 : 1) : (reading.node == .grid && !reading.towardHome ? -1 : 0)) : 0,
-                         scale: scale, tint: reading.node == .grid ? (reading.meterPct ?? 0) >= 80 ? Theme.warn : Theme.grid : Theme.stores)
+                         scale: scale, tint: reading.node == .grid ? (reading.meterPct ?? 0) >= 80 ? Theme.warn : Theme.grid : Theme.batteryNode)
                     .padding(.top, 5 * scale - 2 * scale)
             }
         }
@@ -608,7 +608,7 @@ enum NodeLook {
     static func hue(_ r: NodeReading) -> Color {
         switch r.node {
         case .solar: return Theme.solar
-        case .battery: return r.tone == .discharging ? Theme.gives : Theme.stores
+        case .battery: return r.tone == .discharging ? Theme.gives : Theme.batteryNode
         case .home: return Theme.ink
         case .grid: return Theme.grid
         case .car: return Theme.car

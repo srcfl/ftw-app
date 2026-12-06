@@ -50,6 +50,15 @@ enum Theme {
     /// gold (HannesB's drawing, `mk11`).
     /// The car on the night sheet's lanes (`COL.bil` in ux.js).
     static let nightCar = Color("ftw.nightCar")
+    /// The battery as a node: its label, meter, trace and pass bar (#33B3D8
+    /// in `nu.dc.html` and `detalj.dc.html`); the plan's own pills stay `stores`.
+    static let batteryNode = Color("ftw.batteryNode")
+    /// The grid's trace while the home sells (`K.elnat.down`).
+    static let gridSold = Color("ftw.gridSold")
+    /// Savings on the detail page (`K.besparing.up`).
+    static let savings = Color("ftw.savings")
+    /// The power peak's trace (`K.effekttopp`).
+    static let peak = Color("ftw.peak")
     static let dayLow = Color("ftw.dayLow")
     static let dayHigh = Color("ftw.dayHigh")
     static let priceCheap = Color("ftw.priceCheap")
