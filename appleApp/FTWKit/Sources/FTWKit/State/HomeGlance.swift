@@ -39,15 +39,17 @@ public struct HomeGlance: Equatable, Sendable {
     /// - dayWord: "idag" or the weekday the goal is due.
     /// - short: the goal is not reached by the ready time, with `reachPct`
     ///   what is (from Core; see the brief).
+    /// - fromMin: when the plan's next charge window starts, on the
+    ///   household clock: the line then reads "22:30 → 07:00".
     public static func car(goalPct: Double?, depMin: Int?, dayWord: String, plugged: Bool, paused: Bool,
-                           short: Bool = false, reachPct: Double? = nil) -> Card {
+                           short: Bool = false, reachPct: Double? = nil, fromMin: Int? = nil) -> Card {
         let has = goalPct != nil && depMin != nil
         var big = "–"
         var line = NodeWords.text("no goal")
         var tone = Tone.quiet
         if let goalPct, let depMin, has {
             big = "\(Int(goalPct.rounded())) %"
-            line = "\(clock(depMin)) \(dayWord)"
+            line = fromMin.map { "\(clock($0)) → \(clock(depMin))" } ?? "\(clock(depMin)) \(dayWord)"
         }
         if !plugged && has {
             line = NodeWords.text("⚠ plug in"); tone = .warn
@@ -59,6 +61,14 @@ public struct HomeGlance: Equatable, Sendable {
         }
         let label = !has ? NodeWords.text("CAR") : (short ? NodeWords.text("CAR · MAX") : NodeWords.text("CAR · GOAL"))
         return Card(label: label, big: big, line: line, tone: tone)
+    }
+
+    /// The minute of the day of `ms` on the household clock.
+    public static func minute(of ms: Double, zone: TimeZone) -> Int {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = zone
+        let c = cal.dateComponents([.hour, .minute], from: Date(timeIntervalSince1970: ms / 1000))
+        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
     }
 
     /// "07:00".
@@ -92,15 +102,24 @@ public struct HomeGlance: Equatable, Sendable {
     }
 
     /// The cards from what the app already holds: the first charger with a
-    /// goal. Heat and the night come from Core when it sends them.
-    public static func make(loadpoints: [Loadpoint], nowMs: Double, zone: TimeZone, heat: Card? = nil, night: NightSummary? = nil) -> HomeGlance {
+    /// goal, its plan's next window and whether the plan reaches the goal
+    /// (`readiness`, from the box's shortfall). Heat and the night come from
+    /// Core when it sends them.
+    public static func make(loadpoints: [Loadpoint], nowMs: Double, zone: TimeZone,
+                            readiness: (Loadpoint) -> EVText.Readiness? = { _ in nil },
+                            heat: Card? = nil, night: NightSummary? = nil) -> HomeGlance {
         let lp = loadpoints.first { $0.pluggedIn && $0.schedule != nil } ?? loadpoints.first
         let schedule = lp?.schedule
         let dep = schedule.flatMap { $0.clockMin }
+        let window = lp.flatMap { $0.planWindows.filter { $0.toMs > nowMs }.min { $0.fromMs < $1.fromMs } }
+        var reach: Double?
+        if let lp, case .short(let r, _, _)? = readiness(lp) { reach = r }
         let car = Self.car(
             goalPct: schedule?.socPct, depMin: dep,
             dayWord: dep.map { dayWord(depMin: $0, days: schedule?.days ?? 0, nowMs: nowMs, zone: zone) } ?? "",
-            plugged: lp?.pluggedIn ?? false, paused: lp.map(EVText.isPaused) ?? false)
+            plugged: lp?.pluggedIn ?? false, paused: lp.map(EVText.isPaused) ?? false,
+            short: reach != nil, reachPct: reach,
+            fromMin: window.map { minute(of: $0.fromMs, zone: zone) })
         let nightCard = night.map { Card(label: NodeWords.text("NIGHT"), big: $0.big, line: $0.sub) }
             ?? Card(label: NodeWords.text("NIGHT"), big: "–", line: NodeWords.text("not told yet"))
         return HomeGlance(heat: heat, car: car, night: nightCard, nightSummary: night)

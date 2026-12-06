@@ -457,7 +457,7 @@ struct NodeLabel: View, Equatable {
                     .minimumScaleFactor(0.75)
                 if spot.trailing { symbol }
             }
-            .foregroundStyle(live ? hue : Theme.ink2)
+            .foregroundStyle(live ? (reading.node == .battery ? Theme.batteryNode : hue) : Theme.ink2)
             .lineLimit(1)
             NodeValue(watts: reading.watts, size: figure, unit: unit)
                 .foregroundStyle(reading.watts == nil || !live ? Theme.ink2 : Theme.ink)
@@ -481,7 +481,7 @@ struct NodeLabel: View, Equatable {
                 // The battery's charge fills while it charges; the grid's
                 // share of the fuse only stands.
                 CarMeter(pct: pct, live: live, flow: live && reading.flowing ? (reading.node == .battery ? (reading.towardHome ? -1 : 1) : (reading.node == .grid && !reading.towardHome ? -1 : 0)) : 0,
-                         scale: scale, tint: reading.node == .grid ? (reading.meterPct ?? 0) >= 80 ? Theme.warn : Theme.grid : Theme.batteryNode)
+                         scale: scale, tint: reading.node == .grid ? (reading.meterPct ?? 0) >= 80 ? Theme.amber : Theme.grid : Theme.batteryNode)
                     .padding(.top, 5 * scale - 2 * scale)
             }
         }
@@ -494,10 +494,32 @@ struct NodeLabel: View, Equatable {
 }
 
 extension NodeLabel {
-    private var symbol: some View {
-        Image(systemName: NodeLook.symbol(reading.node, levelPct: reading.levelPct, flowing: reading.flowing))
-            .font(.system(size: name, weight: .semibold))
-            .contentTransition(.symbolEffect(.replace))
+    @ViewBuilder private var symbol: some View {
+        if reading.node == .grid {
+            Pylon()
+                .stroke(style: StrokeStyle(lineWidth: 2 * name / 24 * 1.5, lineCap: .round, lineJoin: .round))
+                .frame(width: name * 16 / 15, height: name * 16 / 15)
+        } else {
+            Image(systemName: NodeLook.symbol(reading.node, levelPct: reading.levelPct, flowing: reading.flowing))
+                .font(.system(size: name, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
+        }
+    }
+}
+
+/// The grid's mark as HannesB drew it: a pylon on a 24 pt grid
+/// (`M8 21l4-18 4 18M9.5 14.5h5M6.5 7.5h11M5 7.5l7 7 7-7M8.8 17.5h6.4`).
+struct Pylon: Shape {
+    func path(in rect: CGRect) -> Path {
+        let k = min(rect.width, rect.height) / 24
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * k, y: rect.minY + y * k) }
+        var path = Path()
+        path.move(to: p(8, 21)); path.addLine(to: p(12, 3)); path.addLine(to: p(16, 21))
+        path.move(to: p(9.5, 14.5)); path.addLine(to: p(14.5, 14.5))
+        path.move(to: p(6.5, 7.5)); path.addLine(to: p(17.5, 7.5))
+        path.move(to: p(5, 7.5)); path.addLine(to: p(12, 14.5)); path.addLine(to: p(19, 7.5))
+        path.move(to: p(8.8, 17.5)); path.addLine(to: p(15.2, 17.5))
+        return path
     }
 }
 
@@ -523,8 +545,9 @@ struct HubLabel: View, Equatable {
         let live = reading.freshness.live
         let shown = reading.watts.map { Flow.quantised($0, holding: held) }
         let parts = shown.map(PowerFormat.parts)
-        // As drawn: the figure at 32 pt in the middle of the disc, its unit
-        // 17 pt under the middle, and a house 54 pt under it, in the ring.
+        // As drawn: the figure at 32 pt in the middle of the disc, the top
+        // of its unit 17 pt under the middle, and the top of a 22 pt house
+        // 54 pt under it, in the ring's gap (nu.dc.html).
         ZStack {
             Text(parts.map { AppWords.decimal($0.text) } ?? "—")
                 .font(Theme.figure(figure, weight: .bold))
@@ -538,11 +561,11 @@ struct HubLabel: View, Equatable {
             Text(parts?.unit ?? "W")
                 .font(.system(size: unit, weight: .medium))
                 .foregroundStyle(Theme.ink2)
-                .offset(y: diameter * 17 / 76)
+                .offset(y: diameter * (17 + 7.5) / 76)
             Image(systemName: "house.fill")
                 .font(.system(size: diameter * 22 / 76 * 0.95))
                 .foregroundStyle(Theme.ink3)
-                .offset(y: diameter * 54 / 76)
+                .offset(y: diameter * (54 + 11) / 76)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 10)

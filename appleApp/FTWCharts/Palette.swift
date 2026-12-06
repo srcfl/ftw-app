@@ -44,6 +44,9 @@ enum Theme {
     /// A warning in the drawing's orange: a goal the car will not reach, a car
     /// not plugged in, a paused charge.
     static let warn = Color("ftw.warn")
+    /// The drawing's amber on Now: the pass card's kicker, a grid near its
+    /// fuse, the last cell of a meter that empties, a card's warning.
+    static let amber = Color("ftw.amber")
     /// The price ring on the plan's and the car's clock, in the drawing's
     /// three colours: the cheaper third, the middle and the dearer.
     /// Now's day line, from the cheapest quarter's blue to the dearest's

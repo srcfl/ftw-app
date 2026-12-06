@@ -959,6 +959,30 @@ import FTWShared
             #expect(paused.line == "paused" && paused.tone == .warn)
             let short = HomeGlance.car(goalPct: 80, depMin: 420, dayWord: "today", plugged: true, paused: false, short: true, reachPct: 64)
             #expect(short.label == "CAR · MAX" && short.big == "64 %" && short.line == "⚠ goal 80 %" && short.tone == .warn)
+            // With a charge window planned, the line runs from its start to the goal.
+            let window = HomeGlance.car(goalPct: 80, depMin: 420, dayWord: "Tue", plugged: true, paused: false, fromMin: 22 * 60 + 30)
+            #expect(window.line == "22:30 → 07:00")
+        }
+    }
+
+    /// The plan's next window, on the household clock, and the box's
+    /// shortfall: the card says when it charges and what it reaches.
+    @Test func theCarCardReadsThePlan() throws {
+        let zone = TimeZone(identifier: "Europe/Stockholm")!
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        func ms(_ d: Int, _ h: Int, _ m: Int = 0) -> Double { cal.date(from: DateComponents(year: 2026, month: 12, day: d, hour: h, minute: m))!.timeIntervalSince1970 * 1000 }
+        let now = ms(7, 18)
+        var lp = Loadpoint(try JSON(parsing: Array(#"{"id":"garage"}"#.utf8)))
+        lp.pluggedIn = true
+        lp.schedule = Loadpoint.Schedule(socPct: 80, timeOfDayMinUTC: 360, clockMin: 420, surplusUnlockPct: 100, recurring: true, days: 0, finishAtVehicleLimit: false)
+        lp.planWindows = [Loadpoint.Window(fromMs: ms(7, 12), toMs: ms(7, 13), peakW: nil, energyWh: nil),
+                          Loadpoint.Window(fromMs: ms(8, 2), toMs: ms(8, 4), peakW: nil, energyWh: nil),
+                          Loadpoint.Window(fromMs: ms(7, 22, 30), toMs: ms(8, 1), peakW: nil, energyWh: nil)]
+        AppWords.$language.withValue(.en) {
+            let onTrack = HomeGlance.make(loadpoints: [lp], nowMs: now, zone: zone)
+            #expect(onTrack.car.line == "22:30 → 07:00" && onTrack.car.label == "CAR · GOAL")
+            let short = HomeGlance.make(loadpoints: [lp], nowMs: now, zone: zone) { _ in .short(reachPct: 64, targetPct: 80, byMs: ms(8, 7)) }
+            #expect(short.car.label == "CAR · MAX" && short.car.big == "64 %" && short.car.line == "⚠ goal 80 %")
         }
     }
 
@@ -1172,12 +1196,12 @@ final class DemoRig {
         #expect(HomeTab.shown(charger: true) == HomeTab.allCases)
         #expect(HomeTab.shown(charger: false) == [.now, .plan, .history, .home])
         AppWords.$language.withValue(.en) {
-            #expect(HomeTab.allCases.map(\.title) == ["Now", "Charging", "Plan", "History", "Settings"])
+            #expect(HomeTab.allCases.map(\.title) == ["Home", "Charging", "Plan", "History", "Settings"])
             #expect(HomeTab.home.symbol == "gearshape")
             #expect(HomeTab.car.symbol == "ev.charger")
         }
         AppWords.$language.withValue(.sv) {
-            #expect(HomeTab.allCases.map(\.title) == ["Nu", "Laddning", "Plan", "Historik", "Inställningar"])
+            #expect(HomeTab.allCases.map(\.title) == ["Hem", "Laddning", "Plan", "Historik", "Inställningar"])
             #expect(EnergyNode.home.title != HomeTab.home.title)
         }
     }

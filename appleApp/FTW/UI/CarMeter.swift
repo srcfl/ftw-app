@@ -142,19 +142,19 @@ struct CarMeter: View {
                 continue
             }
             guard f > 0 else { continue }
-            // The last lit cell of a meter that empties: orange, blinking.
+            // The last lit cell of a meter that empties: amber, blinking.
             let tip = flow < 0 && pct != nil && i == last
-            var cellColor = tip ? Theme.warn : color
+            var cellColor = tip ? Theme.amber : color
             if tip, let time {
                 cellColor = cellColor.opacity(Self.keyed([(0, 1), (0.2, 1), (0.24, 0), (0.34, 0), (0.44, 1), (1, 1)], at: time.truncatingRemainder(dividingBy: period) / period))
             }
             clip.fill(Path(CGRect(x: box.minX, y: 0, width: box.width * f, height: size.height)), with: .color(cellColor))
-            // The orange light running back over the last three lit cells.
+            // The bright light running back over the last three lit cells.
             if flow < 0, pct != nil, i >= last - 2, i <= last, let time {
                 let delay = Double(last - i) * 0.12
                 let u = ((time - delay).truncatingRemainder(dividingBy: period) + period).truncatingRemainder(dividingBy: period) / period
                 let a = Self.keyed([(0, 0), (0.04, 0.95), (0.12, 0), (1, 0)], at: u)
-                clip.fill(Path(CGRect(x: box.minX, y: 0, width: box.width * f, height: size.height)), with: .color(Theme.warn.opacity(a)))
+                clip.fill(Path(CGRect(x: box.minX, y: 0, width: box.width * f, height: size.height)), with: .color(Theme.solar.opacity(a)))
             }
         }
     }

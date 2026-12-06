@@ -519,11 +519,11 @@ class HomeTabTests {
     fun theTabsInBothLanguages() {
         assertEquals(listOf(HomeTab.NOW, HomeTab.PLAN, HomeTab.HISTORY, HomeTab.HOME), HomeTab.entries)
         AppWords.withLanguage(Language.EN) {
-            assertEquals(listOf("Now", "Plan", "History", "Settings"), HomeTab.entries.map { it.title })
+            assertEquals(listOf("Home", "Plan", "History", "Settings"), HomeTab.entries.map { it.title })
             assertEquals("gearshape", HomeTab.HOME.symbol)
         }
         AppWords.withLanguage(Language.SV) {
-            assertEquals(listOf("Nu", "Plan", "Historik", "Inställningar"), HomeTab.entries.map { it.title })
+            assertEquals(listOf("Hem", "Plan", "Historik", "Inställningar"), HomeTab.entries.map { it.title })
             assertTrue(EnergyNode.HOME.title != HomeTab.HOME.title)
         }
     }

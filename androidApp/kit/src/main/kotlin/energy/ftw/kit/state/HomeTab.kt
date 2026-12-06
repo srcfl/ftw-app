@@ -27,7 +27,7 @@ public enum class HomeTab {
         get() {
             val sv = AppWords.language == Words.Language.SV
             return when (this) {
-                NOW -> if (sv) "Nu" else "Now"
+                NOW -> if (sv) "Hem" else "Home"
                 PLAN -> "Plan"
                 HISTORY -> if (sv) "Historik" else "History"
                 HOME -> if (sv) "Inställningar" else "Settings"

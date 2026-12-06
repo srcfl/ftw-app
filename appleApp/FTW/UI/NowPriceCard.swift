@@ -427,7 +427,7 @@ private struct BatteryPassFace: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(PlanWord.passBattery.text)
                         .font(Theme.mono()).tracking(1.4)
-                        .foregroundStyle(grey ? Theme.ink3 : Theme.warn)
+                        .foregroundStyle(grey ? Theme.ink3 : Theme.amber)
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(pass.state).font(.system(size: title, weight: .semibold))
                         Text(pass.whenText).font(.system(size: small)).foregroundStyle(Theme.ink2).monospacedDigit()

@@ -53,6 +53,8 @@ public data class Palette(
     val priceDear: Color,
     /** A warning: a goal the car will not reach, a car not plugged in. */
     val warn: Color,
+    /** The drawing's amber on Now: the pass card's kicker, a grid near its fuse, a meter that empties, a card's warning. */
+    val amber: Color,
     /** A button's fill and edge on the ground. */
     val control: Color,
     val controlEdge: Color,
@@ -115,6 +117,7 @@ public data class Palette(
             priceNormal = p3(0xB4, 0xBC, 0xCB),
             priceDear = p3(0x84, 0x6C, 0x24),
             warn = p3(0xB0, 0x4A, 0x00),
+            amber = p3(0x8B, 0x65, 0x22),
             control = p3(0xE3, 0xE7, 0xEE),
             controlEdge = p3(0xC3, 0xCB, 0xD8),
             dayLow = p3(0x30, 0x78, 0x8F),
@@ -145,6 +148,7 @@ public data class Palette(
             priceNormal = p3(0x3A, 0x43, 0x54),
             priceDear = p3(0xA8, 0x8A, 0x2E),
             warn = p3(0xFF, 0x8A, 0x4C),
+            amber = p3(0xE8, 0xA9, 0x3A),
             control = p3(0x18, 0x20, 0x30),
             controlEdge = p3(0x2C, 0x36, 0x47),
             dayLow = p3(0x4A, 0xA5, 0xC2),

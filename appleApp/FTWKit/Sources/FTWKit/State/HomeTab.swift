@@ -21,7 +21,7 @@ public enum HomeTab: String, CaseIterable, Hashable, Sendable {
     public var title: String {
         let sv = AppWords.language == .sv
         switch self {
-        case .now: return sv ? "Nu" : "Now"
+        case .now: return sv ? "Hem" : "Home"
         case .car: return sv ? "Laddning" : "Charging"
         case .plan: return sv ? "Plan" : "Plan"
         case .history: return sv ? "Historik" : "History"

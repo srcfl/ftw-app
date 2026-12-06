@@ -40,7 +40,7 @@ struct HomeCards: View {
                     .minimumScaleFactor(0.7)
                 Text(verbatim: c.line)
                     .font(.system(size: 13).monospacedDigit())
-                    .foregroundStyle(c.tone == .warn ? Theme.warn : Theme.ink3)
+                    .foregroundStyle(c.tone == .warn ? Theme.amber : Theme.ink3)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
