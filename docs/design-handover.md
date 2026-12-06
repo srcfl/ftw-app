@@ -35,11 +35,11 @@ The prototype runs. Use it as an **image reference** to prove that each part
 survived the port, and the `.dc.html` code to get the numbers.
 
 1. Start the prototype (above). Open each route by hash: `#nu`, `#laddning`,
-   `#varme`, `#plan`, `#historik`, `#elpris`, `#installningar`, and the
+   `#varme`, `#plan`, `#historik`, `#elpris`, and the
    detail pages `#sol #besparing #forbrukning #batteri #elnat #effekttopp
    #bil #varmehist`.
 2. Reach each **scenario** (section 6) with the URL (`?bil=inte|inkopplad|laddar`,
-   `?anim=1..8`) or the cog → Inställningar → **Demo** (`+`): clock, battery
+   `?anim=1..8`) or the prototype's Demo box (cog → Inställningar → Demo, prototype only): clock, battery
    power, the night (köper / säljer / sol / laddning), car, link
    (frånkopplad), tomorrow's prices (följer klockan / publicerade / inte än),
    charging animation.
@@ -93,14 +93,14 @@ read or edit it by hand.
 |---|---|---|
 | `elpris` (from "Detaljer" on Hem and the Elpris row on Plan) | `design/elpris.dc.html` | `FTW/UI/PriceView.swift`, `FTWCharts/PriceCurve.swift`, `PriceBars.swift` |
 | Detail pages `sol besparing forbrukning batteri elnat effekttopp bil` (one view, `kind`) and `varmehist` | `design/detalj.dc.html` (`K` table of colours per kind) | `FTW/UI/NodeDetailView.swift`, `NodeHistoryView.swift`, `NodeTimeline.swift`; `FTWCharts/TimelineDrawing.swift`, `LiveTrace.swift` |
-| `installningar` (via the cog) | **no mockup**: `app/settings.js` is a proposal; spec `docs/09-installningar.md` | `NotifySettingsView.swift`, `ControlSheet.swift`, `ModeSheet.swift` (not compared) |
+| `installningar` | **Not part of the design** (HannesB, 6 Dec 2026): `app/settings.js` is an unused proposal. Keep the app's current settings and the way into them exactly as they are | do not touch |
 
 ### 5.3 Menus, header, popups, icons
 
 | Part | Where in the design | Notes |
 |---|---|---|
 | Tab menu (five tabs, floating pill, height 66, radius 33, 10 pt from the edges; active plate `#323C52`; Värme hidden when the house has no rooms) | `nav` in `design/nu.dc.html` (extracted by `build.js` as `window.NAV`); logic in `app/main.js` (`ROUTES`, `show()`, `links`) | the tab bar's icons are inline SVG in that `nav`: copy the paths, do not substitute SF Symbols without asking |
-| Cog (30 pt circle in the header's top right, 44 pt target; basic views only) | `app/main.js` (`cog`, `placeCog`, `updateCog`) | icon path is in that file |
+| Cog (prototype only) | `app/main.js` | **Not part of the design**: do not add it; the app keeps its own way into settings |
 | Status line (`LIVE · FTW STYR` etc.) | `app/ux.js` `window.FTWX` (dot, text, colours) | table in `docs/01-skal-och-navigation.md` |
 | Sheet behaviour (handle 38×5, radius 28, drag to close: > min(140, 30 % of height) or > 30 pt at > 0.6 px/ms), the toast | `app/ux.js` `window.sheetDrag`, `window.toast` | `docs/01` "Ark och popup" |
 | **Inatt** sheet | `design/nu.dc.html` (`role="dialog"` "Inatt") + `nightOf` in `app/ux.js` | app: `HomeCards.swift` `NightSheet` |
