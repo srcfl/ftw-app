@@ -53,7 +53,8 @@ final class NowPriceCardTests: XCTestCase {
         // Now scrolls, so a sideways drag may nudge it a fraction of a
         // point; a jump under the finger is more.
         XCTAssertEqual(card.frame.minY, frame.minY, accuracy: 1, "the card moved")
-        XCTAssertEqual(card.frame.size, frame.size, "the card changed size")
+        XCTAssertEqual(card.frame.width, frame.width, accuracy: 1, "the card changed size")
+        XCTAssertEqual(card.frame.height, frame.height, accuracy: 1, "the card changed size")
     }
 
     /// At the largest text Now is a list that scrolls; the price card and

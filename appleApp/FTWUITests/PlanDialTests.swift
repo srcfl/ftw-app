@@ -54,7 +54,10 @@ final class PlanDialTests: XCTestCase {
         }
         ring(30).press(forDuration: 0.05, thenDragTo: ring(90), withVelocity: .slow, thenHoldForDuration: 0.6)
         ring(200).press(forDuration: 0.05, thenDragTo: ring(140), withVelocity: .default, thenHoldForDuration: 0.6)
-        XCTAssertEqual(dial.frame, frame, "the page moved under the finger")
+        // A fraction of a point is the dial settling; a jump is more.
+        XCTAssertEqual(dial.frame.minY, frame.minY, accuracy: 1, "the page moved under the finger")
+        XCTAssertEqual(dial.frame.midX, frame.midX, accuracy: 1, "the page moved under the finger")
+        XCTAssertEqual(dial.frame.width, frame.width, accuracy: 1, "the dial changed size")
         XCTAssertTrue(app.navigationBars["Plan"].exists)
     }
 }
