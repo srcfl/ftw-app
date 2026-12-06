@@ -240,7 +240,7 @@ private struct PriceBody: View {
             // it has them, and the phone asks again after the hour they
             // usually come.
             let tomorrowOut = home.prices.slots(fromMs: tomorrow, toMs: after).contains { $0.startMs >= tomorrow }
-            let early = clock.minuteOfDay(nowMs) < 14 * 60
+            let early = clock.minuteOfDay(nowMs) < 13 * 60
             let nowIndex = chart.nowIndex
             return PriceScreen(
                 chart: chart,

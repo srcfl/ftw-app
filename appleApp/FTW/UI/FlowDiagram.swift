@@ -481,7 +481,7 @@ struct NodeLabel: View, Equatable {
                 // The battery's charge fills while it charges; the grid's
                 // share of the fuse only stands.
                 CarMeter(pct: pct, live: live, charging: reading.node == .battery && live && reading.flowing && !reading.towardHome,
-                         scale: scale, tint: reading.node == .grid ? Theme.grid : Theme.stores)
+                         scale: scale, tint: reading.node == .grid ? (reading.meterPct ?? 0) >= 80 ? Theme.warn : Theme.grid : Theme.stores)
                     .padding(.top, 5 * scale - 2 * scale)
             }
         }

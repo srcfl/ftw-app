@@ -237,7 +237,7 @@ public struct PriceChart: Equatable, Sendable {
         if toMs > nowMs, case .some(nil) = minor.last, let lastKnown = minor.lastIndex(where: { $0 != nil }) {
             pending = (lastKnown + 1)...(count - 1)
             if clock.minuteOfDay(grid.startMs(lastKnown + 1)) == 0 {
-                pendingText = clock.minuteOfDay(nowMs) < 14 * 60 ? PriceWord.tomorrowAround.text : PriceWord.tomorrow.text
+                pendingText = clock.minuteOfDay(nowMs) < 13 * 60 ? PriceWord.tomorrowAround.text : PriceWord.tomorrow.text
             }
         }
 
