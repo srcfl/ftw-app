@@ -37,6 +37,10 @@ enum Theme {
     /// The car.
     static let car = Color("ftw.car")
 
+    /// A button's fill and its edge on the ground, as the drawing has them
+    /// (Change, the stepper, Restore).
+    static let control = Color("ftw.control")
+    static let controlEdge = Color("ftw.controlEdge")
     /// A warning in the drawing's orange: a goal the car will not reach, a car
     /// not plugged in, a paused charge.
     static let warn = Color("ftw.warn")

@@ -53,6 +53,9 @@ public data class Palette(
     val priceDear: Color,
     /** A warning: a goal the car will not reach, a car not plugged in. */
     val warn: Color,
+    /** A button's fill and edge on the ground. */
+    val control: Color,
+    val controlEdge: Color,
 ) {
     /** One hue per energy kind. The grid is magenta both ways and the home is ink. */
     public fun color(tone: Flow.Tone): Color = when (tone) {
@@ -99,6 +102,8 @@ public data class Palette(
             priceNormal = p3(0x5F, 0x68, 0x78),
             priceDear = p3(0xB5, 0x50, 0x3A),
             warn = p3(0xB0, 0x4A, 0x00),
+            control = p3(0xE3, 0xE7, 0xEE),
+            controlEdge = p3(0xC3, 0xCB, 0xD8),
         )
 
         /** The dark look, the one the app opens in. */
@@ -120,6 +125,8 @@ public data class Palette(
             priceNormal = p3(0x8C, 0x95, 0xA6),
             priceDear = p3(0xE8, 0x84, 0x6E),
             warn = p3(0xFF, 0x8A, 0x4C),
+            control = p3(0x18, 0x20, 0x30),
+            controlEdge = p3(0x2C, 0x36, 0x47),
         )
 
         /** Light with increased contrast: ink3 becomes ink2. */

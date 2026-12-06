@@ -454,6 +454,9 @@ private struct GoalCard: View {
     let home: HomeModels
     @Binding var editing: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The goal line 18 pt and its day 14 pt, growing with the text.
+    @ScaledMetric(relativeTo: .title3) private var goalSize: CGFloat = 18
+    @ScaledMetric(relativeTo: .subheadline) private var subSize: CGFloat = 14
 
     var body: some View {
         let model = home.loadpoints
@@ -465,17 +468,24 @@ private struct GoalCard: View {
         let save = car.flatMap { cars.goalSave[$0.id] } ?? lp.flatMap { model.goalSave[$0.id] }
         let level: (pct: Double, guessed: Bool)? = car.flatMap { cars.level($0).map { ($0.pct, $0.guessed) } }
             ?? lp.flatMap { model.level($0).map { ($0.pct, $0.origin == .assumed || $0.origin == .unconfirmed) } }
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Kicker(C("GOAL"))
-                Spacer(minLength: 8)
-                Text(goal == nil ? C("NO GOAL") : C("ACTIVE"))
-                    .font(Theme.mono(.caption2, weight: .semibold))
-                    .foregroundStyle(goal == nil ? Theme.ink3 : Theme.ink)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .overlay(Capsule().stroke(goal == nil ? Theme.hairline : Theme.ink2, lineWidth: 1))
+        VStack(alignment: .leading, spacing: 14) {
+            // "GOAL · WEEKLY SCHEDULE ACTIVE", the state in the sun's gold
+            // with a dot that glows (HannesB's design).
+            HStack(alignment: .center, spacing: 8) {
+                if goal != nil {
+                    Circle().fill(Theme.solar).frame(width: 10, height: 10)
+                        .shadow(color: Theme.solar.opacity(0.7), radius: 5)
+                        .accessibilityHidden(true)
+                }
+                (Text(C("GOAL") + " · ").foregroundStyle(Theme.ink2)
+                    + Text(goal == nil ? C("NO GOAL") : (goal?.days == 0 ? C("ONE-OFF GOAL") : C("WEEKLY SCHEDULE ACTIVE")))
+                    .foregroundStyle(goal == nil ? Theme.ink2 : Theme.solar))
+                    .font(Theme.mono(.caption2, weight: .medium))
+                    .tracking(1.3)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                Spacer(minLength: 8)
             }
             if model.fromCache && car == nil {
                 // The cache keeps no charger goal; say nothing rather than
@@ -493,22 +503,22 @@ private struct GoalCard: View {
                     layout {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(GoalWeek.line(goal))
-                                .font(.title3.weight(.semibold))
+                                .font(.system(size: goalSize, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(Theme.ink)
                                 .accessibilityIdentifier("car.goal")
                             Text(GoalWeek.departure(goal, ms: EVText.nextDeadlineMs(s, nowMs: site.minuteMs, zone: zone), nowMs: site.minuteMs, zone: zone))
-                                .font(.subheadline)
+                                .font(.system(size: subSize))
                                 .foregroundStyle(Theme.ink2)
                         }
                         if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                         if canControl {
                             Text(AppWords.text("Change"))
-                                .font(.subheadline.weight(.semibold))
+                                .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(Theme.ink)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Capsule().fill(Theme.ground))
-                                .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 44)
+                                .background(Capsule().fill(Theme.control))
+                                .overlay(Capsule().strokeBorder(Theme.controlEdge, lineWidth: 1))
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -518,6 +528,8 @@ private struct GoalCard: View {
                 .disabled(!canControl)
                 .accessibilityHint(canControl ? C("Change the goal") : "")
                 CarLevelBar(pct: level?.pct, guessed: level?.guessed ?? true, goalPct: goalPct)
+                GoalNote(text: Self.note(goal: goal, lp: lp, goalPct: goalPct),
+                         total: lp.flatMap { lp in model.clockCost(lp).flatMap { CarDial.cost(minor: $0.minor, wh: $0.wh, currency: home.nodes.planShare.entry.currency) } })
                 if car != nil, cars.fromCache, let at = cars.readAtMs {
                     Hint(AppWords.format("Last known %@.", AppWords.clock(at, zone: zone)), tone: Theme.ink2)
                 }
@@ -561,13 +573,11 @@ private struct GoalCard: View {
             if let save, !editing {
                 Hint(LoadpointsModel.goalText(save), tone: { if case .failed = save { return Theme.alarm }; return Theme.ink2 }())
             }
-            if let lp, let cost = model.clockCost(lp), let text = CarDial.cost(minor: cost.minor, wh: cost.wh, currency: home.nodes.planShare.entry.currency) {
-                EstimatedTotal(total: text.total, detail: text.detail)
-            }
         }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.raised))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.hairline, lineWidth: 1))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.raised))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
         .sensoryFeedback(trigger: save) { _, save in
             switch save {
             case .saved?, .removed?: return .success
@@ -575,6 +585,19 @@ private struct GoalCard: View {
             default: return nil
             }
         }
+    }
+
+    /// The sentence under the bar, by what the charger is told to do
+    /// (docs/05-laddning.md, "Förklaringsrad").
+    static func note(goal: Car.Goal?, lp: Loadpoint?, goalPct: Double?) -> String {
+        let plugged = lp?.pluggedIn ?? false
+        let choice = lp.flatMap { EVText.holdChoice($0) }
+        if plugged, choice == .pause { return C("Paused. FTW does not charge until you choose Plan or Charge now.") }
+        if plugged, choice == .chargeNow {
+            return CarWords.format("Charges at once, whatever the price, to %@.", goalPct.map { AppWords.percent($0) } ?? C("full"))
+        }
+        if let goal { return CarWords.format("FTW charges when the price is lowest and is done by %@.", HomeGlance.clock(goal.readyByMin)) }
+        return C("With no goal, FTW charges only from spare solar.")
     }
 
     @ViewBuilder private var surplus: some View {
@@ -598,8 +621,9 @@ private struct GoalCard: View {
     }
 }
 
-/// The car's level as a bar, in the car's colour as a fact, in ink when
-/// FTW guessed it, with the goal marked across it.
+/// The goal on a bar as HannesB drew it: the bar fills to the goal in the
+/// sun's gold with a glow, a white tick stands where the level is now, and a
+/// round knob sits on the goal. With no goal the bar fills to the level.
 private struct CarLevelBar: View {
     let pct: Double?
     let guessed: Bool
@@ -608,23 +632,34 @@ private struct CarLevelBar: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
+            let fill = min(1, max(0, (goalPct ?? pct ?? 0) / 100))
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.ink3.opacity(0.16))
-                if let pct, pct > 0 {
-                    Capsule().fill(guessed ? Theme.ink2 : Theme.car)
-                        .frame(width: max(8, w * min(1, pct / 100)))
+                Capsule().fill(Theme.raised)
+                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+                    .frame(height: 8)
+                if fill > 0 {
+                    Capsule()
+                        .fill(LinearGradient(colors: [Theme.solar.opacity(0.65), Theme.solar], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(8, w * fill), height: 8)
+                        .shadow(color: Theme.solar.opacity(0.35), radius: 6)
+                }
+                if let pct {
+                    Capsule().fill(guessed ? Theme.ink2 : Theme.ink)
+                        .frame(width: 2, height: 16)
+                        .offset(x: min(w - 2, max(0, w * min(1, pct / 100) - 1)))
                 }
                 if let goalPct {
-                    Capsule().fill(Theme.ink)
-                        .frame(width: 3, height: 16)
-                        .offset(x: min(w - 3, max(0, w * goalPct / 100 - 1.5)))
+                    Circle().fill(Theme.ink)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(Theme.ground).padding(-3))
+                        .shadow(color: Theme.solar.opacity(0.8), radius: 7)
+                        .offset(x: min(w - 22, max(0, w * min(1, goalPct / 100) - 11)))
                 }
             }
-            .frame(height: 16, alignment: .center)
+            .frame(height: 22, alignment: .leading)
             .frame(maxHeight: .infinity)
         }
-        .frame(height: 16)
-        .padding(.vertical, 2)
+        .frame(height: 22)
         .animation(Theme.spring, value: pct)
         .accessibilityElement()
         .accessibilityLabel(C("Charge level"))
@@ -632,29 +667,56 @@ private struct CarLevelBar: View {
     }
 }
 
-/// What the plan expects the charge to cost, as the box counts it: an
-/// estimate, so its edge is dashed.
+/// The sentence under the bar, and to its right what the plan expects the
+/// charge to cost: a small block with a solid edge (the drawing's, where the
+/// app had a dashed one).
+private struct GoalNote: View {
+    let text: String
+    let total: (total: String, detail: String)?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(text)
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 190, alignment: .leading)
+            Spacer(minLength: 0)
+            if let total { EstimatedTotal(total: total.total, detail: total.detail) }
+        }
+    }
+}
+
+/// What the plan expects the charge to cost, as the box counts it:
+/// "ESTIMATED TOTAL", the sum and its basis, right-aligned.
 private struct EstimatedTotal: View {
     let total: String
     let detail: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Kicker(C("ESTIMATED TOTAL"))
+        VStack(alignment: .trailing, spacing: 2) {
+            Text(C("ESTIMATED TOTAL"))
+                .font(.system(size: 10, design: .monospaced).weight(.medium))
+                .tracking(1.2)
+                .foregroundStyle(Theme.ink2)
+                .lineLimit(1)
             Text(total)
-                .font(Theme.figure(28))
+                .font(.system(size: 18, weight: .semibold).monospacedDigit())
+                .tracking(-0.4)
                 .foregroundStyle(Theme.ink)
                 .contentTransition(.numericText())
                 .accessibilityIdentifier("car.cost")
             Text(detail)
-                .font(Theme.mono(.caption, weight: .medium))
+                .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(Theme.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.ink3, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.raised))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityElement(children: .combine)
     }
 }
@@ -687,16 +749,21 @@ private struct ManualLevel: View {
                     withAnimation(Theme.spring) { open = !shown }
                 } label: {
                     HStack {
-                        Text(C("Set the level by hand"))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.ink)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(C("Enter the level by hand"))
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.ink)
+                            Text(C("If the level is unknown, enter it here."))
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.ink2)
+                        }
                         Spacer(minLength: 8)
                         Image(systemName: "chevron.down")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Theme.ink2)
                             .rotationEffect(.degrees(shown ? 180 : 0))
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: 64)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -720,10 +787,10 @@ private struct ManualLevel: View {
                         .transition(.opacity)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.raised))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.hairline, lineWidth: 1))
+            .padding(.horizontal, 18)
+            .padding(.vertical, 0)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.raised))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
             .animation(Theme.spring, value: receipt)
             .sensoryFeedback(.selection, trigger: current)
             .sensoryFeedback(trigger: outcome?.tone) { _, tone in CommandReceipt.feedback(tone) }
@@ -751,15 +818,36 @@ struct LevelChips: View {
                     chip(AppWords.percent(pct), selected: current.rounded() == pct, label: AppWords.percent(pct)) { choose(pct) }
                 }
             }
-            HStack(spacing: 8) {
+            // − 60 % +, as drawn: 48 pt buttons round the figure.
+            HStack(spacing: 12) {
                 let down = EVText.stepped(current, up: false)
                 let up = EVText.stepped(current, up: true)
-                chip("−5", selected: false, label: AppWords.format("Set %@", AppWords.percent(down))) { choose(down) }
-                chip("+5", selected: false, label: AppWords.format("Set %@", AppWords.percent(up))) { choose(up) }
+                step("−", label: AppWords.format("Set %@", AppWords.percent(down))) { choose(down) }
+                Text(AppWords.percent(current.rounded()))
+                    .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                    .tracking(-0.4)
+                    .foregroundStyle(Theme.ink)
+                    .frame(minWidth: 64)
+                    .contentTransition(.numericText())
+                step("+", label: AppWords.format("Set %@", AppWords.percent(up))) { choose(up) }
             }
         }
         .padding(.vertical, 4)
         .animation(Theme.spring, value: current)
+    }
+
+    private func step(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(symbol)
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(Theme.ink)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(Capsule().fill(Theme.control))
+                .overlay(Capsule().strokeBorder(Theme.controlEdge, lineWidth: 1))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     @ViewBuilder private func chip(_ text: String, selected: Bool, label: String, action: @escaping () -> Void) -> some View {
@@ -860,8 +948,8 @@ struct ControlBar: View {
                 }
             }
             .padding(4)
-            .background(RoundedRectangle(cornerRadius: 22).fill(Theme.raised))
-            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.hairline, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.raised))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
             // Both stay in place and only fade, so a receipt that changes
             // four times in a few seconds never leaves a half-removed hint
             // behind it.
