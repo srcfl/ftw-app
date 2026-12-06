@@ -509,12 +509,10 @@ extension NodeLabel {
 struct HubLabel: View, Equatable {
     let reading: NodeReading
     let diameter: CGFloat
-    @ScaledMetric(relativeTo: .largeTitle) private var scaledFigure: CGFloat = 40
-    @ScaledMetric(relativeTo: .subheadline) private var scaledUnit: CGFloat = 15
-    @ScaledMetric(relativeTo: .caption) private var scaledWord: CGFloat = 12
-    private var figure: CGFloat { min(scaledFigure, diameter * 0.36) }
-    private var unit: CGFloat { min(scaledUnit, diameter * 0.15) }
-    private var word: CGFloat { min(scaledWord, diameter * 0.12) }
+    @ScaledMetric(relativeTo: .largeTitle) private var scaledFigure: CGFloat = 32
+    @ScaledMetric(relativeTo: .subheadline) private var scaledUnit: CGFloat = 13
+    private var figure: CGFloat { min(scaledFigure, diameter * 0.42) }
+    private var unit: CGFloat { min(scaledUnit, diameter * 0.17) }
     @Environment(\.lockedOn) private var lockedOn
     /// The figure on screen, held on a rounding edge.
     @State private var held: Double?
@@ -525,26 +523,27 @@ struct HubLabel: View, Equatable {
         let live = reading.freshness.live
         let shown = reading.watts.map { Flow.quantised($0, holding: held) }
         let parts = shown.map(PowerFormat.parts)
-        VStack(spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(parts.map { AppWords.decimal($0.text) } ?? "—")
-                    .font(Theme.figure(figure, weight: .bold))
-                    .tracking(-0.02 * figure)
-                    .foregroundStyle(reading.watts == nil || !live ? Theme.ink2 : Theme.ink)
-                    .contentTransition(.numericText(value: shown ?? 0))
-                    .animation(Theme.spring, value: shown)
-                    .onChange(of: shown, initial: true) { _, now in held = now }
-                Text(parts?.unit ?? "W")
-                    .font(.system(size: unit, weight: .medium))
-                    .foregroundStyle(Theme.ink2)
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            Text(EnergyNode.home.title)
-                .font(.system(size: word))
-                .foregroundStyle(Theme.ink3)
+        // As drawn: the figure at 32 pt in the middle of the disc, its unit
+        // 17 pt under the middle, and a house 54 pt under it, in the ring.
+        ZStack {
+            Text(parts.map { AppWords.decimal($0.text) } ?? "—")
+                .font(Theme.figure(figure, weight: .bold))
+                .tracking(-0.02 * figure)
+                .foregroundStyle(reading.watts == nil || !live ? Theme.ink2 : Theme.ink)
+                .contentTransition(.numericText(value: shown ?? 0))
+                .animation(Theme.spring, value: shown)
+                .onChange(of: shown, initial: true) { _, now in held = now }
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
+            Text(parts?.unit ?? "W")
+                .font(.system(size: unit, weight: .medium))
+                .foregroundStyle(Theme.ink2)
+                .offset(y: diameter * 17 / 76)
+            Image(systemName: "house.fill")
+                .font(.system(size: diameter * 22 / 76 * 0.95))
+                .foregroundStyle(Theme.ink3)
+                .offset(y: diameter * 54 / 76)
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, 10)
         .frame(width: diameter, height: diameter)
