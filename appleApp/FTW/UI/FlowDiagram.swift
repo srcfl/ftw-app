@@ -471,7 +471,7 @@ struct NodeLabel: View, Equatable {
             if car {
                 HStack(spacing: 6) {
                     CarMeter(pct: reading.levelPct, assumed: reading.levelAssumed, live: live,
-                             charging: live && reading.flowing && !reading.towardHome, scale: scale)
+                             flow: live && reading.flowing && !reading.towardHome ? 1 : 0, scale: scale)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9 * scale, weight: .bold))
                         .foregroundStyle(Theme.ink3)
@@ -480,7 +480,7 @@ struct NodeLabel: View, Equatable {
             } else if let pct = reading.meterPct {
                 // The battery's charge fills while it charges; the grid's
                 // share of the fuse only stands.
-                CarMeter(pct: pct, live: live, charging: reading.node == .battery && live && reading.flowing && !reading.towardHome,
+                CarMeter(pct: pct, live: live, flow: live && reading.flowing ? (reading.node == .battery ? (reading.towardHome ? -1 : 1) : (reading.node == .grid && !reading.towardHome ? -1 : 0)) : 0,
                          scale: scale, tint: reading.node == .grid ? (reading.meterPct ?? 0) >= 80 ? Theme.warn : Theme.grid : Theme.stores)
                     .padding(.top, 5 * scale - 2 * scale)
             }
