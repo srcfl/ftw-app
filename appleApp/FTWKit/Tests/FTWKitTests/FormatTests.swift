@@ -248,7 +248,7 @@ import Testing
         let label = RingGeometry.labelHeight(name: 15, figure: 30, word: 14)
         let pro = RingGeometry(size: CGSize(width: 370, height: 386), label: label, labelWidth: 140, axis: false)
         #expect(pro.labelScale == 1)
-        #expect(pro.diameter > 200)
+        #expect(pro.diameter == RingGeometry.drawn && pro.thickness == 9)
     }
 
     /// A reading that went out while nothing was drawn, the phone away or

@@ -146,7 +146,7 @@ extension NowFlow {
 
 /// Where the flow goes on Now, from the height there is: 78 % of the room
 /// between the bar and the plan's cards, never less than 232 pt and never
-/// more than 420 pt, centred in that room so the ground above and below it
+/// more than 252 pt, as drawn, centred in that room so the ground above and below it
 /// match. The price card's chart takes half the ground the flow leaves,
 /// growing from its least by up to 56 pt, so on a phone like the drawing's
 /// the ring stands about 290 pt tall over a chart about 70 pt tall
@@ -160,7 +160,7 @@ public struct NowLayout: Equatable, Sendable {
     public static let minFlow: CGFloat = 232
     /// The ring and the four corners around it need the height of the ring
     /// plus a label above and below it (Ring / Quiet, 24 October 2026).
-    public static let maxFlow: CGFloat = 420
+    public static let maxFlow: CGFloat = 252
     public static let share: CGFloat = 0.78
     /// The least ground between the flow and the plan.
     public static let gap: CGFloat = 16
@@ -229,8 +229,13 @@ public struct RingGeometry: Equatable, Sendable {
     /// The hub's disc, of the ring's diameter.
     public static let hubShare: CGFloat = 0.58
 
-    /// The ring's stroke: about 6.5 % of the ring, from 8 pt to 13 pt.
-    public static func thickness(_ d: CGFloat) -> CGFloat { min(13, max(8, (d * 0.065).rounded())) }
+    /// The ring as HannesB drew it (`nu.dc.html`): 130 pt through the
+    /// middle of its arcs, stroke 9 pt, in a section 252 pt high.
+    public static let drawn: CGFloat = 130
+
+    /// The ring's stroke: 9 pt at the drawn 130 pt, in that proportion
+    /// from 8 pt to 13 pt.
+    public static func thickness(_ d: CGFloat) -> CGFloat { min(13, max(8, (d * 9 / drawn).rounded())) }
 
     public init(size: CGSize, label: CGFloat, labelWidth: CGFloat, axis: Bool) {
         // How far a label's inner edge sits from the middle, sideways: none
@@ -242,7 +247,7 @@ public struct RingGeometry: Equatable, Sendable {
             return dx < reach ? (reach * reach - dx * dx).squareRoot() : 0
         }
         func box(_ d: CGFloat) -> CGFloat { 2 * (dy(d) + label) }
-        var d = min(size.width * 0.62, 300)
+        var d = min(size.width * 0.62, Self.drawn)
         while d > Self.least, box(d) > size.height { d = max(Self.least, d - 2) }
         diameter = d
         thickness = thick(d)
@@ -306,9 +311,9 @@ public enum FlowPlan {
     // MARK: The ring
 
     /// Degrees left open between two quarters, before their round caps:
-    /// with the caps the quarters nearly meet (HannesB's design, Fredrik
-    /// 5 Dec 2026; 14° before it).
-    public static let ringGap: Double = 9
+    /// 18°, as the drawing's arcs end 9° either side of each axis
+    /// (`nu.dc.html`: M-10.2 -64.2 on a radius of 65; 9° before it).
+    public static let ringGap: Double = 18
 
     /// The middle of a node's arc, in degrees clockwise from three o'clock
     /// (SwiftUI's angles, y down): the quarter facing the node's corner, or
