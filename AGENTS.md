@@ -515,8 +515,9 @@ The rules below put these into practice.
   the strength of the third; a grey or monochrome widget keeps ink by level.
   One exception: a
   price ring that runs past the stretch before lays its excess in the
-  sun's warm `solar` (HannesB's design, Fredrik 5 Dec 2026). No orange
-  anywhere; the system tint is ink. On the plan, what the battery gives that the
+  sun's warm `solar` (HannesB's design, Fredrik 5 Dec 2026). The one orange is `warn`
+  (the drawing's), for a goal the car will not reach, a car not plugged in
+  and a paused charge; the system tint is ink. On the plan, what the battery gives that the
   home sells takes the grid's warm grey (Anders, 4 Nov 2026: gold for the
   home's own use, another colour for selling the surplus), from the box's
   expected watts at the meter (`PlanEntry.Slot.soldW`): the sun covers
