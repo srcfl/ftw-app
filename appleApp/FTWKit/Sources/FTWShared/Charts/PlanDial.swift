@@ -98,6 +98,9 @@ public struct PlanDial: Equatable, Sendable {
     public struct Mark: Equatable, Sendable {
         public let angle: Double
         public let hour: Bool
+        /// Every third hour (00, 03, 06 ...): the Charging clock marks these
+        /// longer and lighter (`ticksQuarter` in design/laddning.dc.html).
+        public let third: Bool
     }
 
     /// What colours a line in the middle: the kind it names.
@@ -510,7 +513,7 @@ public struct PlanDial: Equatable, Sendable {
         t = clock.alignDown(start, stepMs: Self.quarterMs) + Self.quarterMs
         while t < end {
             if t - start >= Self.rimGapMs, end - t >= Self.rimGapMs {
-                scale.append(Mark(angle: Self.clockAngle(t, clock: clock), hour: clock.minuteOfDay(t) % 60 == 0))
+                scale.append(Mark(angle: Self.clockAngle(t, clock: clock), hour: clock.minuteOfDay(t) % 60 == 0, third: clock.minuteOfDay(t) % 180 == 0))
             }
             t += Self.quarterMs
         }

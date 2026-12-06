@@ -27,15 +27,19 @@ public struct NowPrice: Equatable, Sendable {
 
         public init(known: [Double]) {
             guard let a = known.min(), let b = known.max() else { lo = 0; hi = 100; return }
-            lo = ((a - 20) / 50).rounded(.down) * 50
-            hi = ((b + 10) / 50).rounded(.up) * 50
+            // From 50 under the day's lowest price, rounded down to ten, over at least 200 öre.
+            lo = ((a - 50) / 10).rounded(.down) * 10
+            hi = max(lo + 200, ((b + 10) / 50).rounded(.up) * 50)
         }
 
         /// 0 at the foot, 1 at the top.
         public func fraction(_ v: Double) -> Double { hi > lo ? (v - lo) / (hi - lo) : 0 }
 
-        /// A line every 100 between the foot and the top, neither included.
-        public var lines: [Double] { stride(from: lo + 100, to: hi, by: 100).map { $0 } }
+        /// A line at every round 50 between the foot and the top, neither included.
+        public var lines: [Double] {
+            let first = (lo / 50).rounded(.down) * 50 + 50
+            return stride(from: first, to: hi, by: 50).filter { $0 > lo + 8 && $0 < hi - 8 }
+        }
     }
 
     /// What a finger reads on one quarter.

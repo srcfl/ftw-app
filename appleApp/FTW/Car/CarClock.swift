@@ -66,7 +66,7 @@ struct CarDialCard: View {
         let _ = finger.keep(dial: dial, goalPct: goalPct, setGoal: nil)
         let goal = dragged ?? goalPct
         ZStack {
-            PlanDialFace(dial: dial.time)
+            PlanDialFace(dial: dial.time, carClock: true)
                 .equatable()
             CarDialFace(dial: dial, levelPct: levelPct, guessed: guessed, goalPct: goal, departMs: departMs, endPct: endPct, isShort: short != nil)
                 .equatable()

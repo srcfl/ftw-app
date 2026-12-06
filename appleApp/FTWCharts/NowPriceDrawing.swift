@@ -7,17 +7,17 @@ import SwiftUI
 /// overlay share it, so a quarter and its step meet.
 struct NowPriceLayout: Equatable {
     static let band: CGFloat = 8
-    static let bandGap: CGFloat = 9
-    /// The chart at its least; Now grows it by what `NowLayout` gives.
-    static let leastChart: CGFloat = 44
-    static let mostGrow: CGFloat = 56
+    static let bandGap: CGFloat = 14
+    /// The chart's height, fixed as the drawing has it (`HB11 = 68`); the card does not grow or shrink with the page.
+    static let leastChart: CGFloat = 68
+    static let mostGrow: CGFloat = 0
 
     /// The hours' and the scale's mono size, scaled with the text.
     var axis: CGFloat = 10
 
     var chartTop: CGFloat { Self.band + Self.bandGap }
     /// Room under the chart for the hours.
-    var axisHeight: CGFloat { (axis * 1.3).rounded(.up) + 5 }
+    var axisHeight: CGFloat { (axis * 1.3).rounded(.up) + 10 }
     /// Room over the top grid line for its figure.
     var labelRoom: CGFloat { (axis * 1.2).rounded(.up) }
     var least: CGFloat { chartTop + Self.leastChart + axisHeight }
