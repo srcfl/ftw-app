@@ -389,10 +389,10 @@ struct NowPassCard: View {
     }
 }
 
-/// The pass's columns with the battery's level now. Only this reads the
-/// site, so a reading redraws the columns, and only when the whole
-/// percent moves.
-private struct LevelNowColumns: View {
+/// The pass's columns with the battery's level now, on Hem's pass card
+/// and Plan's. Only this reads the site, so a reading redraws the
+/// columns, and only when the whole percent moves.
+struct LevelNowColumns: View {
     let pass: PlanPass
     var grey = false
     var site: SiteModel?

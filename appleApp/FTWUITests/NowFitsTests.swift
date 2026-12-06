@@ -221,7 +221,7 @@ final class NowFitsTests: XCTestCase {
         // Its left and its right.
         for spot in [CGVector(dx: 0.1, dy: 0.5), CGVector(dx: 0.9, dy: 0.5)] {
             plan.coordinate(withNormalizedOffset: spot).tap()
-            let planBar = app.navigationBars["Plan ahead"]
+            let planBar = app.navigationBars["Plan"]
             XCTAssertTrue(planBar.waitForExistence(timeout: 5), "\(spot) did not open the plan")
             planBar.buttons.element(boundBy: 0).tap()
             XCTAssertTrue(plan.waitForExistence(timeout: 5))

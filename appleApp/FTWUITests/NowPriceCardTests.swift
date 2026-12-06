@@ -40,7 +40,7 @@ final class NowPriceCardTests: XCTestCase {
         sweep(card, from: 0.9, to: -0.05, velocity: .default, hold: 0.5)
         sweep(card, from: 0.3, to: 0.4, velocity: .slow, hold: 1)
         XCTAssertFalse(app.navigationBars["Electricity price"].exists, "a drag opened the price")
-        XCTAssertFalse(app.navigationBars["Plan ahead"].exists, "a drag opened the plan")
+        XCTAssertFalse(app.navigationBars["Plan"].exists, "a drag opened the plan")
         XCTAssertTrue(app.buttons["now.node.home"].isHittable)
         XCTAssertEqual(card.frame, frame, "the card moved")
     }

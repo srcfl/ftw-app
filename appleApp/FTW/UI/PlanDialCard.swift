@@ -34,9 +34,9 @@ private let signposts = OSSignposter(subsystem: "energy.ftw.app", category: .poi
 /// quarter, and the face only when the finger crosses the seam.
 ///
 /// A filter at the dial's foot switches on rings outside the clock for the
-/// car's charging and the heat the box writes (HannesB's design, Fredrik
-/// 5 Dec 2026); the clock draws smaller to make room, and the middle gives
-/// each ring a line.
+/// car's charging and the heat the box writes; the clock draws smaller to
+/// make room, and a line under the clock says each ring's power, as
+/// `plan.dc.html` has it.
 struct PlanDialCard: View {
     /// The dial at its largest: the page's width on a phone (Fredrik,
     /// 30 Nov 2026: with the strip gone from under it, the dial takes the
@@ -68,6 +68,13 @@ struct PlanDialCard: View {
     @State private var spoken: Int?
 
     var body: some View {
+        VStack(spacing: 10) {
+            clock
+            RingLine(dial: dial, model: scrub, spoken: spoken, rings: rings)
+        }
+    }
+
+    private var clock: some View {
         ZStack {
             WoundFace(dial: dial, model: scrub, spoken: spoken, grey: grey, lit: lit, rings: rings)
             if let fade {
@@ -357,7 +364,7 @@ private struct DialCentre: View {
 
     var body: some View {
         let i = model.index ?? spoken ?? 0
-        let rows = dial.lines(model.index == nil && spoken == nil ? nil : i, rings: rings)
+        let rows = dial.lines(model.index == nil && spoken == nil ? nil : i, rings: [])
         GeometryReader { geo in
             // The clock's own size: smaller with rings round it.
             let side = DialGeometry(side: min(geo.size.width, geo.size.height), size: .app, rings: rings.count).clock
@@ -407,6 +414,38 @@ private struct DialCentre: View {
         case .faint: return Theme.ink2
         case .warn: return Theme.amber
         }
+    }
+}
+
+/// Under the clock, one mono line per ring shown: "CAR FROM 22:30" and
+/// "HEAT FROM 18:30" side by side, each ring's power under a finger. The
+/// line keeps its room with no ring on, so nothing under it moves.
+private struct RingLine: View {
+    let dial: PlanDial
+    let model: ScrubModel
+    let spoken: Int?
+    let rings: [PlanDial.Ring]
+    @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 11
+
+    var body: some View {
+        let i = model.index ?? spoken
+        let rows = dial.ringLines(i, rings: rings)
+        HStack(spacing: 18) {
+            ForEach(rows.indices, id: \.self) { k in
+                HStack(spacing: 6) {
+                    Text(rows[k].label).foregroundStyle(Theme.ink3)
+                    Text(rows[k].text).foregroundStyle(DialCentre.color(rows[k].tint))
+                }
+            }
+            if rows.isEmpty { Text(verbatim: " ") }
+        }
+        .font(.system(size: min(size, 15), weight: .medium, design: .monospaced))
+        .tracking(0.55)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityHidden(rows.isEmpty)
     }
 }
 

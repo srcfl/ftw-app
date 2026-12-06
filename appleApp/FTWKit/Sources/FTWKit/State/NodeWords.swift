@@ -311,6 +311,7 @@ public enum NodeWords {
 
         // The plan view
         "Opens the plan.": "Öppnar planen.",
+        "Opens Charging.": "Öppnar Laddning.",
         "Opens the price ahead.": "Öppnar elpriset framåt.",
         "Clock": "Klocka",
         "battery level": "batteriets nivå",
@@ -324,8 +325,8 @@ public enum NodeWords {
         "COST SO FAR": "KOSTNAD HITTILLS",
         "EARNED SO FAR": "INTJÄNAT HITTILLS",
         "no solar or battery %@": "utan sol och batteri %@",
-        "SAVED TODAY": "BESPARING I DAG",
-        "COST MORE TODAY": "MERKOSTNAD I DAG",
+        "SAVED TODAY": "BESPARING IDAG",
+        "COST MORE TODAY": "MERKOSTNAD IDAG",
         "forecast to midnight": "prognos till midnatt",
         "known after midnight": "klar efter midnatt",
         "not counted yet": "inte räknat än",

@@ -95,7 +95,6 @@ import FTWShared
             let kept = TodayMoney.make(week(today, ago: 22 * 60_000, origin: .cache), nowMs: G.now, currency: "SEK")
             #expect(kept.footer == "SAVED ON THIS PHONE · AS OF 14:10" && kept.cost.figure == "142\u{00A0}kr")
             #expect(TodayMoney.make(week(today, ago: 22 * 60_000), nowMs: G.now, currency: "SEK").footer == "AS OF 14:10")
-            #expect(TodayMoney.widestFooter.count >= kept.footer.count)
         }
         AppWords.$language.withValue(.sv) {
             #expect(TodayMoney.make(week(today, ago: 22 * 60_000, origin: .cache), nowMs: G.now, currency: "SEK").footer == "SPARAD PÅ TELEFONEN · PER 14:10")

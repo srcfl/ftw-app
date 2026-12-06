@@ -64,7 +64,7 @@ enum HomeRoute: Hashable {
         case .car: return L("Car")
         case .node(let node), .day(let node), .history(let node, _): return node.title
         case .peaks: return L("Peak hour")
-        case .plan: return PlanGlance.title
+        case .plan: return HomeTab.plan.title
         case .price: return L("Electricity price")
         case .savings: return L("Savings")
         case .offer: return AccessWords.text("Add an assistant")
@@ -167,7 +167,7 @@ struct HomeView: View {
             Tab(HomeTab.plan.title, systemImage: HomeTab.plan.symbol, value: HomeTab.plan) {
                 TabStack(app: app, home: home, path: path(.plan)) { _ in
                     PlanView(app: app, home: home)
-                        .homeBar(app: app, home: home, title: PlanGlance.title)
+                        .homeBar(app: app, home: home, title: HomeTab.plan.title)
                 }
             }
             Tab(HomeTab.history.title, systemImage: HomeTab.history.symbol, value: HomeTab.history) {
