@@ -35,10 +35,10 @@ public struct NowPrice: Equatable, Sendable {
         /// 0 at the foot, 1 at the top.
         public func fraction(_ v: Double) -> Double { hi > lo ? (v - lo) / (hi - lo) : 0 }
 
-        /// A line at every round 100 between the foot and the top, neither included.
+        /// A line at every round 50 between the foot and the top, neither included.
         public var lines: [Double] {
-            let first = (lo / 100).rounded(.down) * 100 + 100
-            return stride(from: first, to: hi, by: 100).filter { $0 > lo + 8 && $0 < hi - 8 }
+            let first = (lo / 50).rounded(.down) * 50 + 50
+            return stride(from: first, to: hi, by: 50).filter { $0 > lo + 8 && $0 < hi - 8 }
         }
     }
 
