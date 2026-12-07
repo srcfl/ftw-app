@@ -135,7 +135,9 @@ struct PlanDialFace: View, Equatable {
                     // The drawing's glow: the band blurred under itself
                     // (`filter="url(#gw)"`, deviation 6), then its quarter boxes.
                     ZStack {
-                        Band(g: g, dial: dial, strength: 1, runs: dial.batteryRuns, ramp: true).blur(radius: 6 * g.u)
+                        Band(g: g, dial: dial, strength: 1, runs: dial.batteryRuns, ramp: true)
+                            .blur(radius: 5.5 * g.u)
+                            .opacity(0.55)
                         Band(g: g, dial: dial, strength: 1, runs: dial.batteryRuns, ramp: true)
                     }
                     Band.boxes(g, dial, dial.batteryRuns)
@@ -212,7 +214,8 @@ private struct Band: View {
     var body: some View {
         ZStack {
             ForEach(runs, id: \.first) { run in
-                let (path, from, to) = g.capped(dial, run, radius: g.band, width: g.bandWidth)
+                let pad = run.first == run.last ? 0.03 * 2 * .pi / 12 : 0
+                let (path, from, to) = g.capped(dial, run, radius: g.band, width: g.bandWidth, pad: pad)
                 if let strength, ramp {
                     let (low, high) = run.value == .stores ? (Theme.planChargeLow, Theme.planChargeHigh) : (Theme.planGiveLow, Theme.planGiveHigh)
                     path.stroke(g.shade(dial, run.first, run.last, from: from, to: to) { low.mix(with: high, by: dial.reach($0) ?? 0) },
@@ -243,11 +246,11 @@ private struct Band: View {
             ForEach(runs, id: \.first) { run in
                 ForEach(Array(run.first...run.last), id: \.self) { i in
                     let span = dial.span(i, i)
-                    let trim = 0.012 * 2 * .pi / 12
+                    let trim = 0.022 * 2 * .pi / 12
                     let a = max(span.lowerBound + trim, DialGeometry.gap), b = min(span.upperBound - trim, 2 * .pi - DialGeometry.gap)
                     if b - a > 0.02 * 2 * .pi / 12 {
                         g.arc(from: dial.seam + a, to: dial.seam + b, radius: g.band)
-                            .stroke(Color.white.opacity(0.08 + 0.42 * (dial.reach(i) ?? 0)), style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .butt, lineJoin: .round))
+                            .stroke(Color.white.opacity(0.06 + 0.28 * (dial.reach(i) ?? 0)), style: StrokeStyle(lineWidth: max(2, g.bandWidth - 3 * g.u), lineCap: .butt, lineJoin: .round))
                     }
                 }
             }
@@ -628,9 +631,9 @@ struct DialGeometry {
     /// A run's arc, shortened by its round ends so the stroke covers the
     /// run's time and no more; a run too short for that is a dot at its
     /// middle. Also the arc's ends, round the turn from the seam.
-    func capped<V>(_ dial: PlanDial, _ run: PlanStrip.Run<V>, radius: CGFloat, width: CGFloat, gap: Double = Self.gap) -> (Path, Double, Double) {
+    func capped<V>(_ dial: PlanDial, _ run: PlanStrip.Run<V>, radius: CGFloat, width: CGFloat, gap: Double = Self.gap, pad: Double = 0) -> (Path, Double, Double) {
         let span = dial.span(run.first, run.last)
-        let a0 = max(span.lowerBound, gap), a1 = min(span.upperBound, 2 * .pi - gap)
+        let a0 = max(span.lowerBound - pad, gap), a1 = min(span.upperBound + pad, 2 * .pi - gap)
         let cap = Double(width / 2 / radius)
         let mid = (a0 + a1) / 2
         let from = min(a0 + cap, mid), to = max(a1 - cap, mid)
