@@ -203,9 +203,9 @@ cd androidApp && ./gradlew verify  # Android: JVM tests, lint, debug build (JDK 
 The apps are AGPL-3.0-only with the two permissions in LICENSE (Fredrik
 and the team, 7 December 2026, back from the client license of 10
 November). Keep protocol contracts public in Core and copy its Apache-2.0
-snapshots here. Retain third-party notices. Outside contributors sign
-CLA.md once, with the comment it gives, so Sourceful can also offer the apps
-on other terms. No check does this for you: look for the comment before an
-outside pull request is merged. About FTW links the exact
+snapshots here. Retain third-party notices. Outside contributions come
+under the repository's license, with no CLA (Fredrik, 7 December 2026);
+Sourceful can offer other terms only for its own code and for those who
+signed licenses/CLA-1.0.md. About FTW links the exact
 source of each build: a release passes its commit as FTW_SOURCE_REVISION.
 Never ship a build whose commit is not pushed.
