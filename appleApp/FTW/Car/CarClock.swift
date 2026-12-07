@@ -47,6 +47,10 @@ struct CarDialCard: View {
     /// The car's power now, and whether the box confirms it live.
     let watts: Double?
     let live: Bool
+    /// Optional second car's charging plan and filter toggle when two cars are plugged in.
+    var otherDial: CarDial? = nil
+    var otherName: String? = nil
+    var showOther: Binding<Bool>? = nil
     /// The goal moved on the clock, on lift; nil where it may not move.
     let setGoal: ((Double) -> Void)?
     @Binding var holds: Bool
@@ -68,7 +72,7 @@ struct CarDialCard: View {
         ZStack {
             PlanDialFace(dial: dial.time, carClock: true)
                 .equatable()
-            CarDialFace(dial: dial, levelPct: levelPct, guessed: guessed, goalPct: goal, departMs: departMs, endPct: endPct, isShort: short != nil)
+            CarDialFace(dial: dial, otherDial: showOther?.wrappedValue == true ? otherDial : nil, levelPct: levelPct, guessed: guessed, goalPct: goal, departMs: departMs, endPct: endPct, isShort: short != nil)
                 .equatable()
             if live, now == .charging { CentrePulse() }
             CarHand(dial: dial, model: scrub)
@@ -98,6 +102,11 @@ struct CarDialCard: View {
         .accessibilityHint(L("Swipe up or down to move an hour."))
         .accessibilityAdjustableAction { step($0) }
         .accessibilityIdentifier("car.dial")
+        .overlay(alignment: .bottomTrailing) {
+            if let otherName, let showOther {
+                CarRingFilter(name: otherName, isOn: showOther)
+            }
+        }
         #if DEBUG
         .task { await autoScrub() }
         .task { await autoDrag() }
@@ -310,6 +319,7 @@ struct CarDialFace: View, Equatable {
     static let levelWidth: CGFloat = 10
 
     let dial: CarDial
+    var otherDial: CarDial? = nil
     let levelPct: Double?
     let guessed: Bool
     let goalPct: Double?
@@ -320,7 +330,7 @@ struct CarDialFace: View, Equatable {
     @Environment(\.colorScheme) private var scheme
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.dial == b.dial && a.levelPct == b.levelPct && a.guessed == b.guessed && a.goalPct == b.goalPct && a.departMs == b.departMs && a.endPct == b.endPct && a.isShort == b.isShort
+        a.dial == b.dial && a.otherDial == b.otherDial && a.levelPct == b.levelPct && a.guessed == b.guessed && a.goalPct == b.goalPct && a.departMs == b.departMs && a.endPct == b.endPct && a.isShort == b.isShort
     }
 
     var body: some View {
@@ -333,6 +343,10 @@ struct CarDialFace: View, Equatable {
             ZStack {
                 CarBand(dial: dial, g: g, light: light, from: levelPct ?? 0)
                     .mask(CarTurnFade(dial: dial.time))
+                if let otherDial, !otherDial.runs.isEmpty {
+                    OtherCarBand(dial: otherDial, g: g)
+                        .mask(CarTurnFade(dial: otherDial.time))
+                }
                 departure(g)
             }
             .frame(width: g.side, height: g.side)
@@ -642,6 +656,8 @@ private struct CarCentre: View {
 
 /// What the clock's colours mean, under it in one centred row or two.
 struct CarDialLegend: View {
+    var otherName: String? = nil
+
     var body: some View {
         FlowRow(spacing: 16, rowSpacing: 8, centred: true) {
             item(C("Departure")) { Capsule().fill(Theme.solar).frame(width: 3, height: 12) }
@@ -653,6 +669,9 @@ struct CarDialLegend: View {
                     .overlay(HStack(spacing: 1) { ForEach(0..<4, id: \.self) { _ in Rectangle().fill(Theme.ink.opacity(0.35)).frame(width: 4) } }
                         .mask(Capsule()))
                     .frame(width: 22, height: 8)
+            }
+            if let otherName {
+                item(otherName) { Capsule().fill(Theme.car).frame(width: 18, height: 6) }
             }
             item(C("Price low · normal · high")) {
                 HStack(spacing: 2) {
@@ -674,5 +693,87 @@ struct CarDialLegend: View {
             mark()
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// Second plugged-in car's charging plan, drawn as a slim ring inside the main car band.
+private struct OtherCarBand: View {
+    let dial: CarDial
+    let g: DialGeometry
+
+    var body: some View {
+        let r = g.band - g.bandWidth - 3 * g.u
+        let w = max(4, g.bandWidth * 0.55)
+        ZStack {
+            ForEach(dial.runs, id: \.first) { run in
+                let (path, _, _) = g.capped(dial.time, run, radius: r, width: w)
+                path.stroke(Theme.car.opacity(0.85), style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round))
+            }
+        }
+    }
+}
+
+/// Filter button at the bottom-right of the charging clock, matching Plan's RingFilter,
+/// to show or hide a second plugged-in car's ring.
+private struct CarRingFilter: View {
+    let name: String
+    @Binding var isOn: Bool
+    @State private var open = false
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            if open {
+                Color.clear
+                    .frame(width: 2000, height: 2000)
+                    .contentShape(Rectangle())
+                    .onTapGesture { withAnimation(Theme.spring) { open = false } }
+                    .accessibilityHidden(true)
+                Button { withAnimation(Theme.spring) { isOn.toggle() } } label: {
+                    HStack(spacing: 10) {
+                        Circle().fill(Theme.car).frame(width: 10, height: 10)
+                        Text(name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(isOn ? "✓" : "").foregroundStyle(Theme.ink)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(6)
+                .frame(width: 168)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.raised))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+                .shadow(color: .black.opacity(0.6), radius: 15, y: 12)
+                .offset(x: 2, y: -46)
+                .accessibilityAddTraits(.isToggle)
+                .accessibilityValue(isOn ? L("On") : L("Off"))
+            }
+            Button { withAnimation(Theme.spring) { open.toggle() } } label: {
+                CarFilterBars()
+                    .stroke(Theme.ink2, style: StrokeStyle(lineWidth: 1.8 * 1.1, lineCap: .round))
+                    .frame(width: 22, height: 22)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Theme.raised))
+                    .overlay(Circle().strokeBorder(isOn ? Theme.ink3 : Theme.hairline, lineWidth: 1))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .offset(x: 4, y: 4)
+            .accessibilityLabel(L("Rings on the clock"))
+            .accessibilityIdentifier("car.rings")
+        }
+    }
+}
+
+private struct CarFilterBars: Shape {
+    func path(in r: CGRect) -> Path {
+        let k = r.width / 20
+        var p = Path()
+        for (x0, x1, y) in [(2.0, 18.0, 5.0), (5.0, 15.0, 10.0), (8.0, 12.0, 15.0)] {
+            p.move(to: CGPoint(x: r.minX + x0 * k, y: r.minY + y * k))
+            p.addLine(to: CGPoint(x: r.minX + x1 * k, y: r.minY + y * k))
+        }
+        return p
     }
 }

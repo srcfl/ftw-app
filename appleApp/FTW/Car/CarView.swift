@@ -222,15 +222,32 @@ private struct CarPill: View {
     @Binding var pick: String?
 
     var body: some View {
+        let online = onlineNames
         let plugged = lp?.pluggedIn == true
         let label = HStack(spacing: 6) {
-            Circle()
-                .fill(plugged ? Theme.live : Theme.ink3)
-                .frame(width: 7, height: 7)
-            Text(text)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
+            if online.count >= 2 {
+                HStack(spacing: 8) {
+                    ForEach(Array(online.prefix(2).enumerated()), id: \.offset) { _, name in
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(Theme.live)
+                                .frame(width: 7, height: 7)
+                            Text(name)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            } else {
+                Circle()
+                    .fill(plugged ? Theme.live : Theme.ink3)
+                    .frame(width: 7, height: 7)
+                Text(text)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+            }
             if many {
                 Image(systemName: "chevron.down")
                     .font(.caption2.weight(.semibold))
@@ -268,6 +285,16 @@ private struct CarPill: View {
 
     private var many: Bool { cars.keepsCars ? cars.cars.count > 1 : model.points.count > 1 }
 
+    private var onlineNames: [String] {
+        let plugged = model.points.filter(\.pluggedIn)
+        if cars.keepsCars {
+            return plugged.map { p in
+                cars.car(on: p)?.shownName ?? CarText.chargerName(p)
+            }
+        }
+        return plugged.map(CarText.chargerName)
+    }
+
     private var text: String {
         guard lp?.pluggedIn == true else { return C("Not plugged in") }
         return car?.shownName ?? lp.map(CarText.chargerName) ?? C("Car")
@@ -285,6 +312,8 @@ private struct CarClock: View {
     @Binding var holds: Bool
     let touch: DialTouch
     @State private var memo = CarDialMemo()
+    @State private var otherMemo = CarDialMemo()
+    @AppStorage("FTWCarClockShowOther") private var showOther = true
 
     var body: some View {
         let model = home.loadpoints
@@ -307,6 +336,14 @@ private struct CarClock: View {
         let now = LoadpointsModel.clockNow(lp, livePowerW: power.flatMap { $0.live ? $0.watts : nil })
         let clock: (slots: [CarDial.Slot], fromWindows: Bool) = lp.map { model.clockSlots($0) } ?? ([], false)
         let dial = memo.dial(home.nodes.planShare.entry, slots: clock.slots, fromWindows: clock.fromWindows, startPct: level?.pct, nowMs: minute)
+        let otherLP = model.points.first { $0.pluggedIn && $0.id != lp?.id }
+        let otherCar = otherLP.flatMap { cars.car(on: $0) }
+        let otherName: String? = otherLP.map { otherCar?.shownName ?? CarText.chargerName($0) }
+        let otherLevelPct: Double? = otherCar.flatMap { cars.level($0)?.pct } ?? otherLP.flatMap { model.level($0)?.pct }
+        let otherClock: (slots: [CarDial.Slot], fromWindows: Bool)? = otherLP.map { model.clockSlots($0) }
+        let otherDial: CarDial? = otherClock.map {
+            otherMemo.dial(home.nodes.planShare.entry, slots: $0.slots, fromWindows: $0.fromWindows, startPct: otherLevelPct, nowMs: minute)
+        }
         let canGoal = car.map { _ in cars.canControl && site.heardFromBox } ?? (site.canConfigure && site.heardFromBox && lp?.schedule != nil)
         // As HannesB drew the middle: "20 → 80 %" while a plan works to the
         // goal, and "MAX 42 % 07:00" when the box says it falls short.
@@ -334,6 +371,9 @@ private struct CarClock: View {
                 departMs: departMs,
                 watts: watts.map(Flow.quantised),
                 live: live,
+                otherDial: otherDial,
+                otherName: otherName,
+                showOther: otherName != nil ? $showOther : nil,
                 // The drag sets the next departure alone: off where no once
                 // goal can stand for it.
                 setGoal: canGoal && goalPct != nil && (car.map { cars.dragsGoal($0) } ?? true) ? { pct in
@@ -348,7 +388,7 @@ private struct CarClock: View {
                 holds: $holds,
                 touch: touch
             )
-            CarDialLegend()
+            CarDialLegend(otherName: showOther ? otherName : nil)
         }
     }
 }
