@@ -34,6 +34,8 @@ public final class HomeModels {
     public let version: BoxVersion
     /// The owner's choice to share the home's days with FTW research.
     public let research: ResearchShare
+    /// Last night's summary (22:00–07:00), for Hem's "Inatt" card.
+    public let night: NightShare
 
     /// `cache` is what the app left for its widgets. Each model opens on
     /// the sealed home file first, and on these records where it has none.
@@ -53,6 +55,7 @@ public final class HomeModels {
         notify = NotifyRules(site: site)
         version = BoxVersion(site: site)
         research = ResearchShare(site: site)
+        night = NightShare(site: site)
         // The nodes Now drew, so the next launch draws them in their places
         // before its first reading.
         site.keep { [weak site, weak loadpoints] home in

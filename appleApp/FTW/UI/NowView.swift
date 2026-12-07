@@ -47,11 +47,13 @@ struct NowView: View {
                 home.prices.activate()
                 home.nodes.mode.activate()
                 home.nodes.plan.activate()
+                home.night.activate()
             }
             .onDisappear {
                 home.prices.deactivate()
                 home.nodes.mode.deactivate()
                 home.nodes.plan.deactivate()
+                home.night.deactivate()
             }
     }
 
@@ -286,7 +288,7 @@ private struct PlanSlot: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            PlanSection(site: site, models: home.nodes, control: home.control, prices: home.prices, loadpoints: home.loadpoints, zoom: zoom)
+            PlanSection(site: site, models: home.nodes, control: home.control, prices: home.prices, loadpoints: home.loadpoints, night: home.night, zoom: zoom)
                 .opacity(nothingYet ? 0 : 1)
                 .allowsHitTesting(!nothingYet)
                 .accessibilityHidden(nothingYet)
@@ -446,6 +448,7 @@ private struct PlanSection: View {
     let control: ControlCheck
     let prices: PriceModel
     let loadpoints: LoadpointsModel
+    let night: NightShare
     let zoom: Namespace.ID
     /// The pass a tap chose on the band.
     @State private var chosenID: String?
@@ -465,12 +468,9 @@ private struct PlanSection: View {
         let shown = models.planShare.shown(nowMs: minute)
         let price = NowPrice.build(shown.entry, moment: shown.moment, prices: window?.slots, currency: window?.currency)
         let tomorrow = NowPrice.build(shown.entry, moment: shown.moment, prices: window?.slots, currency: window?.currency, dayOffset: 1)
-        // The pass card stays the plan. Its line says what happens now when
-        // that is not the plan, unless a tap chose a pass.
-        let offPlan = shown.moment.state == .plan ? control.planWords : nil
         // Heat, the car and the night in brief, under the flow (HannesB's
         // design). Heat and the night wait for what Core sends.
-        let glance = HomeGlance.make(loadpoints: loadpoints.points, nowMs: minute, zone: loadpoints.zone, readiness: loadpoints.readiness)
+        let glance = HomeGlance.make(loadpoints: loadpoints.points, nowMs: minute, zone: loadpoints.zone, readiness: loadpoints.readiness, night: night.summary)
         VStack(alignment: .leading, spacing: StripPlace.cardGap) {
             NowPriceCard(
                 price: price,
@@ -485,9 +485,9 @@ private struct PlanSection: View {
             )
             .equatable()
             NowPassCard(
-                pass: offPlan != nil ? price.passes.first { $0.id == chosenID } : price.pass(chosenID),
-                sentence: offPlan?.sentence ?? shown.moment.nextText,
-                shorter: offPlan?.shorter ?? shown.moment.nextShorter,
+                pass: price.pass(chosenID),
+                sentence: shown.moment.nextText,
+                shorter: shown.moment.nextShorter,
                 placeholder: shown.moment.placeholder,
                 grey: price.grey,
                 zoom: zoom,

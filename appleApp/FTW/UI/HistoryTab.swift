@@ -330,23 +330,54 @@ private struct SavingsBlock: View {
         let period = periods.span == .today ? nil : periods.period(nowMs: now)
         let bars = SavingsGlance.bars(periods.span, period: period, week: savings.week, monthSoFar: savings.month,
                                       months: savings.months, nowMs: now, calendar: periods.calendar)
+        let daySpark = periods.span == .today && periods.dayBack == 0 ? Self.todaySpark(home: home, nowMs: now) : nil
         let saved = (bars ?? []).map(\.inWh).max() ?? 0
         let cost = (bars ?? []).map(\.outWh).max() ?? 0
-        let spark: DayRow.Spark = bars.map { .days($0, topWh: max(1, saved, cost)) } ?? .none
-        let axis: DayRow.Axis = period.map { .slots($0.axis(calendar: periods.calendar), count: $0.days.count, today: $0.todayIndex) } ?? .none
+        let spark: DayRow.Spark = daySpark?.spark ?? bars.map { .days($0, topWh: max(1, saved, cost)) } ?? .none
+        let axis: DayRow.Axis = daySpark != nil ? .hours : (period.map { .slots($0.axis(calendar: periods.calendar), count: $0.days.count, today: $0.todayIndex) } ?? .none)
         var day = DayRow.Day(node: .home, line: glance.blockLine, note: glance.reading.kicker,
-                             known: !glance.placeholder, spark: spark, elapsed: 1, opens: periods.span)
+                             known: !glance.placeholder, spark: spark, elapsed: daySpark?.elapsed ?? 1, opens: periods.span)
         day.savings = true
         day.unit = glance.reading.unit
-        // The line as low as the days that cost more leave room for, on one
-        // scale both ways.
-        if cost > 0 { day.baseAt = min(0.9, max(0.5, saved / (saved + cost))) }
+        if let base = daySpark?.baseAt {
+            day.baseAt = base
+        } else if cost > 0 {
+            day.baseAt = min(0.9, max(0.5, saved / (saved + cost)))
+        }
         return NavigationLink(value: HomeRoute.savings) {
             DayRow(day: day.drawn(period?.id ?? "day", order: 0, axis: axis))
                 .equatable()
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("history.block.savings")
+    }
+
+    /// Cumulative saving over today from the box's grid/home samples and prices.
+    @MainActor
+    private static func todaySpark(home: HomeModels, nowMs: Double) -> (spark: DayRow.Spark, baseAt: Double, elapsed: Double)? {
+        let history = home.nodes.history
+        let midnight = history.midnightMs
+        guard history.available, midnight > 0, let slots = home.prices.prices?.slots, !slots.isEmpty else { return nil }
+        let grid = history.samples(.grid, fromMs: midnight)
+        let load = history.samples(.home, fromMs: midnight)
+        guard !grid.isEmpty, grid.count == load.count else { return nil }
+        let spanMs = 24 * 3_600_000.0
+        var cum = 0.0, hi = 0.0, lo = 0.0
+        var pts: [DayRow.Point?] = []
+        for (g, l) in zip(grid, load) {
+            guard g.startMs + g.stepMs <= nowMs, let gw = g.watts, let lw = l.watts else { continue }
+            let price = slots.first { g.startMs >= $0.startMs && g.startMs < $0.startMs + $0.durationMs }?.totalMinor ?? 0
+            let h = g.stepMs / 3_600_000
+            cum += (lw - gw) / 1000 * h * price
+            hi = max(hi, cum)
+            lo = min(lo, cum)
+            pts.append(DayRow.Point(at: min(1, max(0, (g.startMs - midnight) / spanMs)), w: cum))
+        }
+        guard pts.count >= 2 else { return nil }
+        let totalSpan = max(1, hi - lo)
+        let baseAt = lo < 0 ? min(0.85, max(0.15, hi / totalSpan)) : 1
+        let elapsed = min(1, max(0, (nowMs - midnight) / spanMs))
+        return (.line(pts), baseAt, elapsed)
     }
 }
 
@@ -649,7 +680,7 @@ private struct DayRow: View, Equatable {
         withTransaction(still) { drawn = 0 }
         let delay = Double(day.order) * 0.045
         Task { @MainActor in
-            withAnimation(Theme.spring.delay(delay)) { drawn = 1 }
+            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.55).delay(delay)) { drawn = 1 }
         }
     }
 }
@@ -1093,12 +1124,14 @@ private struct PeakLink: View {
             let periods = home.nodes.periods
             let now = home.site.minuteMs
             let period = periods.span == .today ? nil : periods.period(nowMs: now)
+            let dayPoints = periods.span == .today && periods.dayBack == 0 ? Self.todayPoints(home: home, nowMs: now) : nil
+            let axis: DayRow.Axis = dayPoints != nil ? .hours : (period.map { .slots($0.axis(calendar: periods.calendar), count: $0.days.count, today: $0.todayIndex) } ?? .none)
             // The peak hours over the days the tab shows, or under Day over
             // its month (Fredrik, 30 Nov 2026: the row opened the grid).
             let route = HomeRoute.peaks(Self.focus(periods, nowMs: now))
             Divider().overlay(Theme.line).padding(.leading, DayRow.indent)
             NavigationLink(value: route) {
-                PeakRowView(row: row, axis: period.map { .slots($0.axis(calendar: periods.calendar), count: $0.days.count, today: $0.todayIndex) } ?? .none,
+                PeakRowView(row: row, axis: axis, dayPoints: dayPoints,
                             drawKey: period?.id ?? "day", order: order)
                     .equatable()
             }
@@ -1118,6 +1151,19 @@ private struct PeakLink: View {
         guard let day = f.day(calendar: periods.calendar) else { return f }
         return .month(MonthKey.of(day.startMs, calendar: periods.calendar))
     }
+
+    @MainActor
+    private static func todayPoints(home: HomeModels, nowMs: Double) -> [DayRow.Point]? {
+        let history = home.nodes.history
+        let midnight = history.midnightMs
+        guard history.available, midnight > 0 else { return nil }
+        let spanMs = 24 * 3_600_000.0
+        let pts: [DayRow.Point] = history.samples(.grid, fromMs: midnight).compactMap { s in
+            guard s.startMs + s.stepMs <= nowMs, let w = s.watts else { return nil }
+            return DayRow.Point(at: min(1, max(0, (s.startMs - midnight) / spanMs)), w: max(0, w) / 1000)
+        }
+        return pts.count >= 2 ? pts : nil
+    }
 }
 
 /// The hour the home drew most from the grid: in words, and a bar per day
@@ -1127,12 +1173,13 @@ private struct PeakLink: View {
 private struct PeakRowView: View, Equatable {
     let row: PeakRow
     let axis: DayRow.Axis
+    var dayPoints: [DayRow.Point]? = nil
     let drawKey: String
     let order: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drawn = 0.0
 
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.row == b.row && a.axis == b.axis && a.drawKey == b.drawKey }
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.row == b.row && a.axis == b.axis && a.dayPoints == b.dayPoints && a.drawKey == b.drawKey }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -1158,13 +1205,19 @@ private struct PeakRowView: View, Equatable {
                     .lineLimit(2)
                     .redacted(reason: row.known ? [] : .placeholder)
                     .contentTransition(.numericText())
-                if !row.bars.isEmpty {
-                    PeakSpark(row: row)
-                        .mask { SparkReveal(progress: drawn, spark: .days(row.periodBars, topWh: 1), baseline: 1) }
+                if !row.bars.isEmpty || dayPoints != nil {
+                    PeakSpark(row: row, dayPoints: dayPoints)
+                        .mask {
+                            if dayPoints != nil {
+                                Rectangle().scaleEffect(x: drawn, y: 1, anchor: .leading)
+                            } else {
+                                SparkReveal(progress: drawn, spark: .days(row.periodBars, topWh: 1), baseline: 1)
+                            }
+                        }
                         .frame(height: 56)
                         .padding(.top, 6)
                         .accessibilityHidden(true)
-                    if case .slots(let labels, let count, let today) = axis { PeriodAxis(labels: labels, count: count, today: today) }
+                    if case .slots(let labels, let count, let today) = axis { PeriodAxis(labels: labels, count: count, today: today) } else if case .hours = axis { DayAxis() }
                 }
             }
         }
@@ -1177,7 +1230,7 @@ private struct PeakRowView: View, Equatable {
             still.disablesAnimations = true
             withTransaction(still) { drawn = 0 }
             let delay = Double(order) * 0.045
-            Task { @MainActor in withAnimation(Theme.spring.delay(delay)) { drawn = 1 } }
+            Task { @MainActor in withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.55).delay(delay)) { drawn = 1 } }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("Peak hour"))
@@ -1303,6 +1356,7 @@ struct FeeLines: View {
 /// line across them. Never a glow: a peak is history.
 private struct PeakSpark: View {
     let row: PeakRow
+    var dayPoints: [DayRow.Point]? = nil
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -1312,10 +1366,39 @@ private struct PeakSpark: View {
             axis.move(to: CGPoint(x: 0, y: base))
             axis.addLine(to: CGPoint(x: size.width, y: base))
             g.stroke(axis, with: .color(Theme.ink.opacity(scheme == .dark ? 0.16 : 0.12)), lineWidth: 1)
-            let bars = row.periodBars
-            DayBars.draw(bars, top: row.topKW * 1000, in: &g, size: size, base: base, twoWay: false, look: TraceLook(up: Theme.peak, down: Theme.peak), dark: scheme == .dark, spaced: true)
+            let top = max(row.topKW, row.basisKW ?? 0, dayPoints?.map(\.w).max() ?? 0, 1)
+            if let dayPoints, dayPoints.count >= 2 {
+                var line = Path()
+                var fill = Path()
+                var peak = dayPoints[0]
+                for (i, pt) in dayPoints.enumerated() {
+                    if pt.w > peak.w { peak = pt }
+                    let p = CGPoint(x: size.width * CGFloat(pt.at), y: base - (size.height - 4) * CGFloat(min(1, pt.w / top)))
+                    if i == 0 {
+                        line.move(to: p)
+                        fill.move(to: CGPoint(x: p.x, y: base))
+                        fill.addLine(to: p)
+                    } else {
+                        line.addLine(to: p)
+                        fill.addLine(to: p)
+                    }
+                }
+                if let last = dayPoints.last {
+                    fill.addLine(to: CGPoint(x: size.width * CGFloat(last.at), y: base))
+                    fill.closeSubpath()
+                }
+                g.fill(fill, with: .color(Theme.peak.opacity(0.18)))
+                g.stroke(line, with: .color(Theme.peak), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                let pk = CGPoint(x: size.width * CGFloat(peak.at), y: base - (size.height - 4) * CGFloat(min(1, peak.w / top)))
+                let dot = Path(ellipseIn: CGRect(x: pk.x - 3.5, y: pk.y - 3.5, width: 7, height: 7))
+                g.fill(dot, with: .color(Theme.ground))
+                g.stroke(dot, with: .color(Theme.peak), lineWidth: 2)
+            } else {
+                let bars = row.periodBars
+                DayBars.draw(bars, top: row.topKW * 1000, in: &g, size: size, base: base, twoWay: false, look: TraceLook(up: Theme.peak, down: Theme.peak), dark: scheme == .dark, spaced: true)
+            }
             if let basis = row.basisKW, basis > 0 {
-                let y = base - (size.height - 2) * CGFloat(min(1, basis / row.topKW))
+                let y = base - (size.height - 2) * CGFloat(min(1, basis / top))
                 var line = Path()
                 line.move(to: CGPoint(x: 0, y: y))
                 line.addLine(to: CGPoint(x: size.width, y: y))

@@ -49,12 +49,14 @@ struct PriceCurveDrawing: ChartDrawing {
         // The y axis: a dashed line at each round price, its figure in the
         // gutter unless the average's own figure sits there.
         // A window with no price has no scale to read either.
+        let upcomingTop = upcoming.isEmpty ? plot.maxY + axis : (plot.maxY - 14 - 3 - CGFloat(upcoming.count) * axis * 1.15 - axis * 0.6)
         var grid = Path()
         for line in chart.lines where line.value != 0 && !chart.isEmpty {
             let ly = snap(y(line.value)) + px / 2
             grid.move(to: CGPoint(x: plot.minX, y: ly))
             grid.addLine(to: CGPoint(x: plot.maxX, y: ly))
             if let averageY, abs(averageY - ly) < axis * 2.4 { continue }
+            if ly > upcomingTop { continue }
             let figure = g.resolve(ChartText.label(line.label, size: axis, color: Theme.ink3))
             g.draw(figure, at: CGPoint(x: plot.maxX + 4, y: ly), anchor: .leading)
         }

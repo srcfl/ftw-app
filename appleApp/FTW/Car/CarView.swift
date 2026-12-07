@@ -438,11 +438,6 @@ private struct CarNotes: View {
             if let note = EVText.statusNote(lp, zone: zone) { out.append((note, Theme.ink, "")) }
             if let stale = staleNote(model) { out.append((stale.text, stale.warn ? Theme.alarm : Theme.ink2, "")) }
             if let c = lp.chargerCar, let note = CarText.identified(c, name: { cars.car($0)?.shownName }) { out.append((note, Theme.ink2, "")) }
-        } else if let car {
-            // When it will be ready, so a car away from home reads as
-            // one FTW will look after.
-            let goal = car.goal.map { CarsModel.schedule($0, nowMs: site.minuteMs, zone: zone) }
-            if let next = CarText.unplugged(goal, levelPct: cars.level(car)?.pct, nowMs: site.minuteMs, zone: zone) { out.append((next, Theme.ink2, "")) }
         }
         return out
     }
@@ -545,13 +540,17 @@ private struct GoalCard: View {
                         }
                         if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                         if canControl {
-                            Text(AppWords.text("Change"))
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.ink)
-                                .padding(.horizontal, 16)
-                                .frame(minHeight: 44)
-                                .background(Capsule().fill(Theme.control))
-                                .overlay(Capsule().strokeBorder(Theme.controlEdge, lineWidth: 1))
+                            HStack(spacing: 6) {
+                                Text(AppWords.text("Change"))
+                                Image(systemName: "slider.horizontal.3")
+                                    .font(.system(size: 13, weight: .semibold))
+                            }
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 44)
+                            .background(Capsule().fill(Theme.control))
+                            .overlay(Capsule().strokeBorder(Theme.controlEdge, lineWidth: 1))
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -560,9 +559,26 @@ private struct GoalCard: View {
                 .buttonStyle(.plain)
                 .disabled(!canControl)
                 .accessibilityHint(canControl ? C("Change the goal") : "")
-                CarLevelBar(pct: level?.pct, guessed: level?.guessed ?? true, goalPct: goalPct)
-                GoalNote(text: short != nil ? C("A later departure or a lower goal will do.") : Self.note(goal: goal, lp: lp, goalPct: goalPct),
-                         total: lp.flatMap { lp in model.clockCost(lp).flatMap { CarDial.cost(minor: $0.minor, wh: $0.wh, currency: home.nodes.planShare.entry.currency) } })
+                CarLevelBar(
+                    pct: level?.pct,
+                    guessed: level?.guessed ?? true,
+                    goalPct: goalPct,
+                    setGoal: canControl && site.heardFromBox && goalPct != nil && (car.map { cars.dragsGoal($0) } ?? true) ? { newPct in
+                        Task {
+                            if let car {
+                                await cars.setGoalTarget(car, pct: newPct)
+                            } else if let lp {
+                                await model.saveGoal(lp, socPct: newPct, clock: EVText.goalClock(s, at: Date(), zone: zone), recurring: s.recurring, days: s.days, zone: zone)
+                            }
+                        }
+                    } : nil
+                )
+                if let total = lp.flatMap({ lp in model.clockCost(lp).flatMap { CarDial.cost(minor: $0.minor, wh: $0.wh, currency: home.nodes.planShare.entry.currency) } }) {
+                    HStack {
+                        Spacer(minLength: 0)
+                        EstimatedTotal(total: total.total, detail: total.detail).fixedSize()
+                    }
+                }
                 if car != nil, cars.fromCache, let at = cars.readAtMs {
                     Hint(AppWords.format("Last known %@.", AppWords.clock(at, zone: zone)), tone: Theme.ink2)
                 }
@@ -661,11 +677,17 @@ private struct CarLevelBar: View {
     let pct: Double?
     let guessed: Bool
     let goalPct: Double?
+    var setGoal: ((Double) -> Void)?
+    @State private var dragged: Double?
+    @State private var saving: Double?
+
+    private static let knob: CGFloat = 15
 
     var body: some View {
+        let shownGoal = dragged ?? saving ?? goalPct
         GeometryReader { geo in
             let w = geo.size.width
-            let fill = min(1, max(0, (goalPct ?? pct ?? 0) / 100))
+            let fill = min(1, max(0, (shownGoal ?? pct ?? 0) / 100))
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.raised)
                     .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
@@ -681,22 +703,47 @@ private struct CarLevelBar: View {
                         .frame(width: 2, height: 16)
                         .offset(x: min(w - 2, max(0, w * min(1, pct / 100) - 1)))
                 }
-                if let goalPct {
+                if let shownGoal {
                     Circle().fill(Theme.ink)
-                        .frame(width: 22, height: 22)
-                        .background(Circle().fill(Theme.ground).padding(-3))
-                        .shadow(color: Theme.solar.opacity(0.8), radius: 7)
-                        .offset(x: min(w - 22, max(0, w * min(1, goalPct / 100) - 11)))
+                        .frame(width: Self.knob, height: Self.knob)
+                        .background(Circle().fill(Theme.ground).padding(-2))
+                        .shadow(color: Theme.solar.opacity(0.8), radius: 5)
+                        .offset(x: min(w - Self.knob, max(0, w * min(1, shownGoal / 100) - Self.knob / 2)))
                 }
             }
-            .frame(height: 22, alignment: .leading)
-            .frame(maxHeight: .infinity)
+            .frame(height: 44, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard setGoal != nil, w > 0 else { return }
+                        let raw = min(100, max(10, Double(value.location.x / w) * 100))
+                        dragged = (raw / 5).rounded() * 5
+                    }
+                    .onEnded { _ in
+                        guard let setGoal, let value = dragged else { dragged = nil; return }
+                        dragged = nil
+                        guard value != goalPct else { return }
+                        saving = value
+                        setGoal(value)
+                    }
+            )
         }
-        .frame(height: 22)
+        .frame(height: 44)
+        .padding(.vertical, -11)
+        .onChange(of: goalPct) { _, _ in saving = nil }
+        .sensoryFeedback(.selection, trigger: dragged)
         .animation(Theme.spring, value: pct)
         .accessibilityElement()
         .accessibilityLabel(C("Charge level"))
-        .accessibilityValue([pct.map(AppWords.percent), goalPct.map { C("GOAL").lowercased() + " " + AppWords.percent($0) }].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue([pct.map(AppWords.percent), shownGoal.map { C("GOAL").lowercased() + " " + AppWords.percent($0) }].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAdjustableAction { dir in
+            guard let setGoal, let cur = shownGoal else { return }
+            let next = min(100, max(10, ((cur + (dir == .increment ? 5 : -5)) / 5).rounded() * 5))
+            guard next != cur else { return }
+            saving = next
+            setGoal(next)
+        }
     }
 }
 
@@ -764,33 +811,24 @@ private struct ManualLevel: View {
     let car: Car?
     let lp: Loadpoint?
     let home: HomeModels
-    @State private var open: Bool?
+    @State private var open = false
 
     var body: some View {
         let model = home.loadpoints
         let cars = home.cars
         let canControl = car != nil ? cars.canControl : home.site.canConfigure
-        let unknown: Bool = {
-            if let car { return cars.level(car).map { $0.source == .assumed } ?? true }
-            return lp.flatMap { model.level($0) }.map { $0.origin == .assumed || $0.origin == .unconfirmed } ?? true
-        }()
-        let shown = open ?? unknown
+        let shown = open
         let receipt = car.flatMap { cars.receipt(level: $0) } ?? lp.flatMap { model.receipt(level: $0) }
         let outcome = car.flatMap { cars.outcome(level: $0) } ?? lp.flatMap { model.outcome(level: $0) }
         if canControl, car != nil || lp?.pluggedIn == true {
             VStack(alignment: .leading, spacing: 10) {
                 Button {
-                    withAnimation(Theme.spring) { open = !shown }
+                    withAnimation(Theme.spring) { open.toggle() }
                 } label: {
                     HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(C("Enter the level by hand"))
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Theme.ink)
-                            Text(C("If the level is unknown, enter it here."))
-                                .font(.system(size: 13))
-                                .foregroundStyle(Theme.ink2)
-                        }
+                        Text(C("Enter the level by hand"))
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
                         Spacer(minLength: 8)
                         Image(systemName: "chevron.down")
                             .font(.footnote.weight(.semibold))
@@ -802,12 +840,7 @@ private struct ManualLevel: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("car.level.hand")
-                if shown {
-                    if unknown {
-                        Text(L("Level unknown. Choose it below."))
-                            .font(.footnote)
-                            .foregroundStyle(Theme.ink)
-                    }
+                if open {
                     LevelChips(current: current ?? EVText.assumedPct) { pct in
                         Task {
                             if let car { await cars.setLevel(car, pct: pct) } else if let lp { await model.setLevel(lp, pct: pct) }

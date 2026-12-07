@@ -72,19 +72,23 @@ private struct SavingsBody: View {
     var body: some View {
         let answer = period == .month ? savings.month : savings.week
         let glance = SavingsGlance.make(period: period, answer: answer, problem: savings.problem, nowMs: site.minuteMs, currency: prices.currency)
-        SavingsPage(glance: glance, scrub: scrub, period: $period, fill: fill)
+        let rings = CompareRings.savings(period: period, answer: answer?.value, fortnight: savings.fortnight?.value, currency: prices.currency)
+        let note = CompareRings.note(period == .day ? .today : period == .week ? .week : .month, open: true)
+        SavingsPage(glance: glance, rings: rings, note: note, scrub: scrub, period: $period, fill: fill)
             .equatable()
     }
 }
 
 private struct SavingsPage: View, Equatable {
     let glance: SavingsGlance
+    let rings: [CompareRing]?
+    let note: String
     let scrub: ScrubModel
     @Binding var period: Savings.Period
     let fill: Bool
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.glance == b.glance && a.fill == b.fill && a.scrub === b.scrub
+        a.glance == b.glance && a.rings == b.rings && a.note == b.note && a.fill == b.fill && a.scrub === b.scrub
     }
 
     var body: some View {
@@ -101,9 +105,9 @@ private struct SavingsPage: View, Equatable {
                 .padding(.top, 8)
             SavingsBarsChart(chart: glance.chart, scrub: scrub)
                 .redacted(reason: hidden)
-                .frame(minHeight: fill ? 170 : 220, idealHeight: 260, maxHeight: 340)
+                .frame(minHeight: fill ? 140 : 180, idealHeight: 200, maxHeight: 240)
                 .padding(.horizontal, 16)
-                .padding(.top, 16)
+                .padding(.top, 12)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             Picker(L("Period"), selection: $period.animation(.easeInOut(duration: 0.2))) {
                 ForEach(Savings.Period.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -112,6 +116,9 @@ private struct SavingsPage: View, Equatable {
             .accessibilityIdentifier("savings.period")
             .padding(.horizontal, 20)
             .padding(.top, 12)
+            CompareRingsView(node: .home, rings: rings, note: note)
+                .padding(.horizontal, 20)
+                .padding(.top, 14)
             if fill { Spacer(minLength: 8) }
             SavingsFooter(text: glance.footer)
                 .padding(.horizontal, 20)
@@ -128,8 +135,8 @@ private struct SavingsPage: View, Equatable {
 private struct SavingsHero: View {
     let glance: SavingsGlance
     let scrub: ScrubModel
-    @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 60
-    @ScaledMetric(relativeTo: .title2) private var unit: CGFloat = 22
+    @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 40
+    @ScaledMetric(relativeTo: .title2) private var unit: CGFloat = 17
     @ScaledMetric(relativeTo: .caption) private var kicker: CGFloat = 11
 
     var body: some View {

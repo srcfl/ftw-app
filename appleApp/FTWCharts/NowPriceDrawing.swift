@@ -201,7 +201,7 @@ struct NowPriceDrawing: ChartDrawing {
         var minorTicks = Path(), majorTicks = Path()
         for h in 0...24 {
             let x = min(width - 1, CGFloat(h) / 24 * width)
-            let r = CGRect(x: snap(x), y: plot.maxY + 5, width: 1, height: h % 6 == 0 ? 5 : 3)
+            let r = CGRect(x: snap(x), y: plot.maxY, width: 1, height: h % 6 == 0 ? 5 : 3)
             if h % 6 == 0 { majorTicks.addRect(r) } else { minorTicks.addRect(r) }
         }
         g.fill(minorTicks, with: .color(Theme.ink3.opacity(0.6)))
@@ -209,7 +209,7 @@ struct NowPriceDrawing: ChartDrawing {
         // And now, a 2 × 11 pt mark among them (`nowD11`).
         if price.live {
             let x = grid.x(atMs: price.nowMs, width: width)
-            g.fill(Path(roundedRect: CGRect(x: x - 1, y: plot.maxY + 5, width: 2, height: 11), cornerRadius: 1), with: .color(Theme.ink))
+            g.fill(Path(roundedRect: CGRect(x: x - 1, y: plot.maxY, width: 2, height: 11), cornerRadius: 1), with: .color(Theme.ink))
         }
 
         // The hours, with now named where it is.

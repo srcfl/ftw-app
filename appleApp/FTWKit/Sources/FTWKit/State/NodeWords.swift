@@ -306,7 +306,7 @@ public enum NodeWords {
         "Price today": "Idag",
         "Price tomorrow": "Imorgon",
         "Show the price for": "Visa elpriset för",
-        "Tomorrow's prices are available after 13:00": "Morgondagens priser finns tillgängliga efter kl 13:00",
+        "Tomorrow's prices are available after 14:30": "Morgondagens priser finns tillgängliga efter kl 14:30",
         "Prices ahead": "Priser framåt",
         "Cheapest 2 h: %@–%@ · %@": "Billigast 2 h: %@–%@ · %@",
 
@@ -465,7 +465,7 @@ public enum NodeWords {
         "The rings show the price against the week before": "Ringarna visar priset mot veckan före",
         "The rings show the price against the 30 days before": "Ringarna visar priset mot de 30 dagarna före",
         "The rings show the price against the year before": "Ringarna visar priset mot året före",
-        "Not out yet. Usually around 13:00.": "Inte släppta än. Brukar komma runt 13:00.",
+        "Not out yet. Usually around 14:30.": "Inte släppta än. Brukar komma runt 14:30.",
         "Your box needs an update to show price history.": "Boxen behöver uppdateras för att visa prishistorik.",
         "Your box has no prices for this time.": "Boxen har inga priser för den här tiden.",
         "Which prices": "Vilka priser",

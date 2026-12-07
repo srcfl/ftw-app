@@ -572,7 +572,6 @@ struct HubLabel: View, Equatable {
         .frame(width: diameter, height: diameter)
         .background {
             Circle().fill(Theme.ground)
-                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
         }
         .overlay { LockOnBrackets(on: lockedOn) }
         .contentShape(Circle())

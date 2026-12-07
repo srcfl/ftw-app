@@ -37,7 +37,7 @@ public struct CompareRing: Equatable, Sendable, Identifiable {
     }
 
     /// `now` against `before`, both in the unit's own size (kWh or kW).
-    static func make(_ name: String, _ now: Double, _ before: Double, unit: String, out: Bool = false) -> CompareRing {
+    public static func make(_ name: String, _ now: Double, _ before: Double, unit: String, out: Bool = false) -> CompareRing {
         let figure = { (v: Double) in AppWords.decimal(abs(v) < 10 ? PowerFormat.fixed(abs(v), 1) : String(Int(abs(v).rounded()))) }
         let some = before > 0.05
         let share = some ? max(0, now / before) : (now > 0.05 ? 1 : 0)
@@ -234,6 +234,66 @@ extension SavingsGlance {
         return period.days.enumerated().map { i, d in
             // The open day's saving is not known yet: hatched, as it runs.
             bar(rows[d.key], slot: i, waiting: !answered && d.key <= today)
+        }
+    }
+
+    /// Comparison rings for PeakHistoryView: highest hour, average day peak,
+    /// and demand fee when a tariff is set.
+    public static func peak(now: PeakRow?, before: PeakRow?, currency: String) -> [CompareRing]? {
+        guard let now, let before, now.known, before.known else { return nil }
+        func stats(_ r: PeakRow) -> (top: Double, mean: Double)? {
+            let vals = r.bars.filter { $0.kind == .measured || $0.kind == .top || $0.kind == .soFar }.map(\.kw)
+            guard !vals.isEmpty else { return nil }
+            let top = vals.max() ?? 0
+            let mean = vals.reduce(0, +) / Double(vals.count)
+            return (top, mean)
+        }
+        guard let a = stats(now), let b = stats(before) else { return nil }
+        var out = [
+            CompareRing.make(NodeWords.text("Top"), a.top, b.top, unit: "kW"),
+            CompareRing.make(NodeWords.text("Mean"), a.mean, b.mean, unit: "kW"),
+        ]
+        if let f1 = now.fee?.feeMinor, let f0 = before.fee?.feeMinor {
+            out.append(CompareRing.make(AppWords.language == .sv ? "Avgift" : "Fee", f1 / 100, f0 / 100, unit: SavingsMoney(currency: currency).unit))
+        }
+        return out
+    }
+
+    /// Comparison rings for SavingsView: saved, actual cost, and no-solar/no-battery baseline.
+    public static func savings(period: Savings.Period, answer: Savings.Answer?, fortnight: Savings.Answer?, currency: String) -> [CompareRing]? {
+        let unit = SavingsMoney(currency: currency).unit
+        let sv = AppWords.language == .sv
+        func rings(now: (saved: Double, actual: Double, base: Double), before: (saved: Double, actual: Double, base: Double)) -> [CompareRing] {
+            [
+                CompareRing.make(sv ? "Sparat" : "Saved", now.saved / 100, before.saved / 100, unit: unit),
+                CompareRing.make(sv ? "Kostnad" : "Cost", now.actual / 100, before.actual / 100, unit: unit),
+                CompareRing.make(sv ? "Utan" : "Baseline", now.base / 100, before.base / 100, unit: unit),
+            ]
+        }
+        func sum(_ days: ArraySlice<Savings.Figures>) -> (saved: Double, actual: Double, base: Double)? {
+            let priced = days.filter(\.priced)
+            guard !priced.isEmpty else { return nil }
+            return (priced.reduce(0) { $0 + $1.savedMinor }, priced.reduce(0) { $0 + $1.actualMinor }, priced.reduce(0) { $0 + $1.baselineMinor })
+        }
+        switch period {
+        case .day:
+            let priced = (answer?.days ?? []).filter(\.priced)
+            guard priced.count >= 2 else { return nil }
+            let a = priced[priced.count - 1], b = priced[priced.count - 2]
+            return rings(now: (a.savedMinor, a.actualMinor, a.baselineMinor), before: (b.savedMinor, b.actualMinor, b.baselineMinor))
+        case .week:
+            let days = (fortnight?.days ?? answer?.days ?? []).filter(\.priced)
+            guard days.count >= 14 else { return nil }
+            let aSlice = days.suffix(7)
+            let bSlice = days.dropLast(7).suffix(7)
+            guard let a = sum(aSlice), let b = sum(bSlice) else { return nil }
+            return rings(now: a, before: b)
+        case .month:
+            let days = (answer?.days ?? []).filter(\.priced)
+            guard days.count >= 2 else { return nil }
+            let half = days.count / 2
+            guard let a = sum(days.suffix(half)), let b = sum(days.prefix(half)) else { return nil }
+            return rings(now: a, before: b)
         }
     }
 }

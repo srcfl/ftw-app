@@ -69,7 +69,7 @@ public final class SimulatedBox {
     public var homeKnownShare: Double = 1
     /// The hour tomorrow's prices publish, local. 24 holds them back all
     /// day, as on a day the market is late.
-    public var publishHour: Double = 13
+    public var publishHour: Double = 14.5
     /// A Core with srcfl/ftw#1586 reads and sends the ready time as
     /// `time_of_day_min` on the household clock. Off, it is a Core that
     /// knows only `time_of_day_min_utc`.
@@ -648,6 +648,7 @@ public final class SimulatedBox {
         ("GET", "/api/energy/daily", .read, nil),
         ("GET", "/api/energy/peaks", .read, nil),
         ("GET", "/api/savings/daily", .read, nil),
+        ("GET", "/api/savings/night", .read, nil),
         ("GET", "/api/loadpoints", .read, nil),
         ("GET", "/api/cars", .read, nil),
         ("GET", "/api/mpc/plan", .read, nil),
@@ -935,6 +936,8 @@ public final class SimulatedBox {
             }
             let days = max(1, min(90, Int(query["days"] ?? "7") ?? 7))
             return (200, savingsAnswer(days: days, nowMs: now))
+        case ("GET", "/api/savings/night"):
+            return (200, nightAnswer())
         case ("GET", "/api/loadpoints"):
             return (200, ["enabled": true, "loadpoints": [loadpointJSON()]])
         case ("GET", "/api/cars"):

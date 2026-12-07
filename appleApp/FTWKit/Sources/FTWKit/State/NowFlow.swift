@@ -311,9 +311,9 @@ public enum FlowPlan {
     // MARK: The ring
 
     /// Degrees left open between two quarters, before their round caps:
-    /// 18°, as the drawing's arcs end 9° either side of each axis
-    /// (`nu.dc.html`: M-10.2 -64.2 on a radius of 65; 9° before it).
-    public static let ringGap: Double = 18
+    /// 30° (15° either side of each axis) so all four arcs stay equal and
+    /// leave clean air around the house icon at the bottom.
+    public static let ringGap: Double = 30
 
     /// The middle of a node's arc, in degrees clockwise from three o'clock
     /// (SwiftUI's angles, y down): the quarter facing the node's corner, or

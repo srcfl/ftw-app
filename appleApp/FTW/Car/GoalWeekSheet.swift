@@ -73,7 +73,7 @@ struct GoalWeekSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 20) {
                     Picker(C("Charging goal"), selection: $mode) {
                         Text(C("Every week")).tag(Mode.week)
                         Text(C("Only next time")).tag(Mode.once)
@@ -217,19 +217,38 @@ struct GoalWeekSheet: View {
     /// The departure on two wheels, the hour and the minute in steps of
     /// five, on the household's clock.
     private var departure: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let mins = minutes
+        let minIdx = mins.firstIndex(of: minute) ?? 0
+        return VStack(alignment: .leading, spacing: 6) {
             Kicker(C("Departure"))
-            HStack(spacing: 0) {
-                Picker(C("Hour"), selection: Binding(get: { hour }, set: { hour = $0; apply() })) {
-                    ForEach(0..<24, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
+            HStack(spacing: 8) {
+                Picker(C("Hour"), selection: Binding(
+                    get: { 24 + hour },
+                    set: { hour = (($0 % 24) + 24) % 24; apply() }
+                )) {
+                    ForEach(0..<72, id: \.self) { i in
+                        Text(String(format: "%02d", i % 24)).tag(i)
+                    }
                 }
+                .frame(width: 96)
                 Text(verbatim: ":").font(Theme.figure(22))
-                Picker(C("Minute"), selection: Binding(get: { minute }, set: { minute = $0; apply() })) {
-                    ForEach(minutes, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
+                Picker(C("Minute"), selection: Binding(
+                    get: { mins.count + minIdx },
+                    set: {
+                        let count = max(1, mins.count)
+                        minute = mins[(($0 % count) + count) % count]
+                        apply()
+                    }
+                )) {
+                    ForEach(0..<(mins.count * 3), id: \.self) { i in
+                        Text(String(format: "%02d", mins[i % mins.count])).tag(i)
+                    }
                 }
+                .frame(width: 96)
             }
             .pickerStyle(.wheel)
-            .frame(maxHeight: 150)
+            .frame(maxWidth: .infinity)
+            .frame(height: 132)
             .disabled(idle)
             .opacity(on ? 1 : 0.4)
         }

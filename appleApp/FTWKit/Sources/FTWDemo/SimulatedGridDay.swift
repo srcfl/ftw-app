@@ -170,4 +170,36 @@ extension SimulatedBox {
             "baselines": ["no_pv_no_battery", "self_consumption"],
         ]
     }
+
+    /// Last night's summary (22:00–07:00) for Hem's "Inatt" card in demo mode.
+    func nightAnswer() -> JSON {
+        [
+            "available": true,
+            "tz": .string(house.timeZone.identifier),
+            "currency": "SEK",
+            "kind": "koper",
+            "import_wh": 28_400,
+            "export_wh": 0,
+            "load_wh": 28_400,
+            "ev_wh": 24_000,
+            "pv_wh": 0,
+            "battery_charge_wh": 3_200,
+            "battery_discharge_wh": 0,
+            "actual_cost_ore": 1_400,
+            "saved_ore": 2_600,
+            "avg_import_ore_kwh": 38,
+            "avg_export_ore_kwh": 0,
+            "history_covered_ms": 9 * 3_600_000,
+            "lanes": [
+                ["kind": "car", "runs": [["from": 30, "to": 225, "kind": "car", "strength": 1]]],
+                ["kind": "battery", "runs": [["from": 240, "to": 360, "kind": "battery", "strength": 1]]],
+            ],
+            "events": [
+                ["minute": 30, "kind": "car", "action": "start", "power_w": 7_400],
+                ["minute": 225, "kind": "car", "action": "stop", "energy_wh": 24_000],
+                ["minute": 240, "kind": "battery", "action": "start", "power_w": 2_200],
+                ["minute": 360, "kind": "battery", "action": "stop", "energy_wh": 3_200],
+            ],
+        ]
+    }
 }
