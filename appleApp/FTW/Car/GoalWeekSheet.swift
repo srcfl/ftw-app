@@ -418,8 +418,13 @@ struct GoalWeekSheet: View {
     }
 
     private func save() {
+        var current = week
+        if mode == .week, chosen.isEmpty {
+            current.days = Array(repeating: nil, count: 7)
+            week = current
+        }
         var pending = drafts
-        pending[car.id] = week
+        pending[car.id] = current
         let dirty: [(Car, GoalWeek)] = pending.compactMap { id, w in
             guard let target = cars.car(id) ?? (id == initialCar.id ? initialCar : nil),
                   w != (originals[id] ?? GoalWeek(car: target)) else { return nil }
