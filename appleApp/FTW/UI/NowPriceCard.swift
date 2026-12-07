@@ -468,7 +468,10 @@ private struct BatteryPassFace: View {
     private func batteryMeter(curPct: Double, goalPct: Double?, hue: Color) -> some View {
         let moving = pass.running && !grey && !reduceMotion && goalPct != nil && abs((goalPct ?? curPct) - curPct) > 0.5
         TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: !moving)) { tick in
-            let phase = moving ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6 : 0
+            let raw = moving ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.6) / 3.6 : 0
+            // Smooth ease-in-out sweep over the active 70% of the cycle, resting calmly between sweeps.
+            let u = min(1, raw / 0.7)
+            let eased = u < 0.5 ? 4 * u * u * u : 1 - pow(-2 * u + 2, 3) / 2
             Canvas { g, size in
                 let nubW: CGFloat = 4
                 let nubH: CGFloat = 12
@@ -502,15 +505,31 @@ private struct BatteryPassFace: View {
                         layer.drawLayer { sl in
                             sl.clip(to: Path(span))
                             let step: CGFloat = 11
-                            let shift = CGFloat(phase) * step * (pass.kind == .gives ? -1 : 1)
                             var stripes = Path()
-                            var x = span.minX - inner.height - step + shift
+                            var x = span.minX - inner.height - step
                             while x < span.maxX + step {
                                 stripes.move(to: CGPoint(x: x, y: span.maxY + 2))
                                 stripes.addLine(to: CGPoint(x: x + inner.height + 4, y: span.minY - 2))
                                 x += step
                             }
                             sl.stroke(stripes, with: .color(hue.opacity(0.75)), lineWidth: 4.5)
+                            if moving, raw < 0.7 {
+                                let half = max(14, span.width * 0.28)
+                                let travel = span.width + 2 * half
+                                let cx = pass.kind == .gives
+                                    ? span.maxX + half - CGFloat(eased) * travel
+                                    : span.minX - half + CGFloat(eased) * travel
+                                var sheen = sl
+                                sheen.blendMode = .plusLighter
+                                sheen.fill(
+                                    Path(CGRect(x: cx - half, y: span.minY, width: 2 * half, height: span.height)),
+                                    with: .linearGradient(
+                                        Gradient(colors: [Theme.ink.opacity(0), Theme.ink.opacity(0.24), Theme.ink.opacity(0)]),
+                                        startPoint: CGPoint(x: cx - half, y: span.minY),
+                                        endPoint: CGPoint(x: cx + half, y: span.minY)
+                                    )
+                                )
+                            }
                         }
                         if span.width >= 20 {
                             let arrow = g.resolve(Text(pass.kind == .gives ? "←" : "→")
@@ -568,7 +587,7 @@ private struct BatteryPassFace: View {
             Text(text)
                 .font(.system(size: small, weight: .medium))
                 .monospacedDigit()
-                .foregroundStyle(color == Theme.ink ? Theme.ink : Theme.ink2)
+                .foregroundStyle(color)
                 .fixedSize()
         }
         .position(x: min(max(32, x), max(32, totalWidth - 96)), y: 11)
