@@ -251,10 +251,12 @@ private struct NowPriceHead: View {
                 Text(verbatim: q.price ?? "–")
                     .font(Theme.figure(figure, weight: .bold))
                     .foregroundStyle(q.price == nil ? Theme.ink3 : Theme.ink)
-                    .contentTransition(.numericText())
+                    .contentTransition(finger == nil ? .numericText() : .identity)
+                    .fixedSize()
                 Text(verbatim: unit)
                     .font(.system(size: unitSize))
                     .foregroundStyle(Theme.ink2)
+                    .lineLimit(1)
             }
             .redacted(reason: placeholder && price.nowMinor == nil ? .placeholder : [])
             // At rest "Detaljer ›"; under a finger the quarter's span in
@@ -284,10 +286,10 @@ private struct NowPriceHead: View {
                 }
                 .opacity(finger == nil ? 0 : 1)
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .padding(.top, 4)
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
         .transaction { if finger != nil { $0.animation = nil } }
         .animation(Theme.spring, value: price.nowIndex)
         .accessibilityHidden(false)
