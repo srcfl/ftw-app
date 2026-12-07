@@ -81,7 +81,6 @@ struct NowPriceDrawing: ChartDrawing {
         let width = plot.width
         let grid = price.grid
         let grey = price.grey
-        let ghost = Theme.plan(g.environment.colorSchemeContrast)
         let chosen = grey ? nil : self.chosen
 
         // The chosen pass's column, behind everything, from the band down
@@ -100,18 +99,21 @@ struct NowPriceDrawing: ChartDrawing {
         // The band: a faint track, and a pill per battery run ahead.
         let band = CGRect(x: x0, y: 0, width: width, height: NowPriceLayout.band)
         g.fill(Path(roundedRect: band, cornerRadius: band.height / 2), with: .color(Theme.ink.opacity(0.07)))
-        var runs: [PlanStrip.Battery: Path] = [:], lit: [PlanStrip.Battery: Path] = [:]
+        var runs: [PlanStrip.Battery: Path] = [:], pastRuns: [PlanStrip.Battery: Path] = [:], lit: [PlanStrip.Battery: Path] = [:]
         for run in price.batteryRuns {
             let s = NowPriceLayout.span(first: run.first, last: run.last, grid: grid, width: width, scale: scale)
             let rect = CGRect(x: x0 + s.x0, y: 0, width: max(2, s.x1 - s.x0 - px), height: NowPriceLayout.band)
             let p = Path(roundedRect: rect, cornerRadius: min(rect.height / 2, rect.width / 2))
-            if let chosen, chosen.isBattery, run.first >= chosen.first, run.last <= chosen.last {
+            if price.live && run.last < price.nowIndex {
+                pastRuns[run.value, default: Path()].addPath(p)
+            } else if let chosen, chosen.isBattery, run.first >= chosen.first, run.last <= chosen.last {
                 lit[run.value, default: Path()].addPath(p)
             } else {
                 runs[run.value, default: Path()].addPath(p)
             }
         }
-        for (b, path) in runs { g.fill(path, with: .color(grey ? Theme.oldPlan : PlanStripDrawing.hue(b).opacity(ghost))) }
+        for (b, path) in pastRuns { g.fill(path, with: .color(grey ? Theme.oldPlan : PlanStripDrawing.hue(b).opacity(0.45))) }
+        for (b, path) in runs { g.fill(path, with: .color(grey ? Theme.oldPlan : PlanStripDrawing.hue(b))) }
         for (b, path) in lit { g.fill(path, with: .color(PlanStripDrawing.hue(b))) }
 
         // The day as HannesB's code draws it (`mk11`): a grid line every

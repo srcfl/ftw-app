@@ -78,8 +78,8 @@ struct PlanDialFace: View, Equatable {
     var body: some View {
         GeometryReader { geo in
             let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: size, rings: rings?.count ?? 0)
-            let plan = renderingMode == .fullColor ? Theme.plan(contrast) : 1
-            let sunPlan = renderingMode == .fullColor ? Theme.planSun(contrast) : 1
+            let plan = 1.0
+            let sunPlan = 1.0
             ZStack {
                 if size == .app {
                     g.ring(dial, radius: g.rim, gap: PlanDial.rimGap)

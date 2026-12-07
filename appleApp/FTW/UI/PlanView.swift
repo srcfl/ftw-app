@@ -344,7 +344,7 @@ private struct Legend: View {
     private func swatch(_ color: Color, _ text: String) -> some View {
         HStack(spacing: 6) {
             Capsule()
-                .fill(LinearGradient(colors: [color.opacity(Theme.plan(contrast) * 0.5), color], startPoint: .leading, endPoint: .trailing))
+                .fill(color)
                 .frame(width: 20, height: 7)
             Text(text).lineLimit(lines)
         }

@@ -329,7 +329,7 @@ struct CarDialFace: View, Equatable {
             let light = scheme == .light
             // A ghost in the dark; its whole hue on a light ground, as the
             // plan's band (Fredrik, 29 Nov 2026: "mer färg").
-            let plan = light ? 1 : Theme.plan(contrast)
+            let plan = 1.0
             ZStack {
                 CarBand(dial: dial, g: g, light: light, from: levelPct ?? 0)
                     .mask(CarTurnFade(dial: dial.time))
