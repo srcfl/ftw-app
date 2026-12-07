@@ -163,7 +163,7 @@ struct NodeView: View {
     /// The series a node's history can show: the box's tiles, and the car
     /// on its own view, from its hours.
     static func chartable(_ node: EnergyNode) -> [EnergyNode] {
-        EnergyNode.allCases.filter { $0 != .car || node == .car }
+        EnergyNode.allCases.filter { $0 != node && ($0 != .car || node == .car) }
     }
 
 }

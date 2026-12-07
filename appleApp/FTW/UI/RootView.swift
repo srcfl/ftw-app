@@ -159,6 +159,7 @@ struct HomeView: View {
                     NowView(app: app, home: home, zoom: zoom)
                         .homeBar(app: app, home: home, title: app.homeName, id: "now.title")
                 }
+                .toolbarVisibility(.hidden, for: .tabBar)
             }
             if showsCar {
                 Tab(HomeTab.car.title, systemImage: HomeTab.car.symbol, value: HomeTab.car) {
@@ -166,6 +167,7 @@ struct HomeView: View {
                         CarView(app: app, home: home, pick: $carPick)
                             .homeBar(app: app, home: home, title: HomeTab.car.title)
                     }
+                    .toolbarVisibility(.hidden, for: .tabBar)
                 }
             }
             Tab(HomeTab.plan.title, systemImage: HomeTab.plan.symbol, value: HomeTab.plan) {
@@ -173,20 +175,24 @@ struct HomeView: View {
                     PlanView(app: app, home: home)
                         .homeBar(app: app, home: home, title: HomeTab.plan.title)
                 }
+                .toolbarVisibility(.hidden, for: .tabBar)
             }
             Tab(HomeTab.history.title, systemImage: HomeTab.history.symbol, value: HomeTab.history) {
                 TabStack(app: app, home: home, path: path(.history), fresh: fresh[.history, default: 0]) { zoom in
                     HistoryTabView(home: home, zoom: zoom)
                         .homeBar(app: app, home: home, title: HomeTab.history.title)
                 }
+                .toolbarVisibility(.hidden, for: .tabBar)
             }
             Tab(HomeTab.home.title, systemImage: HomeTab.home.symbol, value: HomeTab.home) {
                 TabStack(app: app, home: home, path: path(.home), fresh: fresh[.home, default: 0]) { _ in
                     HomeTabView(app: app, home: home, sheet: $sheet) { paths[.home] = [] }
                         .homeBar(app: app, home: home, title: HomeTab.home.title)
                 }
+                .toolbarVisibility(.hidden, for: .tabBar)
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { tabBar }
         .sheet(item: $sheet) { which in
             switch which {
             case .about(let start): AboutView(app: app, start: start)
@@ -256,6 +262,40 @@ struct HomeView: View {
             }
         }
         #endif
+    }
+
+    /// Flat bottom tab bar without the iOS 26 Liquid Glass soap-bubble morph.
+    private var tabBar: some View {
+        VStack(spacing: 0) {
+            Divider().overlay(Theme.hairline)
+            HStack(spacing: 0) {
+                ForEach(HomeTab.shown(charger: showsCar), id: \.self) { t in
+                    let active = tab == t
+                    Button {
+                        selection.wrappedValue = t
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: t.symbol)
+                                .font(.system(size: 18, weight: active ? .semibold : .regular))
+                                .frame(height: 22)
+                            Text(t.title)
+                                .font(.system(size: 10, weight: active ? .semibold : .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(active ? Theme.accent : Theme.ink2)
+                        .frame(maxWidth: .infinity, minHeight: 49)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 4)
+            .padding(.top, 4)
+            .padding(.bottom, 2)
+        }
+        .background(.bar)
     }
 
     /// A second tap on the open tab takes it back to its top.

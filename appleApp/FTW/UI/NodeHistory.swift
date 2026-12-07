@@ -10,7 +10,9 @@ enum SeriesChoice {
     static func planKey(_ node: EnergyNode) -> String { "ftw.chart.plan.\(node.rawValue)" }
 
     static func load(_ node: EnergyNode) -> [EnergyNode] {
-        SeriesPick.read(UserDefaults.standard.string(forKey: key(node)), own: node)
+        var list = SeriesPick.read(UserDefaults.standard.string(forKey: key(node)), own: node)
+        if !list.contains(node) { list.insert(node, at: 0) }
+        return list
     }
 
     static func save(_ series: [EnergyNode], for node: EnergyNode) {
@@ -42,7 +44,7 @@ struct SeriesChips: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(available, id: \.self) { node in
+                ForEach(available.filter { $0 != own }, id: \.self) { node in
                     let on = chosen.contains(node)
                     Button {
                         let next = SeriesPick.toggled(chosen, node, own: own)
