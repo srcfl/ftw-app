@@ -16,11 +16,12 @@ distribution or communicating over an API; the actual combination matters.
 These paragraphs explain the license; LICENSE contains the binding terms.
 
 Sourceful Labs AB may also offer the apps on other terms, for example to a
-partner who wants its own app without the AGPL's conditions. Sourceful holds
-the rights to its own code, and every outside contributor signs
-[CLA.md](CLA.md), which grants Sourceful those rights for their
-contributions too. In return Sourceful keeps every contribution it includes
-available under the open license. Such a contract must identify the software
+partner who wants its own app without the AGPL's conditions. Those terms
+cover the code Sourceful holds the rights to: its own, and the contributions
+of those who signed the earlier contributor agreement in
+[licenses/CLA-1.0.md](licenses/CLA-1.0.md). Any other outside contribution
+comes under the license of the files it changes, and Sourceful offers it
+under that license alone. Such a contract must identify the software
 and rights covered. It does not replace third-party licenses or change
 earlier grants.
 
@@ -92,7 +93,8 @@ store distribution before you add it.
 From 10 November to 7 December 2026 new builds used the Sourceful FTW
 Client License (licenses/PRIOR-CLIENT-LICENSE.txt), apart from a few hours
 under the AGPL on 5 December. Sourceful holds the rights to the code added
-in that time, its own or under CLA.md, and offers it under the AGPL terms
+in that time, its own or under licenses/CLA-1.0.md, and offers it under the
+AGPL terms
 above as well; see NOTICE. The frozen archive
 https://github.com/srcfl/ftw-app-source-archive keeps the history up to
 `965c3b6644de9c91ffc9762ad91cad5cc856a9bd` with its original notices. This

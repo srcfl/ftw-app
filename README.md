@@ -20,7 +20,7 @@ The native status below is a dated record and its verification gates still
 apply; the vision does not declare new native features shipped.
 
 FTW's apps are open source under the GNU AGPL v3. Pull requests are
-welcome; see [CONTRIBUTING.md](CONTRIBUTING.md), [CLA.md](CLA.md) and
+welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) and
 [LICENSING.md](LICENSING.md). Bug reports and ideas from users come through
 the [FTW Discord](https://discord.gg/25xcBzQaux) or
 support@sourceful.energy.
@@ -594,7 +594,6 @@ file under `FTW/`, `FTWWidgets/` or a package target needs no change to
 
 AGPL-3.0-only with the Energyplan combination permission and an app store
 distribution permission. See [LICENSE](LICENSE), [LICENSING.md](LICENSING.md)
-and [NOTICE](NOTICE). Contributors sign [CLA.md](CLA.md) once, with the
-comment it gives. Earlier versions retain their earlier grants. The names FTW
+and [NOTICE](NOTICE). Earlier versions retain their earlier grants. The names FTW
 and Sourceful and their logos are not part of the license: a fork that ships
 to others uses its own name and icon.

@@ -5,7 +5,8 @@ License transition: 2026-12-07
 ------------------------------
 This version returns the project, as a whole, to GNU AGPL v3 only with the
 two additional permissions in LICENSE. Sourceful Labs AB holds the rights to
-all code added since the last AGPL revision below, its own or under CLA.md,
+all code added since the last AGPL revision below, its own or under
+licenses/CLA-1.0.md,
 and it also offers every default-branch revision from that one to this one
 under these terms:
 965c3b6644de9c91ffc9762ad91cad5cc856a9bd

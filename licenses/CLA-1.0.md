@@ -1,3 +1,6 @@
+> Sourceful stopped asking for this agreement on 7 December 2026. It still
+> applies to the contributions of those who signed it.
+
 # Sourceful Contributor License Agreement 1.0
 
 This agreement is between you and Sourceful Labs AB ("Sourceful"). It
