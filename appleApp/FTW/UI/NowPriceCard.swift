@@ -507,19 +507,21 @@ private struct BatteryPassFace: View {
                     }
                     if hiX - loX > 1 {
                         let span = CGRect(x: loX, y: inner.minY, width: hiX - loX, height: inner.height)
-                        layer.fill(Path(span), with: .color(hue.opacity(0.32)))
-                        layer.drawLayer { sl in
-                            sl.clip(to: Path(span))
-                            let step: CGFloat = 11
-                            var stripes = Path()
-                            var x = span.minX - inner.height - step
-                            while x < span.maxX + step {
-                                stripes.move(to: CGPoint(x: x, y: span.maxY + 2))
-                                stripes.addLine(to: CGPoint(x: x + inner.height + 4, y: span.minY - 2))
-                                x += step
-                            }
-                            sl.stroke(stripes, with: .color(hue.opacity(0.75)), lineWidth: 4.5)
-                            if moving, raw < 0.7 {
+                        if pass.kind == .gives {
+                            layer.fill(Path(span), with: .color(hue.opacity(0.5)))
+                        } else {
+                            layer.fill(
+                                Path(span),
+                                with: .linearGradient(
+                                    Gradient(colors: [hue.opacity(0.55), hue.opacity(0.95)]),
+                                    startPoint: CGPoint(x: span.minX, y: span.midY),
+                                    endPoint: CGPoint(x: span.maxX, y: span.midY)
+                                )
+                            )
+                        }
+                        if moving, raw < 0.7 {
+                            layer.drawLayer { sl in
+                                sl.clip(to: Path(span))
                                 let half = max(14, span.width * 0.28)
                                 let travel = span.width + 2 * half
                                 let cx = pass.kind == .gives
