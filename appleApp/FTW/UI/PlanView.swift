@@ -241,6 +241,12 @@ private struct Legend: View {
         let all = items
         ViewThatFits(in: .horizontal) {
             row(all)
+            if all.count == 4 {
+                VStack(alignment: .center, spacing: 6) {
+                    row(Array(all.prefix(3)))
+                    row(Array(all.suffix(1)))
+                }
+            }
             rows(all, 2)
             // With the rings on there are six: three rows of two, as the
             // design has them, before one a line.
@@ -273,8 +279,8 @@ private struct Legend: View {
 
     @ViewBuilder private func view(_ item: Item) -> some View {
         switch item {
-        case .charges: swatch(Theme.stores, L("charging").capitalizedFirst)
-        case .discharges: swatch(Theme.gives, L("discharging").capitalizedFirst)
+        case .charges: pillSwatch(low: Theme.planChargeLow, high: Theme.planChargeHigh, L("charging").capitalizedFirst)
+        case .discharges: pillSwatch(low: Theme.planGiveLow, high: Theme.planGiveHigh, L("discharging").capitalizedFirst)
         case .sells: swatch(Theme.grid, L("selling").capitalizedFirst)
         case .car:
             NavigationLink(value: HomeRoute.car(nil)) {
@@ -296,9 +302,9 @@ private struct Legend: View {
             HStack(spacing: 6) {
                 ZStack {
                     Capsule()
-                        .fill(LinearGradient(colors: [Theme.solar.opacity(0.15), Theme.solar.opacity(Theme.planSun(contrast)), Theme.solar.opacity(0.15)], startPoint: .leading, endPoint: .trailing))
+                        .fill(LinearGradient(colors: [Theme.planSunLow, Theme.planSunHigh, Theme.planSunLow], startPoint: .leading, endPoint: .trailing))
                         .frame(width: 20, height: 2)
-                    Circle().fill(Theme.solar).frame(width: 6, height: 6)
+                    Circle().fill(Theme.planSunHigh).frame(width: 6, height: 6)
                 }
                 .frame(width: 20, height: 8)
                 Text(L("sun forecast").capitalizedFirst).lineLimit(lines)
@@ -312,6 +318,24 @@ private struct Legend: View {
                 }
                 Text(L("price low · normal · high").capitalizedFirst).lineLimit(lines)
             }
+        }
+    }
+
+    /// A segmented pill matching the dial's battery band colours (`planCharge*` / `planGive*`).
+    private func pillSwatch(low: Color, high: Color, _ text: String) -> some View {
+        HStack(spacing: 6) {
+            ZStack {
+                Capsule()
+                    .fill(LinearGradient(colors: [low.mix(with: high, by: 0.65), high], startPoint: .leading, endPoint: .trailing))
+                HStack(spacing: 4) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        Rectangle().fill(Theme.ground.opacity(0.25)).frame(width: 1, height: 7)
+                    }
+                }
+            }
+            .frame(width: 20, height: 7)
+            .clipShape(Capsule())
+            Text(text).lineLimit(lines)
         }
     }
 

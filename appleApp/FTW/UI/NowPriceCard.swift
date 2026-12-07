@@ -409,25 +409,26 @@ struct LevelNowColumns: View {
     }
 }
 
-/// The battery's pass as HannesB drew it: BATTERI over what it does and
-/// when, TOPPRIS at the right, a bar of the charge with a bright cap and a
-/// dot where a run under way has got to, a tick at the level the run
-/// leaves it at, and under it the level from and to and the energy in all.
-/// A car's pass keeps the three columns.
+/// The battery's pass as a battery-shaped meter: BATTERI over what it does and
+/// when, TOPPRIS at the right, a battery shell with solid blue up to the lower
+/// level, a striped charge/discharge span with a direction arrow between Now and
+/// Goal, and `Mål nn %`, `Nu nn %` and `totalt X,X kWh` underneath.
 private struct BatteryPassFace: View {
     let pass: PlanPass
     let grey: Bool
     let levelNow: Double?
-    /// Which way the battery runs on a live reading: the dot moves only
-    /// while it does what the run says.
     var now: Flow.BatteryNow?
     @ScaledMetric(relativeTo: .headline) private var title: CGFloat = 17
     @ScaledMetric(relativeTo: .footnote) private var small: CGFloat = 13
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let levels = pass.levels(levelNow: levelNow)
         let hue = grey ? Theme.ink3 : (pass.kind == .gives ? Theme.gives : Theme.batteryNode)
-        VStack(alignment: .leading, spacing: 5) {
+        let curPct = ((pass.running ? levels?.from : levelNow) ?? levels?.from ?? 0).clamped
+        let goalPct = levels?.to.clamped
+        let sv = AppWords.language == .sv
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(PlanWord.passBattery.text)
@@ -449,116 +450,133 @@ private struct BatteryPassFace: View {
             .foregroundStyle(grey ? Theme.ink3 : Theme.ink)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            bar(levels: levels, hue: hue)
-                .frame(height: 8)
+
+            batteryMeter(curPct: curPct, goalPct: goalPct, hue: hue)
+                .frame(height: 36)
                 .accessibilityHidden(true)
-            HStack {
-                Text(range(levels))
-                Spacer(minLength: 8)
-                Text(pass.totalText ?? "")
-            }
-            .font(.system(size: small))
-            .monospacedDigit()
-            .foregroundStyle(Theme.ink2)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+
+            footer(curPct: curPct, goalPct: goalPct, hue: hue, sv: sv)
+                .frame(height: 22)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 9)
+        .padding(.vertical, 11)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pass.spoken)
     }
 
-    private func range(_ levels: (from: Double, to: Double)?) -> String {
-        if let levels { return "\(Int(levels.from.rounded())) → \(Int(levels.to.rounded())) %" }
-        return levelNow.map { "\(Int($0.rounded())) %" } ?? ""
-    }
+    @ViewBuilder
+    private func batteryMeter(curPct: Double, goalPct: Double?, hue: Color) -> some View {
+        let moving = pass.running && !grey && !reduceMotion && goalPct != nil && abs((goalPct ?? curPct) - curPct) > 0.5
+        TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: !moving)) { tick in
+            let phase = moving ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6 : 0
+            Canvas { g, size in
+                let nubW: CGFloat = 4
+                let nubH: CGFloat = 12
+                let bodyRect = CGRect(x: 0.5, y: 0.5, width: max(10, size.width - nubW - 2), height: size.height - 1)
+                let outer = Path(roundedRect: bodyRect, cornerRadius: 8)
+                g.fill(outer, with: .color(Theme.ground.opacity(0.65)))
+                g.stroke(outer, with: .color(Theme.ink.opacity(0.28)), lineWidth: 1)
 
-    /// The charge up to now in the battery's blue, its last 4.5 % a
-    /// brighter cap while a run is under way, the dot on its end, and a
-    /// white tick where the run ends.
-    private func bar(levels: (from: Double, to: Double)?, hue: Color) -> some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let cur = ((pass.running ? levels?.from : levelNow) ?? 0).clamped / 100
-            let cap = pass.running && levels != nil ? 0.045 : 0
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.ink.opacity(0.1))
-                UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 4, bottomTrailingRadius: cap > 0 ? 0 : 4, topTrailingRadius: cap > 0 ? 0 : 4)
-                    .fill((grey ? Theme.ink3 : Theme.batteryNode).opacity(0.55))
-                    .frame(width: w * max(0, cur - cap))
-                if cap > 0 {
-                    UnevenRoundedRectangle(bottomTrailingRadius: 4, topTrailingRadius: 4)
-                        .fill(LinearGradient(colors: [hue.opacity(0.55), hue], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: w * cap)
-                        .offset(x: w * (cur - cap))
-                    // The drawing animates the dot for as long as the pass runs on
-                    // the plan; it does not wait for the box to confirm (an old
-                    // version here did, and the dot never showed on a quiet battery).
-                    if !grey {
-                        PassDot(hue: hue, gives: pass.kind == .gives)
-                            .offset(x: w * cur - 6, y: 0)
+                let nubRect = CGRect(x: bodyRect.maxX + 1, y: (size.height - nubH) / 2, width: nubW, height: nubH)
+                g.fill(Path(roundedRect: nubRect, cornerRadius: 2), with: .color(Theme.ink.opacity(0.32)))
+
+                let inner = bodyRect.insetBy(dx: 3, dy: 3)
+                let innerClip = Path(roundedRect: inner, cornerRadius: 5)
+                let curF = CGFloat(curPct / 100)
+                let goalF = goalPct.map { CGFloat($0 / 100) } ?? curF
+                let loF = min(curF, goalF)
+                let hiF = max(curF, goalF)
+                let loX = inner.minX + inner.width * loF
+                let hiX = inner.minX + inner.width * hiF
+
+                g.drawLayer { layer in
+                    layer.clip(to: innerClip)
+                    let blue = grey ? Theme.ink3 : Theme.batteryNode
+                    if loF > 0 {
+                        layer.fill(Path(CGRect(x: inner.minX, y: inner.minY, width: inner.width * loF, height: inner.height)),
+                                   with: .color(blue.opacity(0.75)))
                     }
-                }
-                if let to = levels?.to {
-                    Capsule().fill(Theme.ink).frame(width: 2, height: 12)
-                        .offset(x: w * min(0.99, max(0.01, to / 100)) - 1)
+                    if hiX - loX > 1 {
+                        let span = CGRect(x: loX, y: inner.minY, width: hiX - loX, height: inner.height)
+                        layer.fill(Path(span), with: .color(hue.opacity(0.32)))
+                        layer.drawLayer { sl in
+                            sl.clip(to: Path(span))
+                            let step: CGFloat = 11
+                            let shift = CGFloat(phase) * step * (pass.kind == .gives ? -1 : 1)
+                            var stripes = Path()
+                            var x = span.minX - inner.height - step + shift
+                            while x < span.maxX + step {
+                                stripes.move(to: CGPoint(x: x, y: span.maxY + 2))
+                                stripes.addLine(to: CGPoint(x: x + inner.height + 4, y: span.minY - 2))
+                                x += step
+                            }
+                            sl.stroke(stripes, with: .color(hue.opacity(0.75)), lineWidth: 4.5)
+                        }
+                        if span.width >= 20 {
+                            let arrow = g.resolve(Text(pass.kind == .gives ? "←" : "→")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(Theme.ground.opacity(0.85)))
+                            layer.draw(arrow, at: CGPoint(x: span.midX, y: span.midY), anchor: .center)
+                        }
+                    }
+                    if goalPct != nil {
+                        let gx = inner.minX + inner.width * goalF
+                        layer.fill(Path(CGRect(x: gx - 1, y: inner.minY, width: 2, height: inner.height)),
+                                   with: .color(Theme.ink))
+                    }
                 }
             }
         }
+    }
+
+    private func footer(curPct: Double, goalPct: Double?, hue: Color, sv: Bool) -> some View {
+        GeometryReader { geo in
+            let w = max(1, geo.size.width - 6)
+            let curX = 3 + w * CGFloat(curPct / 100)
+            let goalX = goalPct.map { 3 + w * CGFloat($0 / 100) }
+            let curText = "\(sv ? "Nu" : "Now") \(Int(curPct.rounded())) %"
+            let goalText = goalPct.map { "\(sv ? "Mål" : "Goal") \(Int($0.rounded())) %" }
+            ZStack(alignment: .topLeading) {
+                if let goalX, let goalText {
+                    marker(text: goalText, x: goalX, totalWidth: geo.size.width, color: Theme.ink)
+                }
+                if goalX == nil || abs((goalX ?? 0) - curX) > 54 {
+                    marker(text: curText, x: curX, totalWidth: geo.size.width, color: hue)
+                }
+                if let total = pass.totalText {
+                    Text(total)
+                        .font(.system(size: small))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.ink2)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.top, 5)
+                }
+            }
+        }
+    }
+
+    private func marker(text: String, x: CGFloat, totalWidth: CGFloat, color: Color) -> some View {
+        VStack(spacing: 1) {
+            Path { p in
+                p.move(to: CGPoint(x: 4, y: 0))
+                p.addLine(to: CGPoint(x: 8, y: 5))
+                p.addLine(to: CGPoint(x: 0, y: 5))
+                p.closeSubpath()
+            }
+            .fill(color)
+            .frame(width: 8, height: 5)
+            Text(text)
+                .font(.system(size: small, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(color == Theme.ink ? Theme.ink : Theme.ink2)
+                .fixedSize()
+        }
+        .position(x: min(max(32, x), max(32, totalWidth - 96)), y: 11)
     }
 }
 
 private extension Double {
     var clamped: Double { Swift.min(100, Swift.max(0, self)) }
-}
-
-
-/// The dot at the end of a run under way, as `dotb` and `dotf` draw it
-/// every 2.4 s: a discharge's fades in and drifts 5 pt left as it goes,
-/// a charge's drifts in from the left and fades out. With Reduce Motion it
-/// stands still at half strength.
-private struct PassDot: View {
-    let hue: Color
-    let gives: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduce
-
-    private struct Phase {
-        var opacity = 0.0
-        var dx = 0.0
-        var scale = 0.85
-    }
-
-    var body: some View {
-        let dot = Circle()
-            .fill(RadialGradient(colors: [Theme.ink.opacity(0.95), hue], center: .center, startRadius: 0, endRadius: 3.5))
-            .frame(width: 6, height: 6)
-            .shadow(color: hue.opacity(0.55), radius: 2.5)
-        if reduce {
-            dot.opacity(0.5)
-        } else {
-            dot.keyframeAnimator(initialValue: Phase(opacity: 0, dx: gives ? 0 : -5, scale: 0.8), repeating: true) { v, p in
-                v.opacity(p.opacity).scaleEffect(p.scale).offset(x: p.dx)
-            } keyframes: { _ in
-                KeyframeTrack(\.opacity) {
-                    if gives {
-                        CubicKeyframe(0.9, duration: 0.65)
-                        CubicKeyframe(0, duration: 1.75)
-                    } else {
-                        CubicKeyframe(0.9, duration: 1.65)
-                        CubicKeyframe(0, duration: 0.75)
-                    }
-                }
-                KeyframeTrack(\.dx) {
-                    CubicKeyframe(gives ? -5 : 0, duration: 2.4)
-                }
-                KeyframeTrack(\.scale) {
-                    CubicKeyframe(1.05, duration: 1.2)
-                    CubicKeyframe(0.8, duration: 1.2)
-                }
-            }
-        }
-    }
 }
 
 /// The battery run under way breathes in the band, as `andas` has it:

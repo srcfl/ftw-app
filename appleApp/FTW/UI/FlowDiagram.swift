@@ -567,7 +567,8 @@ struct HubLabel: View, Equatable {
                 .animation(Theme.spring, value: shown)
                 .onChange(of: shown, initial: true) { _, now in held = now }
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.5)
+                .allowsTightening(true)
             Text(parts?.unit ?? "W")
                 .font(.system(size: unit, weight: .medium))
                 .foregroundStyle(Theme.ink2)

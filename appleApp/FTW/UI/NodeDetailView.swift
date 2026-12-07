@@ -175,13 +175,14 @@ private struct RingColumn: View {
                         .foregroundStyle(Theme.ink)
                         .contentTransition(.numericText())
                         .lineLimit(1)
-                        .minimumScaleFactor(0.5)
+                        .minimumScaleFactor(0.45)
+                        .allowsTightening(true)
                     Text(ring.unit)
                         .font(.caption2)
                         .foregroundStyle(Theme.ink3)
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
                 // The ring stops growing at 112 pt, and so does its inside.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }

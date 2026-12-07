@@ -617,8 +617,9 @@ private struct CarCentre: View {
                 }
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .frame(width: side * 0.4)
+            .minimumScaleFactor(0.45)
+            .allowsTightening(true)
+            .frame(width: side * 0.43)
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
         .animation(Theme.spring, value: watts)
