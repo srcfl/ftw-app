@@ -23,6 +23,7 @@ struct CarView: View {
     let home: HomeModels
     /// The car or the charger shown, by its id; nil for the first.
     @Binding var pick: String?
+    @State private var goalCarID: String?
     @State private var editingGoal = false
     /// A finger on the clock: the page holds still.
     @State private var clockHolds = false
@@ -90,7 +91,7 @@ struct CarView: View {
                     }
                     CarNotes(car: car, lp: lp, home: home)
                         .padding(.horizontal, 20)
-                    GoalCard(car: car, lp: lp, home: home, editing: $editingGoal)
+                    GoalCard(car: car, lp: lp, home: home, editing: $editingGoal, goalCarID: $goalCarID)
                         .padding(.horizontal, 16)
                         .padding(.top, 12)
                         .id("goal")
@@ -172,12 +173,16 @@ struct CarView: View {
             home.prices.deactivate()
             home.nodes.plan.deactivate()
         }
+        .onChange(of: pick) { _, newPick in
+            goalCarID = newPick
+        }
         .sheet(isPresented: $editingGoal) {
-            if let car {
+            let sheetCar = goalCarID.flatMap { cars.car($0) } ?? car
+            if let sheetCar {
                 if cars.keepsGoals {
-                    GoalWeekSheet(cars: cars, car: car, zone: model.zone, mode: Self.sheetMode)
+                    GoalWeekSheet(cars: cars, car: sheetCar, zone: model.zone, mode: Self.sheetMode)
                 } else {
-                    GoalEditor(cars: cars, car: car, zone: model.zone)
+                    GoalEditor(cars: cars, car: sheetCar, zone: model.zone)
                 }
             } else if let lp {
                 GoalEditor(model: model, lp: lp)
@@ -500,6 +505,7 @@ private struct GoalCard: View {
     let lp: Loadpoint?
     let home: HomeModels
     @Binding var editing: Bool
+    @Binding var goalCarID: String?
     @Environment(\.dynamicTypeSize) private var typeSize
     /// The goal line 18 pt and its day 14 pt, growing with the text.
     @ScaledMetric(relativeTo: .title3) private var goalSize: CGFloat = 18
@@ -510,6 +516,8 @@ private struct GoalCard: View {
         let cars = home.cars
         let site = home.site
         let zone = model.zone
+        let car = goalCarID.flatMap { cars.car($0) } ?? self.car
+        let lp = goalCarID != nil ? car.flatMap { cars.charger(of: $0) } : self.lp
         let canControl = car != nil ? cars.canControl : site.canConfigure
         let goal = car?.goal ?? (car == nil ? lp?.schedule.map { Self.goal($0, zone: zone) } : nil)
         let save = car.flatMap { cars.goalSave[$0.id] } ?? lp.flatMap { model.goalSave[$0.id] }
@@ -519,22 +527,12 @@ private struct GoalCard: View {
         // it does not, the card says what it reaches instead (the drawing).
         let readiness = lp.flatMap { $0.pluggedIn ? model.readiness($0) : nil }
         let short = goal == nil ? nil : CarClockMiddle.short(readiness, zone: zone)
-        let weeklyCount = cars.keepsCars && cars.cars.count > 1
-            ? cars.cars.filter { GoalWeek(car: $0).days.contains { $0 != nil } }.count
-            : 0
-        let weeklyLabel: String = {
-            if cars.keepsCars && cars.cars.count > 1 {
-                if weeklyCount == 1 { return C("WEEKLY SCHEDULE ACTIVE FOR 1 CAR") }
-                if weeklyCount >= 2 { return CarWords.format("WEEKLY SCHEDULE ACTIVE FOR %@ CARS", "\(weeklyCount)") }
-            }
-            return C("WEEKLY SCHEDULE ACTIVE")
-        }()
         VStack(alignment: .leading, spacing: 14) {
             // "GOAL · WEEKLY SCHEDULE ACTIVE", the state in the sun's gold,
             // or "GOAL · ⚠ WON'T MAKE IT" in amber with Charge now beside it.
             HStack(alignment: .center, spacing: 8) {
                 (Text(C("GOAL") + " · ").foregroundStyle(Theme.ink2)
-                    + Text(short != nil ? C("⚠ WON'T MAKE IT") : goal == nil ? C("NO GOAL") : (goal?.days == 0 ? C("ONE-OFF GOAL") : weeklyLabel))
+                    + Text(short != nil ? C("⚠ WON'T MAKE IT") : goal == nil ? C("NO GOAL") : (goal?.days == 0 ? C("ONE-OFF GOAL") : C("WEEKLY SCHEDULE ACTIVE")))
                     .foregroundStyle(short != nil ? Theme.amber : goal == nil ? Theme.ink2 : Theme.solar))
                     .font(Theme.mono(.caption2, weight: .medium))
                     .tracking(1.3)
@@ -542,6 +540,9 @@ private struct GoalCard: View {
                     .minimumScaleFactor(0.7)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 Spacer(minLength: 8)
+                if cars.keepsCars && cars.ordered.count > 1 {
+                    carTabs(cars: cars, selected: car)
+                }
                 if short != nil, let lp, site.canConfigure, EVText.holdChoice(lp) != .chargeNow {
                     Button {
                         Task { await model.chargeNow(lp) }
@@ -629,7 +630,7 @@ private struct GoalCard: View {
                     Hint(AppWords.format("Last known %@.", AppWords.clock(at, zone: zone)), tone: Theme.ink2)
                 }
                 if site.canConfigure {
-                    surplus
+                    surplus(car: car, lp: lp)
                         .disabled(!site.heardFromBox)
                 }
             } else {
@@ -695,7 +696,39 @@ private struct GoalCard: View {
         return C("With no goal, FTW charges only from spare solar.")
     }
 
-    @ViewBuilder private var surplus: some View {
+    /// Car pills in the card's top right corner, matching NowPriceCard's tabs.
+    private func carTabs(cars: CarsModel, selected: Car?) -> some View {
+        HStack(spacing: 0) {
+            ForEach(cars.ordered.prefix(2)) { item in
+                let active = item.id == selected?.id
+                Button {
+                    guard !active else { return }
+                    withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.4)) {
+                        goalCarID = item.id
+                    }
+                } label: {
+                    Text(item.shownName)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(active ? Theme.ink : Theme.ink2)
+                        .lineLimit(1)
+                        .padding(.horizontal, 11).padding(.vertical, 5)
+                        .background {
+                            if active {
+                                Capsule().fill(Theme.ink.opacity(0.1))
+                                    .overlay(Capsule().strokeBorder(Theme.hairline))
+                            }
+                        }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, -10)
+    }
+
+    @ViewBuilder private func surplus(car: Car?, lp: Loadpoint?) -> some View {
         let model = home.loadpoints
         let cars = home.cars
         if let car {
