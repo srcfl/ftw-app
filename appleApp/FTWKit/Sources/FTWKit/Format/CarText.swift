@@ -160,6 +160,7 @@ public enum CarWords {
         "ACTIVE": "AKTIVT",
         "NO GOAL": "INGET MÅL",
         "GOAL": "LADDMÅL",
+        "Create charging goal": "Skapa laddmål",
         "ESTIMATED TOTAL": "BERÄKNAT TOTALPRIS",
         "Set the level by hand": "Ange manuell batterinivå",
         "Enter the level by hand": "Ange manuell batterinivå",

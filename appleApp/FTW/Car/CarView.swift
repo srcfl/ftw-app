@@ -527,7 +527,7 @@ private struct GoalCard: View {
         // it does not, the card says what it reaches instead (the drawing).
         let readiness = lp.flatMap { $0.pluggedIn ? model.readiness($0) : nil }
         let short = goal == nil ? nil : CarClockMiddle.short(readiness, zone: zone)
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: goal == nil ? 10 : 14) {
             // "GOAL · WEEKLY SCHEDULE ACTIVE", the state in the sun's gold,
             // or "GOAL · ⚠ WON'T MAKE IT" in amber with Charge now beside it.
             HStack(alignment: .center, spacing: 8) {
@@ -634,36 +634,26 @@ private struct GoalCard: View {
                         .disabled(!site.heardFromBox)
                 }
             } else {
-                Text(L("No goal yet. Without one, FTW only charges from spare solar."))
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                if canControl {
-                    HStack(spacing: 8) {
-                        Button {
-                            let g = EVText.suggestedGoal
-                            Task {
-                                if let car {
-                                    await cars.saveGoal(car, socPct: g.socPct, clock: g.clock, recurring: true, days: g.days)
-                                } else if let lp {
-                                    await model.saveGoal(lp, socPct: g.socPct, clock: g.clock, recurring: true, days: g.days, zone: zone)
-                                }
-                            }
-                        } label: {
-                            // Ground on ink, as every ink button: the system's
-                            // white vanished on dark mode's light ink.
-                            Text(AppWords.format("Use %@", EVText.suggestedGoalText()))
-                                .lineLimit(2)
-                                .frame(maxWidth: .infinity)
+                HStack(alignment: .center, spacing: 10) {
+                    Text(L("No goal yet. Without one, FTW only charges from spare solar."))
+                        .font(.footnote)
+                        .foregroundStyle(Theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if canControl {
+                        Spacer(minLength: 4)
+                        Button { editing = true } label: {
+                            Text(C("Create charging goal"))
+                                .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(Theme.ground)
+                                .lineLimit(1)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 36)
+                                .background(Capsule().fill(Theme.ink))
                         }
-                        .buttonStyle(.glassProminent)
-                        .tint(Theme.ink)
-                        Button(AppWords.text("Change")) { editing = true }
-                            .buttonStyle(.glass)
+                        .buttonStyle(.plain)
+                        .fixedSize()
+                        .disabled(!site.heardFromBox)
                     }
-                    .controlSize(.large)
-                    .disabled(!site.heardFromBox)
                 }
             }
             if let save, !editing {
@@ -671,7 +661,7 @@ private struct GoalCard: View {
             }
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 16)
+        .padding(.vertical, goal == nil ? 12 : 16)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.raised))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
         .sensoryFeedback(trigger: save) { _, save in
