@@ -1,37 +1,34 @@
-# FTW native apps — project guide
+# FTW native apps
 
-Two native apps. iPhone: pure Swift in `appleApp/` (FTWKit, FTWShared,
-FTWDemo, SwiftUI, a WidgetKit extension). Android: pure Kotlin and Jetpack
-Compose in `androidApp/`, built from scratch since 12 November 2026.
-Talks to an FTW box over an encrypted session; the box is the authority and
-this app is a cached projection of it.
+Two native apps, one product. iPhone and Apple Watch: Swift in
+`appleApp/`. Android: Kotlin and Jetpack Compose in `androidApp/`. Both
+talk to an FTW box over an encrypted session. The box is the record; the
+app is a cached view of it.
 
-This file is the base for both apps. Read it first, then the guide of the
-platform you touch before you change anything there:
-[`appleApp/AGENTS.md`](appleApp/AGENTS.md) for the iPhone and Apple Watch,
-[`androidApp/AGENTS.md`](androidApp/AGENTS.md) for Android.
+This file holds what is true of both apps. Read it first, then the guide
+of the platform you touch: [`appleApp/AGENTS.md`](appleApp/AGENTS.md) or
+[`androidApp/AGENTS.md`](androidApp/AGENTS.md). README's Status sections
+say what each app has proven and what is open.
 
-## One product, two native apps
+Fredrik owns the direction
+([FTW's vision](https://github.com/srcfl/ftw/blob/master/VISION.md)).
+Sourceful develops the apps; outside pull requests are welcome, best
+from an issue ([CONTRIBUTING.md](CONTRIBUTING.md)). The wire protocol is in Core's public
+[docs/protocol.md](https://github.com/srcfl/ftw/blob/master/docs/protocol.md);
+the QR and the identity model are in
+[ftw-webapp](https://github.com/srcfl/ftw-webapp) `docs/architecture.md`.
+Read those before you change anything structural.
 
-FTW is one product with two native apps. They differ where the platforms
-differ, and nowhere else.
+## One product, two apps
 
-**The same on both:**
+The apps differ where the platforms differ, and nowhere else.
 
-- The protocol and the names in `protocol/registry.yaml`.
-- The bytes on the wire, held by the shared vector files that both test
-  suites read in place.
-- The identity model and the RP ID.
-- The screens and what they are called.
-- What each screen says, in Swedish and English.
-- The look: [HannesB's drawing](#the-look) and the palette in
-  `Theme.xcassets`.
-- The rules of feel: the first frame from the cache, push and never poll,
-  light means live, and a command that answers at once and shows no result
-  the box has not confirmed.
-- Every invariant.
+**The same on both:** the protocol and its names; the bytes on the wire;
+the identity model and the RP ID; the screens, their names and their words
+in Swedish and English; [the look](#the-look); the rules of
+[feel](#feel-and-speed); every invariant.
 
-**Where they may differ, and only there:**
+**They may differ only in:**
 
 - The system's own components and ways of moving between screens.
 - Typefaces and symbols: Apple's may not ship on Android.
@@ -41,10 +38,9 @@ differ, and nowhere else.
 - The watch: watchOS today, Wear OS later.
 - Passkey providers.
 - Transport extras: QUIC on iPhone; on Android, the WebSocket alone for now.
-- The lowest OS version each app runs on.
-- The haptics each platform offers.
+- The lowest OS version and the haptics each platform offers.
 
-A difference outside this list is a bug, or needs Fredrik's decision.
+Any other difference is a bug, or needs Fredrik's decision.
 
 **Twins.** `FTWWire` ↔ `:wire`, `FTWShared` ↔ `:shared`, `FTWKit` ↔
 `:kit`, `FTWDemo` ↔ `:demo`, `FTWCharts` ↔ `:charts`, and `FTW` with
@@ -52,77 +48,40 @@ A difference outside this list is a bug, or needs Fredrik's decision.
 Swift twin and sits in the twin module. A rule lives in the type of the
 same name on both sides. Tests keep their names.
 
-**One source for what both read.** Neither app keeps its own copy of:
-
-- `protocol/registry.yaml`.
-- The vector files under `appleApp/FTWKit/Tests/*/Resources/`. Both test
-  suites read them in place; never copy them.
-- The palette in `appleApp/FTWCharts/Theme.xcassets`. An Android test reads
-  it and holds `:charts` equal to it.
+**One source.** Neither app keeps its own copy of `protocol/`, of the
+vector files under `appleApp/FTWKit/Tests/*/Resources/` (both test suites
+read them in place), or of the palette in
+`appleApp/FTWCharts/Theme.xcassets`.
 
 **Keeping in step.** A change to behaviour, words, look or protocol in one
 app makes the same change in the other, in the same pull request or a
 paired one, or says in its description what the other app still owes.
 Until Android reaches the iPhone app, the iPhone app is the reference and
-Android is ported from it. Raise a difference found while porting; do not
-settle it quietly on one side. Report a fault found in the Swift while
-porting for the iPhone app too. A decision Fredrik made for one app holds
-for the other unless it says otherwise.
-
-## Shared product direction
-
-[FTW's vision](https://github.com/srcfl/ftw/blob/master/VISION.md) governs the native client.
-Fredrik owns the direction and Sourceful develops it. External PRs are
-welcome, preferably based on issues. Keep shared contracts public in Core.
-Work is agentic first: state the problem,
-scope and reproducible results. Code and short Markdown proposals follow
-[CONTRIBUTING.md](CONTRIBUTING.md).
-
-The full product aims for clear live command/outcome feedback, simple charging
-and useful notifications. Those goals do not remove the current native release
-gates in each platform's guide or claim features are present on either phone. Reuse Core's
-contracts and authority as native scope expands.
-
-## Current scope
-
-Each app's scope and Fredrik's decisions for it are in its own guide:
-[iPhone and Apple Watch](appleApp/AGENTS.md#current-scope),
-[Android](androidApp/AGENTS.md#current-scope).
-
-iPhone: persist vault, site and last readings on the phone. Cold start
-paints the cache, then reconnects without a passkey. Android does the same
-from A2 on. README Status lists what was proven and what is still open.
-
-The wire protocol is in Core's public
-[docs/protocol.md](https://github.com/srcfl/ftw/blob/master/docs/protocol.md);
-the QR and the identity model are in
-[ftw-webapp](https://github.com/srcfl/ftw-webapp) `docs/architecture.md`.
-Read those before changing anything structural.
+Android is ported from it. Raise a difference found while porting, and a
+fault found in the Swift; do not settle either quietly on one side. A
+decision Fredrik made for one app holds for the other unless it says
+otherwise.
 
 ## Product principle
 
-**Lean, snappy, just works.** Same constraint as the web app.
+**Lean, snappy, just works.**
 
 - Nothing blocks the first frame. Paint from cache, catch up.
-- Few required choices. Hide transport setup; expose useful household goals
-  and expert controls when their flows are implemented.
-- Failures heal themselves. A dropped connection reconnects on its own.
-  There is no reconnect button. A relay that is full (4429) says FTW is
+- Few required choices. Hide transport setup; expose household goals and
+  expert controls once their flows exist.
+- Failures heal themselves. A dropped connection reconnects on its own;
+  there is no reconnect button. A relay that is full (4429) says FTW is
   busy, not that something broke.
 - Errors say what happens now, not what broke inside.
 - Least code that does the whole job.
-
-**Few words.** A screen shows facts. An explanation shows only when
-something is off, or one tap away. A hint that says what the screen
-already shows goes (xorath, 21 Nov 2026).
+- **Few words.** A screen shows facts. An explanation shows only when
+  something is off, or one tap away. A hint that says what the screen
+  already shows goes (xorath, 21 Nov 2026).
 
 ## Feel and speed
 
-The API names here are the iPhone's. Each platform's form is in its own
-guide: [Feel and speed on iPhone](appleApp/AGENTS.md#feel-and-speed-on-iphone),
-[Feel and speed on Android](androidApp/AGENTS.md#feel-and-speed-on-android).
-
-Fredrik's bar (12 Oct 2026): modern, very fast, truly native, smooth.
+Fredrik's bar (12 Oct 2026): modern, very fast, truly native, smooth. The
+API names are the iPhone's; each platform guide has its own form.
 
 - **First frame from the cache.** No network wait and no spinner before
   it. While nothing is known, show the shape of the screen. The handshake
@@ -153,13 +112,11 @@ code that drives them) beat the prose in its `docs/`.
 page over. Run the drawing with `python3 -m http.server 8000` in a
 checkout of it and compare at 393 pt wide.
 
-Fredrik, 6 Dec 2026: the design is good, and the project follows it. The
-look decisions this file used to hold (Phosphor of 13 Oct 2026 and what
-grew on it: the ring, the dial, the six TUI details, the colour rules)
-are history, not rules. Where the drawing differs, the drawing wins.
-Where it has no answer (light mode, the largest text, a state it does not
-draw), do what fits the drawing, ask HannesB or Fredrik when in doubt,
-and do not write a new rule here.
+Fredrik, 6 Dec 2026: the project follows the drawing. Where it differs
+from an older look rule or decision, the drawing wins. Where it has no
+answer (light mode, the largest text, a state it does not draw), do what
+fits the drawing, ask HannesB or Fredrik when in doubt, and do not write a
+new rule here.
 
 These hold whatever the drawing shows, since they are about the truth of
 the data, not the look:
@@ -180,11 +137,12 @@ the data, not the look:
 
 Colours live in one place: `appleApp/FTWCharts/Theme.xcassets`, named in
 `FTWCharts/Palette.swift`, with Android's copy in `:charts` (`Palette.kt`)
-held equal by a test. A new colour is a new role there, never a literal
-in code. Text reads at 4.5:1 on its ground. The app opens dark, as the
-drawing is; Settings' Appearance row offers Light, in the drawing's hues.
+held equal by `PaletteTests`. A new colour is a new role there;
+`ThemeTests` rejects a colour written in code and text under 4.5:1 on its
+ground. The app opens dark, as the drawing is; Settings' Appearance row
+offers Light, in the drawing's hues.
 
-## Non-negotiable invariants
+## Invariants
 
 - **Never fake live.** Every reading carries its age.
 - **Freshness is two fields.** `carrier` (tunnel, relay, cloud, cache,
@@ -197,62 +155,48 @@ drawing is; Settings' Appearance row offers Light, in the drawing's hues.
   box sends each reading as it lands, and a beat once per subscribed
   period when nothing moves, so nothing may assume one frame a second.
 - **The cache is a cache, never the original.**
-- **The cache key is not PRF-wrapped.** Cold start paints before Face ID.
-  A passkey gates enrollment and privileged commands, not reading:
-  its PRF wraps the device key where the provider gives one, and a
-  passkey with none, as in Bitwarden, still answers the ceremony
-  (xorath, 29 Nov 2026).
+- **The cache key is not PRF-wrapped.** A cold start paints the cache
+  before any biometric prompt and reconnects without a passkey. A passkey
+  gates enrollment and privileged commands, not reading: its PRF wraps the
+  device key where the provider gives one, and a passkey with none, as in
+  Bitwarden, still answers the ceremony (xorath, 29 Nov 2026).
 - **Widgets read the App Group cache and nothing else.** No key from the
   Keychain, no relay stream. Every record carries `carrier`, `srcState` and
   the time it was read, and reads back as `cache`.
 - **The session closes in the background.** iOS freezes the app anyway,
   and an open socket holds one of the relay's four streams per home.
-- **Never hand-write a name shared with the box.** Scopes, capabilities,
-  field ids come from `protocol/registry.yaml`, the same file as in
-  srcfl/ftw and srcfl/ftw-webapp.
 
-## Shared vs UI
+## Contracts
 
-Each platform's guide says how its code splits between pure, tested
-modules and the pixels: [iPhone](appleApp/AGENTS.md#shared-vs-ui),
-[Android](androidApp/AGENTS.md#shared-vs-ui).
-
-## Crypto
-
-Noise_IK_25519_ChaChaPoly_SHA256, Cacophony-tested, must stay byte-identical
-to the TypeScript client and the Go box. Do not swap the primitives for a
-library that has not passed `NoiseTests` (Swift) or the same vectors in
-`:wire` (`NoiseTest`). FTWWire uses CryptoKit; `:wire` uses the platform's
-JCA and no crypto library: the JDK in tests, Conscrypt on Android 13 and
-newer. Android's other crypto rules are in
-[Crypto on Android](androidApp/AGENTS.md#crypto-on-android).
-
-## RP ID
-
-`app.ftw.energy`. Subdomain, never the registrable domain. Changing it
-strands every passkey.
+- **Crypto.** Noise_IK_25519_ChaChaPoly_SHA256, Cacophony-tested, stays
+  byte-identical to the TypeScript client and the Go box. Do not swap a
+  primitive for a library that has not passed `NoiseTests` (Swift) or the
+  same vectors in `:wire` (`NoiseTest`). FTWWire uses CryptoKit; `:wire`
+  uses the platform's JCA and no crypto library: the JDK in tests,
+  Conscrypt on Android 13 and newer.
+- **RP ID** `app.ftw.energy`: the subdomain, never the registrable domain.
+  Changing it strands every passkey.
+- **Names shared with the box** (scopes, capabilities, field ids) come from
+  `protocol/registry.yaml`. Never hand-write one. `protocol/` holds byte
+  copies of files in Core's `contract/`: change Core first, then copy.
+  `ContractTests` on both sides fail when the code drifts from the
+  registry.
 
 ## Tests
 
 ```bash
-cd appleApp/FTWKit && swift test   # iPhone logic, on a Mac with Xcode 27
+cd appleApp/FTWKit && swift test   # iPhone logic, Xcode 27
 cd androidApp && ./gradlew verify  # Android: JVM tests, lint, debug build (JDK 21)
 ```
 
-`ContractTests` reads `protocol/registry.yaml` and fails when `Contract.swift`
-drifts from it. Update `Contract.swift` by hand, never with a name the
-registry does not have. Review UI changes in the simulator or on a device;
-reading the source is not enough.
-
-**Build and test on this machine.** Fredrik, 28 October 2026: every build
-and every test run belongs here, not on GitHub's hosted macOS runners.
-They are slow and they are dear, and the laptop does the same work in a
-fraction of the time. What that means before a merge is in each platform's
-guide: [Tests on iPhone](appleApp/AGENTS.md#tests-on-iphone),
-[Tests on Android](androidApp/AGENTS.md#tests-on-android).
-
-Green before every handoff. New protocol code needs a vector, not only a
-round-trip against itself.
+- Build and test on this Mac, not on GitHub's hosted runners (Fredrik,
+  28 Oct 2026). Each platform guide says what a merge needs.
+- Green before every handoff.
+- New protocol code needs a vector, not only a round-trip against itself.
+- Review UI in the simulator, the emulator or on a device; reading the
+  source is not enough.
+- Keep logic out of views. If a sentence or a rule can be tested, it
+  belongs in a pure module with a test.
 
 ## Source and licenses
 
