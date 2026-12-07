@@ -1284,6 +1284,9 @@ extension SimulatedBox {
         // what FTW asked, as xorath's did on 5 Nov 2026.
         if UserDefaults.standard.bool(forKey: "FTWDemoNotFollowing") { box.batteryNotFollowing = true }
         if UserDefaults.standard.bool(forKey: "FTWDemoOffPlan") { box.offPlan = true }
+        // For a pull request's pictures: `-FTWDemoAsked YES` is a box whose
+        // owner already answered the research ask, so Now shows its page.
+        if UserDefaults.standard.bool(forKey: "FTWDemoAsked") { box.researchAsked = true }
         // `-FTWDemoBatteryLimit learned`, `reported` or `standby`.
         box.batteryLimit = UserDefaults.standard.string(forKey: "FTWDemoBatteryLimit").flatMap(DemoBatteryLimit.init)
         // `-FTWDemoChargerUnconfirmed YES`: the box lost sight of the charger

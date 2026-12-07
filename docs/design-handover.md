@@ -52,6 +52,12 @@ survived the port, and the `.dc.html` code to get the numbers.
 HannesB checks the result himself; do not stop at "it looks right" from the
 code alone, and say in every message what you have and have not seen.
 
+**Without a Mac.** Each push to a pull request from a branch of this
+repository runs `appleApp/scripts/pr-shots.sh` on the Mac mini: the demo
+in Swedish, every tab dark plus Home light, at 393 pt. The pictures land
+in one comment on the pull request, which each push rewrites. They show
+layout, sizes and colours; motion still needs a recording from a Mac.
+
 ## 4. How one page is read (do exactly this, in this order)
 
 A `design/*.dc.html` file has three parts. Read all three:
