@@ -204,12 +204,15 @@ private struct RingColumn: View {
         // accessibility1, as the mono caps do.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .animation(Theme.spring, value: ring)
-        .onChange(of: ring.share, initial: true) { _, share in
+        .task(id: ring.share) {
             guard !reduceMotion else {
-                shown = share
+                shown = ring.share
                 return
             }
-            withAnimation(Theme.spring) { shown = share }
+            if shown == 0 {
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.75)) { shown = ring.share }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ring.name.capitalized)

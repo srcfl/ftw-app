@@ -145,7 +145,7 @@ private struct NodeHistoryBody: View {
                     NodeDayChart(node: node, day: day, glance: content.glance, scrub: scrub)
                 }
             }
-            .frame(height: 260)
+            .frame(height: 200)
             .padding(.horizontal, 16)
             .padding(.top, 16)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -330,8 +330,8 @@ struct NodeHistoryHero: View {
     let node: EnergyNode
     let glance: NodeHistoryGlance
     let scrub: ScrubModel
-    @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 56
-    @ScaledMetric(relativeTo: .title2) private var unit: CGFloat = 22
+    @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 40
+    @ScaledMetric(relativeTo: .title2) private var unit: CGFloat = 17
 
     var body: some View {
         let r = scrub.index.flatMap { glance.slots.indices.contains($0) ? glance.slots[$0] : nil } ?? glance.reading

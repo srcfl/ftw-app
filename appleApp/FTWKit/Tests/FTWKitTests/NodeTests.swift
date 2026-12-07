@@ -1018,6 +1018,31 @@ import FTWShared
         let g = HomeGlance.make(loadpoints: [], nowMs: 0, zone: .gmt)
         #expect(g.night.big == "–" && g.nightSummary == nil && g.heat == nil)
     }
+
+    /// A schedule that only carries UTC minutes still shows the car's goal.
+    @Test func theCarCardFallsBackToUTCSchedule() throws {
+        let zone = TimeZone(identifier: "Europe/Stockholm")!
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 18))!.timeIntervalSince1970 * 1000
+        var lp = Loadpoint(try JSON(parsing: Array(#"{"id":"garage"}"#.utf8)))
+        lp.pluggedIn = true
+        lp.schedule = Loadpoint.Schedule(socPct: 80, timeOfDayMinUTC: 360, clockMin: nil, surplusUnlockPct: 100, recurring: true, days: 0, finishAtVehicleLimit: false)
+        AppWords.$language.withValue(.sv) {
+            let g = HomeGlance.make(loadpoints: [lp], nowMs: now, zone: zone)
+            #expect(g.car.label == "BIL · MÅL" && g.car.big == "80 %" && g.car.line == "07:00 tis")
+        }
+    }
+
+    /// NightShare parses Core's night payload into NightSummary and hides it when unavailable.
+    @Test func nightShareParsesCorePayload() throws {
+        let off = try JSON(parsing: Array(#"{"available":false}"#.utf8))
+        #expect(NightShare.parse(off) == nil)
+        let on = try JSON(parsing: Array(#"{"available":true,"currency":"SEK","kind":"koper","import_wh":28400,"battery_charge_wh":3200,"actual_cost_ore":1400,"saved_ore":2600,"avg_import_ore_kwh":38,"lanes":[{"kind":"car","runs":[{"from":30,"to":225,"kind":"car","strength":1}]}],"events":[{"minute":30,"kind":"car","action":"start","power_w":7400}]}"#.utf8))
+        AppWords.$language.withValue(.sv) {
+            let s = NightShare.parse(on)
+            #expect(s?.big == "14 kr" && s?.sub == "sparat 26 kr" && s?.lanes.first?.name == "BIL")
+        }
+    }
 }
 
 // MARK: Words

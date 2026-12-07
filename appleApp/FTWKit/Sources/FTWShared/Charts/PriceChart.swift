@@ -403,7 +403,7 @@ enum PriceWord: String, CaseIterable {
     case cheapest = "CHEAPEST %@ · %@"
     case average = "AVG"
     case now = "NOW"
-    case tomorrowAround = "TOMORROW ~13:00"
+    case tomorrowAround = "TOMORROW ~14:30"
     case tomorrow = "TOMORROW"
     case noPriceYet = "No price yet"
     case paid = "Below zero: you are paid to use power"

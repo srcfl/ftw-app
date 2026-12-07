@@ -110,7 +110,7 @@ public struct HomeGlance: Equatable, Sendable {
                             heat: Card? = nil, night: NightSummary? = nil) -> HomeGlance {
         let lp = loadpoints.first { $0.pluggedIn && $0.schedule != nil } ?? loadpoints.first
         let schedule = lp?.schedule
-        let dep = schedule.flatMap { $0.clockMin }
+        let dep = schedule.map { EVText.goalClock($0, at: Date(timeIntervalSince1970: nowMs / 1000), zone: zone) }
         let window = lp.flatMap { $0.planWindows.filter { $0.toMs > nowMs }.min { $0.fromMs < $1.fromMs } }
         var reach: Double?
         if let lp, case .short(let r, _, _)? = readiness(lp) { reach = r }

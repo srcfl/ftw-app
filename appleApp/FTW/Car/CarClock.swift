@@ -487,23 +487,33 @@ private struct CentrePulse: View {
     /// to 0.6 at a tenth, down to 0 at 45 %, and 0 after.
     static func frame(_ x: Double) -> (scale: Double, opacity: Double) {
         let e = 1 - pow(1 - x, 3)
-        let o: Double
-        if x < 0.1 { o = 0.6 * x / 0.1 } else if x < 0.45 { o = 0.6 * (0.45 - x) / 0.35 } else { o = 0 }
-        return (0.6 + 5 * e, o)
+        let u = min(1, x / 0.65)
+        let o = x < 0.65 ? 0.55 * pow(sin(.pi * u), 1.4) : 0
+        return (0.65 + 4.0 * e, o)
     }
 
     var body: some View {
         if !reduceTransparency {
-            TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : 1.0 / 30, paused: reduceMotion)) { t in
+            TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: reduceMotion)) { t in
                 let x = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period) / Self.period
-                let f = reduceMotion ? (scale: 1.0, opacity: 0.35) : Self.frame(x)
+                let f = reduceMotion ? (scale: 1.4, opacity: 0.35) : Self.frame(x)
                 GeometryReader { geo in
                     let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: .app)
-                    let r = 30 * g.u * f.scale
-                    Circle().fill(Theme.stores)
+                    let r = 34 * g.u * f.scale
+                    Circle()
+                        .fill(RadialGradient(
+                            stops: [
+                                .init(color: Theme.stores.opacity(0.48), location: 0),
+                                .init(color: Theme.stores.opacity(0.18), location: 0.42),
+                                .init(color: Theme.stores.opacity(0), location: 1),
+                            ],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: max(1, r)
+                        ))
                         .frame(width: 2 * r, height: 2 * r)
                         .opacity(f.opacity)
-                        .blur(radius: 12 * g.u)
+                        .blendMode(.plusLighter)
                         .position(g.centre)
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 }

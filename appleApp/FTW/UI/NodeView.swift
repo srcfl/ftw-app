@@ -105,7 +105,7 @@ struct NodeView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 12)
+            .padding(.bottom, 6)
             NodeHero(site: site, node: node, home: home, scrub: scrub, text: text)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.horizontal, 20)
@@ -114,12 +114,12 @@ struct NodeView: View {
             SeriesChips(own: node, available: Self.chartable(node), chosen: $series)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .padding(.horizontal, 14)
-                .padding(.top, 16)
+                .padding(.top, 8)
                 .fixedSize(horizontal: false, vertical: true)
             // A tap opens it on the whole screen, growing out of this one.
             // The chart's own overlay tells a tap from a scrub.
             TimelineChartArea(site: site, node: node, home: home, scrub: scrub, window: $window, series: series, text: text, onTap: { enlarged = true })
-                .frame(height: 260)
+                .frame(height: 200)
                 .padding(.horizontal, 4)
                 .overlay(alignment: .topTrailing) {
                     EnlargeButton(scrub: scrub) { enlarged = true }
@@ -129,7 +129,7 @@ struct NodeView: View {
             VStack(alignment: .leading, spacing: 0) {
                 TimelineControls(site: site, node: node, home: home, window: $window, scrub: scrub, text: text)
                     .padding(.horizontal, 20)
-                    .padding(.top, 12)
+                    .padding(.top, 8)
                 if node == .car {
                     CarRow(home: home, zoom: zoom)
                         .padding(.horizontal, 20)
@@ -145,7 +145,7 @@ struct NodeView: View {
                 }
                 TodayRings(home: home, node: node)
                     .padding(.horizontal, 20)
-                    .padding(.top, 20)
+                    .padding(.top, 10)
                 NodeFooter(site: site, node: node, live: models.live, titleSaysAge: !site.isLive)
                     .padding(.horizontal, 20)
                     .padding(.top, 16)
@@ -182,8 +182,8 @@ struct NodeHero: View {
     let scrub: ScrubModel
     let text: PeriodText
     var followsChart = true
-    @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 60
-    @ScaledMetric(relativeTo: .title2) private var unitSize: CGFloat = 22
+    @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 40
+    @ScaledMetric(relativeTo: .title2) private var unitSize: CGFloat = 17
 
     var body: some View {
         let loadpoints = home.loadpoints

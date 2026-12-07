@@ -2,7 +2,7 @@
 "CHEAPEST %@ · %@" = "BILLIGAST %@ · %@";
 "AVG" = "SNITT";
 "NOW" = "NU";
-"TOMORROW ~13:00" = "I MORGON ~13:00";
+"TOMORROW ~14:30" = "I MORGON ~14:30";
 "TOMORROW" = "I MORGON";
 "No price yet" = "Inget pris än";
 "Below zero: you are paid to use power" = "Under noll: du får betalt för att använda el";

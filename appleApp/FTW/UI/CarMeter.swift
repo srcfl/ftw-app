@@ -65,7 +65,8 @@ struct CarMeter: View {
         guard let first = stops.first, u > first.0 else { return stops.first?.1 ?? 0 }
         for (a, b) in zip(stops, stops.dropFirst()) where u <= b.0 {
             let k = (u - a.0) / max(1e-9, b.0 - a.0)
-            return a.1 + (b.1 - a.1) * k
+            let s = k * k * (3 - 2 * k)
+            return a.1 + (b.1 - a.1) * s
         }
         return stops.last?.1 ?? 0
     }
@@ -146,14 +147,14 @@ struct CarMeter: View {
             let tip = flow < 0 && pct != nil && i == last
             var cellColor = tip ? Theme.amber : color
             if tip, let time {
-                cellColor = cellColor.opacity(Self.keyed([(0, 1), (0.2, 1), (0.24, 0), (0.34, 0), (0.44, 1), (1, 1)], at: time.truncatingRemainder(dividingBy: period) / period))
+                cellColor = cellColor.opacity(Self.keyed([(0, 1), (0.18, 1), (0.34, 0.35), (0.52, 1), (1, 1)], at: time.truncatingRemainder(dividingBy: period) / period))
             }
             clip.fill(Path(CGRect(x: box.minX, y: 0, width: box.width * f, height: size.height)), with: .color(cellColor))
             // The bright light running back over the last three lit cells.
             if flow < 0, pct != nil, i >= last - 2, i <= last, let time {
-                let delay = Double(last - i) * 0.12
+                let delay = Double(last - i) * 0.16
                 let u = ((time - delay).truncatingRemainder(dividingBy: period) + period).truncatingRemainder(dividingBy: period) / period
-                let a = Self.keyed([(0, 0), (0.04, 0.95), (0.12, 0), (1, 0)], at: u)
+                let a = Self.keyed([(0, 0), (0.12, 0.75), (0.28, 0), (1, 0)], at: u)
                 clip.fill(Path(CGRect(x: box.minX, y: 0, width: box.width * f, height: size.height)), with: .color(Theme.solar.opacity(a)))
             }
         }

@@ -154,7 +154,7 @@ struct NowPriceCard: View, Equatable {
             if day == 0 { NowPillBreath(price: price, width: width, layout: layout, site: site) }
             NowPriceOverlay(price: price, model: scrub, layout: layout)
             if day == 1, price.minor.allSatisfy({ $0 == nil }) {
-                Text(L("Tomorrow's prices are available after 13:00"))
+                Text(L("Tomorrow's prices are available after 14:30"))
                     .font(.system(size: small))
                     .foregroundStyle(Theme.ink2)
                     .multilineTextAlignment(.center)
@@ -526,27 +526,35 @@ private struct PassDot: View {
     private struct Phase {
         var opacity = 0.0
         var dx = 0.0
+        var scale = 0.85
     }
 
     var body: some View {
-        let dot = Circle().fill(hue).frame(width: 6, height: 6).shadow(color: hue.opacity(0.7), radius: 3)
+        let dot = Circle()
+            .fill(RadialGradient(colors: [Theme.ink.opacity(0.95), hue], center: .center, startRadius: 0, endRadius: 3.5))
+            .frame(width: 6, height: 6)
+            .shadow(color: hue.opacity(0.55), radius: 2.5)
         if reduce {
             dot.opacity(0.5)
         } else {
-            dot.keyframeAnimator(initialValue: Phase(opacity: 0, dx: gives ? 0 : -5), repeating: true) { v, p in
-                v.opacity(p.opacity).offset(x: p.dx)
+            dot.keyframeAnimator(initialValue: Phase(opacity: 0, dx: gives ? 0 : -5, scale: 0.8), repeating: true) { v, p in
+                v.opacity(p.opacity).scaleEffect(p.scale).offset(x: p.dx)
             } keyframes: { _ in
                 KeyframeTrack(\.opacity) {
                     if gives {
-                        LinearKeyframe(0.9, duration: 0.6)
-                        LinearKeyframe(0, duration: 1.8)
+                        CubicKeyframe(0.9, duration: 0.65)
+                        CubicKeyframe(0, duration: 1.75)
                     } else {
-                        LinearKeyframe(0.9, duration: 1.68)
-                        LinearKeyframe(0, duration: 0.72)
+                        CubicKeyframe(0.9, duration: 1.65)
+                        CubicKeyframe(0, duration: 0.75)
                     }
                 }
                 KeyframeTrack(\.dx) {
-                    LinearKeyframe(gives ? -5 : 0, duration: 2.4)
+                    CubicKeyframe(gives ? -5 : 0, duration: 2.4)
+                }
+                KeyframeTrack(\.scale) {
+                    CubicKeyframe(1.05, duration: 1.2)
+                    CubicKeyframe(0.8, duration: 1.2)
                 }
             }
         }
@@ -572,13 +580,15 @@ struct NowPillBreath: View {
             let pill = Capsule().fill(hue).frame(width: max(2, s.x1 - s.x0), height: NowPriceLayout.band)
             Group {
                 if reduce {
-                    pill.opacity(0.3).shadow(color: hue, radius: 4)
+                    pill.opacity(0.25).shadow(color: hue.opacity(0.6), radius: 3)
                 } else {
                     pill.phaseAnimator([false, true]) { v, on in
-                        v.opacity(on ? 0.45 : 0).shadow(color: hue.opacity(on ? 1 : 0), radius: on ? 6 : 0)
+                        v.opacity(on ? 0.35 : 0.06)
+                            .shadow(color: hue.opacity(on ? 0.65 : 0), radius: on ? 3.5 : 0)
                     } animation: { _ in .easeInOut(duration: 1.6) }
                 }
             }
+            .blendMode(.plusLighter)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .offset(x: s.x0)
             .allowsHitTesting(false)

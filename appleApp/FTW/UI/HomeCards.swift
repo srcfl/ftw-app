@@ -100,7 +100,7 @@ struct NightSheet: View {
                     if let night {
                         Text(verbatim: night.lead)
                             .font(.system(size: 15))
-                            .lineSpacing(6)
+                            .lineSpacing(3)
                             .foregroundStyle(Theme.ink2)
                         lanes(night)
                         HStack(spacing: 8) {

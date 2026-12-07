@@ -51,7 +51,7 @@ struct SurplusSwitch: View {
             .disabled(sending)
             .frame(minHeight: 44)
             .accessibilityIdentifier("car.surplus")
-            ReceiptSlot(hint: ChargeWords.text("It may miss its goal."), receipt: receipt, outcome: outcome)
+            ReceiptSlot(hint: "", receipt: receipt, outcome: outcome)
         }
         .sensoryFeedback(trigger: outcome?.tone) { _, tone in CommandReceipt.feedback(tone) }
     }

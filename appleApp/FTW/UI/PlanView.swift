@@ -116,9 +116,6 @@ private struct PlanBody: View {
         let dial = dials.dial(entry, nowMs: minute, untilMs: reach)
         let strip = strips.strip(entry, moment: moment, hasCar: !loadpoints.points.isEmpty, quarters: PlanStrip.count, prices: window?.slots)
         let chosen = PlanPass.opening(strip.passes)
-        // Under the block below, the pass card's sentence says it is the
-        // plan rather than what the batteries do.
-        let offPlan = moment.state == .plan && control.planWords != nil
         // The drawing's filter always has Bil (`filters` in design/plan.dc.html).
         let offersCar = true
         let rings = PlanDial.Ring.shown(car: ringCar && offersCar, heat: ringHeat && dial.hasHeat)
@@ -128,8 +125,7 @@ private struct PlanBody: View {
             legend(dial: dial, strip: strip, rings: rings)
         }
         .id(Self.topID)
-        nowBlock(moment)
-        cards(strip: strip, chosen: chosen, moment: moment, entry: entry, minute: minute, offPlan: offPlan)
+        cards(strip: strip, chosen: chosen, moment: moment, entry: entry, minute: minute)
         PriceRow(prices: prices, minute: minute)
         Levers(mode: models.mode, choose: chooseMode, reveal: reveal)
             .id(Self.leversID)
@@ -150,10 +146,10 @@ private struct PlanBody: View {
     /// 5 Dec 2026); the lanes keep it. The money's card stands from the
     /// first frame, redacted until today's row comes, so the price and the
     /// mode under it never move.
-    @ViewBuilder private func cards(strip: PlanStrip, chosen: PlanPass?, moment: PlanGlance.Moment, entry: PlanEntry, minute: Double, offPlan: Bool) -> some View {
+    @ViewBuilder private func cards(strip: PlanStrip, chosen: PlanPass?, moment: PlanGlance.Moment, entry: PlanEntry, minute: Double) -> some View {
         MovedLine(text: models.planShare.moved)
         PassCard(pass: chosen,
-                 sentence: offPlan ? ControlWords.format("The plan: %@", moment.nextText) : moment.nextText,
+                 sentence: moment.nextText,
                  placeholder: moment.placeholder, grey: strip.grey,
                  planned: moment.state == .boxStale || moment.state == .old ? plannedLine(moment, zone: moment.timeZone) : nil,
                  alarm: moment.state == .boxStale,

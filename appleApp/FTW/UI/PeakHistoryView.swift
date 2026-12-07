@@ -15,6 +15,7 @@ struct PeakHistoryView: View {
     let focus: HistoryFocus
     @State private var stepped: HistoryFocus?
     @State private var viewer = UUID()
+    @State private var viewerBefore = UUID()
     @State private var scrub = ScrubModel()
     @Environment(\.openRoute) private var open
 
@@ -26,6 +27,9 @@ struct PeakHistoryView: View {
         let now = home.site.minuteMs
         let period = shown.period(nowMs: now, calendar: calendar)
         let row = home.nodes.peaks.row(for: shown, nowMs: now)
+        let beforeFocus = NodeRings.before(shown, nowMs: now, calendar: calendar)
+        let beforeRow = home.nodes.peaks.row(for: beforeFocus, nowMs: now)
+        let rings = CompareRings.peak(now: row, before: beforeRow, currency: home.prices.currency)
         let glance = row.flatMap { r in period.map { PeakGlance.make(row: r, period: $0, nowMs: now, calendar: calendar) { home.nodes.peaks.months[$0.description]?.value } } }
             ?? NodeHistoryGlance(reading: NodeHistoryGlance.shape(.grid), slots: [], tags: [], note: nil)
         let bars = NodeBars(bars: row?.periodBars ?? [], labels: period?.axis(calendar: calendar) ?? [], today: period?.todayIndex,
@@ -45,14 +49,17 @@ struct PeakHistoryView: View {
                     guard let next = shown.into(i, nowMs: home.site.nowMs, calendar: calendar) else { return }
                     open(Self.route(next, nowMs: home.site.nowMs, calendar: calendar))
                 }
-                .frame(height: 300)
+                .frame(height: 220)
                 .padding(.horizontal, 16)
                 .padding(.top, 16)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                CompareRingsView(node: .grid, rings: rings, note: CompareRings.note(shown.span, open: period?.begun.contains(false) ?? false))
+                    .padding(.horizontal, 20)
+                    .padding(.top, 16)
                 if let fee = row?.fee {
                     FeeLines(fee: fee)
                         .padding(.horizontal, 20)
-                        .padding(.top, 24)
+                        .padding(.top, 20)
                 }
             }
             .padding(.top, 8)
@@ -68,12 +75,17 @@ struct PeakHistoryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             home.nodes.peaks.watch(shown, as: viewer)
+            home.nodes.peaks.watch(NodeRings.before(shown, nowMs: home.site.nowMs, calendar: home.nodes.periods.calendar), as: viewerBefore)
             LaunchClock.mark("first content")
         }
-        .onDisappear { home.nodes.peaks.watch(nil, as: viewer) }
+        .onDisappear {
+            home.nodes.peaks.watch(nil, as: viewer)
+            home.nodes.peaks.watch(nil, as: viewerBefore)
+        }
         .onChange(of: shown) { _, now in
             scrub.lift()
             home.nodes.peaks.watch(now, as: viewer)
+            home.nodes.peaks.watch(NodeRings.before(now, nowMs: home.site.nowMs, calendar: home.nodes.periods.calendar), as: viewerBefore)
         }
     }
 

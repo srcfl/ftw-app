@@ -268,15 +268,15 @@ private struct PriceBody: View {
             // it has them, and the phone asks again after the hour they
             // usually come.
             let tomorrowOut = home.prices.slots(fromMs: tomorrow, toMs: after).contains { $0.startMs >= tomorrow }
-            let early = clock.minuteOfDay(nowMs) < 13 * 60
+            let early = clock.minuteOfDay(nowMs) < 14 * 60 + 30
             let nowIndex = chart.nowIndex
             return PriceScreen(
                 chart: chart,
                 restFigure: isToday ? (nowIndex.map { chart.figure[$0] } ?? "—") : (chart.meanText.isEmpty ? "—" : chart.meanText),
                 restWord: isToday ? (zone.isEmpty ? L("Now") : NodeWords.format("Now · %@", zone)) : named(L("Average tomorrow")),
                 restPriced: isToday ? nowIndex.map { chart.minor[$0] != nil } ?? false : !chart.isEmpty,
-                note: chart.isEmpty ? (isToday ? L("No prices for this time.") : L("Not out yet. Usually around 13:00.")) : nil,
-                upcoming: isToday && !tomorrowOut ? (early ? [PriceChart.tomorrowWord, "~13:00"] : [PriceChart.tomorrowWord]) : [],
+                note: chart.isEmpty ? (isToday ? L("No prices for this time.") : L("Not out yet. Usually around 14:30.")) : nil,
+                upcoming: isToday && !tomorrowOut ? (early ? [PriceChart.tomorrowWord, "~14:30"] : [PriceChart.tomorrowWord]) : [],
                 waiting: !isToday && chart.isEmpty,
                 rings: PriceRing.three(mine, before: before, currency: currency),
                 compare: isToday ? L("The rings show the price against yesterday") : L("The rings show the price against today"),
@@ -358,7 +358,7 @@ private struct PricePage: View, Equatable {
                         .accessibilityIdentifier("price.note")
                 }
             }
-            .frame(height: 290)
+            .frame(height: 220)
             .padding(.top, 12)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .accessibilityElement()
@@ -369,9 +369,9 @@ private struct PricePage: View, Equatable {
             .accessibilityIdentifier("price.chart")
             if let rings = screen.rings {
                 PriceRings(rings: rings, unit: PriceUnits.unit(chart.currency).label, compare: screen.compare)
-                    .padding(.top, 18)
+                    .padding(.top, 12)
                     .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                    .padding(.top, 22)
+                    .padding(.top, 14)
             }
         }
     }
@@ -384,8 +384,8 @@ private struct PriceHero: View {
     let chart: PriceChart
     let screen: PriceScreen
     let scrub: ScrubModel
-    @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 60
-    @ScaledMetric(relativeTo: .title2) private var unit: CGFloat = 24
+    @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 40
+    @ScaledMetric(relativeTo: .title2) private var unit: CGFloat = 17
 
     var body: some View {
         let spanMean = scrub.span.flatMap(chart.mean)
@@ -469,57 +469,7 @@ private struct PriceRings: View {
         VStack(spacing: 12) {
             HStack(alignment: .top, spacing: 8) {
                 ForEach(rings, id: \.name) { ring in
-                    VStack(spacing: 8) {
-                        Text(ring.name)
-                            .font(.system(size: min(nameSize, 15), weight: .medium, design: .monospaced))
-                            .tracking(1.2)
-                            .foregroundStyle(Theme.ink2)
-                            .lineLimit(1)
-                        ZStack {
-                            // r 43 in a 96 box, as the drawing's SVG has it.
-                            Circle().inset(by: 5).stroke(Theme.hairline, lineWidth: 7)
-                            Circle().inset(by: 5)
-                                .trim(from: 0, to: ring.fill)
-                                .stroke(Theme.dayLow, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                                .opacity(ring.fill > 0.005 ? 1 : 0)
-                            Circle().inset(by: 5)
-                                .trim(from: 0, to: ring.over)
-                                .stroke(Theme.dayHigh, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                                .opacity(ring.over > 0.005 ? 1 : 0)
-                            VStack(spacing: 0) {
-                                Text(ring.figure)
-                                    .font(Theme.figure(figureSize, weight: .bold))
-                                    .foregroundStyle(Theme.ink)
-                                    .contentTransition(.numericText())
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.5)
-                                Text(unit)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(Theme.ink3)
-                            }
-                            .padding(.horizontal, 12)
-                        }
-                        .frame(width: 96, height: 96)
-                        .animation(Theme.spring, value: ring.fill)
-                        .animation(Theme.spring, value: ring.over)
-                        Text(ring.change.isEmpty ? " " : ring.change)
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(Theme.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        Text(ring.was.isEmpty ? " " : ring.was)
-                            .font(.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(Theme.ink3)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel([ring.name, ring.figure + " " + unit, ring.change, ring.was].filter { !$0.isEmpty }.joined(separator: ", "))
+                    PriceRingColumn(ring: ring, unit: unit, nameSize: nameSize, figureSize: figureSize)
                 }
             }
             // Said only when there is a stretch before to hold against;
@@ -536,6 +486,82 @@ private struct PriceRings: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("Price against the period before"))
         .accessibilityIdentifier("price.rings")
+    }
+}
+
+private struct PriceRingColumn: View {
+    let ring: PriceRing
+    let unit: String
+    let nameSize: CGFloat
+    let figureSize: CGFloat
+    @State private var shownFill = 0.0
+    @State private var shownOver = 0.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(ring.name)
+                .font(.system(size: min(nameSize, 15), weight: .medium, design: .monospaced))
+                .tracking(1.2)
+                .foregroundStyle(Theme.ink2)
+                .lineLimit(1)
+            ZStack {
+                // r 43 in a 96 box, as the drawing's SVG has it.
+                Circle().inset(by: 5).stroke(Theme.hairline, lineWidth: 7)
+                Circle().inset(by: 5)
+                    .trim(from: 0, to: shownFill)
+                    .stroke(Theme.dayLow, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .opacity(shownFill > 0.005 ? 1 : 0)
+                Circle().inset(by: 5)
+                    .trim(from: 0, to: shownOver)
+                    .stroke(Theme.dayHigh, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .opacity(shownOver > 0.005 ? 1 : 0)
+                VStack(spacing: 0) {
+                    Text(ring.figure)
+                        .font(Theme.figure(figureSize, weight: .bold))
+                        .foregroundStyle(Theme.ink)
+                        .contentTransition(.numericText())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Text(unit)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.ink3)
+                }
+                .padding(.horizontal, 12)
+            }
+            .frame(width: 96, height: 96)
+            Text(ring.change.isEmpty ? " " : ring.change)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(ring.was.isEmpty ? " " : ring.was)
+                .font(.caption)
+                .monospacedDigit()
+                .foregroundStyle(Theme.ink3)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+        .task(id: "\(ring.fill)-\(ring.over)") {
+            guard !reduceMotion else {
+                shownFill = ring.fill
+                shownOver = ring.over
+                return
+            }
+            if shownFill == 0 && shownOver == 0 {
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.75)) {
+                shownFill = ring.fill
+                shownOver = ring.over
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([ring.name, ring.figure + " " + unit, ring.change, ring.was].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 }
 
