@@ -414,23 +414,31 @@ private struct CarBand: View {
     }
 
     private func band(_ run: PlanStrip.Run<Bool>) -> some View {
-        let (path, from, to) = g.capped(dial.time, run, radius: g.band, width: g.bandWidth)
+        let extend = run.first == run.last ? 0.03 * 2 * .pi / 12 : 0
+        let (path, from, to) = g.capped(dial.time, run, radius: g.band, width: g.bandWidth, pad: extend)
         let shading = g.shade(dial.time, run.first, run.last, from: from, to: to) { levelHue($0) }
         let stroke = StrokeStyle(lineWidth: g.bandWidth, lineCap: .round, lineJoin: .round)
-        // The drawing's glow (`pgw`): the band blurred 6 under itself.
+        // The drawing's glow (`pgw`): the band blurred 5.5 at 0.55 under itself.
         return ZStack {
-            path.stroke(shading, style: stroke).blur(radius: light ? 0 : 6 * g.u)
+            path.stroke(shading, style: stroke)
+                .blur(radius: light ? 0 : 5.5 * g.u)
+                .opacity(0.55)
             path.stroke(shading, style: stroke)
         }
     }
 
     private func box(_ i: Int) -> some View {
         let span = dial.time.span(i, i)
-        let pad = (span.upperBound - span.lowerBound) * 0.05
+        let trim = 0.022 * 2 * .pi / 12
+        let a = max(span.lowerBound + trim, DialGeometry.gap), b = min(span.upperBound - trim, 2 * .pi - DialGeometry.gap)
         let share = min(1, dial.quarters[i].w / dial.fullW)
         let ink: Color = light ? Theme.ground : Theme.ink
-        return g.arc(from: dial.time.seam + span.lowerBound + pad, to: dial.time.seam + span.upperBound - pad, radius: g.band)
-            .stroke(ink.opacity(0.08 + 0.42 * share), style: StrokeStyle(lineWidth: g.bandWidth, lineCap: .butt))
+        return Group {
+            if b - a > 0.02 * 2 * .pi / 12 {
+                g.arc(from: dial.time.seam + a, to: dial.time.seam + b, radius: g.band)
+                    .stroke(ink.opacity(0.06 + 0.28 * share), style: StrokeStyle(lineWidth: max(2, g.bandWidth - 3 * g.u), lineCap: .butt, lineJoin: .round))
+            }
+        }
     }
 }
 
