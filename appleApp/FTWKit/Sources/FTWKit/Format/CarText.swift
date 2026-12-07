@@ -166,6 +166,8 @@ public enum CarWords {
         "Charge plan · level": "Laddplan · nivå",
         "If the level is unknown, enter it here.": "Om nivån är okänd, ange den här.",
         "WEEKLY SCHEDULE ACTIVE": "AKTIVT VECKOSCHEMA",
+        "WEEKLY SCHEDULE ACTIVE FOR 1 CAR": "AKTIVT VECKOSCHEMA FÖR 1 BIL",
+        "WEEKLY SCHEDULE ACTIVE FOR %@ CARS": "AKTIVT VECKOSCHEMA FÖR %@ BILAR",
         "ONE-OFF GOAL": "ENGÅNGSMÅL",
         "⚠ WON'T MAKE IT": "⚠ HINNER EJ",
         "goal %@ · too little time": "mål %@ · för kort tid",

@@ -519,12 +519,22 @@ private struct GoalCard: View {
         // it does not, the card says what it reaches instead (the drawing).
         let readiness = lp.flatMap { $0.pluggedIn ? model.readiness($0) : nil }
         let short = goal == nil ? nil : CarClockMiddle.short(readiness, zone: zone)
+        let weeklyCount = cars.keepsCars && cars.cars.count > 1
+            ? cars.cars.filter { GoalWeek(car: $0).days.contains { $0 != nil } }.count
+            : 0
+        let weeklyLabel: String = {
+            if cars.keepsCars && cars.cars.count > 1 {
+                if weeklyCount == 1 { return C("WEEKLY SCHEDULE ACTIVE FOR 1 CAR") }
+                if weeklyCount >= 2 { return CarWords.format("WEEKLY SCHEDULE ACTIVE FOR %@ CARS", "\(weeklyCount)") }
+            }
+            return C("WEEKLY SCHEDULE ACTIVE")
+        }()
         VStack(alignment: .leading, spacing: 14) {
             // "GOAL · WEEKLY SCHEDULE ACTIVE", the state in the sun's gold,
             // or "GOAL · ⚠ WON'T MAKE IT" in amber with Charge now beside it.
             HStack(alignment: .center, spacing: 8) {
                 (Text(C("GOAL") + " · ").foregroundStyle(Theme.ink2)
-                    + Text(short != nil ? C("⚠ WON'T MAKE IT") : goal == nil ? C("NO GOAL") : (goal?.days == 0 ? C("ONE-OFF GOAL") : C("WEEKLY SCHEDULE ACTIVE")))
+                    + Text(short != nil ? C("⚠ WON'T MAKE IT") : goal == nil ? C("NO GOAL") : (goal?.days == 0 ? C("ONE-OFF GOAL") : weeklyLabel))
                     .foregroundStyle(short != nil ? Theme.amber : goal == nil ? Theme.ink2 : Theme.solar))
                     .font(Theme.mono(.caption2, weight: .medium))
                     .tracking(1.3)

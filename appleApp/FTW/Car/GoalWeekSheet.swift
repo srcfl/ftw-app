@@ -16,12 +16,14 @@ struct GoalWeekSheet: View {
     enum Mode: Hashable { case week, once }
 
     let cars: CarsModel
-    let car: Car
+    private let initialCar: Car
     let zone: TimeZone
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var selectedCarID: String
     @State private var week: GoalWeek
-    private let original: GoalWeek
+    @State private var drafts: [String: GoalWeek]
+    private let originals: [String: GoalWeek]
     @State private var chosen: Set<Int>
     @State private var hour: Int
     @State private var minute: Int
@@ -29,12 +31,20 @@ struct GoalWeekSheet: View {
     @State private var mode: Mode
     @State private var saving = false
 
+    private var car: Car { cars.car(selectedCarID) ?? initialCar }
+
     init(cars: CarsModel, car: Car, zone: TimeZone, mode: Mode? = nil) {
         self.cars = cars
-        self.car = car
+        self.initialCar = car
         self.zone = zone
-        let week = GoalWeek(car: car)
-        self.original = week
+        _selectedCarID = State(initialValue: car.id)
+        var initialMap: [String: GoalWeek] = [car.id: GoalWeek(car: car)]
+        for c in cars.ordered {
+            if initialMap[c.id] == nil { initialMap[c.id] = GoalWeek(car: c) }
+        }
+        self.originals = initialMap
+        _drafts = State(initialValue: initialMap)
+        let week = initialMap[car.id] ?? GoalWeek(car: car)
         _week = State(initialValue: week)
         // The days of the next departure's goal, else the weekdays.
         let nowMs = Date().timeIntervalSince1970 * 1000
@@ -74,6 +84,9 @@ struct GoalWeekSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    if cars.ordered.count > 1 {
+                        carPills
+                    }
                     Picker(C("Charging goal"), selection: $mode) {
                         Text(C("Every week")).tag(Mode.week)
                         Text(C("Only next time")).tag(Mode.once)
@@ -137,6 +150,42 @@ struct GoalWeekSheet: View {
                         Button(C("Done")) { save() }
                             .accessibilityIdentifier("goals.done")
                     }
+                }
+            }
+        }
+    }
+
+    // MARK: Car pills
+
+    /// When the box knows more than one car, pills at the top let the user
+    /// choose which car they are planning for.
+    private var carPills: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(cars.ordered) { item in
+                    let selected = item.id == selectedCarID
+                    let plugged = cars.charger(of: item)?.pluggedIn == true
+                    Button {
+                        withAnimation(Theme.spring) { selectCar(item) }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if plugged {
+                                Circle()
+                                    .fill(Theme.live)
+                                    .frame(width: 7, height: 7)
+                            }
+                            Text(item.shownName)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(selected ? Theme.ground : Theme.ink)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 36)
+                        .background(Capsule().fill(selected ? Theme.ink : Theme.control))
+                        .overlay(Capsule().strokeBorder(selected ? Theme.ink : Theme.controlEdge, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
         }
@@ -344,19 +393,54 @@ struct GoalWeekSheet: View {
         }
     }
 
+    private func selectCar(_ next: Car) {
+        guard next.id != selectedCarID else { return }
+        drafts[selectedCarID] = week
+        selectedCarID = next.id
+        let nextWeek = drafts[next.id] ?? GoalWeek(car: next)
+        week = nextWeek
+        let nowMs = Date().timeIntervalSince1970 * 1000
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = zone
+        let nextDeadline = next.goal.map { GoalWeek.nextMs($0, nowMs: nowMs, zone: zone) }
+        let weekday = nextDeadline.map { (cal.component(.weekday, from: Date(timeIntervalSince1970: $0 / 1000)) + 5) % 7 }
+        let start = weekday.map { GoalWeek.weekend.contains($0) ? GoalWeek.weekend : GoalWeek.weekdays } ?? GoalWeek.weekdays
+        chosen = Set(start)
+        let opens: Mode = next.goal.map { $0.days & 0x7F == 0 } == true ? .once : .week
+        mode = opens
+        let shown: (min: Int, permille: Int, limit: Bool)? = opens == .once
+            ? nextWeek.once.map { ($0.readyByMin, $0.targetPermille, $0.finishAtLimit) }
+            : nextWeek.first(start).map { ($0.readyByMin, $0.targetPermille, $0.finishAtLimit) }
+        let clock = shown?.min ?? EVText.suggestedGoal.clock
+        hour = clock / 60
+        minute = clock % 60
+        pct = shown.map { $0.limit ? 100 : $0.permille / 10 } ?? Int(EVText.suggestedGoal.socPct)
+    }
+
     private func save() {
-        guard week != original else {
+        var pending = drafts
+        pending[car.id] = week
+        let dirty: [(Car, GoalWeek)] = pending.compactMap { id, w in
+            guard let target = cars.car(id) ?? (id == initialCar.id ? initialCar : nil),
+                  w != (originals[id] ?? GoalWeek(car: target)) else { return nil }
+            return (target, w)
+        }
+        guard !dirty.isEmpty else {
             dismiss()
             return
         }
         Task {
             saving = true
-            await cars.saveGoals(car, week.goals)
-            saving = false
-            switch cars.goalSave[car.id] {
-            case .saved?, .removed?: dismiss()
-            default: break
+            var allOK = true
+            for (target, w) in dirty {
+                await cars.saveGoals(target, w.goals)
+                switch cars.goalSave[target.id] {
+                case .saved?, .removed?: break
+                default: allOK = false
+                }
             }
+            saving = false
+            if allOK { dismiss() }
         }
     }
 }
