@@ -132,8 +132,8 @@ struct HistoryDrawing: ChartDrawing {
             }
             // A series just added fades in.
             if from != nil, before == nil, k < 1 { p.opacity = k }
-            TraceInk.band(band, look: look, above: above, below: below, in: p)
             if own {
+                TraceInk.band(band, look: look, above: above, below: below, in: p)
                 TraceInk.body(body, look: look, baseline: base, height: plot.height, above: above, below: below, in: p)
             }
             // Holes: a hatch on its way with a dashed estimate, a dotted

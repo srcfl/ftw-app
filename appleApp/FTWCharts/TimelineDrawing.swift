@@ -45,8 +45,10 @@ struct TimelineDrawing: ChartDrawing {
             }
             // The band spans the whole run; it takes colour only when every
             // reading in it was seen live.
-            let bandLook = trace.readings.allSatisfy(\.seen) ? look : ink
-            TraceInk.band(Path(trace.band.cgPath).applying(transform), look: bandLook, above: above, below: below, in: p)
+            if own {
+                let bandLook = trace.readings.allSatisfy(\.seen) ? look : ink
+                TraceInk.band(Path(trace.band.cgPath).applying(transform), look: bandLook, above: above, below: below, in: p)
+            }
             TraceInk.line(Path(trace.line.cgPath).applying(transform), look: look, width: width, glows: false, above: above, below: below, in: p)
             TraceInk.line(Path(trace.lineUnseen.cgPath).applying(transform), look: ink, width: width, glows: false, above: above, below: below, in: p)
             if own, liveKeys.contains(layer.key), let last = trace.last, last.seen,

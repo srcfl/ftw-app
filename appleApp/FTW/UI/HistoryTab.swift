@@ -44,11 +44,11 @@ struct HistoryTabView: View {
                 // period with its arrows, what it saved, then a block per
                 // kind, the savings first.
                 SpanPicker(periods: periods)
-                    .padding(.bottom, 10)
-                PeriodHeader(periods: periods, nowMs: home.site.minuteMs)
                     .padding(.bottom, 6)
+                PeriodHeader(periods: periods, nowMs: home.site.minuteMs)
+                    .padding(.bottom, 4)
                 HistorySavings(home: home, zoom: zoom)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, 8)
                 SavingsBlock(home: home, zoom: zoom)
                 Divider().overlay(Theme.line).padding(.leading, DayRow.indent)
                 if periods.span == .today, periods.dayBack > 0 {
@@ -66,7 +66,7 @@ struct HistoryTabView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 8)
             .frame(maxWidth: 640, alignment: .topLeading)
             .frame(maxWidth: .infinity)
         }
@@ -560,7 +560,7 @@ private struct DayRow: View, Equatable {
         /// The line's place, from the top, 0 to 1.
         var baseline: Double { baseAt ?? (twoWay ? 0.5 : 1) }
         /// One height per kind, whatever the period holds.
-        var height: CGFloat { savings ? 62 : twoWay ? 66 : 56 }
+        var height: CGFloat { savings ? 44 : twoWay ? 46 : 38 }
         var look: TraceLook { savings ? TraceLook(up: Theme.savings, down: Theme.savings.opacity(0.5)) : NodeChartLook.look(node) }
     }
 
@@ -611,7 +611,7 @@ private struct DayRow: View, Equatable {
                 // at every text size.
                 .dynamicTypeSize(...DynamicTypeSize.large)
                 .frame(width: Self.indent - 12, height: 30)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 // What is missing sits beside the name, so a row keeps one
                 // height whether or not the period lacks days (HannesB,
                 // 29 Nov 2026: the rows jumped on a month with no record).
@@ -646,7 +646,7 @@ private struct DayRow: View, Equatable {
                     DaySpark(spark: day.spark, elapsed: day.elapsed, baseline: day.baseline, look: day.look)
                         .mask { SparkReveal(progress: drawn, spark: day.spark, baseline: day.baseline) }
                         .frame(height: day.height)
-                        .padding(.top, 6)
+                        .padding(.top, 3)
                         .accessibilityHidden(true)
                 }
                 switch day.axis {
@@ -656,7 +656,7 @@ private struct DayRow: View, Equatable {
                 }
             }
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, 9)
         .contentShape(Rectangle())
         .animation(Theme.spring, value: day.line)
         .onChange(of: day.drawKey + (day.known ? "+" : "-"), initial: true) { _, _ in drawIn() }
@@ -1214,14 +1214,14 @@ private struct PeakRowView: View, Equatable {
                                 SparkReveal(progress: drawn, spark: .days(row.periodBars, topWh: 1), baseline: 1)
                             }
                         }
-                        .frame(height: 56)
-                        .padding(.top, 6)
+                        .frame(height: 38)
+                        .padding(.top, 3)
                         .accessibilityHidden(true)
                     if case .slots(let labels, let count, let today) = axis { PeriodAxis(labels: labels, count: count, today: today) } else if case .hours = axis { DayAxis() }
                 }
             }
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, 9)
         .contentShape(Rectangle())
         .animation(Theme.spring, value: row.line)
         .onChange(of: drawKey + (row.known ? "+" : "-"), initial: true) { _, _ in
