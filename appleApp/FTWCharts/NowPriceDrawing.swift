@@ -8,6 +8,8 @@ import SwiftUI
 struct NowPriceLayout: Equatable {
     static let band: CGFloat = 8
     static let bandGap: CGFloat = 14
+    /// Room on the left for the öre scale so numbers never sit on the curve.
+    static let leftGutter: CGFloat = 26
     /// The chart's height, fixed as the drawing has it (`HB11 = 68`); the card does not grow or shrink with the page.
     static let leastChart: CGFloat = 68
     static let mostGrow: CGFloat = 0
@@ -23,11 +25,12 @@ struct NowPriceLayout: Equatable {
     var least: CGFloat { chartTop + Self.leastChart + axisHeight }
     var most: CGFloat { least + Self.mostGrow }
 
-    /// Where the day line runs in a canvas `size`: under the band down to
-    /// the hours.
+    /// Where the day line runs in a canvas `size`: right of the öre gutter,
+    /// under the band down to the hours.
     func plot(in size: CGSize) -> CGRect {
         let top = chartTop
-        return CGRect(x: 0, y: top, width: size.width, height: max(1, size.height - axisHeight - top))
+        let x = min(Self.leftGutter, size.width * 0.15)
+        return CGRect(x: x, y: top, width: max(1, size.width - x), height: max(1, size.height - axisHeight - top))
     }
 
     /// Where a price sits, from its scale.
@@ -74,6 +77,7 @@ struct NowPriceDrawing: ChartDrawing {
         let px = 1 / scale
         func snap(_ v: CGFloat) -> CGFloat { (v * scale).rounded() / scale }
         let plot = layout.plot(in: size)
+        let x0 = plot.minX
         let width = plot.width
         let grid = price.grid
         let grey = price.grey
@@ -86,7 +90,7 @@ struct NowPriceDrawing: ChartDrawing {
             let first = max(chosen.first, price.nowIndex)
             if first <= min(chosen.last, grid.count - 1) {
                 let s = NowPriceLayout.span(first: first, last: min(chosen.last, grid.count - 1), grid: grid, width: width, scale: scale)
-                let rect = CGRect(x: max(0, s.x0 - 2), y: 0, width: min(width, s.x1 + 2) - max(0, s.x0 - 2), height: plot.maxY)
+                let rect = CGRect(x: max(x0, x0 + s.x0 - 2), y: 0, width: min(plot.maxX, x0 + s.x1 + 2) - max(x0, x0 + s.x0 - 2), height: plot.maxY)
                 let hue = PlanStripDrawing.hue(chosen.kind)
                 g.fill(Path(roundedRect: rect, cornerRadius: 5, style: .continuous),
                        with: .linearGradient(Gradient(colors: [hue.opacity(0.16), hue.opacity(0.02)]), startPoint: CGPoint(x: rect.midX, y: rect.minY), endPoint: CGPoint(x: rect.midX, y: rect.maxY)))
@@ -94,12 +98,12 @@ struct NowPriceDrawing: ChartDrawing {
         }
 
         // The band: a faint track, and a pill per battery run ahead.
-        let band = CGRect(x: 0, y: 0, width: width, height: NowPriceLayout.band)
+        let band = CGRect(x: x0, y: 0, width: width, height: NowPriceLayout.band)
         g.fill(Path(roundedRect: band, cornerRadius: band.height / 2), with: .color(Theme.ink.opacity(0.07)))
         var runs: [PlanStrip.Battery: Path] = [:], lit: [PlanStrip.Battery: Path] = [:]
         for run in price.batteryRuns {
             let s = NowPriceLayout.span(first: run.first, last: run.last, grid: grid, width: width, scale: scale)
-            let rect = CGRect(x: s.x0, y: 0, width: max(2, s.x1 - s.x0 - px), height: NowPriceLayout.band)
+            let rect = CGRect(x: x0 + s.x0, y: 0, width: max(2, s.x1 - s.x0 - px), height: NowPriceLayout.band)
             let p = Path(roundedRect: rect, cornerRadius: min(rect.height / 2, rect.width / 2))
             if let chosen, chosen.isBattery, run.first >= chosen.first, run.last <= chosen.last {
                 lit[run.value, default: Path()].addPath(p)
@@ -119,11 +123,11 @@ struct NowPriceDrawing: ChartDrawing {
         let range = price.range
         func yy(_ m: Double) -> CGFloat { zero - CGFloat(range.fraction(m)) * plot.height }
         var lines = Path()
-        for v in range.lines { lines.addRect(CGRect(x: 0, y: snap(yy(v)), width: width, height: px)) }
+        for v in range.lines { lines.addRect(CGRect(x: x0, y: snap(yy(v)), width: width, height: px)) }
         g.fill(lines, with: .color(Theme.ink.opacity(0.07)))
         for v in range.lines {
             let text = g.resolve(ChartText.label(String(Int(v)), size: layout.axis * 0.95, color: Theme.ink3))
-            g.draw(text, at: CGPoint(x: 0, y: yy(v) - 1.5), anchor: .bottomLeading)
+            g.draw(text, at: CGPoint(x: x0 - 4, y: yy(v)), anchor: .trailing)
         }
         let known = price.minor.compactMap { $0 }
         if let dmin = known.min(), let dmax = known.max() {
@@ -142,7 +146,7 @@ struct NowPriceDrawing: ChartDrawing {
             for i in price.minor.indices {
                 guard let m = price.minor[i] else { continue }
                 let s = NowPriceLayout.span(first: i, last: i, grid: grid, width: width, scale: scale)
-                let r = CGRect(x: s.x0, y: yy(m), width: s.x1 - s.x0 + 0.6, height: zero - yy(m))
+                let r = CGRect(x: x0 + s.x0, y: yy(m), width: s.x1 - s.x0 + 0.6, height: zero - yy(m))
                 if price.live && i < price.nowIndex { pastBody.addRect(r) } else { body.addRect(r) }
             }
             g.fill(body, with: fill)
@@ -154,10 +158,10 @@ struct NowPriceDrawing: ChartDrawing {
                 let s = NowPriceLayout.span(first: i, last: i, grid: grid, width: width, scale: scale)
                 let y = yy(m)
                 var one = Path()
-                one.addRect(CGRect(x: s.x0, y: y - 1, width: s.x1 - s.x0 + 1, height: 2))
+                one.addRect(CGRect(x: x0 + s.x0, y: y - 1, width: s.x1 - s.x0 + 1, height: 2))
                 if i + 1 < price.minor.count, let next = price.minor[i + 1] {
                     let y2 = yy(next)
-                    one.addRect(CGRect(x: s.x1 - 1, y: min(y, y2) - 1, width: 2, height: abs(y2 - y) + 2))
+                    one.addRect(CGRect(x: x0 + s.x1 - 1, y: min(y, y2) - 1, width: 2, height: abs(y2 - y) + 2))
                 }
                 var ctx = g
                 if price.live && i < price.nowIndex { ctx.opacity = 0.4 }
@@ -172,7 +176,7 @@ struct NowPriceDrawing: ChartDrawing {
             let stub = max(6, plot.height / 5)
             for run in price.pending {
                 let s = NowPriceLayout.span(first: run.first, last: run.last, grid: grid, width: width, scale: scale)
-                let rect = CGRect(x: s.x0, y: zero - stub, width: s.x1 - s.x0, height: stub)
+                let rect = CGRect(x: x0 + s.x0, y: zero - stub, width: s.x1 - s.x0, height: stub)
                 stubs.addRect(rect)
                 var x = rect.minX - stub
                 while x < rect.maxX {
@@ -190,7 +194,7 @@ struct NowPriceDrawing: ChartDrawing {
         // draw them at rest. A price is not a live reading, so it never
         // glows.
         if price.live, let now = price.nowMinor {
-            let x = grid.x(atMs: price.nowMs, width: width)
+            let x = x0 + grid.x(atMs: price.nowMs, width: width)
             let p = CGPoint(x: x, y: yy(now))
             g.fill(Path(ellipseIn: CGRect(x: p.x - 10, y: p.y - 10, width: 20, height: 20)), with: .color(NowPriceDrawing.tint(price, now).opacity(0.28)))
             g.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)), with: .color(Theme.ink))
@@ -200,7 +204,7 @@ struct NowPriceDrawing: ChartDrawing {
         // between; the labels follow.
         var minorTicks = Path(), majorTicks = Path()
         for h in 0...24 {
-            let x = min(width - 1, CGFloat(h) / 24 * width)
+            let x = x0 + min(width - 1, CGFloat(h) / 24 * width)
             let r = CGRect(x: snap(x), y: plot.maxY, width: 1, height: h % 6 == 0 ? 5 : 3)
             if h % 6 == 0 { majorTicks.addRect(r) } else { minorTicks.addRect(r) }
         }
@@ -208,7 +212,7 @@ struct NowPriceDrawing: ChartDrawing {
         g.fill(majorTicks, with: .color(Theme.ink3))
         // And now, a 2 × 11 pt mark among them (`nowD11`).
         if price.live {
-            let x = grid.x(atMs: price.nowMs, width: width)
+            let x = x0 + grid.x(atMs: price.nowMs, width: width)
             g.fill(Path(roundedRect: CGRect(x: x - 1, y: plot.maxY, width: 2, height: 11), cornerRadius: 1), with: .color(Theme.ink))
         }
 
@@ -249,11 +253,12 @@ struct NowPriceOverlay: View {
         let scale = max(g.environment.displayScale, 1)
         let px = 1 / scale
         let plot = layout.plot(in: size)
+        let x0 = plot.minX
         let s = NowPriceLayout.span(first: i, last: i, grid: price.grid, width: plot.width, scale: scale)
-        let area = CGRect(x: 0, y: layout.chartTop, width: plot.width, height: plot.maxY - layout.chartTop)
-        g.fill(Path(CGRect(x: 0, y: area.minY, width: s.x0, height: area.height)), with: .color(Theme.raised.opacity(0.55)))
-        g.fill(Path(CGRect(x: s.x1, y: area.minY, width: max(0, area.maxX - s.x1), height: area.height)), with: .color(Theme.raised.opacity(0.55)))
-        let x = ((s.x0 + s.x1) / 2 * scale).rounded() / scale + px / 2
+        let area = CGRect(x: x0, y: layout.chartTop, width: plot.width, height: plot.maxY - layout.chartTop)
+        g.fill(Path(CGRect(x: x0, y: area.minY, width: s.x0, height: area.height)), with: .color(Theme.raised.opacity(0.55)))
+        g.fill(Path(CGRect(x: x0 + s.x1, y: area.minY, width: max(0, area.maxX - (x0 + s.x1)), height: area.height)), with: .color(Theme.raised.opacity(0.55)))
+        let x = x0 + ((s.x0 + s.x1) / 2 * scale).rounded() / scale + px / 2
         LockOn.rule(at: x, plot: area, px: px, in: &g)
         if let m = price.minor[i] {
             let p = CGPoint(x: x, y: layout.y(m, price.range, plot: plot))

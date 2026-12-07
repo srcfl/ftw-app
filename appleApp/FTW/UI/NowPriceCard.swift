@@ -181,7 +181,9 @@ struct NowPriceCard: View, Equatable {
     }
 
     private func follow(_ x: CGFloat) {
-        guard width > 0, let i = page.grid.index(atX: min(max(x, 0), width - 0.5), width: width) else { return }
+        let gutter = min(NowPriceLayout.leftGutter, width * 0.15)
+        let plotW = width - gutter
+        guard plotW > 0, let i = page.grid.index(atX: min(max(x - gutter, 0), plotW - 0.5), width: plotW) else { return }
         scrub.move(to: i, landmark: page.landmarks.contains(i))
     }
 
@@ -328,11 +330,13 @@ private struct NowPassTargets: View {
     }
 
     private func rect(_ pass: PlanPass, width: CGFloat) -> CGRect {
+        let gutter = min(NowPriceLayout.leftGutter, width * 0.15)
+        let plotW = max(1, width - gutter)
         let first = max(pass.first, price.nowIndex)
-        let x0 = price.grid.x(atMs: price.grid.startMs(first), width: width)
-        let x1 = price.grid.x(atMs: price.grid.endMs(pass.last), width: width)
+        let x0 = gutter + price.grid.x(atMs: price.grid.startMs(first), width: plotW)
+        let x1 = gutter + price.grid.x(atMs: price.grid.endMs(pass.last), width: plotW)
         let w = max(28, x1 - x0)
-        let x = min(max(0, (x0 + x1) / 2 - w / 2), max(0, width - w))
+        let x = min(max(gutter, (x0 + x1) / 2 - w / 2), max(gutter, width - w))
         let top: CGFloat = -10, bottom = NowPriceLayout.band + NowPriceLayout.bandGap + 4
         return CGRect(x: x, y: top, width: w, height: bottom - top)
     }
@@ -612,7 +616,9 @@ struct NowPillBreath: View {
     var body: some View {
         if price.live, !price.grey, width > 0,
            let run = price.batteryRuns.first(where: { $0.first <= price.nowIndex && price.nowIndex <= $0.last }) {
-            let s = NowPriceLayout.span(first: run.first, last: run.last, grid: price.grid, width: width, scale: 3)
+            let gutter = min(NowPriceLayout.leftGutter, width * 0.15)
+            let plotW = max(1, width - gutter)
+            let s = NowPriceLayout.span(first: run.first, last: run.last, grid: price.grid, width: plotW, scale: 3)
             let hue = PlanStripDrawing.hue(run.value)
             let pill = Capsule().fill(hue).frame(width: max(2, s.x1 - s.x0), height: NowPriceLayout.band)
             Group {
@@ -627,7 +633,7 @@ struct NowPillBreath: View {
             }
             .blendMode(.plusLighter)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .offset(x: s.x0)
+            .offset(x: gutter + s.x0)
             .allowsHitTesting(false)
         }
     }
