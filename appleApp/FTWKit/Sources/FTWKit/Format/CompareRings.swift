@@ -236,7 +236,9 @@ extension SavingsGlance {
             bar(rows[d.key], slot: i, waiting: !answered && d.key <= today)
         }
     }
+}
 
+extension CompareRings {
     /// Comparison rings for PeakHistoryView: highest hour, average day peak,
     /// and demand fee when a tariff is set.
     public static func peak(now: PeakRow?, before: PeakRow?, currency: String) -> [CompareRing]? {
@@ -289,11 +291,9 @@ extension SavingsGlance {
             guard let a = sum(aSlice), let b = sum(bSlice) else { return nil }
             return rings(now: a, before: b)
         case .month:
-            let days = (answer?.days ?? []).filter(\.priced)
-            guard days.count >= 2 else { return nil }
-            let half = days.count / 2
-            guard let a = sum(days.suffix(half)), let b = sum(days.prefix(half)) else { return nil }
-            return rings(now: a, before: b)
+            // The rings say "against the month before", and this answer
+            // holds this month alone: no rings until the month before is read.
+            return nil
         }
     }
 }

@@ -53,7 +53,7 @@ struct PeakHistoryView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 16)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                CompareRingsView(node: .grid, rings: rings, note: CompareRings.note(shown.span, open: period?.begun.contains(false) ?? false))
+                CompareRingsView(node: .grid, rings: rings, note: CompareRings.note(shown.span, open: period?.isOpen ?? false))
                     .padding(.horizontal, 20)
                     .padding(.top, 16)
                 if let fee = row?.fee {
