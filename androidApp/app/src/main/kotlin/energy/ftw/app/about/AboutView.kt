@@ -75,15 +75,24 @@ internal fun AboutView(app: AppModel, open: (HomeRoute) -> Unit) {
         }
         item {
             Group(
-                header = AboutWords.text("Client license"),
+                header = AboutWords.text("Source code"),
                 footer = {
                     FooterText(
                         AboutWords.text(
-                            "Official builds may be used under the Sourceful FTW Client License. Earlier open versions keep their original licenses and source history.",
+                            "FTW is free software. You may run, study, change and share it under the GNU AGPL v3 with the two additional permissions in LICENSE. The link gives the complete source of this exact version, at no charge.",
                         ),
                     )
                 },
-                rows = listOf { LinkRow(AboutWords.text("Earlier open-source versions"), Origin.SOURCE_ARCHIVE_URL, symbol = Symbol.ARCHIVE) },
+                rows = listOf(
+                    {
+                        LinkRow(
+                            AboutWords.text(if (source.isLocal) "Source code on GitHub" else "Source code of this version"),
+                            source.sourceURL,
+                            symbol = Symbol.ARCHIVE,
+                        )
+                    },
+                    { LinkRow(AboutWords.text(if (source.isLocal) "License on GitHub" else "License at this commit"), source.licenseURL, symbol = Symbol.OPEN) },
+                ),
             )
         }
         item { HelpSection() }

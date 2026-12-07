@@ -38,10 +38,12 @@ class AboutTests {
     // The build's source
 
     @Test
-    fun aCleanCommitIdentifiesTheBuild() {
+    fun aCleanCommitPinsBothLinks() {
         val source = BuildSource("0.1.0", "7", SHA + "\n")
         assertEquals(BuildSource.Revision.Commit(SHA), source.revision)
-        assertEquals("https://github.com/srcfl/ftw-app-source-archive/blob/965c3b6644de9c91ffc9762ad91cad5cc856a9bd/", source.documentBaseURL)
+        assertEquals("https://github.com/srcfl/ftw-app/tree/$SHA", source.sourceURL)
+        assertEquals("https://github.com/srcfl/ftw-app/blob/$SHA/LICENSE", source.licenseURL)
+        assertEquals("https://github.com/srcfl/ftw-app/blob/$SHA/", source.documentBaseURL)
         assertEquals("0.1.0 (7)", source.versionText)
         assertEquals("5a14ff0", source.revisionText)
         assertNull(source.localNote)
@@ -52,6 +54,8 @@ class AboutTests {
         val source = BuildSource("0.1.0", "1", "$SHA-dirty")
         assertEquals(BuildSource.Revision.Local(SHA), source.revision)
         assertTrue(source.isLocal)
+        assertEquals(Origin.SOURCE_URL, source.sourceURL)
+        assertEquals("https://github.com/srcfl/ftw-app/blob/main/LICENSE", source.licenseURL)
         AppWords.withLanguage(Language.EN) {
             assertEquals("Local build", source.revisionText)
             assertTrue(source.localNote?.contains("5a14ff0") == true)
@@ -139,21 +143,21 @@ class AboutTests {
     }
 
     @Test
-    fun theClientLicenseIsBundledAndPriorRightsRemain() {
+    fun theLicenseIsTheAgplWithBothPermissions() {
         val text = RepoFiles.read("LICENSE")
         val blocks = LicenseText.blocks(text, markdown = false)
-        assertTrue(blocks.any { "You may install and run official builds" in it.text })
-        assertTrue(blocks.any { "Earlier copies retain the licenses" in it.text })
-        assertFalse("FTW app store distribution permission" in text)
-        assertEquals("https://github.com/srcfl/ftw-app-source-archive", Origin.SOURCE_ARCHIVE_URL)
-        assertTrue("GNU AFFERO GENERAL PUBLIC LICENSE" in RepoFiles.read("licenses/PRIOR-AGPL-LICENSE.txt"))
+        assertEquals("FTW native apps\nCopyright 2026 Sourceful Labs AB and contributors.", blocks.first().text)
+        assertTrue(blocks.any { it.kind == LicenseText.Block.Kind.Heading(1) && it.text == "GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3, 19 November 2007" })
+        assertTrue("FTW app store distribution permission" in text)
+        assertTrue("FTW Energyplan combination permission" in text)
+        assertEquals("https://github.com/srcfl/ftw-app", Origin.SOURCE_URL)
     }
 
     @Test
     fun licensingMarkdownHasItsHeadings() {
         val blocks = LicenseText.blocks(RepoFiles.read("LICENSING.md"), markdown = true)
         assertEquals(LicenseText.Block(0, LicenseText.Block.Kind.Heading(1), "FTW native apps licensing"), blocks.first())
-        assertTrue(blocks.any { it.kind == LicenseText.Block.Kind.Heading(2) && it.text == "Earlier open versions" })
+        assertTrue(blocks.any { it.kind == LicenseText.Block.Kind.Heading(2) && it.text == "Source for a distributed version" })
         assertFalse(blocks.any { it.text.startsWith("#") })
     }
 
@@ -167,7 +171,7 @@ class AboutTests {
         val links = text.mapNotNull { it.link }
         assertEquals(
             listOf(
-                "https://github.com/srcfl/ftw-app-source-archive/blob/965c3b6644de9c91ffc9762ad91cad5cc856a9bd/LICENSE",
+                "https://github.com/srcfl/ftw-app/blob/$SHA/LICENSE",
                 "https://github.com/srcfl/ftw/blob/master/VISION.md",
             ),
             links,

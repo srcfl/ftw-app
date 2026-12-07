@@ -1,8 +1,12 @@
 package energy.ftw.kit.identity
 
 /**
- * The build's version and revision. Future official clients use the
- * bundled client license; their source repository is private.
+ * What this build was made from, and where its source is.
+ *
+ * The AGPL and the app store permission in LICENSE ask that the license and
+ * an offer of the exact version's source be reachable in the app. The build
+ * writes its commit into the APK, and this turns that record into the links
+ * and the words About FTW shows. The twin of BuildSource.swift.
  *
  * [recorded] is what the build wrote: 40 hex digits for a clean tree, the
  * same with `-dirty` for uncommitted changes, and nothing when no commit
@@ -33,8 +37,14 @@ public class BuildSource(public val version: String, public val build: String, r
 
     public val isLocal: Boolean get() = commit == null
 
-    /** Relative links in historical notices refer to the frozen public source. */
-    public val documentBaseURL: String get() = "${Origin.SOURCE_ARCHIVE_URL}/blob/965c3b6644de9c91ffc9762ad91cad5cc856a9bd/"
+    /** The tree at this commit, whose Code menu offers the archive. A local build gets the repository. */
+    public val sourceURL: String get() = commit?.let { "${Origin.SOURCE_URL}/tree/$it" } ?: Origin.SOURCE_URL
+
+    /** The license as it stood at this commit, not on the moving branch. */
+    public val licenseURL: String get() = "${Origin.SOURCE_URL}/blob/${commit ?: "main"}/LICENSE"
+
+    /** Where a relative link in LICENSING.md points, at the same revision. */
+    public val documentBaseURL: String get() = "${Origin.SOURCE_URL}/blob/${commit ?: "main"}/"
 
     /** "0.1.0 (1)", as Settings shows an app's version. */
     public val versionText: String get() = "$version ($build)"
@@ -46,12 +56,14 @@ public class BuildSource(public val version: String, public val build: String, r
             is Revision.Local -> AboutWords.text("Local build")
         }
 
-    /** Details for a local build. */
+    /** Why the links do not pin this build, or null when they do. */
     public val localNote: String?
         get() = when (val r = revision) {
             is Revision.Commit -> null
-            is Revision.Local -> r.base?.let { AboutWords.format("Built from uncommitted changes on top of %@.", short(it)) }
-                ?: AboutWords.text("Built without a known commit.")
+            is Revision.Local ->
+                r.base?.let {
+                    AboutWords.format("Built from uncommitted changes on top of %@. The links go to the repository, which does not hold these changes.", short(it))
+                } ?: AboutWords.text("Built without a known commit. The links go to the repository, which may not hold this exact code.")
         }
 
     override fun equals(other: Any?): Boolean =
