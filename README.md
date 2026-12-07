@@ -594,7 +594,7 @@ file under `FTW/`, `FTWWidgets/` or a package target needs no change to
 
 AGPL-3.0-only with the Energyplan combination permission and an app store
 distribution permission. See [LICENSE](LICENSE), [LICENSING.md](LICENSING.md)
-and [NOTICE](NOTICE). Contributors sign [CLA.md](CLA.md) once.
-Earlier versions retain their earlier grants. The names FTW and Sourceful
-and their logos are not part of the license: a fork that ships to others
-uses its own name and icon.
+and [NOTICE](NOTICE). Contributors sign [CLA.md](CLA.md) once, with the
+comment it gives. Earlier versions retain their earlier grants. The names FTW
+and Sourceful and their logos are not part of the license: a fork that ships
+to others uses its own name and icon.

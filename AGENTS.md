@@ -256,11 +256,12 @@ round-trip against itself.
 
 ## Source and licenses
 
-The apps are AGPL-3.0-only with the two permissions in LICENSE (Fredrik,
-5 December 2026, back from the client license of 10 November). Keep
-protocol contracts public in Core and copy its Apache-2.0 snapshots here.
-Retain third-party notices. Outside contributors sign CLA.md once, so
-Sourceful can also offer the apps on other terms; the `CLA` status says
-whether a pull request's author has signed. About FTW links the exact
+The apps are AGPL-3.0-only with the two permissions in LICENSE (Fredrik
+and the team, 7 December 2026, back from the client license of 10
+November). Keep protocol contracts public in Core and copy its Apache-2.0
+snapshots here. Retain third-party notices. Outside contributors sign
+CLA.md once, with the comment it gives, so Sourceful can also offer the apps
+on other terms. No check does this for you: look for the comment before an
+outside pull request is merged. About FTW links the exact
 source of each build: a release passes its commit as FTW_SOURCE_REVISION.
 Never ship a build whose commit is not pushed.

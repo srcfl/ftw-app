@@ -89,9 +89,10 @@ store distribution before you add it.
 
 ## License history
 
-From 10 November to 5 December 2026 new builds used the Sourceful FTW
-Client License (licenses/PRIOR-CLIENT-LICENSE.txt). Sourceful held the
-rights to all code added in that time and offers it under the AGPL terms
+From 10 November to 7 December 2026 new builds used the Sourceful FTW
+Client License (licenses/PRIOR-CLIENT-LICENSE.txt), apart from a few hours
+under the AGPL on 5 December. Sourceful holds the rights to the code added
+in that time, its own or under CLA.md, and offers it under the AGPL terms
 above as well; see NOTICE. The frozen archive
 https://github.com/srcfl/ftw-app-source-archive keeps the history up to
 `965c3b6644de9c91ffc9762ad91cad5cc856a9bd` with its original notices. This

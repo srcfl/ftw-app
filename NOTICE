@@ -1,12 +1,13 @@
 FTW native apps
 Copyright 2026 Sourceful Labs AB and contributors.
 
-License transition: 2026-12-05
+License transition: 2026-12-07
 ------------------------------
 This version returns the project, as a whole, to GNU AGPL v3 only with the
 two additional permissions in LICENSE. Sourceful Labs AB holds the rights to
-all code added since the last AGPL revision below, and it also offers every
-default-branch revision from that one to this one under these terms:
+all code added since the last AGPL revision below, its own or under CLA.md,
+and it also offers every default-branch revision from that one to this one
+under these terms:
 965c3b6644de9c91ffc9762ad91cad5cc856a9bd
 Those revisions were first offered under the Sourceful FTW Client License
 1.0, kept in licenses/PRIOR-CLIENT-LICENSE.txt. The rights it granted
