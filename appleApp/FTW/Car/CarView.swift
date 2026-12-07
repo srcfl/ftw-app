@@ -56,7 +56,7 @@ struct CarView: View {
     private var lp: Loadpoint? {
         if let car { return cars.charger(of: car) }
         if cars.keepsCars, known == nil, let asking = cars.asking.first { return asking }
-        return known.flatMap { want in model.points.first { $0.id == want } } ?? model.points.first
+        return known.flatMap { want in model.points.first { $0.id == want } } ?? model.points.first(where: \.pluggedIn) ?? model.points.first
     }
 
     /// Whoever may change the goal: the car's, or the charger's schedule.
@@ -313,7 +313,7 @@ private struct CarClock: View {
     let touch: DialTouch
     @State private var memo = CarDialMemo()
     @State private var otherMemo = CarDialMemo()
-    @AppStorage("FTWCarClockShowOther") private var showOther = true
+    @State private var showOther = true
 
     var body: some View {
         let model = home.loadpoints
@@ -389,6 +389,9 @@ private struct CarClock: View {
                 touch: touch
             )
             CarDialLegend(otherName: showOther ? otherName : nil)
+        }
+        .onChange(of: otherLP?.id) { _, newID in
+            if newID != nil { showOther = true }
         }
     }
 }
