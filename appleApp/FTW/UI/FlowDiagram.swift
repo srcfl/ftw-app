@@ -193,6 +193,7 @@ private struct FlowRing: View {
         // Glow in two passes for every arc and line at once, a wide halo
         // and a near one, each blurred once; then the cores over them.
         var halo = [Soft](), near = [Soft](), cores = [Soft](), chevrons = [(Double, Bool, Double)]()
+        var houseFeeds = [(spot: FlowPlan.Spot, color: Color.Resolved, kw: Double, intensity: Double, waveHit: Double)]()
         for arc in arcs {
             let f = clock.frame(arc.target, reading: reading, at: t, reduceMotion: still, animating: running)
             let k = 1 - f.beam.idle
@@ -223,7 +224,12 @@ private struct FlowRing: View {
             }
             let mid = (lit.lowerBound + lit.upperBound) / 2
             if still {
-                if arc.target.flowing { chevrons.append((mid, arc.target.towardHome, f.beam.alpha * k)) }
+                if arc.target.flowing {
+                    chevrons.append((mid, arc.target.towardHome, f.beam.alpha * k))
+                    if arc.target.towardHome, light > 0.004 {
+                        houseFeeds.append((arc.spot, color, abs(arc.target.kw), light * k, 0.2))
+                    }
+                }
                 continue
             }
             // The lines: thin arcs of light that keep their angle, so they
@@ -231,6 +237,7 @@ private struct FlowRing: View {
             // fade in and out at the ends of the way.
             guard light > 0.004 else { continue }
             let spread = max(8, (lit.upperBound - lit.lowerBound) / 2)
+            var waveHit = 0.0
             for toHome in Flow.ringLines(phase: f.beam.phase, length: outer - inner, towardHome: arc.target.towardHome) {
                 let rr = outer + (inner - outer) * toHome
                 let hs = spread * (1 - 0.4 * toHome)
@@ -244,8 +251,15 @@ private struct FlowRing: View {
                     line.opacity = 0.75
                     near.append(line)
                 }
+                if arc.target.towardHome, toHome > 0.5 {
+                    waveHit = max(waveHit, pow((toHome - 0.5) / 0.5, 1.5))
+                }
+            }
+            if arc.target.towardHome, arc.target.flowing {
+                houseFeeds.append((arc.spot, color, abs(arc.target.kw), light * k, waveHit))
             }
         }
+        drawHouse(in: &g, dark: dark, th: th, feeds: houseFeeds)
         for (pass, blur) in [(halo, th * 1.3), (near, th * 0.5)] where !pass.isEmpty {
             var glow = g
             glow.blendMode = .plusLighter
@@ -264,6 +278,57 @@ private struct FlowRing: View {
             c.stroke(s.path, with: s.shading, style: StrokeStyle(lineWidth: s.width, lineCap: .round))
         }
         for (mid, inward, opacity) in chevrons { chevron(at: mid, radius: (outer + inner) / 2, inward: inward, opacity: opacity, in: g) }
+    }
+
+    /// House outline in the hub with directional glow weighted by each
+    /// incoming source's power share, pulsing stronger as each wave hits.
+    private func drawHouse(in g: inout GraphicsContext, dark: Bool, th: Double, feeds: [(spot: FlowPlan.Spot, color: Color.Resolved, kw: Double, intensity: Double, waveHit: Double)]) {
+        let w = Double(ring.hub) * 0.90
+        let h = Double(ring.hub) * 0.84
+        let house = Self.housePath(center: ring.center, width: w, height: h)
+        let strokeW = max(2.0, th * 0.34)
+        g.stroke(house, with: .color(Theme.ink.opacity(dark ? 0.28 : 0.22)), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
+        guard !feeds.isEmpty else { return }
+        let totalKw = max(0.05, feeds.reduce(0) { $0 + $1.kw })
+        let glows = TraceInk.glows(live: true, in: g)
+        for feed in feeds {
+            let share = min(1.0, max(0.04, feed.kw / totalKw))
+            let rad = FlowPlan.ringAngle(feed.spot) * .pi / 180
+            let hit = CGPoint(x: ring.center.x + Double(ring.hub) * 0.42 * cos(rad), y: ring.center.y + Double(ring.hub) * 0.42 * sin(rad))
+            let spread = Double(ring.hub) * (0.42 + 0.72 * pow(share, 0.55))
+            let strength = min(1.0, (0.38 + 0.62 * feed.waveHit) * feed.intensity)
+            let c = Color(feed.color)
+            let grad = Gradient(stops: [
+                .init(color: c.opacity(strength), location: 0),
+                .init(color: c.opacity(strength * 0.65), location: 0.45),
+                .init(color: c.opacity(0), location: 1)
+            ])
+            if glows {
+                var glow = g
+                glow.blendMode = .plusLighter
+                glow.addFilter(.blur(radius: max(3.5, th * 0.55)))
+                glow.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: max(4, th * 0.78), lineCap: .round, lineJoin: .round))
+            }
+            g.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: max(2.2, th * 0.38), lineCap: .round, lineJoin: .round))
+        }
+    }
+
+    private static func housePath(center: CGPoint, width w: Double, height h: Double) -> Path {
+        func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: center.x + x * w, y: center.y + y * h) }
+        var path = Path()
+        path.move(to: p(0, -0.48))
+        path.addLine(to: p(0.17, -0.32))
+        path.addLine(to: p(0.17, -0.40))
+        path.addLine(to: p(0.28, -0.40))
+        path.addLine(to: p(0.28, -0.22))
+        path.addLine(to: p(0.47, -0.04))
+        path.addLine(to: p(0.38, -0.04))
+        path.addLine(to: p(0.38, 0.44))
+        path.addLine(to: p(-0.38, 0.44))
+        path.addLine(to: p(-0.38, -0.04))
+        path.addLine(to: p(-0.47, -0.04))
+        path.closeSubpath()
+        return path
     }
 
     /// From `a` at 0 to `b` at 1.
@@ -558,7 +623,7 @@ struct HubLabel: View, Equatable {
         // As drawn: the figure at 32 pt in the middle of the disc, the top
         // of its unit 17 pt under the middle, and the top of a 22 pt house
         // 54 pt under it, in the ring's gap (nu.dc.html).
-        ZStack {
+        VStack(spacing: -2) {
             Text(parts.map { AppWords.decimal($0.text) } ?? "—")
                 .font(Theme.figure(figure, weight: .bold))
                 .tracking(-0.02 * figure)
@@ -572,18 +637,10 @@ struct HubLabel: View, Equatable {
             Text(parts?.unit ?? "W")
                 .font(.system(size: unit, weight: .medium))
                 .foregroundStyle(Theme.ink2)
-                .offset(y: diameter * (17 + 7.5) / 76)
-            Image(systemName: "house.fill")
-                .font(.system(size: diameter * 22 / 76 * 0.95))
-                .foregroundStyle(Theme.ink3)
-                .offset(y: diameter * (54 + 11) / 76)
-                .accessibilityHidden(true)
         }
+        .offset(y: diameter * 0.06)
         .padding(.horizontal, 10)
         .frame(width: diameter, height: diameter)
-        .background {
-            Circle().fill(Theme.ground)
-        }
         .overlay { LockOnBrackets(on: lockedOn) }
         .contentShape(Circle())
         .accessibilityElement(children: .ignore)
