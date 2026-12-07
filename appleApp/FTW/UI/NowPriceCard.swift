@@ -492,7 +492,10 @@ private struct BatteryPassFace: View {
                         .fill(LinearGradient(colors: [hue.opacity(0.55), hue], startPoint: .leading, endPoint: .trailing))
                         .frame(width: w * cap)
                         .offset(x: w * (cur - cap))
-                    if now == (pass.kind == .gives ? .discharges : .charges) {
+                    // The drawing animates the dot for as long as the pass runs on
+                    // the plan; it does not wait for the box to confirm (an old
+                    // version here did, and the dot never showed on a quiet battery).
+                    if !grey {
                         PassDot(hue: hue, gives: pass.kind == .gives)
                             .offset(x: w * cur - 6, y: 0)
                     }
@@ -551,9 +554,9 @@ private struct PassDot: View {
 }
 
 /// The battery run under way breathes in the band, as `andas` has it:
-/// brightness up and a glow of its own colour, 3.2 s round, only while the
-/// box confirms live that the battery does what the run says. With Reduce
-/// Motion it keeps a still glow.
+/// brightness up and a glow of its own colour, 3.2 s round, for as long as
+/// the plan has the run under way (the drawing does not wait for the box to
+/// confirm it). With Reduce Motion it keeps a still glow.
 struct NowPillBreath: View {
     let price: NowPrice
     let width: CGFloat
@@ -563,8 +566,7 @@ struct NowPillBreath: View {
 
     var body: some View {
         if price.live, !price.grey, width > 0,
-           let run = price.batteryRuns.first(where: { $0.first <= price.nowIndex && price.nowIndex <= $0.last }),
-           site?.batteryNow == (run.value == .stores ? .charges : .discharges) {
+           let run = price.batteryRuns.first(where: { $0.first <= price.nowIndex && price.nowIndex <= $0.last }) {
             let s = NowPriceLayout.span(first: run.first, last: run.last, grid: price.grid, width: width, scale: 3)
             let hue = PlanStripDrawing.hue(run.value)
             let pill = Capsule().fill(hue).frame(width: max(2, s.x1 - s.x0), height: NowPriceLayout.band)
