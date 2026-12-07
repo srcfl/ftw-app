@@ -237,7 +237,6 @@ private struct FlowRing: View {
             // fade in and out at the ends of the way.
             guard light > 0.004 else { continue }
             let spread = max(8, (lit.upperBound - lit.lowerBound) / 2)
-            var waveHit = 0.0
             for toHome in Flow.ringLines(phase: f.beam.phase, length: outer - inner, towardHome: arc.target.towardHome) {
                 let rr = outer + (inner - outer) * toHome
                 let hs = spread * (1 - 0.4 * toHome)
@@ -251,15 +250,12 @@ private struct FlowRing: View {
                     line.opacity = 0.75
                     near.append(line)
                 }
-                if arc.target.towardHome, toHome > 0.5 {
-                    waveHit = max(waveHit, pow((toHome - 0.5) / 0.5, 1.5))
-                }
             }
             if arc.target.towardHome, arc.target.flowing {
-                houseFeeds.append((arc.spot, color, abs(arc.target.kw), light * k, waveHit))
+                let hit = Self.waveImpact(phase: f.beam.phase, length: outer - inner)
+                houseFeeds.append((arc.spot, color, abs(arc.target.kw), light * k, hit))
             }
         }
-        drawHouse(in: &g, dark: dark, th: th, feeds: houseFeeds)
         for (pass, blur) in [(halo, th * 1.3), (near, th * 0.5)] where !pass.isEmpty {
             var glow = g
             glow.blendMode = .plusLighter
@@ -277,7 +273,25 @@ private struct FlowRing: View {
             c.opacity = s.opacity
             c.stroke(s.path, with: s.shading, style: StrokeStyle(lineWidth: s.width, lineCap: .round))
         }
+        drawHouse(in: &g, dark: dark, th: th, feeds: houseFeeds)
         for (mid, inward, opacity) in chevrons { chevron(at: mid, radius: (outer + inner) / 2, inward: inward, opacity: opacity, in: g) }
+    }
+
+    /// Smooth periodic pulse (0...1) that peaks right as each inward wave
+    /// reaches the house wall (`phase - length / wavelength` crossing an
+    /// integer), then gently decays while waiting for the next wave.
+    private static func waveImpact(phase: Double, length: Double) -> Double {
+        guard length > 0, phase.isFinite else { return 0 }
+        let arrival = phase - length / Flow.wavelength
+        let u = arrival - arrival.rounded(.down)
+        let d = (u - 0.08 + 1).truncatingRemainder(dividingBy: 1)
+        if d < 0.82 {
+            let x = d / 0.82
+            return 0.5 * (1 + cos(.pi * pow(x, 0.75)))
+        } else {
+            let x = (d - 0.82) / 0.18
+            return 0.5 * (1 - cos(.pi * x))
+        }
     }
 
     /// House outline in the hub with directional glow weighted by each
