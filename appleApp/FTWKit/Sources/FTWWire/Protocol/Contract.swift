@@ -320,11 +320,13 @@ public enum Contract {
         /// The registry's extra fields: depth for a node's own view, sent
         /// only while the box has the reading. The grid's current on L1,
         /// L2 and L3 in tenths of an ampere, signed by the site convention,
-        /// and the main fuse per phase as their scale.
+        /// and the main fuse per phase as their scale. The solar power's
+        /// scale in watts: the inverters' rated AC power, else the panels'.
         public static let gridL1DA = 11
         public static let gridL2DA = 12
         public static let gridL3DA = 13
         public static let gridFuseDA = 14
+        public static let pvRatedW = 15
         public static let gridPhases = [gridL1DA, gridL2DA, gridL3DA]
     }
 

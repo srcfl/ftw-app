@@ -353,12 +353,14 @@ public object Contract {
          * The registry's extra fields: depth for a node's own view, sent
          * only while the box has the reading. The grid's current on L1, L2
          * and L3 in tenths of an ampere, signed by the site convention, and
-         * the main fuse per phase as their scale.
+         * the main fuse per phase as their scale. The solar power's scale
+         * in watts: the inverters' rated AC power, else the panels'.
          */
         public const val GRID_L1_DA: Int = 11
         public const val GRID_L2_DA: Int = 12
         public const val GRID_L3_DA: Int = 13
         public const val GRID_FUSE_DA: Int = 14
+        public const val PV_RATED_W: Int = 15
         public val GRID_PHASES: List<Int> = listOf(GRID_L1_DA, GRID_L2_DA, GRID_L3_DA)
     }
 

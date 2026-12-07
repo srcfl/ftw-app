@@ -387,6 +387,9 @@ public final class SimulatedBox {
         ]
         f[Contract.FID.evW] = house.evWatts
         f.merge(phases) { $1 }
+        // Both inverters report their rated AC power, so the box sends the
+        // sum as the sun's scale.
+        f[Contract.FID.pvRatedW] = 8_000
         return f
     }
 
@@ -432,6 +435,7 @@ public final class SimulatedBox {
             ("12", .map([("name", .text("grid_l2_da")), ("unit", .text("dA")), ("srcId", .text("sdm630"))])),
             ("13", .map([("name", .text("grid_l3_da")), ("unit", .text("dA")), ("srcId", .text("sdm630"))])),
             ("14", .map([("name", .text("grid_fuse_da")), ("unit", .text("dA")), ("srcId", .null)])),
+            ("15", .map([("name", .text("pv_rated_w")), ("unit", .text("W")), ("srcId", .null)])),
         ]
         sendBulk(Envelope(t: "snap", b: .map([
             ("uptimeMs", .number(uptimeMs)),

@@ -227,7 +227,7 @@ public final class LiveTrace {
     /// Not kept: the mode and the source references are not readings, the
     /// fuse is config, and the phases are drawn as meters of now, never as
     /// a trace.
-    nonisolated static let untraced: Set<Int> = Set([Contract.FID.mode, Contract.FID.srcGrid, Contract.FID.srcPV, Contract.FID.srcBattery, Contract.FID.gridFuseDA] + Contract.FID.gridPhases)
+    nonisolated static let untraced: Set<Int> = Set([Contract.FID.mode, Contract.FID.srcGrid, Contract.FID.srcPV, Contract.FID.srcBattery, Contract.FID.gridFuseDA, Contract.FID.pvRatedW] + Contract.FID.gridPhases)
 
     /// The time the app missed, while restored points still show in the
     /// window that ends at `nowMs`.

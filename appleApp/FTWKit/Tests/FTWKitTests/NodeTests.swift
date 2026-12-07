@@ -941,6 +941,19 @@ import FTWShared
         let readings = NowFlow.readings(fields: [F.gridW: 1_000, F.gridL1DA: 100], freshness: live)
         #expect(readings.first { $0.node == .grid }?.meterPct == nil)
     }
+
+    /// The sun's meter is its output against the scale the box sends (the
+    /// drawing's `mSol`): full at the inverters' rating, never past it, and
+    /// absent with no scale.
+    @Test func theSunsMeterIsItsShareOfTheInverters() {
+        let F = Contract.FID.self
+        let half = NowFlow.readings(fields: [F.gridW: 0, F.pvW: -3_000, F.pvRatedW: 6_000], freshness: live)
+        #expect(half.first { $0.node == .solar }?.meterPct == 50)
+        let over = NowFlow.readings(fields: [F.gridW: 0, F.pvW: -7_000, F.pvRatedW: 6_000], freshness: live)
+        #expect(over.first { $0.node == .solar }?.meterPct == 100)
+        let none = NowFlow.readings(fields: [F.gridW: 0, F.pvW: -3_000], freshness: live)
+        #expect(none.first { $0.node == .solar }?.meterPct == nil)
+    }
 }
 
 // MARK: Home in brief

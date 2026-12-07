@@ -188,7 +188,7 @@ class ContractTests {
     @Test
     fun extraFieldIDsAreTheRegistrys() {
         val f = Contract.FID
-        val ids = listOf(f.GRID_L1_DA to "grid_l1_da", f.GRID_L2_DA to "grid_l2_da", f.GRID_L3_DA to "grid_l3_da", f.GRID_FUSE_DA to "grid_fuse_da")
+        val ids = listOf(f.GRID_L1_DA to "grid_l1_da", f.GRID_L2_DA to "grid_l2_da", f.GRID_L3_DA to "grid_l3_da", f.GRID_FUSE_DA to "grid_fuse_da", f.PV_RATED_W to "pv_rated_w")
         val extra = section("extra_fields").filter { it.contains("{ name:") }
         assertEquals(ids.size, extra.size)
         for ((id, name) in ids) {
