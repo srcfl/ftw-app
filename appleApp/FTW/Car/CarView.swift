@@ -222,9 +222,10 @@ private struct CarPill: View {
     @Binding var pick: String?
 
     var body: some View {
+        let plugged = lp?.pluggedIn == true
         let label = HStack(spacing: 6) {
             Circle()
-                .fill(lp?.pluggedIn == true ? Theme.car : Theme.ink3)
+                .fill(plugged ? Theme.live : Theme.ink3)
                 .frame(width: 7, height: 7)
             Text(text)
                 .font(.footnote.weight(.semibold))
@@ -268,16 +269,8 @@ private struct CarPill: View {
     private var many: Bool { cars.keepsCars ? cars.cars.count > 1 : model.points.count > 1 }
 
     private var text: String {
-        let name = car?.shownName ?? lp.map(CarText.chargerName) ?? C("Car")
-        let state: String
-        let power = model.carPower(lp)
-        switch LoadpointsModel.clockNow(lp, livePowerW: power.flatMap { $0.live ? $0.watts : nil }) {
-        case .unplugged: state = C("Not plugged in")
-        case .paused: state = C("Paused")
-        case .charging: state = C("Charging")
-        case .waits: state = C("Plugged in")
-        }
-        return "\(name) · \(state)"
+        guard lp?.pluggedIn == true else { return C("Not plugged in") }
+        return car?.shownName ?? lp.map(CarText.chargerName) ?? C("Car")
     }
 }
 
