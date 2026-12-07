@@ -69,6 +69,12 @@ settle it quietly on one side. Report a fault found in the Swift while
 porting for the iPhone app too. A decision Fredrik made for one app holds
 for the other unless it says otherwise.
 
+**The web app keeps up too.** The web app (srcfl/ftw-webapp) follows the
+iPhone app in design language, function, tabs and words, as far as the web
+allows (Fredrik, 22 November 2026). A change to the iPhone app says what
+the web app owes, or lands with a paired web pull request. Android catches
+up later; the web app keeps up now.
+
 ## Shared product direction
 
 [FTW's vision](https://github.com/srcfl/ftw/blob/master/VISION.md) governs the native client.
