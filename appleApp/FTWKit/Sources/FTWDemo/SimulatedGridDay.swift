@@ -189,7 +189,7 @@ extension SimulatedBox {
             "saved_ore": 2_600,
             "avg_import_ore_kwh": 38,
             "avg_export_ore_kwh": 0,
-            "history_covered_ms": 9 * 3_600_000,
+            "history_covered_ms": 32_400_000, // nine hours
             "lanes": [
                 ["kind": "car", "runs": [["from": 30, "to": 225, "kind": "car", "strength": 1]]],
                 ["kind": "battery", "runs": [["from": 240, "to": 360, "kind": "battery", "strength": 1]]],

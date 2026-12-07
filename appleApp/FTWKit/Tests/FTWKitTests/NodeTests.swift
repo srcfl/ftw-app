@@ -1034,7 +1034,7 @@ import FTWShared
     }
 
     /// NightShare parses Core's night payload into NightSummary and hides it when unavailable.
-    @Test func nightShareParsesCorePayload() throws {
+    @MainActor @Test func nightShareParsesCorePayload() throws {
         let off = try JSON(parsing: Array(#"{"available":false}"#.utf8))
         #expect(NightShare.parse(off) == nil)
         let on = try JSON(parsing: Array(#"{"available":true,"currency":"SEK","kind":"koper","import_wh":28400,"battery_charge_wh":3200,"actual_cost_ore":1400,"saved_ore":2600,"avg_import_ore_kwh":38,"lanes":[{"kind":"car","runs":[{"from":30,"to":225,"kind":"car","strength":1}]}],"events":[{"minute":30,"kind":"car","action":"start","power_w":7400}]}"#.utf8))

@@ -24,7 +24,7 @@ public final class NightShare {
 
     public func activate() {
         active = true
-        ask?.kick()
+        ask?.evaluate()
     }
 
     public func deactivate() {
@@ -44,7 +44,15 @@ public final class NightShare {
     }
 
     func load() async throws {
-        let wire = try await site.callBox(.get, "/api/savings/night")
+        let wire: JSON?
+        do {
+            wire = try await site.callBox(.get, "/api/savings/night")
+        } catch let e as BoxAPIError where e.status == 404 || e.code == "E_UNKNOWN_OP" {
+            // A box whose Core has no night yet: the card keeps its dash,
+            // and this night is not asked again.
+            summary = nil
+            return
+        }
         guard let wire else { return }
         summary = Self.parse(wire)
     }
@@ -200,7 +208,7 @@ public final class NightShare {
 
     private static func kwhText(_ wh: Double) -> String {
         let kwh = wh / 1000
-        return Words.decimal(String(format: "%.1f kWh", kwh))
+        return AppWords.decimal(String(format: "%.1f kWh", kwh))
     }
 
     private static func currencyUnit(_ currency: String) -> String {
