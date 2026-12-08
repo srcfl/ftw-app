@@ -161,8 +161,10 @@ public struct PlanPass: Equatable, Sendable, Identifiable {
                 } else {
                     third = Figure(title: PlanWord.passMeanPrice.text, tint: .ink, value: mean, sub: PlanWord.passFromGrid.text)
                 }
+                let stateText = underWay ? (gives ? PlanWord.passDischarges : PlanWord.passCharges).text : PlanWord.passRests.text
+                let stateSub = underWay ? when : (gives ? PlanWord.passGivesAt : PlanWord.passStoresAt).format(clock.label(e.startMs))
                 figures = [
-                    Figure(title: PlanWord.passBattery.text, tint: gives ? .gives : .stores, value: (gives ? PlanWord.passDischarges : PlanWord.passCharges).text, sub: when),
+                    Figure(title: PlanWord.passBattery.text, tint: gives ? .gives : .stores, value: stateText, sub: stateSub),
                     Figure(title: PlanWord.passLevel.text, tint: .ink, value: level, sub: PlanWord.passInAll.format(energy(wh))),
                     third,
                 ]
