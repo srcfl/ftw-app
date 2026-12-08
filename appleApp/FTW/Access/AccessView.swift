@@ -14,7 +14,7 @@ struct AccessView: View {
             if !access.pending.isEmpty {
                 Section(AccessWords.text("Waiting for you")) {
                     ForEach(access.pending) { req in
-                        NavigationLink { RequestView(access: access, request: req) } label: { RequestLine(access: access, request: req) }
+                        PageLink { RequestView(access: access, request: req) } label: { RequestLine(access: access, request: req) }
                             .accessibilityIdentifier("access.request.\(req.reqId)")
                     }
                 }
@@ -22,7 +22,7 @@ struct AccessView: View {
 
             Section {
                 ForEach(access.assistants) { row in
-                    NavigationLink { GrantView(app: app, access: access, id: row.id) } label: { GrantLine(access: access, row: row) }
+                    PageLink { GrantView(app: app, access: access, id: row.id) } label: { GrantLine(access: access, row: row) }
                         .swipeActions { remove(row) }
                         .accessibilityIdentifier("access.grant.\(row.id)")
                 }
@@ -30,7 +30,7 @@ struct AccessView: View {
                     Text(AccessWords.text("No assistant can reach your home."))
                         .foregroundStyle(Theme.ink2)
                 }
-                NavigationLink {
+                PageLink {
                     OfferFlowView(app: app, flow: OfferFlow(link: nil, lookup: app.offerLookup, keys: app.offerKeys))
                 } label: {
                     Label(AccessWords.text("Add an assistant"), systemImage: "plus")
@@ -43,22 +43,22 @@ struct AccessView: View {
             }
 
             if access.invitationsAvailable {
-                Section { NavigationLink { InvitationsView(app:app,access:access) } label: { Label(AccessWords.text("Shared access"),systemImage:"person.2.badge.key") } }
+                Section { PageLink { InvitationsView(app:app,access:access) } label: { Label(AccessWords.text("Shared access"),systemImage:"person.2.badge.key") } }
             }
 
             Section(AccessWords.text("Sourceful support")) {
                 ForEach(access.support) { row in
-                    NavigationLink { GrantView(app: app, access: access, id: row.id) } label: { GrantLine(access: access, row: row) }
+                    PageLink { GrantView(app: app, access: access, id: row.id) } label: { GrantLine(access: access, row: row) }
                         .swipeActions { remove(row) }
                 }
-                NavigationLink { GetHelpView(app: app, access: access) } label: {
+                PageLink { GetHelpView(app: app, access: access) } label: {
                     Label(AccessWords.text("Get help"), systemImage: "lifepreserver")
                 }
                 .accessibilityIdentifier("access.help")
             }
 
             Section {
-                NavigationLink { AuditView(access: access) } label: {
+                PageLink { AuditView(access: access) } label: {
                     Label(AccessWords.text("Activity"), systemImage: "list.bullet.rectangle")
                 }
                 .accessibilityIdentifier("access.activity")

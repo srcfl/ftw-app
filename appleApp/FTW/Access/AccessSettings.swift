@@ -11,7 +11,7 @@ struct AccessSettingsSection: View {
     var body: some View {
         if access.available {
             Section(AccessWords.text("Access")) {
-                NavigationLink { AccessView(app: app, access: access) } label: {
+                PageLink { AccessView(app: app, access: access) } label: {
                     LabeledContent {
                         if !access.pending.isEmpty {
                             Text(AccessWords.format("%@ waiting", String(access.pending.count)))
@@ -23,7 +23,7 @@ struct AccessSettingsSection: View {
                     }
                 }
                 .accessibilityIdentifier("settings.access")
-                NavigationLink { GetHelpView(app: app, access: access) } label: {
+                PageLink { GetHelpView(app: app, access: access) } label: {
                     Label(AccessWords.text("Get help"), systemImage: "lifepreserver")
                 }
                 .accessibilityIdentifier("settings.help")
