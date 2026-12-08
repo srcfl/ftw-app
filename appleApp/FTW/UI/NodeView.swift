@@ -19,8 +19,6 @@ struct NodeView: View {
     @State private var window = TimelineWindow.today(nowMs: Date().timeIntervalSince1970 * 1000, clock: .of(.current))
     @State private var text = PeriodText()
     @State private var series: [EnergyNode]
-    @State private var showPlan: Bool
-    @State private var showBand: Bool
     @State private var enlarged = false
     @State private var chartHolds = false
     @State private var chartTouch = DialTouch()
@@ -33,8 +31,6 @@ struct NodeView: View {
         self.node = node
         self.zoom = zoom
         _series = State(initialValue: SeriesChoice.load(node))
-        _showPlan = State(initialValue: SeriesChoice.showPlan(node))
-        _showBand = State(initialValue: SeriesChoice.showBand(node))
         #if DEBUG
         let hours = UserDefaults.standard.double(forKey: "FTWTimelineHours")
         if hours > 0 {
@@ -90,7 +86,7 @@ struct NodeView: View {
             if node == .home { home.savings.deactivate() }
         }
         .fullScreenCover(isPresented: $enlarged) {
-            TimelineFullScreen(site: site, node: node, home: home, window: $window, series: $series, showPlan: $showPlan, showBand: $showBand)
+            TimelineFullScreen(site: site, node: node, home: home, window: $window, series: $series)
                 .navigationTransition(.zoom(sourceID: "chart", in: chartZoom))
         }
         #if DEBUG
@@ -122,14 +118,14 @@ struct NodeView: View {
                 .padding(.horizontal, 20)
                 .fixedSize(horizontal: false, vertical: true)
             // Series choices keep their room while time moves.
-            SeriesChips(own: node, available: Self.chartable(node), chosen: $series, showPlan: $showPlan, showBand: $showBand)
+            SeriesChips(own: node, available: Self.chartable(node), chosen: $series)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .padding(.horizontal, 14)
                 .padding(.top, 4)
                 .fixedSize(horizontal: false, vertical: true)
             // A tap opens it on the whole screen, growing out of this one.
             // The chart's own overlay tells a tap from a scrub.
-            TimelineChartArea(site: site, node: node, home: home, scrub: scrub, window: $window, series: series, showPlan: showPlan, showBand: showBand, text: text, onTap: { enlarged = true })
+            TimelineChartArea(site: site, node: node, home: home, scrub: scrub, window: $window, series: series, text: text, onTap: { enlarged = true })
                 .frame(minHeight: flexible ? 104 : 176, maxHeight: 176)
                 .layoutPriority(flexible ? -1 : 0)
                 .padding(.horizontal, 4)

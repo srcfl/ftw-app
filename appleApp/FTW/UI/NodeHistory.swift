@@ -7,8 +7,6 @@ import SwiftUI
 /// The node's own series first; at least one always stays.
 enum SeriesChoice {
     static func key(_ node: EnergyNode) -> String { "ftw.chart.series.\(node.rawValue)" }
-    static func planKey(_ node: EnergyNode) -> String { "ftw.chart.plan.\(node.rawValue)" }
-    static func bandKey(_ node: EnergyNode) -> String { "ftw.chart.band.\(node.rawValue)" }
 
     static func load(_ node: EnergyNode) -> [EnergyNode] {
         var list = SeriesPick.read(UserDefaults.standard.string(forKey: key(node)), own: node)
@@ -18,22 +16,6 @@ enum SeriesChoice {
 
     static func save(_ series: [EnergyNode], for node: EnergyNode) {
         UserDefaults.standard.set(series.map(\.rawValue).joined(separator: ","), forKey: key(node))
-    }
-
-    static func showPlan(_ node: EnergyNode) -> Bool {
-        UserDefaults.standard.bool(forKey: planKey(node))
-    }
-
-    static func setShowPlan(_ on: Bool, for node: EnergyNode) {
-        UserDefaults.standard.set(on, forKey: planKey(node))
-    }
-
-    static func showBand(_ node: EnergyNode) -> Bool {
-        UserDefaults.standard.bool(forKey: bandKey(node))
-    }
-
-    static func setShowBand(_ on: Bool, for node: EnergyNode) {
-        UserDefaults.standard.set(on, forKey: bandKey(node))
     }
 }
 
@@ -46,8 +28,6 @@ struct SeriesChips: View {
     let own: EnergyNode
     let available: [EnergyNode]
     @Binding var chosen: [EnergyNode]
-    var showPlan: Binding<Bool>? = nil
-    var showBand: Binding<Bool>? = nil
     @State private var taps = 0
     @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 10.5
 
@@ -81,58 +61,6 @@ struct SeriesChips: View {
                     .accessibilityLabel(node.title)
                     .accessibilityAddTraits(on ? .isSelected : [])
                     .accessibilityIdentifier("chart.series.\(node.rawValue)")
-                }
-                if let showPlan {
-                    let on = showPlan.wrappedValue
-                    Button {
-                        withAnimation(Theme.spring) { showPlan.wrappedValue.toggle() }
-                        SeriesChoice.setShowPlan(showPlan.wrappedValue, for: own)
-                        taps += 1
-                    } label: {
-                        HStack(spacing: 4) {
-                            Capsule()
-                                .fill(on ? NodeChartLook.color(own) : Color.clear)
-                                .strokeBorder(on ? Color.clear : Theme.ink3, lineWidth: 1)
-                                .frame(width: 10, height: 3)
-                            Text(NodeWords.text("PLANNING"))
-                                .font(.system(size: size, weight: .medium, design: .monospaced))
-                                .tracking(0.5)
-                                .foregroundStyle(on ? NodeChartLook.color(own) : Theme.ink3)
-                        }
-                        .padding(.horizontal, 8)
-                        .frame(minHeight: 28)
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(NodeWords.text("Planning"))
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                    .accessibilityIdentifier("chart.series.plan")
-                }
-                if let showBand {
-                    let on = showBand.wrappedValue
-                    Button {
-                        withAnimation(Theme.spring) { showBand.wrappedValue.toggle() }
-                        SeriesChoice.setShowBand(showBand.wrappedValue, for: own)
-                        taps += 1
-                    } label: {
-                        HStack(spacing: 4) {
-                            RoundedRectangle(cornerRadius: 1.5)
-                                .fill(on ? NodeChartLook.color(own).opacity(0.45) : Color.clear)
-                                .strokeBorder(on ? Color.clear : Theme.ink3, lineWidth: 1)
-                                .frame(width: 10, height: 6)
-                            Text(NodeWords.text("SHADING"))
-                                .font(.system(size: size, weight: .medium, design: .monospaced))
-                                .tracking(0.5)
-                                .foregroundStyle(on ? NodeChartLook.color(own) : Theme.ink3)
-                        }
-                        .padding(.horizontal, 8)
-                        .frame(minHeight: 28)
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(NodeWords.text("Shading"))
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                    .accessibilityIdentifier("chart.series.band")
                 }
                 Spacer(minLength: 0)
             }
