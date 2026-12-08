@@ -17,7 +17,7 @@ struct HelpSection: View {
     var body: some View {
         Section {
             if let access, access.available {
-                NavigationLink { AccessView(app: app, access: access) } label: { assistant }
+                PageLink { AccessView(app: app, access: access) } label: { assistant }
                     .accessibilityIdentifier("help.assistant")
             } else {
                 Link(destination: Origin.assistantURL()) { assistant.foregroundStyle(Theme.ink) }

@@ -68,10 +68,10 @@ struct FitColumn: Layout {
         return height - 2 * inset
     }
 
-    /// A tab's scroll view's height over the tab menu: the view starts
-    /// under the bar and runs on under the menu.
+    /// A tab's scroll view's height: it starts under the bar and ends over
+    /// the tab menu, which `tabRoom()` keeps clear.
     static func height(_ geo: GeometryProxy) -> CGFloat {
-        geo.size.height - TabBar.room
+        geo.size.height
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

@@ -9,7 +9,7 @@ struct BoxVersionRow: View {
     let version: BoxVersion
 
     var body: some View {
-        NavigationLink { BoxVersionView(version: version) } label: {
+        PageLink { BoxVersionView(version: version) } label: {
             LabeledContent {
                 Text(verbatim: UpdateWords.whole(version.running ?? "v0.000.0"))
                     .redacted(reason: version.running == nil ? .placeholder : [])
