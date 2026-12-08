@@ -470,7 +470,10 @@ private struct PlanSection: View {
         let tomorrow = NowPrice.build(shown.entry, moment: shown.moment, prices: window?.slots, currency: window?.currency, dayOffset: 1)
         // Heat, the car and the night in brief, under the flow (HannesB's
         // design). Heat and the night wait for what Core sends.
-        let glance = HomeGlance.make(loadpoints: loadpoints.points, nowMs: minute, zone: loadpoints.zone, readiness: loadpoints.readiness, night: night.summary)
+        let summary = night.summary.map {
+            NightShare.withPlannedSaving($0, planSlots: models.plan.slots, nowMs: minute, calendar: Calendar.household(site.session.box?.tz))
+        }
+        let glance = HomeGlance.make(loadpoints: loadpoints.points, nowMs: minute, zone: loadpoints.zone, readiness: loadpoints.readiness, night: summary)
         VStack(alignment: .leading, spacing: StripPlace.cardGap) {
             NowPriceCard(
                 price: price,

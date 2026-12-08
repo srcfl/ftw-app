@@ -1052,6 +1052,24 @@ import FTWShared
             #expect(liveCard.night.label == "INATT · HITTILLS")
         }
     }
+
+    @MainActor @Test func nightShareAddsPlannedPeakSaving() throws {
+        let json = try JSON(parsing: Array(#"{"available":true,"settled":true,"to_ms":1765173600000,"currency":"SEK","kind":"koper","import_wh":10000,"battery_charge_wh":5000,"actual_cost_ore":1000,"saved_ore":500,"avg_import_ore_kwh":100,"lanes":[],"events":[]}"#.utf8))
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Stockholm") ?? .current
+        let baseMs = cal.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 15, minute: 0))!.timeIntervalSince1970 * 1000
+        let nowMs = cal.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 8, minute: 0))!.timeIntervalSince1970 * 1000
+        let slots = [
+            PlanSlot(startMs: baseMs, durationMs: 3_600_000, batteryW: -5000, gridW: 0, priceMinor: 400, reason: "peak")
+        ]
+        AppWords.$language.withValue(.sv) {
+            let parsed = NightShare.parse(json)!
+            let enriched = NightShare.withPlannedSaving(parsed, planSlots: slots, nowMs: nowMs, calendar: cal)
+            #expect(enriched.lead.contains("Batteriets el används under pristoppar idag och beräknas spara 15 kr."))
+            #expect(enriched.sub == "sparat 20 kr")
+            #expect(enriched.tiles.first { $0.label == "sparat" }?.value == "20 kr")
+        }
+    }
 }
 
 // MARK: Words

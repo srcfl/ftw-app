@@ -163,4 +163,10 @@ public struct NightSummary: Equatable, Sendable {
     public var tiles: [Tile]
     public var events: [Event]
     public var settled: Bool = true
+    public var batteryChargeWh: Double = 0
+    public var avgImportOreKwh: Double = 0
+    public var savedOre: Double = 0
+    public var currency: String = "SEK"
+    public var windowEndMs: Double = 0
+    public var kind: String = "koper"
 }

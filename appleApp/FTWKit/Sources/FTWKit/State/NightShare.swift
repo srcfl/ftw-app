@@ -201,8 +201,74 @@ public final class NightShare {
             lanes: lanes,
             tiles: tiles,
             events: events,
-            settled: settled
+            settled: settled,
+            batteryChargeWh: batChargeWh,
+            avgImportOreKwh: avgImportOre,
+            savedOre: savedOre,
+            currency: currency,
+            windowEndMs: json["to_ms"]?.number ?? 0,
+            kind: kind
         )
+    }
+
+    /// Estimates today's peak-shaving saving (in minor units) from discharging
+    /// the battery's night-charged energy across planned discharge slots after
+    /// the night window.
+    public static func plannedPeakSavingOre(
+        night: NightSummary,
+        planSlots: [PlanSlot],
+        nowMs: Double,
+        calendar: Calendar
+    ) -> Double {
+        guard night.batteryChargeWh >= 100 else { return 0 }
+        let todayStart = calendar.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000))
+        let sevenAM = calendar.date(bySettingHour: 7, minute: 0, second: 0, of: todayStart)?.timeIntervalSince1970 ?? 0
+        let endOfDay = (calendar.date(byAdding: .day, value: 1, to: todayStart)?.timeIntervalSince1970 ?? 0) * 1000
+        let fromMs = max(sevenAM * 1000, night.windowEndMs)
+        let discharge = planSlots
+            .filter { $0.batteryW < -50 && $0.startMs >= fromMs && $0.startMs < endOfDay }
+            .sorted { $0.startMs < $1.startMs }
+        var remainingKwh = night.batteryChargeWh / 1000
+        var totalSavedOre = 0.0
+        for slot in discharge {
+            guard remainingKwh > 0, let price = slot.priceMinor else { continue }
+            let hours = slot.durationMs / 3_600_000
+            let slotKwh = min(remainingKwh, (-slot.batteryW / 1000) * hours)
+            let diff = price - night.avgImportOreKwh
+            if diff > 0 {
+                totalSavedOre += slotKwh * diff
+            }
+            remainingKwh -= slotKwh
+        }
+        return totalSavedOre
+    }
+
+    /// Enriches a night summary with today's estimated battery peak-shaving
+    /// saving when night-charged energy is planned to discharge during dearer
+    /// daytime hours.
+    public static func withPlannedSaving(
+        _ night: NightSummary,
+        planSlots: [PlanSlot],
+        nowMs: Double,
+        calendar: Calendar
+    ) -> NightSummary {
+        let extraOre = plannedPeakSavingOre(night: night, planSlots: planSlots, nowMs: nowMs, calendar: calendar)
+        guard Int((extraOre / 100).rounded()) >= 1 else { return night }
+        var out = night
+        let sv = AppWords.language == .sv
+        let extraKr = wholeMoney(extraOre, currency: night.currency)
+        let totalSavedKr = wholeMoney(max(0, night.savedOre) + extraOre, currency: night.currency)
+        out.lead += sv
+            ? " Batteriets el används under pristoppar idag och beräknas spara \(extraKr)."
+            : " The battery's power will be used during today's price peaks and is estimated to save \(extraKr)."
+        let savedLabel = sv ? "sparat" : "saved"
+        for i in out.tiles.indices where out.tiles[i].label == savedLabel {
+            out.tiles[i].value = totalSavedKr
+        }
+        if out.kind == "koper" {
+            out.sub = sv ? "sparat \(totalSavedKr)" : "saved \(totalSavedKr)"
+        }
+        return out
     }
 
     private static func laneName(_ kind: String, sv: Bool) -> String {
