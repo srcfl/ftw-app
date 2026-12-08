@@ -44,7 +44,6 @@ struct HistoryDrawing: ChartDrawing {
     /// A lone point hides no history, and a silence hides no later mean.
     var observationRuns: [String: [ClosedRange<Double>]] = [:]
     var showsFetchingEstimate = true
-    var showBand = true
 
     func draw(in g: inout GraphicsContext, size: CGSize) {
         let plot = frame.plot(in: size)
@@ -134,7 +133,7 @@ struct HistoryDrawing: ChartDrawing {
             // A series just added fades in.
             if from != nil, before == nil, k < 1 { p.opacity = k }
             if own {
-                if showBand { TraceInk.band(band, look: look, above: above, below: below, in: p) }
+                TraceInk.band(band, look: look, above: above, below: below, in: p)
                 TraceInk.body(body, look: look, baseline: base, height: plot.height, above: above, below: below, in: p)
             }
             // Holes: a hatch on its way with a dashed estimate, a dotted

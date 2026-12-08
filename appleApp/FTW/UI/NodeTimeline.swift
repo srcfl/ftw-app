@@ -11,7 +11,6 @@ struct TimelineChartArea: View {
     let scrub: ScrubModel
     @Binding var window: TimelineWindow
     let series: [EnergyNode]
-    var showBand: Bool = true
     let text: PeriodText
     var onTap: (() -> Void)?
     @State private var size = CGSize.zero
@@ -150,7 +149,7 @@ struct TimelineChartArea: View {
             TimelineView(.animation(paused: !moving)) { tick in
                 let scale = motion.shown(at: (moving ? tick.date : Date()).timeIntervalSinceReferenceDate)
                 ZStack {
-                    ChartSurface(drawing: TimelineDrawing(history: picture, traces: traces, looks: looks, frame: frame, liveKeys: live, nowMs: site.nowMs, shown: scale, axis: axis, words: ChartLabels(fetching: L("Waiting for history"), now: L("NOW")), showBand: showBand))
+                    ChartSurface(drawing: TimelineDrawing(history: picture, traces: traces, looks: looks, frame: frame, liveKeys: live, nowMs: site.nowMs, shown: scale, axis: axis, words: ChartLabels(fetching: L("Waiting for history"), now: L("NOW"))))
                         .equatable()
                     TimelineTouchOverlay(window: $window, shown: shownWindow, nowMs: site.nowMs, frame: frame, domain: scale ?? picture.domain, scrub: scrub, text: text, node: node,
                         reading: { ms in
@@ -564,7 +563,6 @@ struct TimelineFullScreen: View {
     let home: HomeModels
     @Binding var window: TimelineWindow
     @Binding var series: [EnergyNode]
-    @Binding var showBand: Bool
     @State private var scrub = ScrubModel()
     @State private var text = PeriodText()
     @Environment(\.dismiss) private var dismiss
@@ -585,8 +583,8 @@ struct TimelineFullScreen: View {
     private func content(height: CGFloat?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             NodeHero(site: site, node: node, home: home, scrub: scrub, text: text).padding(.horizontal, 20)
-            SeriesChips(own: node, available: NodeView.chartable(node), chosen: $series, showBand: $showBand).padding(.horizontal, 14)
-            TimelineChartArea(site: site, node: node, home: home, scrub: scrub, window: $window, series: series, showBand: showBand, text: text)
+            SeriesChips(own: node, available: NodeView.chartable(node), chosen: $series).padding(.horizontal, 14)
+            TimelineChartArea(site: site, node: node, home: home, scrub: scrub, window: $window, series: series, text: text)
                 .frame(height: height).frame(maxHeight: height == nil ? .infinity : nil).padding(.horizontal, 4)
             TimelineControls(site: site, node: node, home: home, window: $window, scrub: scrub, text: text).padding(.horizontal, 20).padding(.bottom, 16)
             NodeFooter(site: site, node: node, live: home.nodes.live, titleSaysAge: false).padding(.horizontal, 20).padding(.bottom, 8)
