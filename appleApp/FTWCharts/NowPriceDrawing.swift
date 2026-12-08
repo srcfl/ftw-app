@@ -134,13 +134,14 @@ struct NowPriceDrawing: ChartDrawing {
         let known = price.minor.compactMap { $0 }
         if let dmin = known.min(), let dmax = known.max() {
             let low = Theme.dayLow, high = Theme.dayHigh
-            func mix(_ v: Double) -> Color { low.mix(with: high, by: dmax > dmin ? (v - dmin) / (dmax - dmin) : 0) }
+            let lowAt = CGFloat(range.fraction(dmin))
+            let highAt = max(lowAt, CGFloat(range.fraction(dmax)))
             // The fill: dayLow at 4 % at the foot, 22 % at the cheapest
             // quarter's height, dayHigh at 36 % from the dearest's up.
             let stops: [Gradient.Stop] = [
                 .init(color: low.opacity(0.04), location: 0),
-                .init(color: low.opacity(0.22), location: CGFloat(range.fraction(dmin))),
-                .init(color: high.opacity(0.36), location: CGFloat(range.fraction(dmax))),
+                .init(color: low.opacity(0.22), location: lowAt),
+                .init(color: high.opacity(0.36), location: highAt),
                 .init(color: high.opacity(0.36), location: 1),
             ]
             let fill = GraphicsContext.Shading.linearGradient(Gradient(stops: stops), startPoint: CGPoint(x: 0, y: zero), endPoint: CGPoint(x: 0, y: plot.minY))
@@ -155,19 +156,65 @@ struct NowPriceDrawing: ChartDrawing {
             var faint = g
             faint.opacity = 0.35
             faint.fill(pastBody, with: fill)
+
+            // One continuous staircase path per half (past / ahead) stroked
+            // with a single vertical gradient, so small price steps stay calm
+            // and past corners never double-blend.
+            var pastLine = Path(), aheadLine = Path()
+            var pastOpen = false, aheadOpen = false
+            var lastY: CGFloat?
+            var lastWasPast = false
             for i in price.minor.indices {
-                guard let m = price.minor[i] else { continue }
-                let s = NowPriceLayout.span(first: i, last: i, grid: grid, width: width, scale: scale)
-                let y = yy(m)
-                var one = Path()
-                one.addRect(CGRect(x: x0 + s.x0, y: y - 1, width: s.x1 - s.x0 + 1, height: 2))
-                if i + 1 < price.minor.count, let next = price.minor[i + 1] {
-                    let y2 = yy(next)
-                    one.addRect(CGRect(x: x0 + s.x1 - 1, y: min(y, y2) - 1, width: 2, height: abs(y2 - y) + 2))
+                guard let m = price.minor[i] else {
+                    pastOpen = false
+                    aheadOpen = false
+                    lastY = nil
+                    continue
                 }
+                let s = NowPriceLayout.span(first: i, last: i, grid: grid, width: width, scale: scale)
+                let y = snap(yy(m))
+                let isPast = price.live && i < price.nowIndex
+                if isPast {
+                    if pastOpen {
+                        pastLine.addLine(to: CGPoint(x: x0 + s.x0, y: y))
+                    } else {
+                        pastLine.move(to: CGPoint(x: x0 + s.x0, y: y))
+                        pastOpen = true
+                    }
+                    pastLine.addLine(to: CGPoint(x: x0 + s.x1, y: y))
+                } else {
+                    if aheadOpen {
+                        aheadLine.addLine(to: CGPoint(x: x0 + s.x0, y: y))
+                    } else if let prev = lastY, lastWasPast {
+                        aheadLine.move(to: CGPoint(x: x0 + s.x0, y: prev))
+                        aheadLine.addLine(to: CGPoint(x: x0 + s.x0, y: y))
+                        aheadOpen = true
+                    } else {
+                        aheadLine.move(to: CGPoint(x: x0 + s.x0, y: y))
+                        aheadOpen = true
+                    }
+                    aheadLine.addLine(to: CGPoint(x: x0 + s.x1, y: y))
+                }
+                lastY = y
+                lastWasPast = isPast
+            }
+            let lineStops: [Gradient.Stop] = [
+                .init(color: low, location: 0),
+                .init(color: low, location: lowAt),
+                .init(color: high, location: highAt),
+                .init(color: high, location: 1),
+            ]
+            let lineShading: GraphicsContext.Shading = grey
+                ? .color(Theme.ink.opacity(0.5))
+                : .linearGradient(Gradient(stops: lineStops), startPoint: CGPoint(x: 0, y: zero), endPoint: CGPoint(x: 0, y: plot.minY))
+            let stroke = StrokeStyle(lineWidth: 2, lineCap: .square, lineJoin: .miter)
+            if !pastLine.isEmpty {
                 var ctx = g
-                if price.live && i < price.nowIndex { ctx.opacity = 0.4 }
-                ctx.fill(one, with: .color(grey ? Theme.ink.opacity(0.5) : mix(m)))
+                ctx.opacity = 0.4
+                ctx.stroke(pastLine, with: lineShading, style: stroke)
+            }
+            if !aheadLine.isEmpty {
+                g.stroke(aheadLine, with: lineShading, style: stroke)
             }
         }
 
