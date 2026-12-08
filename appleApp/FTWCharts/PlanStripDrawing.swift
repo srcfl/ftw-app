@@ -25,6 +25,9 @@ struct PlanStripLayout: Equatable {
     /// The battery level's row, between the lanes and the price: none on
     /// Now, where the strip stays small.
     var levelHeight: CGFloat = 0
+    /// The most the price row grows to: 140 pt, or all the plan's page
+    /// leaves it, so the lanes fill a page that fits one screen.
+    var mostPrice: CGFloat = Self.mostPrice
     var lanesEnd: CGFloat { Self.lanesBottom }
     var priceTop: CGFloat { lanesEnd + levelHeight }
     var priceBottom: CGFloat { priceTop + priceHeight }
@@ -41,7 +44,7 @@ struct PlanStripLayout: Equatable {
     func plotWidth(_ width: CGFloat) -> CGFloat { max(0, width - gutter) }
     var height: CGFloat { hoursTop + (axis * 1.25).rounded(.up) }
     /// The tallest the strip's drawing grows to.
-    var tallest: CGFloat { height + Self.mostPrice - priceHeight }
+    var tallest: CGFloat { height + mostPrice - priceHeight }
     /// What a finger lights: the lanes and the bars, not the hours or the
     /// scale.
     func plot(width: CGFloat) -> CGRect { CGRect(x: 0, y: 0, width: plotWidth(width), height: priceBottom) }
@@ -50,7 +53,7 @@ struct PlanStripLayout: Equatable {
     /// the lanes and the hours leave.
     func fitting(_ height: CGFloat) -> PlanStripLayout {
         var out = self
-        out.priceHeight = min(Self.mostPrice, max(Self.leastPrice, height - (self.height - priceHeight)))
+        out.priceHeight = min(mostPrice, max(Self.leastPrice, height - (self.height - priceHeight)))
         return out
     }
 

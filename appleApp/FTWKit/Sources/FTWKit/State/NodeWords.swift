@@ -317,6 +317,8 @@ public enum NodeWords {
         "Opens Charging.": "Öppnar Laddning.",
         "Opens the price ahead.": "Öppnar elpriset framåt.",
         "Clock": "Klocka",
+        "Chart": "Diagram",
+        "Price": "Pris",
         "battery level": "batteriets nivå",
         "sun forecast": "solprognos",
         "price low · normal · high": "pris låg · normal · hög",

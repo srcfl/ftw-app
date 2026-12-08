@@ -340,8 +340,9 @@ final class NowFitsTests: XCTestCase {
         waitForExpectations(timeout: 10)
         app.buttons["mode.close"].tap()
         XCTAssertTrue(app.buttons["mode.close"].waitForNonExistence(timeout: 5), "the sheet stayed open")
-        let inline = app.descendants(matching: .any).matching(identifier: "plan.style.scale").firstMatch
-        expectation(for: NSPredicate(format: "value BEGINSWITH 'Balanced.'"), evaluatedWith: inline)
+        // The plan's page names the style in its mode tile; the scale is
+        // the sheet's alone, so the page fits one screen.
+        expectation(for: NSPredicate(format: "label CONTAINS 'Balanced'"), evaluatedWith: app.buttons["plan.mode"])
         waitForExpectations(timeout: 10)
     }
 

@@ -347,6 +347,13 @@ struct HomeView: View {
     }
 }
 
+/// The floating tab menu's room at the foot of every tab: its 58 pt and a
+/// little air. A page scrolls under it; a page that fits one screen ends
+/// over it.
+enum TabBar {
+    static let room: CGFloat = 64
+}
+
 /// One tab's stack: its root, and every route a home's screens open. Each
 /// route zooms out of the view that names it as its source: a node on Now,
 /// a day in History, the car row in the car's node view.
@@ -371,7 +378,7 @@ private struct TabStack<Root: View>: View {
                         .navigationTransition(.zoom(sourceID: route, in: zoom))
                 }
         }
-        .safeAreaPadding(.bottom, 64)
+        .safeAreaPadding(.bottom, TabBar.room)
         .environment(\.openRoute) { path.append($0) }
         // Each screen's list or scroll view takes the pull with
         // `.refreshable { await pull() }`, as in every other app (Fredrik,
