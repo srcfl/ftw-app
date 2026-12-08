@@ -148,6 +148,8 @@ public final class SimulatedBox {
     public var keepsResearchAsked = true
     public internal(set) var researchSharing = false
     public internal(set) var researchAsked = false
+    /// A key from before off kept the days: off then deletes them.
+    public var researchStopDeletes = false
     /// The next write fails with this, as Core's 500 carries its error.
     public var researchFails: String?
     /// When sharing began: the box sends a day a second, as far back as
@@ -828,10 +830,10 @@ public final class SimulatedBox {
             "sharing": .bool(researchSharing), "allowed": .bool(researchAllowed),
             "endpoint": "https://research.ftw.energy/v1/episodes",
             "sent_episodes": .number(Double(sent)), "backfill_done": .bool(researchSharing && sent >= recordedDays),
-            "deletes_pending": 0,
+            "deletes_pending": 0, "stop_deletes": .bool(researchSharing && researchStopDeletes),
         ]
         if keepsResearchAsked { out = out.setting("asked", .bool(researchAsked)) }
-        if researchSharing { out = out.setting("research_id", "demo0000research") }
+        if researchSharing { out = out.setting("research_id", "6f0d3c9a2b7e4d18a5c1f9e03b6d2a47") }
         return out
     }
 

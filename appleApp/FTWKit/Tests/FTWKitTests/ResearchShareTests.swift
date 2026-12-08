@@ -38,6 +38,83 @@ import FTWShared
         #expect(try Self.status(#"{"sharing":true}"#) == nil)
     }
 
+    /// Off deletes what was sent only where the box says so; a box too old
+    /// to say keeps the old promise.
+    @Test func stopDeletesDecodesAndAnOlderBoxDeletes() throws {
+        let deletes = try #require(try Self.status(#"{"sharing":true,"allowed":true,"stop_deletes":true}"#))
+        #expect(deletes.stopDeletes)
+        let keeps = try #require(try Self.status(#"{"sharing":true,"allowed":true,"stop_deletes":false,"research_id":"0123456789abcdef0123456789abcdef"}"#))
+        #expect(!keeps.stopDeletes)
+        #expect(keeps.researchID == "0123456789abcdef0123456789abcdef")
+        let older = try #require(try Self.status(#"{"sharing":true,"allowed":true}"#))
+        #expect(older.stopDeletes)
+        // An empty id is no id.
+        #expect(try Self.status(#"{"sharing":true,"allowed":true,"research_id":""}"#)?.researchID == nil)
+    }
+
+    /// The phone's copy from before `stopDeletes` still reads, as from an
+    /// older box; a new copy reads back as written.
+    @Test func thePhonesCopyReadsWithAndWithoutStopDeletes() throws {
+        let old = #"{"version":1,"absent":false,"status":{"sharing":true,"allowed":true,"asked":true,"sentEpisodes":3,"backfillDone":false,"deletesPending":0,"researchID":"ab12"}}"#
+        let kept = try JSONDecoder().decode(ResearchShare.File.self, from: Data(old.utf8))
+        #expect(kept.version == ResearchShare.File.version)
+        #expect(kept.status?.stopDeletes == true)
+        #expect(kept.status?.sentEpisodes == 3)
+        #expect(kept.status?.researchID == "ab12")
+
+        let status = ResearchShare.Status(sharing: true, allowed: true, asked: true, sentEpisodes: 4, stopDeletes: false, researchID: "cd34")
+        let data = try JSONEncoder().encode(ResearchShare.File(status: status))
+        #expect(try JSONDecoder().decode(ResearchShare.File.self, from: data).status == status)
+    }
+
+    /// While sharing, the id to email shows under the fact; otherwise not.
+    @Test func theIDLineShowsWhileSharing() {
+        let on = ResearchShare.Status(sharing: true, allowed: true, asked: true, researchID: "0123456789abcdef0123456789abcdef")
+        var noID = on
+        noID.researchID = nil
+        var off = on
+        off.sharing = false
+        AppWords.$language.withValue(.en) {
+            #expect(ResearchShare.idLine(on) == "Research id 0123456789abcdef0123456789abcdef")
+            #expect(ResearchShare.idLine(noID) == nil)
+            #expect(ResearchShare.idLine(off) == nil)
+        }
+        AppWords.$language.withValue(.sv) {
+            #expect(ResearchShare.idLine(on) == "Forsknings-id 0123456789abcdef0123456789abcdef")
+        }
+    }
+
+    /// The stop says what happens to the days sent: deleted where the box
+    /// keeps its old promise, or kept, with the id to email.
+    @Test func theStopSaysWhetherTheDaysGo() {
+        let id = "0123456789abcdef0123456789abcdef"
+        let keeps = ResearchShare.Status(sharing: true, allowed: true, asked: true, stopDeletes: false, researchID: id)
+        var deletes = keeps
+        deletes.stopDeletes = true
+        var noID = keeps
+        noID.researchID = nil
+        AppWords.$language.withValue(.en) {
+            let old = ResearchShare.Stop(title: "Stop sharing and delete everything this box has sent?", message: nil, button: "Stop and delete")
+            #expect(ResearchShare.stop(deletes) == old)
+            #expect(ResearchShare.stop(nil) == old, "nothing known: the old promise")
+            #expect(ResearchShare.stop(keeps) == ResearchShare.Stop(
+                title: "Stop sharing?",
+                message: "Days already sent stay with research. To have them deleted, email this id to support@sourceful.energy: \(id). Note it first, because the box forgets it when you stop.",
+                button: "Stop sharing"))
+            #expect(ResearchShare.stop(noID).message == "Days already sent stay with research.")
+            #expect(ResearchShare.stop(noID).title == "Stop sharing?")
+        }
+        AppWords.$language.withValue(.sv) {
+            #expect(ResearchShare.stop(deletes).title == "Sluta dela och radera allt som boxen har skickat?")
+            #expect(ResearchShare.stop(deletes).button == "Sluta och radera")
+            #expect(ResearchShare.stop(keeps) == ResearchShare.Stop(
+                title: "Sluta dela?",
+                message: "Dygn som redan skickats ligger kvar hos forskningen. Vill du få dem raderade, mejla detta id till support@sourceful.energy: \(id). Spara det först, för boxen glömmer det när du slutar.",
+                button: "Sluta dela"))
+            #expect(ResearchShare.stop(noID).message == "Dygn som redan skickats ligger kvar hos forskningen.")
+        }
+    }
+
     /// The card: an owner, a home that may share and does not, and a box
     /// that keeps the answer and has none yet. Nothing else shows it.
     @Test func theCardAsksOnceAndOnlyAnOwner() {
@@ -219,7 +296,8 @@ import FTWShared
         #expect(research.on)
     }
 
-    /// The switch turns off: the box stops and deletes, and says so.
+    /// The switch turns off: the box stops, and says so. A key made now
+    /// keeps the days; one from before deletes them.
     @MainActor
     @Test func offStopsSharing() async throws {
         let (rig, home, box) = try await Self.open()
@@ -227,6 +305,12 @@ import FTWShared
         await Self.drive(rig) { await research.load() }
         await Self.drive(rig) { await research.set(true) }
         #expect(box.researchSharing)
+        #expect(research.status?.stopDeletes == false)
+        #expect(research.status?.researchID?.count == 32)
+        #expect(research.status.flatMap(ResearchShare.idLine) != nil)
+        box.researchStopDeletes = true
+        await Self.drive(rig) { await research.load() }
+        #expect(research.status?.stopDeletes == true)
         await Self.drive(rig) { await research.set(false) }
         #expect(!box.researchSharing)
         #expect(!research.on)

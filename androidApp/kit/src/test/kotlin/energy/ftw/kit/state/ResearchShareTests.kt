@@ -58,6 +58,18 @@ class ResearchShareTests {
         assertNull(ResearchShare.Status.from(null))
     }
 
+    /** Off deletes what was sent only where the box says so; a box too old to say keeps the old promise. */
+    @Test
+    fun stopDeletesDecodesAndAnOlderBoxDeletes() {
+        assertTrue(status("""{"sharing":true,"allowed":true,"stop_deletes":true}""").stopDeletes)
+        val keeps = status("""{"sharing":true,"allowed":true,"stop_deletes":false,"research_id":"0123456789abcdef0123456789abcdef"}""")
+        assertFalse(keeps.stopDeletes)
+        assertEquals("0123456789abcdef0123456789abcdef", keeps.researchId)
+        assertTrue(status("""{"sharing":true,"allowed":true}""").stopDeletes)
+        // An empty id is no id.
+        assertNull(status("""{"sharing":true,"allowed":true,"research_id":""}""").researchId)
+    }
+
     @Test
     fun thePhonesCopyReadsBackAsTheBoxSaidIt() {
         for (json in listOf(asking, sharing, declined)) {
@@ -71,6 +83,68 @@ class ResearchShareTests {
         val absent = assertNotNull(ResearchShare.File.decode(ResearchShare.File(null, absent = true).json))
         assertNull(absent.status)
         assertTrue(absent.absent)
+        val keeps = status(sharing).copy(stopDeletes = false)
+        assertEquals(keeps, ResearchShare.File.decode(ResearchShare.File(keeps, absent = false).json)?.status)
+
+        // A copy from before `stopDeletes` still reads, as from an older box.
+        val old = """{"version":1,"absent":false,"status":{"sharing":true,"allowed":true,"asked":true,"sentEpisodes":3,"backfillDone":false,"deletesPending":0,"researchID":"ab12"}}"""
+        val kept = assertNotNull(ResearchShare.File.decode(assertNotNull(parseJson(old))))
+        assertEquals(ResearchShare.File.VERSION, kept.version)
+        val was = assertNotNull(kept.status)
+        assertTrue(was.stopDeletes)
+        assertEquals(3, was.sentEpisodes)
+        assertEquals("ab12", was.researchId)
+    }
+
+    @Test
+    fun theIdLineShowsWhileSharing() {
+        val on = status(sharing).copy(researchId = "0123456789abcdef0123456789abcdef")
+        AppWords.withLanguage(Language.EN) {
+            assertEquals("Research id 0123456789abcdef0123456789abcdef", ResearchShare.idLine(on))
+            assertNull(ResearchShare.idLine(on.copy(researchId = null)))
+            assertNull(ResearchShare.idLine(on.copy(sharing = false)))
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals("Forsknings-id 0123456789abcdef0123456789abcdef", ResearchShare.idLine(on))
+        }
+    }
+
+    /** The stop says what happens to the days sent: deleted where the box keeps its old promise, or kept, with the id to email. */
+    @Test
+    fun theStopSaysWhetherTheDaysGo() {
+        val id = "0123456789abcdef0123456789abcdef"
+        val keeps = status(sharing).copy(stopDeletes = false, researchId = id)
+        val deletes = keeps.copy(stopDeletes = true)
+        val noId = keeps.copy(researchId = null)
+        AppWords.withLanguage(Language.EN) {
+            val old = ResearchShare.Stop("Stop sharing and delete everything this box has sent?", null, "Stop and delete")
+            assertEquals(old, ResearchShare.stop(deletes))
+            // Nothing known: the old promise.
+            assertEquals(old, ResearchShare.stop(null))
+            assertEquals(
+                ResearchShare.Stop(
+                    "Stop sharing?",
+                    "Days already sent stay with research. To have them deleted, email this id to support@sourceful.energy: $id. Note it first, because the box forgets it when you stop.",
+                    "Stop sharing",
+                ),
+                ResearchShare.stop(keeps),
+            )
+            assertEquals("Days already sent stay with research.", ResearchShare.stop(noId).message)
+            assertEquals("Stop sharing?", ResearchShare.stop(noId).title)
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals("Sluta dela och radera allt som boxen har skickat?", ResearchShare.stop(deletes).title)
+            assertEquals("Sluta och radera", ResearchShare.stop(deletes).button)
+            assertEquals(
+                ResearchShare.Stop(
+                    "Sluta dela?",
+                    "Dygn som redan skickats ligger kvar hos forskningen. Vill du få dem raderade, mejla detta id till support@sourceful.energy: $id. Spara det först, för boxen glömmer det när du slutar.",
+                    "Sluta dela",
+                ),
+                ResearchShare.stop(keeps),
+            )
+            assertEquals("Dygn som redan skickats ligger kvar hos forskningen.", ResearchShare.stop(noId).message)
+        }
     }
 
     @Test
@@ -289,7 +363,18 @@ class ResearchShareTests {
         val again = task { home.research.load() }
         rig.run(1_500.0)
         again.value
-        assertTrue(assertNotNull(home.research.status).sentEpisodes >= 5)
+        val now = assertNotNull(home.research.status)
+        assertTrue(now.sentEpisodes >= 5)
+        // A key made now keeps the days when off; the row names its id.
+        assertFalse(now.stopDeletes)
+        assertEquals(32, now.researchId?.length)
+        assertNotNull(ResearchShare.idLine(now))
+        // One from before deletes them.
+        box.researchStopDeletes = true
+        val older = task { home.research.load() }
+        rig.run(1_500.0)
+        older.value
+        assertTrue(assertNotNull(home.research.status).stopDeletes)
     }
 
     @Test
