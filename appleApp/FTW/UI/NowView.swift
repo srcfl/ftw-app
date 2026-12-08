@@ -471,7 +471,7 @@ private struct PlanSection: View {
         // Heat, the car and the night in brief, under the flow (HannesB's
         // design). Heat and the night wait for what Core sends.
         let summary = night.summary.map {
-            NightShare.withPlannedSaving($0, planSlots: models.plan.slots, nowMs: minute, calendar: Calendar.household(site.session.box?.tz))
+            NightShare.withPlannedSaving($0, planSlots: models.plan.plan?.slots ?? [], nowMs: minute, calendar: Calendar.household(site.session.box?.tz))
         }
         let glance = HomeGlance.make(loadpoints: loadpoints.points, nowMs: minute, zone: loadpoints.zone, readiness: loadpoints.readiness, night: summary)
         VStack(alignment: .leading, spacing: StripPlace.cardGap) {

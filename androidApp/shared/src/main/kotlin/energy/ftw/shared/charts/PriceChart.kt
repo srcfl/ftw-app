@@ -67,7 +67,7 @@ public data class PriceChart(
     val nowIndex: Int?,
     /** The slots at the end of the window that have no price yet. */
     val pending: IntRange?,
-    /** "TOMORROW ~13:00", over the pending slots. */
+    /** "TOMORROW ~14:30", over the pending slots. */
     val pendingText: String,
     val hours: List<Tick>,
     /** "öre/kWh" */
@@ -444,7 +444,7 @@ internal enum class PriceWord(val raw: String) {
     CHEAPEST("CHEAPEST %@ · %@"),
     AVERAGE("AVG"),
     NOW("NOW"),
-    TOMORROW_AROUND("TOMORROW ~13:00"),
+    TOMORROW_AROUND("TOMORROW ~14:30"),
     TOMORROW("TOMORROW"),
     NO_PRICE_YET("No price yet"),
     PAID("Below zero: you are paid to use power"),
@@ -478,7 +478,7 @@ internal enum class PriceWord(val raw: String) {
             "CHEAPEST %@ · %@" to "BILLIGAST %@ · %@",
             "AVG" to "SNITT",
             "NOW" to "NU",
-            "TOMORROW ~13:00" to "I MORGON ~13:00",
+            "TOMORROW ~14:30" to "I MORGON ~14:30",
             "TOMORROW" to "I MORGON",
             "No price yet" to "Inget pris än",
             "Below zero: you are paid to use power" to "Under noll: du får betalt för att använda el",
