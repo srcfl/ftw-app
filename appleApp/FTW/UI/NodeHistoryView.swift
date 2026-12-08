@@ -69,8 +69,8 @@ struct NodeHistoryView: View {
                 stepped = HistoryFocus.newest(span, nowMs: home.site.nowMs, calendar: home.nodes.periods.calendar)
             }
         })
-        .padding(.top, 4)
-        .padding(.bottom, 16)
+        .padding(.top, 0)
+        .padding(.bottom, 6)
         .frame(maxWidth: 640, alignment: .topLeading)
         .frame(maxWidth: .infinity)
     }
@@ -130,10 +130,10 @@ private struct NodeHistoryBody: View {
             NodeHistoryHeader(title: focus.title(nowMs: now, calendar: calendar), span: focus.span,
                               steps: focus.steps(nowMs: now, earliest: periods.earliest, calendar: calendar), step: step)
                 .padding(.horizontal, 8)
-                .padding(.top, 4)
+                .padding(.top, 2)
             NodeHistoryHero(node: node, glance: content.glance, scrub: scrub)
                 .padding(.horizontal, 20)
-                .padding(.top, 4)
+                .padding(.top, 2)
             Group {
                 switch content.chart {
                 case .bars(let bars):
@@ -145,9 +145,9 @@ private struct NodeHistoryBody: View {
                     NodeDayChart(node: node, day: day, glance: content.glance, scrub: scrub)
                 }
             }
-            .frame(height: 200)
+            .frame(height: 176)
             .padding(.horizontal, 16)
-            .padding(.top, 16)
+            .padding(.top, 8)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             Text(content.foot ?? " ")
                 .font(Theme.mono())
@@ -156,11 +156,11 @@ private struct NodeHistoryBody: View {
                 .lineLimit(2)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.horizontal, 20)
-                .padding(.top, 10)
+                .padding(.top, 6)
                 .accessibilityIdentifier("nodehistory.foot")
             CompareRingsView(node: node, rings: rings, note: CompareRings.note(focus.span, open: running))
                 .padding(.horizontal, 20)
-                .padding(.top, 16)
+                .padding(.top, 8)
                 .animation(Theme.spring, value: rings == nil)
         }
     }
