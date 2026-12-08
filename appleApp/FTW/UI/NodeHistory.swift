@@ -7,7 +7,6 @@ import SwiftUI
 /// The node's own series first; at least one always stays.
 enum SeriesChoice {
     static func key(_ node: EnergyNode) -> String { "ftw.chart.series.\(node.rawValue)" }
-    static func planKey(_ node: EnergyNode) -> String { "ftw.chart.plan.\(node.rawValue)" }
     static func bandKey(_ node: EnergyNode) -> String { "ftw.chart.band.\(node.rawValue)" }
 
     static func load(_ node: EnergyNode) -> [EnergyNode] {
@@ -20,22 +19,11 @@ enum SeriesChoice {
         UserDefaults.standard.set(series.map(\.rawValue).joined(separator: ","), forKey: key(node))
     }
 
-    /// The plan ahead and its band show until the viewer turns them off:
-    /// a viewer who never chose sees them.
-    static func showPlan(_ node: EnergyNode) -> Bool {
-        shown(planKey(node))
-    }
-
-    static func setShowPlan(_ on: Bool, for node: EnergyNode) {
-        UserDefaults.standard.set(on, forKey: planKey(node))
-    }
-
+    /// The band shows until the viewer turns it off: a viewer who never
+    /// chose sees it. The plan ahead always shows: looking ahead is what
+    /// the plan is (Fredrik, 8 Dec 2026).
     static func showBand(_ node: EnergyNode) -> Bool {
-        shown(bandKey(node))
-    }
-
-    private static func shown(_ key: String) -> Bool {
-        UserDefaults.standard.object(forKey: key) as? Bool ?? true
+        UserDefaults.standard.object(forKey: bandKey(node)) as? Bool ?? true
     }
 
     static func setShowBand(_ on: Bool, for node: EnergyNode) {
@@ -52,7 +40,6 @@ struct SeriesChips: View {
     let own: EnergyNode
     let available: [EnergyNode]
     @Binding var chosen: [EnergyNode]
-    var showPlan: Binding<Bool>? = nil
     var showBand: Binding<Bool>? = nil
     @State private var taps = 0
     @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 10.5
@@ -87,32 +74,6 @@ struct SeriesChips: View {
                     .accessibilityLabel(node.title)
                     .accessibilityAddTraits(on ? .isSelected : [])
                     .accessibilityIdentifier("chart.series.\(node.rawValue)")
-                }
-                if let showPlan {
-                    let on = showPlan.wrappedValue
-                    Button {
-                        withAnimation(Theme.spring) { showPlan.wrappedValue.toggle() }
-                        SeriesChoice.setShowPlan(showPlan.wrappedValue, for: own)
-                        taps += 1
-                    } label: {
-                        HStack(spacing: 4) {
-                            Capsule()
-                                .fill(on ? NodeChartLook.color(own) : Color.clear)
-                                .strokeBorder(on ? Color.clear : Theme.ink3, lineWidth: 1)
-                                .frame(width: 10, height: 3)
-                            Text(NodeWords.text("PLANNING"))
-                                .font(.system(size: size, weight: .medium, design: .monospaced))
-                                .tracking(0.5)
-                                .foregroundStyle(on ? NodeChartLook.color(own) : Theme.ink3)
-                        }
-                        .padding(.horizontal, 8)
-                        .frame(minHeight: 28)
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(NodeWords.text("Planning"))
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                    .accessibilityIdentifier("chart.series.plan")
                 }
                 if let showBand {
                     let on = showBand.wrappedValue
