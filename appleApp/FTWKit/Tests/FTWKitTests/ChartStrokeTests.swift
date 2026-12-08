@@ -5,8 +5,12 @@ import Testing
 /// Every stroke in `FTWCharts` joins round. SwiftUI joins with a miter by
 /// default, and on a polyline a sharp turn then draws a point past the data:
 /// 4.8 pt beyond the vertex for a 2.5 pt stroke turning 30°.
+///
+/// A staircase may join with a miter: it turns only at right angles, where
+/// the miter is the step's own square corner (HannesB's price on Now).
 @Suite struct ChartStrokeTests {
     static let folder = "appleApp/FTWCharts"
+    static let staircases: Set<String> = ["NowPriceDrawing.swift"]
 
     static func sources() throws -> [(name: String, text: String)] {
         let dir = RepoFiles.root.appendingPathComponent(folder)
@@ -36,7 +40,8 @@ import Testing
         for (name, text) in try Self.sources() {
             for call in Self.calls("StrokeStyle(", in: text) {
                 styles += 1
-                #expect(call.contains("lineJoin: .round"), "\(name): \(call)")
+                let square = Self.staircases.contains(name) && call.contains("lineJoin: .miter")
+                #expect(call.contains("lineJoin: .round") || square, "\(name): \(call)")
             }
             // A bare width falls back to the miter join.
             for call in Self.calls(".stroke(", in: text) + Self.calls(".strokeBorder(", in: text) {
