@@ -264,38 +264,46 @@ struct HomeView: View {
         #endif
     }
 
-    /// Flat bottom tab bar without the iOS 26 Liquid Glass soap-bubble morph.
+    /// Floating capsule tab bar (matching the system floating layout) without
+    /// the iOS 26 Liquid Glass soap-bubble morph.
     private var tabBar: some View {
-        VStack(spacing: 0) {
-            Divider().overlay(Theme.hairline)
-            HStack(spacing: 0) {
-                ForEach(HomeTab.shown(charger: showsCar), id: \.self) { t in
-                    let active = tab == t
-                    Button {
-                        selection.wrappedValue = t
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: t.symbol)
-                                .font(.system(size: 18, weight: active ? .semibold : .regular))
-                                .frame(height: 22)
-                            Text(t.title)
-                                .font(.system(size: 10, weight: active ? .semibold : .medium))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
-                        .foregroundStyle(active ? Theme.accent : Theme.ink2)
-                        .frame(maxWidth: .infinity, minHeight: 49)
-                        .contentShape(Rectangle())
+        HStack(spacing: 0) {
+            ForEach(HomeTab.shown(charger: showsCar), id: \.self) { t in
+                let active = tab == t
+                Button {
+                    selection.wrappedValue = t
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: t.symbol)
+                            .font(.system(size: 17, weight: active ? .semibold : .regular))
+                            .frame(height: 20)
+                        Text(t.title)
+                            .font(.system(size: 10, weight: active ? .semibold : .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(active ? .isSelected : [])
+                    .foregroundStyle(active ? Theme.accent : Theme.ink2)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background {
+                        if active {
+                            Capsule()
+                                .fill(Theme.ink.opacity(0.08))
+                                .padding(.horizontal, 4)
+                        }
+                    }
+                    .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
             }
-            .padding(.horizontal, 4)
-            .padding(.top, 4)
-            .padding(.bottom, 2)
         }
-        .background(.bar)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(.bar, in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 4)
     }
 
     /// A second tap on the open tab takes it back to its top.
