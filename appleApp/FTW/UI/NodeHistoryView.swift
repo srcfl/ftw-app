@@ -30,11 +30,18 @@ struct NodeHistoryView: View {
     /// The page holds still while a finger reads the chart.
     @State private var chartHolds = false
     @State private var chartTouch = DialTouch()
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var shown: HistoryFocus { stepped ?? focus }
 
     var body: some View {
-        PullScroll { page() }
+        Group {
+            if typeSize.isAccessibilitySize {
+                PullScroll { page(flexible: false) }
+            } else {
+                PullPage { _ in page(flexible: true) }
+            }
+        }
         .scrollDisabled(chartHolds)
         // Every touch, beside the scroll, for the chart: a gesture on the
         // chart itself holds the page still.
@@ -61,17 +68,17 @@ struct NodeHistoryView: View {
         }
     }
 
-    private func page() -> some View {
-        NodeHistoryBody(home: home, node: node, focus: shown, scrub: scrub, step: { by in
+    private func page(flexible: Bool) -> some View {
+        NodeHistoryBody(home: home, node: node, focus: shown, scrub: scrub, flexible: flexible, step: { by in
             stepped = shown.stepped(by, nowMs: home.site.nowMs, calendar: home.nodes.periods.calendar)
         }, pick: { span in
             withAnimation(Theme.spring) {
                 stepped = HistoryFocus.newest(span, nowMs: home.site.nowMs, calendar: home.nodes.periods.calendar)
             }
         })
-        .padding(.top, 4)
-        .padding(.bottom, 16)
-        .frame(maxWidth: 640, alignment: .topLeading)
+        .padding(.top, 0)
+        .padding(.bottom, 6)
+        .frame(maxWidth: 640, maxHeight: flexible ? .infinity : nil, alignment: .topLeading)
         .frame(maxWidth: .infinity)
     }
 
@@ -110,6 +117,7 @@ private struct NodeHistoryBody: View {
     let node: EnergyNode
     let focus: HistoryFocus
     let scrub: ScrubModel
+    var flexible = false
     let step: (Int) -> Void
     /// Day, Week, Month or Year, each on its newest.
     let pick: (HistorySpan) -> Void
@@ -130,10 +138,10 @@ private struct NodeHistoryBody: View {
             NodeHistoryHeader(title: focus.title(nowMs: now, calendar: calendar), span: focus.span,
                               steps: focus.steps(nowMs: now, earliest: periods.earliest, calendar: calendar), step: step)
                 .padding(.horizontal, 8)
-                .padding(.top, 4)
+                .padding(.top, 2)
             NodeHistoryHero(node: node, glance: content.glance, scrub: scrub)
                 .padding(.horizontal, 20)
-                .padding(.top, 4)
+                .padding(.top, 2)
             Group {
                 switch content.chart {
                 case .bars(let bars):
@@ -145,9 +153,10 @@ private struct NodeHistoryBody: View {
                     NodeDayChart(node: node, day: day, glance: content.glance, scrub: scrub)
                 }
             }
-            .frame(height: 200)
+            .frame(minHeight: flexible ? 104 : 176, maxHeight: 176)
+            .layoutPriority(flexible ? -1 : 0)
             .padding(.horizontal, 16)
-            .padding(.top, 16)
+            .padding(.top, 8)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             Text(content.foot ?? " ")
                 .font(Theme.mono())
@@ -156,12 +165,13 @@ private struct NodeHistoryBody: View {
                 .lineLimit(2)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.horizontal, 20)
-                .padding(.top, 10)
+                .padding(.top, 6)
                 .accessibilityIdentifier("nodehistory.foot")
             CompareRingsView(node: node, rings: rings, note: CompareRings.note(focus.span, open: running))
                 .padding(.horizontal, 20)
-                .padding(.top, 16)
+                .padding(.top, 8)
                 .animation(Theme.spring, value: rings == nil)
+            if flexible { Spacer(minLength: 0) }
         }
     }
 

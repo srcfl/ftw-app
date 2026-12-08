@@ -129,6 +129,12 @@ struct CarDialCard: View {
         return CGPoint(x: centre.x + r * sin(a), y: centre.y - r * cos(a))
     }
 
+    private func knobPoint() -> CGPoint {
+        let g = DialGeometry(side: side, size: .app, rings: 0)
+        let d = (finger.dial ?? dial).time
+        return g.point(d.angle(quarter: scrub.index ?? 0), g.handTo)
+    }
+
     private func start(_ v: DragGesture.Value) {
         finger.startAt = v.startLocation
         finger.startMs = ProcessInfo.processInfo.systemUptime * 1000
@@ -139,12 +145,17 @@ struct CarDialCard: View {
             finger.decision = .pass
             return
         }
-        // The goal's mark takes the finger at once.
+        // The goal's mark or the drag pin takes the finger at once.
         if finger.setGoal != nil, let goalPct = finger.goalPct, hypot(at.x - goalPoint(goalPct).x, at.y - goalPoint(goalPct).y) <= max(22, side * 0.06) {
             finger.goal = true
             finger.decision = .scrub
             holds = true
             dragged = goalPct
+            return
+        }
+        if side > 0, hypot(at.x - knobPoint().x, at.y - knobPoint().y) <= max(26, side * 0.08) {
+            finger.last = at
+            decide(.scrub, at: at)
             return
         }
         let r = hypot(at.x - centre.x, at.y - centre.y)

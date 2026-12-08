@@ -58,7 +58,7 @@ struct HomeTabView: View {
     private var thisHome: some View {
         Section {
             if home.cars.keepsCars {
-                NavigationLink { CarsSettingsView(cars: home.cars) } label: {
+                PageLink { CarsSettingsView(cars: home.cars) } label: {
                     LabeledContent {
                         Text(home.cars.cars.map(\.shownName).joined(separator: ", "))
                             .lineLimit(1)
@@ -78,7 +78,7 @@ struct HomeTabView: View {
     /// notify.
     private var notify: some View {
         Section {
-            NavigationLink { NotifySettingsView(home: home) } label: {
+            PageLink { NotifySettingsView(home: home) } label: {
                 Label(L("Notifications"), systemImage: "bell")
             }
             .accessibilityIdentifier("settings.notify")
@@ -112,11 +112,11 @@ struct HomeTabView: View {
     @ViewBuilder private var phone: some View {
         if !app.isDemo {
             Section(AboutWords.text("This phone")) {
-                NavigationLink { CloudSettingsView(app: app) } label: {
+                PageLink { CloudSettingsView(app: app) } label: {
                     Label(CloudWords.text("FTW Cloud"), systemImage: "cloud")
                 }
                 if AboutView.canRemove(app) {
-                    NavigationLink { RemovePhoneView(app: app, close: popToRoot) } label: {
+                    PageLink { RemovePhoneView(app: app, close: popToRoot) } label: {
                         Text(AboutWords.text("Remove this phone")).foregroundStyle(Theme.alarm)
                     }
                 }

@@ -41,6 +41,7 @@ struct CarMeter: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var scheme
     @State private var onScreen = false
+    @State private var resumeCount = 0
 
     static let width: CGFloat = 78
     static let height: CGFloat = 8
@@ -49,14 +50,20 @@ struct CarMeter: View {
 
     var body: some View {
         let running = (flow != 0 || sweep) && onScreen && scenePhase == .active && !reduceMotion
-        TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: !running)) { tick in
-            Canvas(rendersAsynchronously: true) { g, size in
-                draw(&g, size: size, time: running ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 7.2) : nil)
+        ZStack {
+            TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: !running)) { tick in
+                Canvas(rendersAsynchronously: true) { g, size in
+                    draw(&g, size: size, time: running ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 7.2) : nil)
+                }
             }
+            .id(resumeCount)
         }
         .frame(width: Self.width * scale, height: Self.height * scale)
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { resumeCount += 1 }
+        }
         .accessibilityHidden(true)
     }
 

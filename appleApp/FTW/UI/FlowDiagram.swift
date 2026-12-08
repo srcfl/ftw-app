@@ -142,6 +142,7 @@ private struct FlowRing: View {
     /// Changes seen, and the last one the arcs have settled after.
     @State private var changes = 0
     @State private var settled = 0
+    @State private var resumeCount = 0
 
     /// Long enough for an arc to grow (τ 0.4 s) and a glow to cool.
     static let settle: Duration = .milliseconds(2_400)
@@ -151,19 +152,28 @@ private struct FlowRing: View {
         let waving = arcs.contains { $0.target.live && $0.target.flowing }
         let running = onScreen && scenePhase == .active && !reduceMotion && (waving || changes != settled)
         let still = reduceMotion
-        TimelineView(.animation(minimumInterval: lowPower ? 1.0 / 20 : nil, paused: !running)) { tick in
-            Canvas(rendersAsynchronously: true) { g, _ in
-                #if DEBUG
-                let began = ContinuousClock.now
-                defer { ChartDraws.flow(ContinuousClock.now - began) }
-                #endif
-                draw(&g, at: (running ? tick.date : .now).timeIntervalSinceReferenceDate, still: still, running: running)
+        ZStack {
+            TimelineView(.animation(minimumInterval: lowPower ? 1.0 / 20 : nil, paused: !running)) { tick in
+                Canvas(rendersAsynchronously: true) { g, _ in
+                    #if DEBUG
+                    let began = ContinuousClock.now
+                    defer { ChartDraws.flow(ContinuousClock.now - began) }
+                    #endif
+                    draw(&g, at: (running ? tick.date : .now).timeIntervalSinceReferenceDate, still: still, running: running)
+                }
             }
+            .id(resumeCount)
         }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
-        .onChange(of: arcs.map(\.target)) { changes += 1 }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { resumeCount += 1 }
+        }
+        .onChange(of: arcs.map(\.target)) {
+            if !waving { changes += 1 }
+        }
         .task(id: changes) {
+            guard changes != settled else { return }
             try? await Task.sleep(for: Self.settle)
             guard !Task.isCancelled else { return }
             settled = changes
@@ -256,6 +266,34 @@ private struct FlowRing: View {
                 houseFeeds.append((arc.spot, color, abs(arc.target.kw), light * k, hit))
             }
         }
+        // Append the house outline's glow to `near` so it shares the single
+        // near blur pass instead of allocating a third blur layer per frame.
+        let houseW = Double(ring.hub) * 0.90
+        let houseH = Double(ring.hub) * 0.84
+        let house = Self.housePath(center: ring.center, width: houseW, height: houseH)
+        let houseStrokeW = max(2.0, th * 0.34)
+        let houseTotalKw = max(0.05, houseFeeds.reduce(0) { $0 + $1.kw })
+        func houseSmoothStops(_ c: Color, peak: Double) -> Gradient {
+            Gradient(stops: [
+                .init(color: c.opacity(peak), location: 0),
+                .init(color: c.opacity(peak * 0.85), location: 0.25),
+                .init(color: c.opacity(peak * 0.50), location: 0.52),
+                .init(color: c.opacity(peak * 0.15), location: 0.78),
+                .init(color: c.opacity(0), location: 1)
+            ])
+        }
+        if !houseFeeds.isEmpty, TraceInk.glows(live: true, in: g) {
+            for feed in houseFeeds {
+                let share = min(1.0, max(0.04, feed.kw / houseTotalKw))
+                let power = Flow.ringStrength(kw: feed.kw)
+                let rad = FlowPlan.ringAngle(feed.spot) * .pi / 180
+                let hit = CGPoint(x: ring.center.x + Double(ring.hub) * 0.38 * cos(rad), y: ring.center.y + Double(ring.hub) * 0.38 * sin(rad))
+                let spread = Double(ring.hub) * (0.45 + 0.80 * pow(share, 0.5)) * (0.72 + 0.28 * power)
+                let strength = min(0.70, (0.28 + 0.20 * feed.waveHit) * feed.intensity * (0.55 + 0.45 * power))
+                let shading = GraphicsContext.Shading.radialGradient(houseSmoothStops(Color(feed.color), peak: strength), center: hit, startRadius: 0, endRadius: spread)
+                near.append(Soft(path: house, shading: shading, width: max(3.2, th * 0.58), opacity: 0.48))
+            }
+        }
         for (pass, blur) in [(halo, th * 1.3), (near, th * 0.5)] where !pass.isEmpty {
             var glow = g
             glow.blendMode = .plusLighter
@@ -264,7 +302,7 @@ private struct FlowRing: View {
                 for s in pass {
                     var c = layer
                     c.opacity = s.opacity
-                    c.stroke(s.path, with: s.shading, style: StrokeStyle(lineWidth: s.width, lineCap: .round))
+                    c.stroke(s.path, with: s.shading, style: StrokeStyle(lineWidth: s.width, lineCap: .round, lineJoin: .round))
                 }
             }
         }
@@ -273,7 +311,7 @@ private struct FlowRing: View {
             c.opacity = s.opacity
             c.stroke(s.path, with: s.shading, style: StrokeStyle(lineWidth: s.width, lineCap: .round))
         }
-        drawHouse(in: &g, dark: dark, th: th, feeds: houseFeeds)
+        drawHouseCore(in: &g, house: house, strokeW: houseStrokeW, dark: dark, totalKw: houseTotalKw, feeds: houseFeeds)
         for (mid, inward, opacity) in chevrons { chevron(at: mid, radius: (outer + inner) / 2, inward: inward, opacity: opacity, in: g) }
     }
 
@@ -294,45 +332,37 @@ private struct FlowRing: View {
         }
     }
 
-    /// House outline in the hub with directional glow weighted by each
-    /// incoming source's power share, pulsing stronger as each wave hits.
-    private func drawHouse(in g: inout GraphicsContext, dark: Bool, th: Double, feeds: [(spot: FlowPlan.Spot, color: Color.Resolved, kw: Double, intensity: Double, waveHit: Double)]) {
-        let w = Double(ring.hub) * 0.90
-        let h = Double(ring.hub) * 0.84
-        let house = Self.housePath(center: ring.center, width: w, height: h)
-        let strokeW = max(2.0, th * 0.34)
-        g.stroke(house, with: .color(Theme.ink.opacity(dark ? 0.28 : 0.22)), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
+    /// House outline core strokes (base + additive directional tint). Glow is
+    /// merged into `near` above so we avoid extra offscreen blur layers.
+    private func drawHouseCore(
+        in g: inout GraphicsContext,
+        house: Path,
+        strokeW: Double,
+        dark: Bool,
+        totalKw: Double,
+        feeds: [(spot: FlowPlan.Spot, color: Color.Resolved, kw: Double, intensity: Double, waveHit: Double)]
+    ) {
+        g.stroke(house, with: .color(Theme.ink.opacity(dark ? 0.24 : 0.18)), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
         guard !feeds.isEmpty else { return }
-        let totalKw = max(0.05, feeds.reduce(0) { $0 + $1.kw })
-        let glows = TraceInk.glows(live: true, in: g)
+        var lit = g
+        lit.blendMode = .plusLighter
         for feed in feeds {
             let share = min(1.0, max(0.04, feed.kw / totalKw))
-            let angleDeg = FlowPlan.ringAngle(feed.spot)
-            let rad = angleDeg * .pi / 180
+            let power = Flow.ringStrength(kw: feed.kw)
+            let rad = FlowPlan.ringAngle(feed.spot) * .pi / 180
             let hit = CGPoint(x: ring.center.x + Double(ring.hub) * 0.38 * cos(rad), y: ring.center.y + Double(ring.hub) * 0.38 * sin(rad))
-            let spread = Double(ring.hub) * (0.26 + 0.24 * pow(share, 0.55))
-            let strength = min(0.72, (0.44 + 0.18 * feed.waveHit) * feed.intensity)
+            let spread = Double(ring.hub) * (0.75 + 0.75 * pow(share, 0.5))
+            let baseAlpha = 0.22 * feed.intensity * (0.45 + 0.55 * share)
+            let pulseAlpha = min(0.70, (0.28 + 0.20 * feed.waveHit) * feed.intensity * (0.55 + 0.45 * power))
+            let peak = min(0.85, baseAlpha + pulseAlpha)
             let c = Color(feed.color)
             let grad = Gradient(stops: [
-                .init(color: c.opacity(strength), location: 0),
-                .init(color: c.opacity(strength * 0.55), location: 0.5),
+                .init(color: c.opacity(peak), location: 0),
+                .init(color: c.opacity(baseAlpha * 0.85 + pulseAlpha * 0.65), location: 0.28),
+                .init(color: c.opacity(baseAlpha * 0.55 + pulseAlpha * 0.22), location: 0.55),
+                .init(color: c.opacity(baseAlpha * 0.18), location: 0.80),
                 .init(color: c.opacity(0), location: 1)
             ])
-            // Each source only lights up its own quarter of the house.
-            var sector = Path()
-            sector.move(to: ring.center)
-            sector.addArc(center: ring.center, radius: Double(ring.hub), startAngle: .degrees(angleDeg - 45), endAngle: .degrees(angleDeg + 45), clockwise: false)
-            sector.closeSubpath()
-            if glows {
-                var glow = g
-                glow.clip(to: sector)
-                glow.blendMode = .plusLighter
-                glow.opacity = 0.45
-                glow.addFilter(.blur(radius: max(2.5, th * 0.4)))
-                glow.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: max(3, th * 0.55), lineCap: .round, lineJoin: .round))
-            }
-            var lit = g
-            lit.clip(to: sector)
             lit.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
         }
     }

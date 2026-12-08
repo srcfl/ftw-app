@@ -19,35 +19,55 @@ struct PassFigures: View, Equatable {
 
     var body: some View {
         let figures = Array(pass.figures(levelNow: levelNow).enumerated())
+        let grey = self.grey
+        let size = figure
+        // Each closure makes a view and nothing more, as `Legend` explains.
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 12) {
-                ForEach(figures, id: \.offset) { i, f in
-                    column(f, trailing: i == 2)
-                        .frame(maxWidth: .infinity, alignment: i == 2 ? .trailing : .leading)
+                ForEach(figures, id: \.offset) { @Sendable i, f in
+                    PassFigure(figure: f, grey: grey, size: size, trailing: i == 2, fill: true)
                 }
             }
             VStack(alignment: .leading, spacing: 12) {
-                ForEach(figures, id: \.offset) { _, f in
-                    column(f, trailing: false)
+                ForEach(figures, id: \.offset) { @Sendable _, f in
+                    PassFigure(figure: f, grey: grey, size: size, trailing: false, fill: false)
                 }
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pass.spoken)
     }
+}
 
-    private func column(_ f: PlanPass.Figure, trailing: Bool) -> some View {
+/// One of `PassFigures`: a mono title, a figure and a line.
+private struct PassFigure: View {
+    let figure: PlanPass.Figure
+    let grey: Bool
+    let size: CGFloat
+    let trailing: Bool
+    /// As wide as the row lets it, at its side of the row.
+    let fill: Bool
+
+    var body: some View {
+        if fill {
+            column.frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading)
+        } else {
+            column
+        }
+    }
+
+    private var column: some View {
         VStack(alignment: trailing ? .trailing : .leading, spacing: 1) {
-            Text(f.title)
+            Text(figure.title)
                 .font(Theme.mono())
                 .tracking(0.5)
-                .foregroundStyle(grey ? Theme.ink3 : tint(f.tint))
+                .foregroundStyle(grey ? Theme.ink3 : tint(figure.tint))
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            Text(f.value)
-                .font(Theme.figure(figure))
+            Text(figure.value)
+                .font(Theme.figure(size))
                 .foregroundStyle(grey ? Theme.ink3 : Theme.ink)
                 .minimumScaleFactor(0.7)
-            Text(f.sub)
+            Text(figure.sub)
                 .font(.caption)
                 .foregroundStyle(grey ? Theme.ink3 : Theme.ink2)
         }

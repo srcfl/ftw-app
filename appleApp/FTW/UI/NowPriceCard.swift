@@ -390,7 +390,8 @@ struct NowPassCard: View {
     /// The longest form of the sentence that fits the pass's room.
     private var said: some View {
         ViewThatFits(in: .vertical) {
-            ForEach(Array(([sentence] + shorter).enumerated()), id: \.offset) { _, form in
+            // A closure that makes a view and nothing more, as `Legend` explains.
+            ForEach(Array(([sentence] + shorter).enumerated()), id: \.offset) { @Sendable _, form in
                 Text(form).font(.subheadline)
             }
         }
@@ -427,6 +428,8 @@ private struct BatteryPassFace: View {
     @ScaledMetric(relativeTo: .headline) private var title: CGFloat = 17
     @ScaledMetric(relativeTo: .footnote) private var small: CGFloat = 13
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var resumeCount = 0
 
     var body: some View {
         let levels = pass.levels(levelNow: levelNow)
@@ -472,8 +475,9 @@ private struct BatteryPassFace: View {
 
     @ViewBuilder
     private func batteryMeter(curPct: Double, goalPct: Double?, hue: Color) -> some View {
-        let moving = pass.running && !grey && !reduceMotion && goalPct != nil && abs((goalPct ?? curPct) - curPct) > 0.5
-        TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: !moving)) { tick in
+        let moving = pass.running && !grey && !reduceMotion && scenePhase == .active && goalPct != nil && abs((goalPct ?? curPct) - curPct) > 0.5
+        ZStack {
+            TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: !moving)) { tick in
             let raw = moving ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.6) / 3.6 : 0
             // Smooth ease-in-out sweep over the active 70% of the cycle, resting calmly between sweeps.
             let u = min(1, raw / 0.7)
@@ -542,6 +546,10 @@ private struct BatteryPassFace: View {
                     }
                 }
             }
+            .id(resumeCount)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { resumeCount += 1 }
         }
     }
 

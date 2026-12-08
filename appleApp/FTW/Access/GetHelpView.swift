@@ -80,7 +80,7 @@ struct GetHelpView: View {
             .accessibilityIdentifier("help.look")
         }
         .navigationDestination(isPresented: $reviewing) {
-            if let flow { OfferFlowView(app: app, flow: flow) }
+            if let flow { OfferFlowView(app: app, flow: flow).tabRoom() }
         }
     }
 

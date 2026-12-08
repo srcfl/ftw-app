@@ -347,6 +347,43 @@ struct HomeView: View {
     }
 }
 
+/// The floating tab menu's room at the foot of every tab: its 58 pt and a
+/// little air. A page scrolls under it; a list's last row and a button
+/// held at a page's foot end over it.
+enum TabBar {
+    static let room: CGFloat = 64
+}
+
+extension EnvironmentValues {
+    /// The tab menu's room under a page in a tab; none in a sheet.
+    @Entry var tabRoom: CGFloat = 0
+}
+
+/// Keeps a page's foot over the tab menu. Every page in a tab's stack
+/// takes it: the root and each route here, and each page a `PageLink`
+/// opens.
+private struct TabRoom: ViewModifier {
+    @Environment(\.tabRoom) private var room
+    func body(content: Content) -> some View {
+        content.safeAreaPadding(.bottom, room)
+    }
+}
+
+extension View {
+    func tabRoom() -> some View { modifier(TabRoom()) }
+}
+
+/// A `NavigationLink` whose page keeps its foot over the tab menu. Use it
+/// for every page pushed in a tab that is not a `HomeRoute`.
+struct PageLink<Label: View, Destination: View>: View {
+    @ViewBuilder let destination: () -> Destination
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        NavigationLink { destination().tabRoom() } label: { label() }
+    }
+}
+
 /// One tab's stack: its root, and every route a home's screens open. Each
 /// route zooms out of the view that names it as its source: a node on Now,
 /// a day in History, the car row in the car's node view.
@@ -360,18 +397,23 @@ private struct TabStack<Root: View>: View {
     @Namespace private var zoom
 
     var body: some View {
+        // The menu's room goes on each page, not on the stack: from the
+        // stack it reached no page, so a list's last row and a button held
+        // at a page's foot ended under the menu.
         NavigationStack(path: $path) {
             root(zoom)
+                .tabRoom()
                 .id(fresh)
                 .background(Theme.surface)
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(for: HomeRoute.self) { route in
                     destination(route)
+                        .tabRoom()
                         .homeBar(app: app, home: home, title: route.title)
                         .navigationTransition(.zoom(sourceID: route, in: zoom))
                 }
         }
-        .safeAreaPadding(.bottom, 64)
+        .environment(\.tabRoom, TabBar.room)
         .environment(\.openRoute) { path.append($0) }
         // Each screen's list or scroll view takes the pull with
         // `.refreshable { await pull() }`, as in every other app (Fredrik,

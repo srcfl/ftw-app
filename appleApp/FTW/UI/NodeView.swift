@@ -23,6 +23,7 @@ struct NodeView: View {
     @State private var chartHolds = false
     @State private var chartTouch = DialTouch()
     @Namespace private var chartZoom
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(app: AppModel, home: HomeModels, node: EnergyNode, zoom: Namespace.ID) {
         self.app = app
@@ -46,8 +47,14 @@ struct NodeView: View {
     private var site: SiteModel { home.site }
 
     var body: some View {
-        PullScroll { page() }
-            .scrollDisabled(chartHolds)
+        Group {
+            if typeSize.isAccessibilitySize {
+                PullScroll { page(flexible: false) }
+            } else {
+                PullPage { _ in page(flexible: true) }
+            }
+        }
+        .scrollDisabled(chartHolds)
             // Every touch, beside the scroll, for the chart: a gesture on
             // the chart itself holds the page still.
             .simultaneousGesture(
@@ -95,7 +102,7 @@ struct NodeView: View {
 
     /// The window's two settings, the figure, the chart at the design's
     /// height, what the window adds up to, and the rings.
-    private func page() -> some View {
+    private func page(flexible: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             UnderlineTabs(tabs: [.init(value: false, label: L("Whole day"), id: "node.wholeday"),
                                  .init(value: true, label: L("Live 2 min"), id: "node.live")],
@@ -119,7 +126,8 @@ struct NodeView: View {
             // A tap opens it on the whole screen, growing out of this one.
             // The chart's own overlay tells a tap from a scrub.
             TimelineChartArea(site: site, node: node, home: home, scrub: scrub, window: $window, series: series, text: text, onTap: { enlarged = true })
-                .frame(height: 176)
+                .frame(minHeight: flexible ? 104 : 176, maxHeight: 176)
+                .layoutPriority(flexible ? -1 : 0)
                 .padding(.horizontal, 4)
                 .overlay(alignment: .topTrailing) {
                     EnlargeButton(scrub: scrub) { enlarged = true }
@@ -152,8 +160,9 @@ struct NodeView: View {
                     .padding(.bottom, 4)
             }
             .fixedSize(horizontal: false, vertical: true)
+            if flexible { Spacer(minLength: 0) }
         }
-        .frame(maxWidth: 640, alignment: .topLeading)
+        .frame(maxWidth: 640, maxHeight: flexible ? .infinity : nil, alignment: .topLeading)
         .frame(maxWidth: .infinity)
         .padding(.top, 2)
     }

@@ -83,9 +83,11 @@ import Testing
         // 1.8 kW.
         #expect(gives.figures.map(\.sub) == ["until 21:15", "2.1 kWh in all", "during the pass"])
         #expect(gives.figures[0].tint == .gives)
+        // A pass not yet under way rests, and says when it starts
+        // (HannesB, 8 Dec 2026).
         let stores = s.passes[1]
-        #expect(stores.figures.map(\.value) == ["Charges", "—", "70 öre"])
-        #expect(stores.figures.map(\.sub) == ["22:00–23:30", "4.5 kWh in all", "from the grid"])
+        #expect(stores.figures.map(\.value) == ["Rests", "—", "70 öre"])
+        #expect(stores.figures.map(\.sub) == ["charges 22:00", "4.5 kWh in all", "from the grid"])
         #expect(stores.figures[0].tint == .stores)
         // 01:00–04:45: an hour at 70, two at 30 and three quarters at 70.
         let car = s.passes[2]

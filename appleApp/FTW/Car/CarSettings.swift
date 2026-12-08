@@ -12,7 +12,7 @@ struct CarsSettingsView: View {
         List {
             Section {
                 ForEach(cars.ordered) { car in
-                    NavigationLink { CarSettingsView(cars: cars, id: car.id) } label: {
+                    PageLink { CarSettingsView(cars: cars, id: car.id) } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(car.shownName).foregroundStyle(Theme.ink)
                             Text(line(car))
