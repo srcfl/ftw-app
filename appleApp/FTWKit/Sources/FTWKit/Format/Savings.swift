@@ -276,13 +276,14 @@ public struct SavingsGlance: Equatable, Sendable {
     /// two; money lost says so in words, never with a minus sign.
     static func forecast(_ f: Savings.Forecast, soFar: Savings.Figures, money: SavingsMoney) -> Reading {
         func lost(_ m: Double) -> Bool { m < 0 && money.figure(m) != money.figure(0) }
-        let more = lost(f.closingMinor)
+        let netMinor = f.closingMinor + f.storedMinor
+        let more = lost(netMinor)
         var lines = [AppWords.format(lost(f.planMinor) ? "The plan takes %@ by midnight" : "The plan adds %@ by midnight", money.text(abs(f.planMinor)))]
         if abs(f.storedWh) >= 100 {
             lines.append(AppWords.format(f.storedWh > 0 ? "Battery: %@ more at midnight, worth %@" : "Battery: %@ less at midnight, worth %@",
                                          AppWords.energy(abs(f.storedWh)), money.text(abs(f.storedMinor))))
         }
-        return Reading(figure: money.figure(f.closingMinor), unit: money.unit, word: AppWords.text(more ? "Cost more today, forecast" : "Saved today, forecast"),
+        return Reading(figure: money.figure(netMinor), unit: money.unit, word: AppWords.text(more ? "Cost more today, forecast" : "Saved today, forecast"),
                        kicker: nil, known: true, lines: lines, lost: more)
     }
 

@@ -46,7 +46,7 @@ import FTWShared
         let week = Stamped(Savings.answer(try Self.wire(forecast: Self.shape)), asOfMs: now - 60_000, origin: .relay)
         AppWords.$language.withValue(.en) {
             let g = SavingsGlance.history(.today, month: current, current: current, week: week, monthSoFar: nil, problem: nil, nowMs: now, currency: "SEK")
-            #expect(g.reading.figure == "15.60")
+            #expect(g.reading.figure == "13.20")
             #expect(g.reading.word == "Saved today, forecast")
             #expect(g.reading.kicker == nil)
             #expect(g.reading.lines == ["The plan adds 18.00\u{00A0}kr by midnight",
@@ -60,7 +60,7 @@ import FTWShared
         }
         AppWords.$language.withValue(.sv) {
             let g = SavingsGlance.history(.today, month: current, current: current, week: week, monthSoFar: nil, problem: nil, nowMs: now, currency: "SEK")
-            #expect(g.reading.figure == "15,60")
+            #expect(g.reading.figure == "13,20")
             #expect(g.reading.word == "Sparat idag, prognos")
             #expect(g.compare == "I GÅR 8,34\u{00A0}KR")
             #expect(g.reading.lines == ["Planen lägger till 18,00\u{00A0}kr till midnatt", "Batteriet: 2,0\u{00A0}kWh mindre vid midnatt, värt 2,40\u{00A0}kr"])
@@ -77,7 +77,7 @@ import FTWShared
             let week = Stamped(Savings.answer(try! Self.wire(forecast: loss)), asOfMs: now, origin: .relay)
             let g = SavingsGlance.history(.today, month: current, current: current, week: week, monthSoFar: nil, problem: nil, nowMs: now, currency: "SEK")
             #expect(g.reading.word == "Cost more today, forecast")
-            #expect(g.reading.figure == "5.00")
+            #expect(g.reading.figure == "4.95")
             // Under 100 Wh carried over midnight is not worth a line.
             #expect(g.reading.lines.count == 1)
             let plain = Stamped(Savings.answer(try! Self.wire(forecast: nil)), asOfMs: now, origin: .relay)
