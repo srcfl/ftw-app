@@ -21,7 +21,7 @@ final class NowPriceCardTests: XCTestCase {
         let card = app.buttons["now.price"]
         XCTAssertTrue(card.waitForExistence(timeout: 15))
         // Now fits one screen: the card stands whole above the tab menu.
-        XCTAssertLessThanOrEqual(card.frame.maxY, app.buttons["Settings"].frame.minY, "the price card runs under the tab menu")
+        XCTAssertLessThanOrEqual(card.frame.maxY, app.buttons["tab.home"].frame.minY, "the price card runs under the tab menu")
         return (app, card)
     }
 

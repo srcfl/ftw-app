@@ -76,8 +76,11 @@ struct CarView: View {
     private var canEditGoal: Bool { car != nil ? cars.canControl : home.site.canConfigure }
 
     /// The car's clock, or its chart; over it, which car is on the charger
-    /// when the box asks, or that the box cannot name it.
-    @ViewBuilder private func picture(car: Car?, lp: Loadpoint?) -> some View {
+    /// when the box asks, or that the box cannot name it; under it, what
+    /// the charger does. On a page that fits one screen the box's receipt
+    /// for the bar stands here too, in the clock's legend's place or at the
+    /// chart's foot, so the bar under it holds still when the box answers.
+    @ViewBuilder private func picture(car: Car?, lp: Loadpoint?, fits: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let lp, cars.keepsCars, lp.chargerCar?.asking == true {
                 WhichCar(lp: lp, cars: cars, canChoose: cars.canControl)
@@ -90,23 +93,27 @@ struct CarView: View {
             if style == .lanes, let lp {
                 CarChart(lp: lp, home: home)
             } else {
-                CarClock(home: home, car: car, lp: lp, holds: $clockHolds, touch: clockTouch)
+                CarClock(home: home, car: car, lp: lp, holds: $clockHolds, touch: clockTouch, receipt: fits)
+            }
+            // The notes end the picture, so the clock gives them room and
+            // the buttons under it hold still.
+            CarNotes(car: car, lp: lp, home: home)
+                .padding(.horizontal, 4)
+            if fits, style == .lanes, let lp {
+                HoldReceipt(lp: lp, model: model)
             }
         }
     }
 
-    /// Under the picture: Plan · Charge now · Pause, what the charger does,
-    /// and the goal. On a page that fits one screen the goal's card ends in
-    /// More, which holds the rest; where the page scrolls it all stands
-    /// here.
+    /// Under the picture: Plan · Charge now · Pause, and the goal. On a page
+    /// that fits one screen the goal's card ends in More, which holds the
+    /// rest; where the page scrolls it all stands here.
     @ViewBuilder private func foot(car: Car?, lp: Loadpoint?, editGoal: (() -> Void)?, fits: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let lp, lp.pluggedIn, home.site.canConfigure {
-                ControlBar(lp: lp, model: model, editGoal: editGoal)
+                ControlBar(lp: lp, model: model, editGoal: editGoal, receiptUnder: !fits)
                     .disabled(!home.site.heardFromBox)
             }
-            CarNotes(car: car, lp: lp, home: home)
-                .padding(.horizontal, 4)
             GoalCard(car: car, lp: lp, home: home, editing: $editingGoal, goalCarID: $goalCarID,
                      part: fits ? .head : .all, more: fits ? { showingMore = true } : nil)
             if !fits { rest(car: car, lp: lp) }
@@ -166,7 +173,7 @@ struct CarView: View {
             Group {
                 if car != nil || lp != nil {
                     FitColumn(room: room, least: style == .dial ? 220 : 0) {
-                        picture(car: car, lp: lp)
+                        picture(car: car, lp: lp, fits: room != nil)
                             .transition(.opacity)
                         foot(car: car, lp: lp, editGoal: editGoal, fits: room != nil)
                             .fixedSize(horizontal: false, vertical: true)
@@ -390,6 +397,9 @@ private struct CarClock: View {
     let lp: Loadpoint?
     @Binding var holds: Bool
     let touch: DialTouch
+    /// The bar's receipt in the legend's place while it shows, on a page
+    /// that fits one screen.
+    var receipt = false
     @State private var memo = CarDialMemo()
     @State private var otherMemo = CarDialMemo()
     @State private var showOther = true
@@ -467,7 +477,17 @@ private struct CarClock: View {
                 holds: $holds,
                 touch: touch
             )
-            CarDialLegend(otherName: showOther ? otherName : nil)
+            // The legend keeps its height under the receipt, so the clock
+            // gives up only what the receipt needs beyond it.
+            let held = receipt && lp.map { HoldReceipt.shown($0, model) } == true
+            ZStack(alignment: .top) {
+                CarDialLegend(otherName: showOther ? otherName : nil)
+                    .opacity(held ? 0 : 1)
+                if held, let lp {
+                    HoldReceipt(lp: lp, model: model)
+                }
+            }
+            .animation(Theme.spring, value: held)
         }
         .onChange(of: otherLP?.id) { _, newID in
             if newID != nil { showOther = true }
@@ -1153,12 +1173,15 @@ struct Readiness: View {
 /// and none while it waits for the owner to choose; the one asked for
 /// turns while it travels. A tap on Plan while the car is on its plan
 /// opens the goal the plan works to. A tap on Charge now while the car
-/// draws nothing asks again (`EVText.tapSends`). Under them the receipt
-/// log has room of its own, reserved, so nothing moves when it arrives.
+/// draws nothing asks again (`EVText.tapSends`). Where the page scrolls
+/// the box's receipt stands under them; where it fits one screen the
+/// clock or the chart shows it, over the bar, so the bar holds still.
 struct ControlBar: View {
     let lp: Loadpoint
     let model: LoadpointsModel
     var editGoal: (() -> Void)?
+    /// The receipt under the bar, or elsewhere on the page.
+    var receiptUnder = true
     @Environment(\.dynamicTypeSize) private var typeSize
 
     typealias Choice = EVText.HoldChoice
@@ -1180,9 +1203,7 @@ struct ControlBar: View {
     var body: some View {
         let current = self.current
         let asked = self.asked
-        let receipt = model.receipt(hold: lp)
-        let outcome = model.outcome(hold: lp)
-        let shown = receipt != nil && outcome != nil
+        let shown = receiptUnder && HoldReceipt.shown(lp, model)
         VStack(alignment: .leading, spacing: 8) {
             // Side by side; at the accessibility sizes one under the other,
             // so no name is cut.
@@ -1199,10 +1220,7 @@ struct ControlBar: View {
             // The box's receipt, under the bar while a command travels and
             // once it answers; the drawing has no line here otherwise.
             if shown {
-                CommandReceipt(receipt: receipt ?? ReceiptLog(), text: outcome?.text ?? " ", tone: outcome?.tone ?? .working)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
-                    .transition(.opacity)
+                HoldReceipt(lp: lp, model: model)
             }
         }
         .animation(Theme.spring, value: shown)
@@ -1277,6 +1295,26 @@ extension EVText.HoldChoice {
 
 /// The receipt log and one sentence under it: what the box did, or, in
 /// alarm red, why not.
+/// The box's receipt for Plan, Charge now or Pause, while a command
+/// travels and for a while after the box answers; nothing otherwise.
+struct HoldReceipt: View {
+    let lp: Loadpoint
+    let model: LoadpointsModel
+
+    static func shown(_ lp: Loadpoint, _ model: LoadpointsModel) -> Bool {
+        model.receipt(hold: lp) != nil && model.outcome(hold: lp) != nil
+    }
+
+    var body: some View {
+        if let receipt = model.receipt(hold: lp), let outcome = model.outcome(hold: lp) {
+            CommandReceipt(receipt: receipt, text: outcome.text, tone: outcome.tone)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+                .transition(.opacity)
+        }
+    }
+}
+
 struct CommandReceipt: View {
     let receipt: ReceiptLog
     let text: String

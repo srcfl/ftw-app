@@ -88,7 +88,7 @@ final class ChargeControlsTour: XCTestCase {
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 15), "\(element) never showed")
         let window = app.windows.firstMatch
-        let tabs = app.tabBars.firstMatch
+        let tabs = app.buttons["tab.home"]
         let sheet = app.buttons["car.more.done"].exists
         for _ in 0..<14 {
             let floor = sheet ? window.frame.maxY - 40 : tabs.exists ? tabs.frame.minY - 12 : window.frame.maxY - 140

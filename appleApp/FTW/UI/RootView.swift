@@ -295,6 +295,7 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(active ? .isSelected : [])
+                .accessibilityIdentifier("tab.\(t.rawValue)")
             }
         }
         .padding(.horizontal, 6)
