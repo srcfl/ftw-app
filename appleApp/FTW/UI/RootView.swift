@@ -159,7 +159,7 @@ struct HomeView: View {
     var body: some View {
         TabView(selection: selection) {
             Tab(HomeTab.now.title, systemImage: HomeTab.now.symbol, value: HomeTab.now) {
-                TabStack(app: app, home: home, tab: .now, routes: routes, entry: entries[.now, default: 0], set: setPath) { zoom in
+                TabStack(app: app, home: home, tab: .now, routes: routes, entry: entries[.now, default: 0], shown: tab == .now, set: setPath) { zoom in
                     NowView(app: app, home: home, zoom: zoom)
                         .homeBar(app: app, home: home, title: app.homeName, id: "now.title")
                 }
@@ -168,7 +168,7 @@ struct HomeView: View {
             }
             if showsCar {
                 Tab(HomeTab.car.title, systemImage: HomeTab.car.symbol, value: HomeTab.car) {
-                    TabStack(app: app, home: home, tab: .car, routes: routes, entry: entries[.car, default: 0], set: setPath) { _ in
+                    TabStack(app: app, home: home, tab: .car, routes: routes, entry: entries[.car, default: 0], shown: tab == .car, set: setPath) { _ in
                         CarView(app: app, home: home, pick: $carPick)
                             .homeBar(app: app, home: home, title: HomeTab.car.title)
                     }
@@ -177,7 +177,7 @@ struct HomeView: View {
                 }
             }
             Tab(HomeTab.plan.title, systemImage: HomeTab.plan.symbol, value: HomeTab.plan) {
-                TabStack(app: app, home: home, tab: .plan, routes: routes, entry: entries[.plan, default: 0], set: setPath) { _ in
+                TabStack(app: app, home: home, tab: .plan, routes: routes, entry: entries[.plan, default: 0], shown: tab == .plan, set: setPath) { _ in
                     PlanView(app: app, home: home)
                         .homeBar(app: app, home: home, title: HomeTab.plan.title)
                 }
@@ -185,7 +185,7 @@ struct HomeView: View {
                 .toolbarVisibility(.hidden, for: .tabBar)
             }
             Tab(HomeTab.history.title, systemImage: HomeTab.history.symbol, value: HomeTab.history) {
-                TabStack(app: app, home: home, tab: .history, routes: routes, entry: entries[.history, default: 0], set: setPath) { zoom in
+                TabStack(app: app, home: home, tab: .history, routes: routes, entry: entries[.history, default: 0], shown: tab == .history, set: setPath) { zoom in
                     HistoryTabView(home: home, zoom: zoom)
                         .homeBar(app: app, home: home, title: HomeTab.history.title)
                 }
@@ -193,7 +193,7 @@ struct HomeView: View {
                 .toolbarVisibility(.hidden, for: .tabBar)
             }
             Tab(HomeTab.home.title, systemImage: HomeTab.home.symbol, value: HomeTab.home) {
-                TabStack(app: app, home: home, tab: .home, routes: routes, entry: entries[.home, default: 0], set: setPath) { _ in
+                TabStack(app: app, home: home, tab: .home, routes: routes, entry: entries[.home, default: 0], shown: tab == .home, set: setPath) { _ in
                     HomeTabView(app: app, home: home, sheet: $sheet) { routes[.home] = [] }
                         .homeBar(app: app, home: home, title: HomeTab.home.title)
                 }
@@ -384,6 +384,28 @@ extension EnvironmentValues {
     /// How often this page's tab was chosen from another. On a new count a
     /// page resets what it holds and goes to its top (HannesB, docs/01).
     @Entry var tabEntry = 0
+    /// The page's tab is in front. TabView keeps a tab behind alive, so a
+    /// view there that reads each reading draws again on each one, seen or
+    /// not; behind, it keeps what it last read (`Kept`). True outside tabs.
+    @Entry var tabShown = true
+}
+
+/// What a view last read from the site, for while its tab is behind
+/// another (`tabShown`). Behind, the view shows that and reads nothing,
+/// so it stops drawing again on each reading until its tab comes back to
+/// the front. A plain object, not observed: keeping a value draws nothing.
+@MainActor
+final class Kept<Value> {
+    private var value: Value?
+
+    /// `read()` while `shown`, and the first time; behind, what it last
+    /// gave, without reading.
+    func callAsFunction(_ shown: Bool, _ read: () -> Value) -> Value {
+        if !shown, let value { return value }
+        let fresh = read()
+        value = fresh
+        return fresh
+    }
 }
 
 /// Each tab's open pages. A tab's list is an object of its own, so a page
@@ -450,6 +472,8 @@ private struct TabStack<Root: View>: View, Equatable {
     let routes: TabRoutes
     /// How often the tab was chosen from another (`tabEntry`).
     var entry = 0
+    /// The tab is in front (`tabShown`).
+    var shown = true
     /// Sets the tab's pages: HomeView's own rule for a route to the car.
     let set: (HomeTab, [HomeRoute]) -> Void
     @ViewBuilder let root: (Namespace.ID) -> Root
@@ -460,7 +484,7 @@ private struct TabStack<Root: View>: View, Equatable {
     /// switch; the stack draws again for its own count and its own pages.
     /// A new home is a new HomeView, so the models never differ here.
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.tab == b.tab && a.entry == b.entry
+        a.tab == b.tab && a.entry == b.entry && a.shown == b.shown
     }
 
     var body: some View {
@@ -484,6 +508,7 @@ private struct TabStack<Root: View>: View, Equatable {
         }
         .environment(\.tabRoom, TabBar.room)
         .environment(\.tabEntry, entry)
+        .environment(\.tabShown, shown)
         .environment(\.openRoute) { set(tab, routes[tab] + [$0]) }
         // Each screen's list or scroll view takes the pull with
         // `.refreshable { await pull() }`, as in every other app (Fredrik,

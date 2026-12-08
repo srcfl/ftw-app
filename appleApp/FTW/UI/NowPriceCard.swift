@@ -404,12 +404,16 @@ struct LevelNowColumns: View {
     let pass: PlanPass
     var grey = false
     var site: SiteModel?
+    @Environment(\.tabShown) private var shown
+    /// Behind, the plan's card keeps its level (`Kept`).
+    @State private var kept = Kept<(level: Double?, now: Flow.BatteryNow?)>()
 
     var body: some View {
+        let read = kept(shown) { (site?.socPercent, site?.batteryNow) }
         if pass.isBattery {
-            BatteryPassFace(pass: pass, grey: grey, levelNow: site?.socPercent, now: site?.batteryNow)
+            BatteryPassFace(pass: pass, grey: grey, levelNow: read.level, now: read.now)
         } else {
-            PassColumns(pass: pass, grey: grey, levelNow: site?.socPercent, oneRow: true)
+            PassColumns(pass: pass, grey: grey, levelNow: read.level, oneRow: true)
                 .equatable()
         }
     }
