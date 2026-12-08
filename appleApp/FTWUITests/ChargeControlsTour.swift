@@ -2,7 +2,8 @@ import XCTest
 
 /// The three charging controls beside the car view's bar (xorath, 14 Nov
 /// 2026), against the demo box: "Only spare solar" with the goal, Charge
-/// now's speed and the home battery at the foot. Each answers with its
+/// now's speed and the home battery. They live in the sheet the goal's
+/// More row opens, since the page fits one screen. Each answers with its
 /// receipt. The tour that photographs them is skipped unless asked for:
 ///
 ///     TEST_RUNNER_FTW_SHOTS=1 TEST_RUNNER_FTW_LOOK=light xcodebuild test … \
@@ -37,10 +38,31 @@ final class ChargeControlsTour: XCTestCase {
         return app
     }
 
+    /// Open the sheet with the level, the costs and the controls.
+    @MainActor
+    private func openMore(_ app: XCUIApplication) {
+        if app.buttons["car.more.done"].exists { return }
+        let more = app.buttons["car.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 15), "no More row")
+        more.tap()
+        XCTAssertTrue(app.buttons["car.more.done"].waitForExistence(timeout: 5), "the sheet never opened")
+    }
+
+    /// Back to the page, where the bar is.
+    @MainActor
+    private func closeMore(_ app: XCUIApplication) {
+        let done = app.buttons["car.more.done"]
+        guard done.exists else { return }
+        done.tap()
+        _ = app.buttons["car.more"].waitForExistence(timeout: 5)
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+
     /// Back to the plan, so no Charge now and no Live Activity outlive the
     /// run.
     @MainActor
     private func leave(_ app: XCUIApplication) {
+        closeMore(app)
         let plan = app.buttons["car.control.plan"]
         if plan.exists { reveal(app, plan) }
         if plan.exists, plan.isHittable { plan.tap() }
@@ -58,19 +80,21 @@ final class ChargeControlsTour: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
     }
 
-    /// Bring an element onto the page between the title and the tab bar,
-    /// by slow swipes held at their end so the page does not fly on. Plan,
-    /// Charge now and Pause scroll with the page, under the clock.
+    /// Bring an element into view between the title and the tab bar, or
+    /// inside the sheet when it is open, by slow swipes held at their end
+    /// so nothing flies on. The first swipe in the sheet raises it to full
+    /// height.
     @MainActor
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 15), "\(element) never showed")
         let window = app.windows.firstMatch
         let tabs = app.tabBars.firstMatch
+        let sheet = app.buttons["car.more.done"].exists
         for _ in 0..<14 {
-            let floor = tabs.exists ? tabs.frame.minY - 12 : window.frame.maxY - 140
+            let floor = sheet ? window.frame.maxY - 40 : tabs.exists ? tabs.frame.minY - 12 : window.frame.maxY - 140
             let frame = element.frame
-            if frame.minY > window.frame.minY + 130, frame.maxY < floor { break }
-            let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+            if frame.minY > window.frame.minY + 130, frame.maxY < floor, element.isHittable { break }
+            let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: sheet ? 0.75 : 0.45))
             let dy: CGFloat = frame.maxY >= floor ? -160 : 160
             from.press(forDuration: 0.02, thenDragTo: from.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.3)
             Thread.sleep(forTimeInterval: 0.5)
@@ -86,6 +110,7 @@ final class ChargeControlsTour: XCTestCase {
     func testTheControlsAnswerWithTheirReceipts() throws {
         let app = launch()
 
+        openMore(app)
         let solar = app.switches["car.surplus"]
         reveal(app, solar)
         flip(solar)
@@ -108,10 +133,12 @@ final class ChargeControlsTour: XCTestCase {
         XCTAssertTrue(text(app, "The home battery keeps its power.").waitForExistence(timeout: 10), "the battery never stopped")
 
         // Charge now, then a slower speed while it runs.
+        closeMore(app)
         let chargeNow = app.buttons["car.control.chargeNow"]
         reveal(app, chargeNow)
         chargeNow.tap()
         XCTAssertTrue(text(app, "The plan waits until you go back to it.").waitForExistence(timeout: 15), "Charge now never answered")
+        openMore(app)
         let speed = app.sliders["car.speed"]
         reveal(app, speed)
         speed.adjust(toNormalizedSliderPosition: 0.4)
@@ -130,6 +157,7 @@ final class ChargeControlsTour: XCTestCase {
         let tag = "\(look ?? "dark")\(large ? "-large" : "")\(lang == "sv" ? "-sv" : "")"
         let app = launch(lang: lang, look: look, large: large)
 
+        openMore(app)
         let solar = app.switches["car.surplus"]
         reveal(app, solar)
         Thread.sleep(forTimeInterval: 2)
@@ -148,8 +176,12 @@ final class ChargeControlsTour: XCTestCase {
         reveal(app, slot)
         shoot(app, "3-battery-on-\(tag)")
 
-        app.buttons["car.control.chargeNow"].tap()
+        closeMore(app)
+        let chargeNow = app.buttons["car.control.chargeNow"]
+        reveal(app, chargeNow)
+        chargeNow.tap()
         Thread.sleep(forTimeInterval: 4)
+        openMore(app)
         let speed = app.sliders["car.speed"]
         reveal(app, speed)
         speed.adjust(toNormalizedSliderPosition: 0.4)

@@ -25,9 +25,21 @@ struct CarView: View {
     @Binding var pick: String?
     @State private var goalCarID: String?
     @State private var editingGoal = false
-    /// A finger on the clock: the page holds still.
+    /// A finger on the clock or the chart: the page holds still.
     @State private var clockHolds = false
     @State private var clockTouch = DialTouch()
+    /// Clock or chart, kept on this phone. `-FTWCarStyle lanes` at launch
+    /// holds it.
+    @AppStorage(PlanStyle.carKey) private var style: PlanStyle = .dial
+    /// The rest of the goal and the charger's settings, one tap from a
+    /// page that fits one screen.
+    @State private var showingMore = false
+    /// The page's height between the bar and the tab menu.
+    @State private var height: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// How far under the bar the page's content starts.
+    static let inset: CGFloat = 8
 
     private var model: LoadpointsModel { home.loadpoints }
     private var cars: CarsModel { home.cars }
@@ -63,89 +75,139 @@ struct CarView: View {
     /// Whoever may change the goal: the car's, or the charger's schedule.
     private var canEditGoal: Bool { car != nil ? cars.canControl : home.site.canConfigure }
 
+    /// The car's clock, or its chart; over it, which car is on the charger
+    /// when the box asks, or that the box cannot name it.
+    @ViewBuilder private func picture(car: Car?, lp: Loadpoint?) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let lp, cars.keepsCars, lp.chargerCar?.asking == true {
+                WhichCar(lp: lp, cars: cars, canChoose: cars.canControl)
+                    .padding(.horizontal, 4)
+            }
+            if car == nil, let lp, cars.keepsCars, cars.unnamed(lp), lp.chargerCar?.asking != true {
+                VisitorLine()
+                    .padding(.horizontal, 4)
+            }
+            if style == .lanes, let lp {
+                CarChart(lp: lp, home: home)
+            } else {
+                CarClock(home: home, car: car, lp: lp, holds: $clockHolds, touch: clockTouch)
+            }
+        }
+    }
+
+    /// Under the picture: Plan · Charge now · Pause, what the charger does,
+    /// and the goal. On a page that fits one screen the goal's card ends in
+    /// More, which holds the rest; where the page scrolls it all stands
+    /// here.
+    @ViewBuilder private func foot(car: Car?, lp: Loadpoint?, editGoal: (() -> Void)?, fits: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let lp, lp.pluggedIn, home.site.canConfigure {
+                ControlBar(lp: lp, model: model, editGoal: editGoal)
+                    .disabled(!home.site.heardFromBox)
+            }
+            CarNotes(car: car, lp: lp, home: home)
+                .padding(.horizontal, 4)
+            GoalCard(car: car, lp: lp, home: home, editing: $editingGoal, goalCarID: $goalCarID,
+                     part: fits ? .head : .all, more: fits ? { showingMore = true } : nil)
+            if !fits { rest(car: car, lp: lp) }
+        }
+    }
+
+    /// The level by hand, Charge now's speed, the home battery's help and
+    /// the demo's own controls.
+    @ViewBuilder private func rest(car: Car?, lp: Loadpoint?) -> some View {
+        ManualLevel(car: car, lp: lp, home: home)
+        if let lp, lp.pluggedIn, home.site.canConfigure {
+            ChargeControls(lp: lp, model: model, surplusOnly: car.map { cars.surplusOnly($0) } ?? model.surplusOnly(lp), hasBattery: home.site.socPercent != nil, nowMs: home.site.minuteMs)
+                .disabled(!home.site.heardFromBox)
+                .padding(.horizontal, 4)
+                .padding(.top, 16)
+        }
+        if app.isDemo, let demo = lp ?? model.points.first {
+            DemoBlock(lp: demo, model: model)
+                .padding(.horizontal, 4)
+                .padding(.top, 16)
+        }
+    }
+
+    /// More, as a sheet: the goal's bar with what the charge costs and
+    /// Only spare solar, then the rest. It scrolls.
+    private func more(car: Car?, lp: Loadpoint?) -> some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    GoalCard(car: car, lp: lp, home: home, editing: $editingGoal, goalCarID: $goalCarID, part: .rest)
+                    rest(car: car, lp: lp)
+                }
+                .padding(16)
+                .frame(maxWidth: 640, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            .background(Theme.ground)
+            .navigationTitle(car?.shownName ?? lp.map(CarText.chargerName) ?? HomeTab.car.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Done")) { showingMore = false }
+                        .accessibilityIdentifier("car.more.done")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationBackground(Theme.ground)
+    }
+
     var body: some View {
         let car = self.car
         let lp = self.lp
         let editGoal: (() -> Void)? = canEditGoal ? { editingGoal = true } : nil
-        ScrollViewReader { proxy in
+        let room = FitColumn.room(height, inset: Self.inset, typeSize: typeSize)
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if let lp, cars.keepsCars, lp.chargerCar?.asking == true {
-                    WhichCar(lp: lp, cars: cars, canChoose: cars.canControl)
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 28)
-                }
+            Group {
                 if car != nil || lp != nil {
-                    if car == nil, let lp, cars.keepsCars, cars.unnamed(lp), lp.chargerCar?.asking != true {
-                        VisitorLine()
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 16)
-                    }
-                    CarClock(home: home, car: car, lp: lp, holds: $clockHolds, touch: clockTouch)
-                        .padding(.horizontal, 16)
-                    if let lp, lp.pluggedIn, home.site.canConfigure {
-                        ControlBar(lp: lp, model: model, editGoal: editGoal)
-                            .disabled(!home.site.heardFromBox)
-                            .padding(.horizontal, 16)
-                            .padding(.top, 16)
-                    }
-                    CarNotes(car: car, lp: lp, home: home)
-                        .padding(.horizontal, 20)
-                    GoalCard(car: car, lp: lp, home: home, editing: $editingGoal, goalCarID: $goalCarID)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
-                        .id("goal")
-                    ManualLevel(car: car, lp: lp, home: home)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
-                        .id("level")
-                    if let lp, lp.pluggedIn, home.site.canConfigure {
-                        ChargeControls(lp: lp, model: model, surplusOnly: car.map { cars.surplusOnly($0) } ?? model.surplusOnly(lp), hasBattery: home.site.socPercent != nil, nowMs: home.site.minuteMs)
-                            .disabled(!home.site.heardFromBox)
-                            .padding(.horizontal, 20)
-                            .padding(.top, 28)
-                    }
-                    if app.isDemo, let demo = lp ?? model.points.first {
-                        DemoBlock(lp: demo, model: model)
-                            .padding(.horizontal, 20)
-                            .padding(.top, 28)
+                    FitColumn(room: room, least: style == .dial ? 220 : 0) {
+                        picture(car: car, lp: lp)
+                            .transition(.opacity)
+                        foot(car: car, lp: lp, editGoal: editGoal, fits: room != nil)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 } else if model.loaded {
                     Text(L("This box has no charger."))
                         .foregroundStyle(Theme.ink2)
-                        .padding(20)
+                        .padding(4)
                 } else {
                     Placeholder()
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, 4)
                 }
             }
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+            .padding(.horizontal, 16)
+            .padding(.vertical, Self.inset)
             .frame(maxWidth: 640, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .onGeometryChange(for: CGFloat.self) { FitColumn.height($0) } action: { height = $0 }
         .scrollDisabled(clockHolds)
-        #if DEBUG
-        // For screenshots: `-FTWCarScroll goal` or `level` scrolls there.
-        .task {
-            guard let to = UserDefaults.standard.string(forKey: "FTWCarScroll") else { return }
-            try? await Task.sleep(for: .seconds(2))
-            proxy.scrollTo(to, anchor: .top)
-        }
-        #endif
-        }
-        // Every touch, beside the scroll, for the clock: a finger on its
-        // ring or its goal stops the page scrolling.
+        // Always, so a pull refreshes while it all fits.
+        .scrollBounceBehavior(.always, axes: .vertical)
+        // Every touch, beside the scroll, for the clock and the chart: a
+        // finger on the clock's ring or its goal, or on the chart, stops
+        // the page moving.
         .simultaneousGesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .global)
                 .onChanged { clockTouch.change($0) }
                 .onEnded { _ in clockTouch.end() }
         )
+        .environment(\.chartPage, ChartPage(holds: $clockHolds, touch: clockTouch))
         .background(Theme.ground)
         .toolbar {
             if car != nil || lp != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     CarPill(car: car, lp: lp, cars: cars, model: model, pick: $pick)
+                }
+            }
+            if lp != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    PlanStylePicker(style: $style, id: "car.style")
                 }
             }
         }
@@ -173,6 +235,18 @@ struct CarView: View {
             home.prices.deactivate()
             home.nodes.plan.deactivate()
         }
+        .sheet(isPresented: $showingMore) {
+            more(car: car, lp: lp)
+        }
+        #if DEBUG
+        // For screenshots: `-FTWCarScroll goal` or `level` opens More,
+        // where the goal's bar and the level by hand are.
+        .task {
+            guard UserDefaults.standard.string(forKey: "FTWCarScroll") != nil else { return }
+            try? await Task.sleep(for: .seconds(2))
+            showingMore = true
+        }
+        #endif
         .onChange(of: pick) { _, newPick in
             goalCarID = newPick
         }
@@ -506,7 +580,19 @@ private struct GoalCard: View {
     let home: HomeModels
     @Binding var editing: Bool
     @Binding var goalCarID: String?
+    /// The whole card, or on a page that fits one screen its head (the
+    /// state, the goal and Change) on the page and the rest (the bar, the
+    /// cost and Only spare solar) behind More.
+    var part: Part = .all
+    /// Opens More, from the head's foot.
+    var more: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    enum Part { case all, head, rest }
+
+    private var head: Bool { part != .rest }
+    private var rest: Bool { part != .head }
+
     /// The goal line 18 pt and its day 14 pt, growing with the text.
     @ScaledMetric(relativeTo: .title3) private var goalSize: CGFloat = 18
     @ScaledMetric(relativeTo: .subheadline) private var subSize: CGFloat = 14
@@ -530,6 +616,7 @@ private struct GoalCard: View {
         VStack(alignment: .leading, spacing: goal == nil ? 10 : 14) {
             // "GOAL · WEEKLY SCHEDULE ACTIVE", the state in the sun's gold,
             // or "GOAL · ⚠ WON'T MAKE IT" in amber with Charge now beside it.
+            if head {
             HStack(alignment: .center, spacing: 8) {
                 (Text(C("GOAL") + " · ").foregroundStyle(Theme.ink2)
                     + Text(short != nil ? C("⚠ WON'T MAKE IT") : goal == nil ? C("NO GOAL") : (goal?.days == 0 ? C("ONE-OFF GOAL") : C("WEEKLY SCHEDULE ACTIVE")))
@@ -561,7 +648,8 @@ private struct GoalCard: View {
                     .padding(.vertical, -6)
                 }
             }
-            if model.fromCache && car == nil {
+            }
+            if model.fromCache && car == nil, head {
                 // The cache keeps no charger goal; say nothing rather than
                 // "none".
                 Text(EVText.suggestedGoalText())
@@ -570,6 +658,7 @@ private struct GoalCard: View {
             } else if let goal {
                 let s = CarsModel.schedule(goal, nowMs: site.minuteMs, zone: zone)
                 let goalPct = CarText.goalPct(s)
+                if head {
                 Button { editing = true } label: {
                     // Side by side; at the accessibility sizes Change goes
                     // under the goal, so no word breaks.
@@ -606,6 +695,8 @@ private struct GoalCard: View {
                 .buttonStyle(.plain)
                 .disabled(!canControl)
                 .accessibilityHint(canControl ? C("Change the goal") : "")
+                }
+                if rest {
                 CarLevelBar(
                     pct: level?.pct,
                     guessed: level?.guessed ?? true,
@@ -633,7 +724,8 @@ private struct GoalCard: View {
                     surplus(car: car, lp: lp)
                         .disabled(!site.heardFromBox)
                 }
-            } else {
+                }
+            } else if head {
                 HStack(alignment: .center, spacing: 10) {
                     Text(L("No goal yet. Without one, FTW only charges from spare solar."))
                         .font(.footnote)
@@ -656,8 +748,26 @@ private struct GoalCard: View {
                     }
                 }
             }
-            if let save, !editing {
+            if let save, !editing, head {
                 Hint(LoadpointsModel.goalText(save), tone: { if case .failed = save { return Theme.alarm }; return Theme.ink2 }())
+            }
+            if let more {
+                Divider().overlay(Theme.hairline).padding(.horizontal, -18)
+                Button(action: more) {
+                    HStack {
+                        Text(C(goal == nil ? "Level and charging" : "Level, cost and charging"))
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.up")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.ink3)
+                    }
+                    .frame(minHeight: 28)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("car.more")
             }
         }
         .padding(.horizontal, 18)
