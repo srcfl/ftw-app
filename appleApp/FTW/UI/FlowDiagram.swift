@@ -311,7 +311,7 @@ private struct FlowRing: View {
             c.opacity = s.opacity
             c.stroke(s.path, with: s.shading, style: StrokeStyle(lineWidth: s.width, lineCap: .round))
         }
-        drawHouseCore(in: &g, house: house, strokeW: houseStrokeW, dark: dark, totalKw: houseTotalKw, feeds: houseFeeds, smoothStops: houseSmoothStops)
+        drawHouseCore(in: &g, house: house, strokeW: houseStrokeW, dark: dark, totalKw: houseTotalKw, feeds: houseFeeds)
         for (mid, inward, opacity) in chevrons { chevron(at: mid, radius: (outer + inner) / 2, inward: inward, opacity: opacity, in: g) }
     }
 
@@ -340,8 +340,7 @@ private struct FlowRing: View {
         strokeW: Double,
         dark: Bool,
         totalKw: Double,
-        feeds: [(spot: FlowPlan.Spot, color: Color.Resolved, kw: Double, intensity: Double, waveHit: Double)],
-        smoothStops: (Color, Double) -> Gradient
+        feeds: [(spot: FlowPlan.Spot, color: Color.Resolved, kw: Double, intensity: Double, waveHit: Double)]
     ) {
         g.stroke(house, with: .color(Theme.ink.opacity(dark ? 0.24 : 0.18)), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
         guard !feeds.isEmpty else { return }
@@ -352,14 +351,19 @@ private struct FlowRing: View {
             let power = Flow.ringStrength(kw: feed.kw)
             let rad = FlowPlan.ringAngle(feed.spot) * .pi / 180
             let hit = CGPoint(x: ring.center.x + Double(ring.hub) * 0.38 * cos(rad), y: ring.center.y + Double(ring.hub) * 0.38 * sin(rad))
-            let baseSpread = Double(ring.hub) * (0.75 + 0.75 * pow(share, 0.5))
+            let spread = Double(ring.hub) * (0.75 + 0.75 * pow(share, 0.5))
             let baseAlpha = 0.22 * feed.intensity * (0.45 + 0.55 * share)
+            let pulseAlpha = min(0.70, (0.28 + 0.20 * feed.waveHit) * feed.intensity * (0.55 + 0.45 * power))
+            let peak = min(0.85, baseAlpha + pulseAlpha)
             let c = Color(feed.color)
-            lit.stroke(house, with: .radialGradient(smoothStops(c, baseAlpha), center: hit, startRadius: 0, endRadius: baseSpread), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
-
-            let spread = Double(ring.hub) * (0.45 + 0.80 * pow(share, 0.5)) * (0.72 + 0.28 * power)
-            let strength = min(0.70, (0.28 + 0.20 * feed.waveHit) * feed.intensity * (0.55 + 0.45 * power))
-            lit.stroke(house, with: .radialGradient(smoothStops(c, strength), center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
+            let grad = Gradient(stops: [
+                .init(color: c.opacity(peak), location: 0),
+                .init(color: c.opacity(baseAlpha * 0.85 + pulseAlpha * 0.65), location: 0.28),
+                .init(color: c.opacity(baseAlpha * 0.55 + pulseAlpha * 0.22), location: 0.55),
+                .init(color: c.opacity(baseAlpha * 0.18), location: 0.80),
+                .init(color: c.opacity(0), location: 1)
+            ])
+            lit.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
         }
     }
 
