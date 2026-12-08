@@ -19,12 +19,18 @@ struct ReceiptRoom: View {
         .accessibilityHidden(true)
     }
 
+    // Three calls, not a `ForEach`: in a `ViewThatFits` a row closure may
+    // run off the main thread (see `Legend`).
     @ViewBuilder private var marks: some View {
-        ForEach([L("Sent"), L("Received"), L("Done")], id: \.self) { label in
-            HStack(spacing: 4) {
-                Image(systemName: "checkmark.circle.fill")
-                Text(label).font(.caption.weight(.semibold))
-            }
+        mark(L("Sent"))
+        mark(L("Received"))
+        mark(L("Done"))
+    }
+
+    private func mark(_ label: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "checkmark.circle.fill")
+            Text(label).font(.caption.weight(.semibold))
         }
     }
 }
