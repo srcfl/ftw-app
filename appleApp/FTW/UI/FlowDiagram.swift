@@ -151,8 +151,8 @@ private struct FlowRing: View {
         let waving = arcs.contains { $0.target.live && $0.target.flowing }
         let running = onScreen && scenePhase == .active && !reduceMotion && (waving || changes != settled)
         let still = reduceMotion
-        TimelineView(.animation(minimumInterval: lowPower ? 1.0 / 20 : nil, paused: !running)) { tick in
-            Canvas(rendersAsynchronously: false) { g, _ in
+        TimelineView(.animation(minimumInterval: lowPower ? 1.0 / 20 : 1.0 / 60, paused: !running)) { tick in
+            Canvas(rendersAsynchronously: true) { g, _ in
                 #if DEBUG
                 let began = ContinuousClock.now
                 defer { ChartDraws.flow(ContinuousClock.now - began) }
