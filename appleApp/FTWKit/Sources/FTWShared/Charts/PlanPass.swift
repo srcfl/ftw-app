@@ -52,8 +52,12 @@ public struct PlanPass: Equatable, Sendable, Identifiable {
     public let peak: String?
     /// The run is under way.
     public let running: Bool
-    /// What the battery card says it does: "Discharges", "Charges".
-    public var state: String { kind == .stores ? PlanWord.passCharges.text : kind == .gives ? PlanWord.passDischarges.text : "" }
+    /// What the battery card says it does: "Discharges", "Charges", or "Rests" before the run starts.
+    public var state: String {
+        guard isBattery else { return "" }
+        guard running else { return PlanWord.passRests.text }
+        return kind == .stores ? PlanWord.passCharges.text : PlanWord.passDischarges.text
+    }
     /// When, as the battery card writes it: "09:45–11:00" under way,
     /// "discharges 22:00" after.
     public let whenText: String
