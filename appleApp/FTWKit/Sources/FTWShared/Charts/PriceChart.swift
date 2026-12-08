@@ -77,7 +77,7 @@ public struct PriceChart: Equatable, Sendable {
     public var nowIndex: Int?
     /// The slots at the end of the window that have no price yet.
     public var pending: ClosedRange<Int>?
-    /// "TOMORROW ~13:00", over the pending slots.
+    /// "TOMORROW ~14:30", over the pending slots.
     public var pendingText: String
     public var hours: [Tick]
     /// "öre/kWh"
