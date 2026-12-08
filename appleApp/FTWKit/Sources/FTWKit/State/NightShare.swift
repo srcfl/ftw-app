@@ -65,7 +65,7 @@ public final class NightShare {
         guard json["available"]?.bool == true else { return nil }
         let sv = AppWords.language == .sv
         let settled: Bool
-        if let s = json["settled"]?.bool {
+        if let s = json["settled"]?.bool ?? json["open"]?.bool.map({ !$0 }) {
             settled = s
         } else if let nowMs {
             let cal = Calendar.household(tz)
