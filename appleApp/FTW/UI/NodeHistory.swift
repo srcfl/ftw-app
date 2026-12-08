@@ -20,8 +20,10 @@ enum SeriesChoice {
         UserDefaults.standard.set(series.map(\.rawValue).joined(separator: ","), forKey: key(node))
     }
 
+    /// The plan ahead and its band show until the viewer turns them off:
+    /// a viewer who never chose sees them.
     static func showPlan(_ node: EnergyNode) -> Bool {
-        UserDefaults.standard.bool(forKey: planKey(node))
+        shown(planKey(node))
     }
 
     static func setShowPlan(_ on: Bool, for node: EnergyNode) {
@@ -29,7 +31,11 @@ enum SeriesChoice {
     }
 
     static func showBand(_ node: EnergyNode) -> Bool {
-        UserDefaults.standard.bool(forKey: bandKey(node))
+        shown(bandKey(node))
+    }
+
+    private static func shown(_ key: String) -> Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? true
     }
 
     static func setShowBand(_ on: Bool, for node: EnergyNode) {
