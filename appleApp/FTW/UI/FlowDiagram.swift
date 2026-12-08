@@ -142,6 +142,7 @@ private struct FlowRing: View {
     /// Changes seen, and the last one the arcs have settled after.
     @State private var changes = 0
     @State private var settled = 0
+    @State private var resumeCount = 0
 
     /// Long enough for an arc to grow (τ 0.4 s) and a glow to cool.
     static let settle: Duration = .milliseconds(2_400)
@@ -160,8 +161,12 @@ private struct FlowRing: View {
                 draw(&g, at: (running ? tick.date : .now).timeIntervalSinceReferenceDate, still: still, running: running)
             }
         }
+        .id("\(resumeCount)-\(running)")
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { resumeCount += 1 }
+        }
         .onChange(of: arcs.map(\.target)) { changes += 1 }
         .task(id: changes) {
             try? await Task.sleep(for: Self.settle)
@@ -301,39 +306,53 @@ private struct FlowRing: View {
         let h = Double(ring.hub) * 0.84
         let house = Self.housePath(center: ring.center, width: w, height: h)
         let strokeW = max(2.0, th * 0.34)
-        g.stroke(house, with: .color(Theme.ink.opacity(dark ? 0.28 : 0.22)), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
+        g.stroke(house, with: .color(Theme.ink.opacity(dark ? 0.24 : 0.18)), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
         guard !feeds.isEmpty else { return }
         let totalKw = max(0.05, feeds.reduce(0) { $0 + $1.kw })
         let glows = TraceInk.glows(live: true, in: g)
-        for feed in feeds {
-            let share = min(1.0, max(0.04, feed.kw / totalKw))
-            let angleDeg = FlowPlan.ringAngle(feed.spot)
-            let rad = angleDeg * .pi / 180
-            let hit = CGPoint(x: ring.center.x + Double(ring.hub) * 0.38 * cos(rad), y: ring.center.y + Double(ring.hub) * 0.38 * sin(rad))
-            let spread = Double(ring.hub) * (0.26 + 0.24 * pow(share, 0.55))
-            let strength = min(0.72, (0.44 + 0.18 * feed.waveHit) * feed.intensity)
-            let c = Color(feed.color)
-            let grad = Gradient(stops: [
-                .init(color: c.opacity(strength), location: 0),
-                .init(color: c.opacity(strength * 0.55), location: 0.5),
+        func smoothStops(_ c: Color, peak: Double) -> Gradient {
+            Gradient(stops: [
+                .init(color: c.opacity(peak), location: 0),
+                .init(color: c.opacity(peak * 0.85), location: 0.25),
+                .init(color: c.opacity(peak * 0.50), location: 0.52),
+                .init(color: c.opacity(peak * 0.15), location: 0.78),
                 .init(color: c.opacity(0), location: 1)
             ])
-            // Each source only lights up its own quarter of the house.
-            var sector = Path()
-            sector.move(to: ring.center)
-            sector.addArc(center: ring.center, radius: Double(ring.hub), startAngle: .degrees(angleDeg - 45), endAngle: .degrees(angleDeg + 45), clockwise: false)
-            sector.closeSubpath()
-            if glows {
-                var glow = g
-                glow.clip(to: sector)
-                glow.blendMode = .plusLighter
-                glow.opacity = 0.45
-                glow.addFilter(.blur(radius: max(2.5, th * 0.4)))
-                glow.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: max(3, th * 0.55), lineCap: .round, lineJoin: .round))
+        }
+        // Blend all active feeds additively inside an isolated layer so color
+        // boundaries transition smoothly without draw-order seams.
+        g.drawLayer { baseLayer in
+            baseLayer.blendMode = .plusLighter
+            for feed in feeds {
+                let share = min(1.0, max(0.04, feed.kw / totalKw))
+                let power = Flow.ringStrength(kw: feed.kw)
+                let rad = FlowPlan.ringAngle(feed.spot) * .pi / 180
+                let hit = CGPoint(x: ring.center.x + Double(ring.hub) * 0.38 * cos(rad), y: ring.center.y + Double(ring.hub) * 0.38 * sin(rad))
+                let baseSpread = Double(ring.hub) * (0.75 + 0.75 * pow(share, 0.5))
+                let baseAlpha = 0.22 * feed.intensity * (0.45 + 0.55 * share)
+                let c = Color(feed.color)
+                baseLayer.stroke(house, with: .radialGradient(smoothStops(c, peak: baseAlpha), center: hit, startRadius: 0, endRadius: baseSpread), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
+
+                let spread = Double(ring.hub) * (0.45 + 0.80 * pow(share, 0.5)) * (0.72 + 0.28 * power)
+                let strength = min(0.70, (0.28 + 0.20 * feed.waveHit) * feed.intensity * (0.55 + 0.45 * power))
+                baseLayer.stroke(house, with: .radialGradient(smoothStops(c, peak: strength), center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
             }
-            var lit = g
-            lit.clip(to: sector)
-            lit.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
+        }
+        if glows {
+            g.drawLayer { glow in
+                glow.blendMode = .plusLighter
+                glow.opacity = 0.48
+                glow.addFilter(.blur(radius: max(3, th * 0.45)))
+                for feed in feeds {
+                    let share = min(1.0, max(0.04, feed.kw / totalKw))
+                    let power = Flow.ringStrength(kw: feed.kw)
+                    let rad = FlowPlan.ringAngle(feed.spot) * .pi / 180
+                    let hit = CGPoint(x: ring.center.x + Double(ring.hub) * 0.38 * cos(rad), y: ring.center.y + Double(ring.hub) * 0.38 * sin(rad))
+                    let spread = Double(ring.hub) * (0.45 + 0.80 * pow(share, 0.5)) * (0.72 + 0.28 * power)
+                    let strength = min(0.70, (0.28 + 0.20 * feed.waveHit) * feed.intensity * (0.55 + 0.45 * power))
+                    glow.stroke(house, with: .radialGradient(smoothStops(Color(feed.color), peak: strength), center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: max(3.2, th * 0.58), lineCap: .round, lineJoin: .round))
+                }
+            }
         }
     }
 

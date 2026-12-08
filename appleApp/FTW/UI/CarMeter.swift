@@ -41,6 +41,7 @@ struct CarMeter: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var scheme
     @State private var onScreen = false
+    @State private var resumeCount = 0
 
     static let width: CGFloat = 78
     static let height: CGFloat = 8
@@ -54,9 +55,13 @@ struct CarMeter: View {
                 draw(&g, size: size, time: running ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 7.2) : nil)
             }
         }
+        .id("\(resumeCount)-\(running)")
         .frame(width: Self.width * scale, height: Self.height * scale)
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { resumeCount += 1 }
+        }
         .accessibilityHidden(true)
     }
 
