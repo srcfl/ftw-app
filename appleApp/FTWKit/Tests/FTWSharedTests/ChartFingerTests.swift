@@ -72,8 +72,10 @@ import Testing
         #expect(RingIntent.decide(start: top, now: CGPoint(x: 180, y: 21), centre: c, heldMs: 40) == .scrub)
         // At the top, straight down is across the ring: the page's.
         #expect(RingIntent.decide(start: top, now: CGPoint(x: 171, y: 34), centre: c, heldMs: 40) == .pass)
-        // At the left, up or down runs along the ring but is a scroll.
-        #expect(RingIntent.decide(start: left, now: CGPoint(x: 21, y: 150), centre: c, heldMs: 40) == .pass)
+        // At the left, up or down runs along the ring: the ring's.
+        #expect(RingIntent.decide(start: left, now: CGPoint(x: 21, y: 150), centre: c, heldMs: 40) == .scrub)
+        // At the left, sideways is across the ring: the page's.
+        #expect(RingIntent.decide(start: left, now: CGPoint(x: 34, y: 175), centre: c, heldMs: 40) == .pass)
         // Half way round, along the ring and as much sideways as down.
         #expect(RingIntent.decide(start: upperRight, now: CGPoint(x: 284, y: 72), centre: c, heldMs: 40) == .scrub)
         // A finger that rests 0.1 s scrubs, wherever it goes next.

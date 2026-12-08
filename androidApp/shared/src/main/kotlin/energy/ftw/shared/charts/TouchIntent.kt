@@ -94,9 +94,11 @@ public object EdgeRule {
 }
 
 /**
- * A finger on the plan dial's ring, inside the plan's scroll. The ring
- * scrubs on a move along it, or after the finger rests 0.1 s; a move that
- * is mostly up or down, or across the ring, is the page's, and it scrolls.
+ * A finger on a clock's ring. The ring scrubs on a move along it,
+ * wherever on the ring it starts, or after the finger rests 0.1 s; a move
+ * across the ring is the page's. The pages fit one screen and do not
+ * scroll (Fredrik, 8 Dec 2026), so a move up or down on the ring's sides
+ * is the ring's too.
  */
 public object RingIntent {
     public const val HOLD_MS: Double = 100.0
@@ -127,7 +129,7 @@ public object RingIntent {
         // Along the ring is across the radius.
         val along = abs((dx * -ry + dy * rx) / r)
         val across = abs((dx * rx + dy * ry) / r)
-        return if (along >= across && abs(dx) >= abs(dy)) Decision.SCRUB else Decision.PASS
+        return if (along >= across) Decision.SCRUB else Decision.PASS
     }
 }
 
