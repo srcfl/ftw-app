@@ -133,6 +133,13 @@ struct PlanDialCard: View {
         CGPoint(x: p.x - finger.frame.minX, y: p.y - finger.frame.minY)
     }
 
+    private func knobPoint() -> CGPoint {
+        let g = DialGeometry(side: side, size: .app, rings: rings.count)
+        let base = finger.dial ?? dial
+        let wound = base.wound(to: base.offset(keeping: scrub.index ?? 0))
+        return g.point(wound.angle(quarter: scrub.index ?? 0), g.handTo)
+    }
+
     /// A finger came down somewhere on the page. The dial takes it only on
     /// the ring (`DialRing`), and never within 20 pt of the screen's
     /// leading edge, where the back swipe starts.
@@ -140,7 +147,17 @@ struct PlanDialCard: View {
         finger.startAt = v.startLocation
         finger.startMs = ProcessInfo.processInfo.systemUptime * 1000
         finger.decision = nil
-        guard v.startLocation.x >= EdgeRule.edge, DialRing.contains(local(v.startLocation), in: CGRect(origin: .zero, size: finger.frame.size), rings: rings.count) else {
+        let at = local(v.startLocation)
+        guard v.startLocation.x >= EdgeRule.edge else {
+            finger.decision = .pass
+            return
+        }
+        if side > 0, hypot(at.x - knobPoint().x, at.y - knobPoint().y) <= max(26, side * 0.08) {
+            finger.last = at
+            decide(.scrub, at: at)
+            return
+        }
+        guard DialRing.contains(at, in: CGRect(origin: .zero, size: finger.frame.size), rings: rings.count) else {
             finger.decision = .pass
             return
         }
