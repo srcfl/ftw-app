@@ -52,8 +52,10 @@ struct PlanStylePicker: View {
 /// foot. The foot takes its own height and the picture the rest, centred
 /// in it. Where that leaves the picture less than `least`, or less than
 /// the picture itself needs, the picture keeps that and the page grows
-/// past the screen, so it scrolls. With no room, as at the largest text
-/// sizes, it is a plain column that scrolls.
+/// past the screen, so it scrolls. The foot is offered the height the
+/// picture leaves, so a foot with a shorter form can choose it; a foot of
+/// one form holds its own height (`fixedSize`). With no room, as at the
+/// largest text sizes, it is a plain column that scrolls.
 struct FitColumn: Layout {
     /// The height to fit, or nil to stack.
     var room: CGFloat?
@@ -91,11 +93,12 @@ struct FitColumn: Layout {
 
     private func sizes(width: CGFloat?, _ subviews: Subviews) -> (picture: CGSize, foot: CGSize) {
         guard subviews.count == 2 else { return (.zero, .zero) }
-        let foot = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
         guard let room else {
+            let foot = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
             return (subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil)), foot)
         }
         let floor = max(least, subviews[0].sizeThatFits(ProposedViewSize(width: width, height: 0)).height)
+        let foot = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: max(0, room - floor - spacing)))
         let picture = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: max(floor, room - foot.height - spacing)))
         return (picture, foot)
     }

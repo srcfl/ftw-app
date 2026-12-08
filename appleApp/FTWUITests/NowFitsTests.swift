@@ -1,11 +1,11 @@
 import XCTest
 
-/// Hem opens on its flow: on the smallest and the largest iPhone that runs
-/// iOS 26, at the standard text size and the largest one that is not an
-/// accessibility size, the nodes and the status line take a tap where they
-/// stand, and the cards under them a short scroll down, as HannesB's
-/// drawing scrolls the page. Nothing on it moves while readings arrive, and
-/// every node opens its view. The status line opens the control sheet.
+/// Hem fits one screen (Fredrik, 8 Dec 2026): on the smallest and the
+/// largest iPhone that runs iOS 26, at the standard text size and the
+/// largest one that is not an accessibility size, the nodes, the status
+/// line and the cards under them take a tap where they stand, with no
+/// scroll. Nothing on it moves while readings arrive, and every node opens
+/// its view. The status line opens the control sheet.
 ///
 ///     xcodebuild test -project FTW.xcodeproj -scheme FTW \
 ///       -destination 'platform=iOS Simulator,name=iPhone SE (3rd generation)' \
@@ -83,7 +83,7 @@ final class NowFitsTests: XCTestCase {
         XCTAssertTrue(app.buttons["status.line"].isHittable)
         // About, Privacy and the build live on the Settings tab.
         XCTAssertFalse(app.buttons["About FTW"].exists)
-        app.tabBars.buttons["Settings"].tap()
+        app.buttons["Settings"].tap()
         XCTAssertTrue(app.buttons["settings.cars"].waitForExistence(timeout: 5))
         shoot(app, "home-tab")
         XCTAssertFalse(app.buttons["home.mode"].exists)
@@ -201,8 +201,9 @@ final class NowFitsTests: XCTestCase {
         XCTAssertTrue(lines.contains("DEMO · SIMULATED HOME"), "\(lines)")
     }
 
-    /// The price card opens the price; the pass card under it opens the
-    /// plan (HannesB's design, Fredrik 5 Dec 2026).
+    /// The price card opens the price; the pass in brief under it opens
+    /// the plan (HannesB's design, Fredrik 5 Dec 2026; in brief since
+    /// 8 Dec 2026, so the page fits).
     @MainActor
     func testThePriceCardOpensThePriceAndThePassCardThePlan() throws {
         let app = launchDemo()
@@ -218,9 +219,8 @@ final class NowFitsTests: XCTestCase {
         let plan = app.buttons["now.plan"]
         XCTAssertTrue(plan.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
-        // Its left and its right, once the page has brought it up.
+        // Its left and its right.
         for spot in [CGVector(dx: 0.1, dy: 0.5), CGVector(dx: 0.9, dy: 0.5)] {
-            reach(app, plan)
             plan.coordinate(withNormalizedOffset: spot).tap()
             let planBar = app.navigationBars["Plan"]
             XCTAssertTrue(planBar.waitForExistence(timeout: 5), "\(spot) did not open the plan")
@@ -228,6 +228,28 @@ final class NowFitsTests: XCTestCase {
             XCTAssertTrue(plan.waitForExistence(timeout: 5))
             Thread.sleep(forTimeInterval: 1)
         }
+    }
+
+    /// The one-time research ask stands in the bar and takes no room from
+    /// the page: it opens in a sheet, and "Not now" takes it from the bar,
+    /// with the page as it was.
+    @MainActor
+    func testTheResearchAskOpensFromTheBar() throws {
+        let app = launchDemo()
+        let ask = app.buttons["research.ask"]
+        XCTAssertTrue(ask.waitForExistence(timeout: 10), "no research ask in the bar")
+        assertNowFits(app, at: "the standard text size, with the ask")
+        let price = app.buttons["now.price"].frame
+        ask.tap()
+        let notNow = app.buttons["research.notNow"]
+        XCTAssertTrue(notNow.waitForExistence(timeout: 5), "the ask did not open")
+        XCTAssertTrue(app.buttons["research.share"].isHittable)
+        shoot(app, "research-sheet")
+        notNow.tap()
+        XCTAssertTrue(ask.waitForNonExistence(timeout: 5), "the ask stayed in the bar")
+        XCTAssertFalse(notNow.exists)
+        assertNowFits(app, at: "the standard text size, without the ask")
+        XCTAssertEqual(app.buttons["now.price"].frame.minY, price.minY, accuracy: 0.5, "the page moved when the ask went")
     }
 
     /// The status line says live, opens the box's own answer to "Are we in
@@ -356,7 +378,14 @@ final class NowFitsTests: XCTestCase {
         }
         shoot(app, "now-ax5")
         let battery = app.buttons["now.node.battery"]
-        if !battery.isHittable { app.swipeUp() }
+        // The row wholly above the tab menu, which floats over the list
+        // and would take a tap on a row under it. Slow, and settled before
+        // the tap, so the list does not carry another row under the finger.
+        let menu = app.buttons["Settings"]
+        for _ in 0..<4 where battery.frame.maxY > menu.frame.minY {
+            app.swipeUp(velocity: .slow)
+            Thread.sleep(forTimeInterval: 1)
+        }
         battery.tap()
         XCTAssertTrue(app.navigationBars["Battery"].waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 2)
@@ -537,37 +566,27 @@ final class NowFitsTests: XCTestCase {
         }
     }
 
-    /// Hem as it opens, with no swipe: the nodes and the status line take a
-    /// tap. The page scrolls, as drawn, so the price card and the pass card
-    /// under the flow come into the window with a slow drag and take a tap
-    /// there.
+    /// Hem as it opens, with no swipe: the nodes, the status line, the
+    /// price and the pass take a tap where they stand, above the tab menu,
+    /// and the page runs no further than its frame. Where the price card
+    /// does not fit under the flow, the price comes in brief; either way it
+    /// is `now.price`.
     @MainActor
     private func assertNowFits(_ app: XCUIApplication, at size: String, file: StaticString = #filePath, line: UInt = #line) {
         for node in ["solar", "battery", "home", "grid", "car"] {
             XCTAssertTrue(app.buttons["now.node.\(node)"].isHittable, "\(node) cannot be tapped at \(size)", file: file, line: line)
         }
         XCTAssertTrue(app.buttons["status.line"].isHittable, "the status line cannot be tapped at \(size)", file: file, line: line)
-        let window = app.windows.firstMatch.frame
+        // The tab menu is the app's own (no tab bar to query): its
+        // Settings tab marks its top.
+        let menu = app.buttons["Settings"].frame
         for id in ["now.price", "now.plan"] {
             let card = app.buttons[id]
             XCTAssertTrue(card.waitForExistence(timeout: 5), "\(id) is missing at \(size)", file: file, line: line)
-            reach(app, card)
-            XCTAssertTrue(window.contains(card.frame), "\(id) at \(card.frame) never came inside \(window) at \(size)", file: file, line: line)
+            XCTAssertLessThanOrEqual(card.frame.maxY, menu.minY, "\(id) at \(card.frame) runs under the tab menu at \(size)", file: file, line: line)
             XCTAssertTrue(card.isHittable, "\(id) cannot be tapped at \(size)", file: file, line: line)
         }
-    }
-
-    /// Slow drags up Hem's page, with a hold so nothing flies on, until the
-    /// element is wholly in the window.
-    @MainActor
-    private func reach(_ app: XCUIApplication, _ element: XCUIElement) {
-        let window = app.windows.firstMatch.frame
-        let page = app.scrollViews.firstMatch
-        for _ in 0..<6 where !(window.contains(element.frame) && element.isHittable) {
-            page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
-                .press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.3)
-            Thread.sleep(forTimeInterval: 0.4)
-        }
+        assertPagesFit(app, at: size, file: file, line: line)
     }
 
     /// No scroll view on screen holds more than its frame. PullPage puts a

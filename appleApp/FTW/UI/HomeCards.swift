@@ -5,55 +5,124 @@ import SwiftUI
 /// Now's flow, as HannesB drew them (docs/04-hem.md). Equal widths, a fixed
 /// height, a label in mono, a big figure and a line. Heat shows only when
 /// the box sends a room; the night shows a dash until Core tells it.
+///
+/// Where a phone's Now has no room for the pass card, the pass comes first
+/// in the row as a card of its own, a door to the plan (Fredrik, 8 Dec
+/// 2026: one screen, no scroll). Where it has no room for the price card
+/// either, the price and the pass stand in a row of their own over the
+/// rest.
 struct HomeCards: View {
     let glance: HomeGlance
+    /// The pass in brief, and its label's colour; nil where the pass card
+    /// stands above.
+    var plan: (card: HomeGlance.Card, hue: Color)?
+    /// The price in brief; nil where the price card stands above.
+    var price: HomeGlance.Card?
+    let zoom: Namespace.ID
     /// Opens the car view.
     let openCar: () -> Void
     let openNight: () -> Void
     var openHeat: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: 8) {
-            if let heat = glance.heat {
-                card(heat, labelColor: Theme.solar, action: openHeat ?? {})
+        Group {
+            if let price {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        priceCard(price)
+                        planCard
+                    }
+                    HStack(spacing: 8) { rest }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    planCard
+                    rest
+                }
             }
-            card(glance.car, labelColor: Theme.stores, action: openCar)
-            card(glance.night, labelColor: Theme.ink2, action: openNight)
-                .accessibilityHint(L("Opens the night, 22 to 07."))
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("Home in brief"))
     }
 
+    /// The price in brief, a door to the price as the price card is.
+    private func priceCard(_ c: HomeGlance.Card) -> some View {
+        NavigationLink(value: HomeRoute.price(nil)) {
+            face(c, labelColor: Theme.ink2)
+        }
+        .buttonStyle(.plain)
+        .matchedTransitionSource(id: HomeRoute.price(nil), in: zoom)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(L("Price now"))
+        .accessibilityValue(c.big + ", " + c.line)
+        .accessibilityHint(L("Opens the price ahead."))
+        .accessibilityIdentifier("now.price")
+    }
+
+    @ViewBuilder private var planCard: some View {
+        if let plan {
+            NavigationLink(value: HomeRoute.plan) {
+                face(plan.card, labelColor: plan.hue)
+            }
+            .buttonStyle(.plain)
+            .matchedTransitionSource(id: HomeRoute.plan, in: zoom)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(plan.card.label)
+            .accessibilityValue(plan.card.big + ", " + plan.card.line)
+            .accessibilityHint(L("Opens the plan."))
+            .accessibilityIdentifier("now.plan")
+        }
+    }
+
+    /// Heat, the car and the night.
+    @ViewBuilder private var rest: some View {
+        if let heat = glance.heat {
+            card(heat, labelColor: Theme.solar, action: openHeat ?? {})
+        }
+        card(glance.car, labelColor: Theme.stores, action: openCar)
+        card(glance.night, labelColor: Theme.ink2, action: openNight)
+            .accessibilityHint(L("Opens the night, 22 to 07."))
+    }
+
     private func card(_ c: HomeGlance.Card, labelColor: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: c.label)
-                    .font(Theme.mono(.caption2, weight: .medium))
-                    .tracking(1.5)
-                    .foregroundStyle(labelColor)
-                    .lineLimit(1)
-                Text(verbatim: c.big)
-                    .font(Theme.figure(24, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text(verbatim: c.line)
-                    .font(.system(size: 13).monospacedDigit())
-                    .foregroundStyle(c.tone == .warn ? Theme.warn : Theme.ink3)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            face(c, labelColor: labelColor)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(c.label)
         .accessibilityValue(c.big + ", " + c.line)
+    }
+
+    /// A little shorter than drawn (12 pt round, a 24 pt figure), so Now
+    /// fits the iPhone SE.
+    private func face(_ c: HomeGlance.Card, labelColor: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: c.label)
+                .font(Theme.mono(.caption2, weight: .medium))
+                .tracking(1.5)
+                .foregroundStyle(labelColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(verbatim: c.big)
+                .font(Theme.figure(22, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(verbatim: c.line)
+                .font(.system(size: 13).monospacedDigit())
+                .foregroundStyle(c.tone == .warn ? Theme.warn : Theme.ink3)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 

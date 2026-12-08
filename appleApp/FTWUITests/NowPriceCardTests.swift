@@ -18,16 +18,10 @@ final class NowPriceCardTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FTWDemo", "YES", "-FTWFrameLog", env["FTW_FRAMES"] ?? "NO", "-AppleLanguages", "(\(lang))", "-AppleLocale", lang == "sv" ? "sv_SE" : "en_US"]
         app.launch()
-        // The research ask stands over Now until it is answered once.
-        let notNow = app.buttons["research.notNow"]
-        if notNow.waitForExistence(timeout: 5) { notNow.tap() }
         let card = app.buttons["now.price"]
         XCTAssertTrue(card.waitForExistence(timeout: 15))
-        // Now scrolls; bring the whole card above the tab bar.
-        let bar = app.tabBars.firstMatch
-        for _ in 0..<3 where card.frame.maxY > bar.frame.minY {
-            app.swipeUp(velocity: .slow)
-        }
+        // Now fits one screen: the card stands whole above the tab menu.
+        XCTAssertLessThanOrEqual(card.frame.maxY, app.buttons["Settings"].frame.minY, "the price card runs under the tab menu")
         return (app, card)
     }
 

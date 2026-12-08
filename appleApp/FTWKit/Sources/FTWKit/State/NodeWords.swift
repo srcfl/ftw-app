@@ -35,7 +35,7 @@ public enum NodeWords {
     static let sv: [String: String] = [
         // Home in brief: the cards under Now's flow.
         "no goal": "inget mål", "⚠ plug in": "⚠ koppla in", "paused": "pausad", "⚠ goal %@": "⚠ mål %@",
-        "CAR · GOAL": "BIL · MÅL", "CAR · MAX": "BIL · MAX", "NIGHT": "INATT", "HEAT": "VÄRME",
+        "CAR · GOAL": "BIL · MÅL", "CAR · MAX": "BIL · MAX", "NIGHT": "INATT", "HEAT": "VÄRME", "PLAN": "PLAN", "PRICE": "PRIS",
         "today": "idag", "not told yet": "väntar på boxen", "Done": "Klar", "NIGHT · 22–07": "INATT · 22–07",
         "NIGHT · SO FAR": "INATT · HITTILLS", "NIGHT · 22–NOW": "INATT · 22–NU",
         "SHADING": "SKUGGNING", "Shading": "Skuggning",
