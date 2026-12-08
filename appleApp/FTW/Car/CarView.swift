@@ -160,7 +160,10 @@ struct CarView: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        // Whole height, where it scrolls as a page does. At half height on
+        // iOS 27 a swipe neither raised the sheet nor scrolled it, and the
+        // charging speed at its foot stayed out of reach.
+        .presentationDetents([.large])
         .presentationBackground(Theme.ground)
     }
 
