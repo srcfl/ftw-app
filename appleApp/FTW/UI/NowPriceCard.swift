@@ -430,7 +430,7 @@ private struct BatteryPassFace: View {
 
     var body: some View {
         let levels = pass.levels(levelNow: levelNow)
-        let hue = grey ? Theme.ink3 : (pass.kind == .gives ? Theme.gives : Theme.batteryNode)
+        let hue = grey ? Theme.ink3 : Theme.batteryNode
         let curPct = ((pass.running ? levels?.from : levelNow) ?? levels?.from ?? 0).clamped
         let goalPct = levels?.to.clamped
         let sv = AppWords.language == .sv
@@ -507,18 +507,7 @@ private struct BatteryPassFace: View {
                     }
                     if hiX - loX > 1 {
                         let span = CGRect(x: loX, y: inner.minY, width: hiX - loX, height: inner.height)
-                        if pass.kind == .gives {
-                            layer.fill(Path(span), with: .color(hue.opacity(0.5)))
-                        } else {
-                            layer.fill(
-                                Path(span),
-                                with: .linearGradient(
-                                    Gradient(colors: [hue.opacity(0.55), hue.opacity(0.95)]),
-                                    startPoint: CGPoint(x: span.minX, y: span.midY),
-                                    endPoint: CGPoint(x: span.maxX, y: span.midY)
-                                )
-                            )
-                        }
+                        layer.fill(Path(span), with: .color(hue.opacity(0.45)))
                         if moving, raw < 0.7 {
                             layer.drawLayer { sl in
                                 sl.clip(to: Path(span))

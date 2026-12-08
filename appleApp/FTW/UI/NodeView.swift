@@ -20,6 +20,7 @@ struct NodeView: View {
     @State private var text = PeriodText()
     @State private var series: [EnergyNode]
     @State private var showPlan: Bool
+    @State private var showBand: Bool
     @State private var enlarged = false
     @State private var chartHolds = false
     @State private var chartTouch = DialTouch()
@@ -32,6 +33,7 @@ struct NodeView: View {
         self.zoom = zoom
         _series = State(initialValue: SeriesChoice.load(node))
         _showPlan = State(initialValue: SeriesChoice.showPlan(node))
+        _showBand = State(initialValue: SeriesChoice.showBand(node))
         #if DEBUG
         let hours = UserDefaults.standard.double(forKey: "FTWTimelineHours")
         if hours > 0 {
@@ -81,7 +83,7 @@ struct NodeView: View {
             if node == .home { home.savings.deactivate() }
         }
         .fullScreenCover(isPresented: $enlarged) {
-            TimelineFullScreen(site: site, node: node, home: home, window: $window, series: $series, showPlan: $showPlan)
+            TimelineFullScreen(site: site, node: node, home: home, window: $window, series: $series, showPlan: $showPlan, showBand: $showBand)
                 .navigationTransition(.zoom(sourceID: "chart", in: chartZoom))
         }
         #if DEBUG
@@ -107,21 +109,21 @@ struct NodeView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 6)
+            .padding(.bottom, 2)
             NodeHero(site: site, node: node, home: home, scrub: scrub, text: text)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.horizontal, 20)
                 .fixedSize(horizontal: false, vertical: true)
             // Series choices keep their room while time moves.
-            SeriesChips(own: node, available: Self.chartable(node), chosen: $series, showPlan: $showPlan)
+            SeriesChips(own: node, available: Self.chartable(node), chosen: $series, showPlan: $showPlan, showBand: $showBand)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .padding(.horizontal, 14)
-                .padding(.top, 8)
+                .padding(.top, 4)
                 .fixedSize(horizontal: false, vertical: true)
             // A tap opens it on the whole screen, growing out of this one.
             // The chart's own overlay tells a tap from a scrub.
-            TimelineChartArea(site: site, node: node, home: home, scrub: scrub, window: $window, series: series, showPlan: showPlan, text: text, onTap: { enlarged = true })
-                .frame(height: 200)
+            TimelineChartArea(site: site, node: node, home: home, scrub: scrub, window: $window, series: series, showPlan: showPlan, showBand: showBand, text: text, onTap: { enlarged = true })
+                .frame(height: 176)
                 .padding(.horizontal, 4)
                 .overlay(alignment: .topTrailing) {
                     EnlargeButton(scrub: scrub) { enlarged = true }
@@ -131,7 +133,7 @@ struct NodeView: View {
             VStack(alignment: .leading, spacing: 0) {
                 TimelineControls(site: site, node: node, home: home, window: $window, scrub: scrub, text: text)
                     .padding(.horizontal, 20)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
                 if node == .car {
                     CarRow(home: home, zoom: zoom)
                         .padding(.horizontal, 20)
@@ -143,21 +145,21 @@ struct NodeView: View {
                 } else if node == .grid, let phases = site.gridPhases {
                     GridPhasesRow(phases: phases)
                         .padding(.horizontal, 20)
-                        .padding(.top, 8)
+                        .padding(.top, 6)
                 }
                 TodayRings(home: home, node: node)
                     .padding(.horizontal, 20)
-                    .padding(.top, 10)
+                    .padding(.top, 6)
                 NodeFooter(site: site, node: node, live: models.live, titleSaysAge: !site.isLive)
                     .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                    .padding(.bottom, 8)
+                    .padding(.top, 8)
+                    .padding(.bottom, 4)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: 640, alignment: .topLeading)
         .frame(maxWidth: .infinity)
-        .padding(.top, 8)
+        .padding(.top, 2)
     }
 
     /// The series a node's history can show: the box's tiles, and the car

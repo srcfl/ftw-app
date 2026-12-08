@@ -19,10 +19,11 @@ struct TimelineDrawing: ChartDrawing {
     var shown: YDomain? = nil
     var axis: CGFloat = 10
     var words = ChartLabels()
+    var showBand = false
 
     func draw(in g: inout GraphicsContext, size: CGSize) {
         let runs = traces.mapValues(\.observedRanges)
-        HistoryDrawing(picture: history, looks: looks, frame: frame, words: words, axis: axis, live: false, shownDomain: shown, observationRuns: runs, showsFetchingEstimate: false).draw(in: &g, size: size)
+        HistoryDrawing(picture: history, looks: looks, frame: frame, words: words, axis: axis, live: false, shownDomain: shown, observationRuns: runs, showsFetchingEstimate: false, showBand: showBand).draw(in: &g, size: size)
         let plot = frame.plot(in: size)
         let domain = shown ?? history.domain
         let base = YMap(domain: domain, height: plot.height).baseline
@@ -45,7 +46,7 @@ struct TimelineDrawing: ChartDrawing {
             }
             // The band spans the whole run; it takes colour only when every
             // reading in it was seen live.
-            if own {
+            if own, showBand {
                 let bandLook = trace.readings.allSatisfy(\.seen) ? look : ink
                 TraceInk.band(Path(trace.band.cgPath).applying(transform), look: bandLook, above: above, below: below, in: p)
             }

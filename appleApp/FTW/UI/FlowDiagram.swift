@@ -277,19 +277,19 @@ private struct FlowRing: View {
         for (mid, inward, opacity) in chevrons { chevron(at: mid, radius: (outer + inner) / 2, inward: inward, opacity: opacity, in: g) }
     }
 
-    /// Smooth periodic pulse (0...1) that peaks right as each inward wave
-    /// reaches the house wall (`phase - length / wavelength` crossing an
-    /// integer), then gently decays while waiting for the next wave.
+    /// Smooth periodic pulse (0...1) that peaks as every second inward wave
+    /// reaches the house wall (`(phase - length / wavelength) / 2` crossing
+    /// an integer), then gently decays while waiting for the next second wave.
     private static func waveImpact(phase: Double, length: Double) -> Double {
         guard length > 0, phase.isFinite else { return 0 }
-        let arrival = phase - length / Flow.wavelength
+        let arrival = (phase - length / Flow.wavelength) / 2
         let u = arrival - arrival.rounded(.down)
-        let d = (u - 0.08 + 1).truncatingRemainder(dividingBy: 1)
-        if d < 0.82 {
-            let x = d / 0.82
+        let d = (u - 0.04 + 1).truncatingRemainder(dividingBy: 1)
+        if d < 0.90 {
+            let x = d / 0.90
             return 0.5 * (1 + cos(.pi * pow(x, 0.75)))
         } else {
-            let x = (d - 0.82) / 0.18
+            let x = (d - 0.90) / 0.10
             return 0.5 * (1 - cos(.pi * x))
         }
     }
@@ -307,23 +307,33 @@ private struct FlowRing: View {
         let glows = TraceInk.glows(live: true, in: g)
         for feed in feeds {
             let share = min(1.0, max(0.04, feed.kw / totalKw))
-            let rad = FlowPlan.ringAngle(feed.spot) * .pi / 180
-            let hit = CGPoint(x: ring.center.x + Double(ring.hub) * 0.42 * cos(rad), y: ring.center.y + Double(ring.hub) * 0.42 * sin(rad))
-            let spread = Double(ring.hub) * (0.42 + 0.72 * pow(share, 0.55))
-            let strength = min(1.0, (0.38 + 0.62 * feed.waveHit) * feed.intensity)
+            let angleDeg = FlowPlan.ringAngle(feed.spot)
+            let rad = angleDeg * .pi / 180
+            let hit = CGPoint(x: ring.center.x + Double(ring.hub) * 0.38 * cos(rad), y: ring.center.y + Double(ring.hub) * 0.38 * sin(rad))
+            let spread = Double(ring.hub) * (0.26 + 0.24 * pow(share, 0.55))
+            let strength = min(0.72, (0.44 + 0.18 * feed.waveHit) * feed.intensity)
             let c = Color(feed.color)
             let grad = Gradient(stops: [
                 .init(color: c.opacity(strength), location: 0),
-                .init(color: c.opacity(strength * 0.65), location: 0.45),
+                .init(color: c.opacity(strength * 0.55), location: 0.5),
                 .init(color: c.opacity(0), location: 1)
             ])
+            // Each source only lights up its own quarter of the house.
+            var sector = Path()
+            sector.move(to: ring.center)
+            sector.addArc(center: ring.center, radius: Double(ring.hub), startAngle: .degrees(angleDeg - 45), endAngle: .degrees(angleDeg + 45), clockwise: false)
+            sector.closeSubpath()
             if glows {
                 var glow = g
+                glow.clip(to: sector)
                 glow.blendMode = .plusLighter
-                glow.addFilter(.blur(radius: max(3.5, th * 0.55)))
-                glow.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: max(4, th * 0.78), lineCap: .round, lineJoin: .round))
+                glow.opacity = 0.45
+                glow.addFilter(.blur(radius: max(2.5, th * 0.4)))
+                glow.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: max(3, th * 0.55), lineCap: .round, lineJoin: .round))
             }
-            g.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: max(2.2, th * 0.38), lineCap: .round, lineJoin: .round))
+            var lit = g
+            lit.clip(to: sector)
+            lit.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
         }
     }
 
@@ -620,10 +630,10 @@ struct Pylon: Shape {
 struct HubLabel: View, Equatable {
     let reading: NodeReading
     let diameter: CGFloat
-    @ScaledMetric(relativeTo: .largeTitle) private var scaledFigure: CGFloat = 32
-    @ScaledMetric(relativeTo: .subheadline) private var scaledUnit: CGFloat = 13
-    private var figure: CGFloat { min(scaledFigure, diameter * 0.42) }
-    private var unit: CGFloat { min(scaledUnit, diameter * 0.17) }
+    @ScaledMetric(relativeTo: .title2) private var scaledFigure: CGFloat = 24
+    @ScaledMetric(relativeTo: .caption) private var scaledUnit: CGFloat = 11
+    private var figure: CGFloat { min(scaledFigure, diameter * 0.28) }
+    private var unit: CGFloat { min(scaledUnit, diameter * 0.13) }
     @Environment(\.lockedOn) private var lockedOn
     /// The figure on screen, held on a rounding edge.
     @State private var held: Double?
@@ -637,7 +647,7 @@ struct HubLabel: View, Equatable {
         // As drawn: the figure at 32 pt in the middle of the disc, the top
         // of its unit 17 pt under the middle, and the top of a 22 pt house
         // 54 pt under it, in the ring's gap (nu.dc.html).
-        VStack(spacing: -2) {
+        VStack(spacing: -1) {
             Text(parts.map { AppWords.decimal($0.text) } ?? "—")
                 .font(Theme.figure(figure, weight: .bold))
                 .tracking(-0.02 * figure)
@@ -652,8 +662,8 @@ struct HubLabel: View, Equatable {
                 .font(.system(size: unit, weight: .medium))
                 .foregroundStyle(Theme.ink2)
         }
-        .offset(y: diameter * 0.06)
-        .padding(.horizontal, 10)
+        .frame(maxWidth: diameter * 0.56)
+        .offset(y: diameter * 0.04)
         .frame(width: diameter, height: diameter)
         .overlay { LockOnBrackets(on: lockedOn) }
         .contentShape(Circle())
