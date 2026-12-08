@@ -301,39 +301,42 @@ private struct FlowRing: View {
         let h = Double(ring.hub) * 0.84
         let house = Self.housePath(center: ring.center, width: w, height: h)
         let strokeW = max(2.0, th * 0.34)
-        g.stroke(house, with: .color(Theme.ink.opacity(dark ? 0.28 : 0.22)), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
+        g.stroke(house, with: .color(Theme.ink.opacity(dark ? 0.24 : 0.18)), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
         guard !feeds.isEmpty else { return }
         let totalKw = max(0.05, feeds.reduce(0) { $0 + $1.kw })
         let glows = TraceInk.glows(live: true, in: g)
         for feed in feeds {
             let share = min(1.0, max(0.04, feed.kw / totalKw))
-            let angleDeg = FlowPlan.ringAngle(feed.spot)
-            let rad = angleDeg * .pi / 180
+            let power = Flow.ringStrength(kw: feed.kw)
+            let rad = FlowPlan.ringAngle(feed.spot) * .pi / 180
             let hit = CGPoint(x: ring.center.x + Double(ring.hub) * 0.38 * cos(rad), y: ring.center.y + Double(ring.hub) * 0.38 * sin(rad))
-            let spread = Double(ring.hub) * (0.26 + 0.24 * pow(share, 0.55))
-            let strength = min(0.72, (0.44 + 0.18 * feed.waveHit) * feed.intensity)
+            // Muted base color across the house, plus a stronger directional
+            // glow whose reach scales with the source's share and power.
+            let baseSpread = Double(ring.hub) * (0.65 + 0.65 * pow(share, 0.5))
+            let baseAlpha = 0.24 * feed.intensity * (0.45 + 0.55 * share)
             let c = Color(feed.color)
+            let baseGrad = Gradient(stops: [
+                .init(color: c.opacity(baseAlpha), location: 0),
+                .init(color: c.opacity(baseAlpha * 0.65), location: 0.55),
+                .init(color: c.opacity(0), location: 1)
+            ])
+            g.stroke(house, with: .radialGradient(baseGrad, center: hit, startRadius: 0, endRadius: baseSpread), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
+
+            let spread = Double(ring.hub) * (0.38 + 0.72 * pow(share, 0.5)) * (0.72 + 0.28 * power)
+            let strength = min(0.75, (0.32 + 0.22 * feed.waveHit) * feed.intensity * (0.55 + 0.45 * power))
             let grad = Gradient(stops: [
                 .init(color: c.opacity(strength), location: 0),
                 .init(color: c.opacity(strength * 0.55), location: 0.5),
                 .init(color: c.opacity(0), location: 1)
             ])
-            // Each source only lights up its own quarter of the house.
-            var sector = Path()
-            sector.move(to: ring.center)
-            sector.addArc(center: ring.center, radius: Double(ring.hub), startAngle: .degrees(angleDeg - 45), endAngle: .degrees(angleDeg + 45), clockwise: false)
-            sector.closeSubpath()
             if glows {
                 var glow = g
-                glow.clip(to: sector)
                 glow.blendMode = .plusLighter
-                glow.opacity = 0.45
-                glow.addFilter(.blur(radius: max(2.5, th * 0.4)))
-                glow.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: max(3, th * 0.55), lineCap: .round, lineJoin: .round))
+                glow.opacity = 0.48
+                glow.addFilter(.blur(radius: max(3, th * 0.45)))
+                glow.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: max(3.2, th * 0.58), lineCap: .round, lineJoin: .round))
             }
-            var lit = g
-            lit.clip(to: sector)
-            lit.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
+            g.stroke(house, with: .radialGradient(grad, center: hit, startRadius: 0, endRadius: spread), style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
         }
     }
 
