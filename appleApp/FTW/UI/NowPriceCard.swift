@@ -574,6 +574,7 @@ private struct BatteryPassFace: View {
                     }
                 }
             }
+            }
             .id(resumeCount)
         }
         .onChange(of: scenePhase) { _, phase in
