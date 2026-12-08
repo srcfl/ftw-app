@@ -480,9 +480,10 @@ private struct StripSentence: View {
                 .overlay(alignment: .topLeading) {
                     // By place, never by the words: a shorter form that
                     // equals the sentence would give two candidates one
-                    // id, which `ViewThatFits` refuses.
+                    // id, which `ViewThatFits` refuses. `@Sendable`: the
+                    // closure may run off the main thread (FB20692404).
                     ViewThatFits(in: .vertical) {
-                        ForEach(Array(([sentence] + shorter).enumerated()), id: \.offset) { _, form in
+                        ForEach(Array(([sentence] + shorter).enumerated()), id: \.offset) { @Sendable _, form in
                             Text(form).font(.subheadline)
                         }
                     }
