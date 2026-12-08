@@ -371,6 +371,7 @@ private struct TabStack<Root: View>: View {
                         .navigationTransition(.zoom(sourceID: route, in: zoom))
                 }
         }
+        .safeAreaPadding(.bottom, 64)
         .environment(\.openRoute) { path.append($0) }
         // Each screen's list or scroll view takes the pull with
         // `.refreshable { await pull() }`, as in every other app (Fredrik,
