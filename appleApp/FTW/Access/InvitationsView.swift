@@ -8,7 +8,7 @@ struct InvitationsView: View {
     var body: some View {
         List {
             Section {
-                NavigationLink {
+                PageLink {
                     NewInvitationView(app: app, access: access)
                 } label: {
                     Label(AccessWords.text("Create an invitation"), systemImage: "plus")
@@ -41,7 +41,7 @@ struct InvitationsView: View {
                             Task { _ = await access.cancelInvitation(row) }
                         }
                     } else if row.state == "claimed", access.row(row.agentID) != nil {
-                        NavigationLink {
+                        PageLink {
                             GrantView(app: app, access: access, id: row.agentID)
                         } label: {
                             Label(AccessWords.text("View or remove access"), systemImage: "person.badge.key")
