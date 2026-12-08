@@ -73,7 +73,7 @@ struct NightSheet: View {
                 .accessibilityHidden(true)
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: L("NIGHT · 22–07"))
+                    Text(verbatim: L(night?.settled == false ? "NIGHT · 22–NOW" : "NIGHT · 22–07"))
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
                         .tracking(1.5)
                         .foregroundStyle(Theme.ink2)

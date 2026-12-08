@@ -737,6 +737,7 @@ private struct DaySpark: View {
         Canvas { g, size in
             let twoWay = baseline < 1
             let base = twoWay ? size.height * baseline : size.height - 1
+            let pad: CGFloat = 4
             var axis = Path()
             axis.move(to: CGPoint(x: 0, y: base))
             axis.addLine(to: CGPoint(x: size.width, y: base))
@@ -754,18 +755,28 @@ private struct DaySpark: View {
             case .none:
                 break
             case .days(let days, let top):
+                let up = (days.map(\.inWh).max() ?? 0) / max(top, 1)
+                let down = (days.map(\.outWh).max() ?? 0) / max(top, 1)
+                let reach = twoWay
+                    ? Self.twoWayReach(base: base, height: size.height, pad: pad + 0.5, upRatio: up, downRatio: down)
+                    : max(1, base - pad - 0.5)
                 DayBars.draw(days, top: top, in: &g, size: size, base: base, twoWay: twoWay, look: look, dark: scheme == .dark,
-                             reach: twoWay ? base - 1.5 : nil, spaced: true)
+                             reach: reach, spaced: true)
             case .bars(let bars):
                 let top = max(1_000, bars.map(\.wh).max() ?? 0)
+                let reach = max(1, base - pad)
                 for b in bars where b.wh > 0 {
-                    let h = max(1.5, (size.height - 2) * b.wh / top)
+                    let h = max(1.5, reach * CGFloat(b.wh / top))
                     let rect = CGRect(x: b.at * size.width + 0.5, y: base - h, width: max(1, b.width * size.width - 1), height: h)
                     g.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(look.up.opacity(0.85)))
                 }
             case .line(let points):
-                let top = max(200, points.compactMap { $0.map { abs($0.w) } }.max() ?? 0)
-                let reach = twoWay ? size.height / 2 - 1 : size.height - 2
+                let hi = max(0, points.compactMap { $0?.w }.max() ?? 0)
+                let lo = min(0, points.compactMap { $0?.w }.min() ?? 0)
+                let top = max(200, hi, -lo)
+                let reach = twoWay
+                    ? Self.twoWayReach(base: base, height: size.height, pad: pad, upRatio: hi / top, downRatio: -lo / top)
+                    : max(1, base - pad)
                 func y(_ w: Double) -> CGFloat { base - CGFloat(w / top) * reach }
                 var line = Path(), body = Path()
                 var open = false, firstX: CGFloat = 0, lastX: CGFloat = 0
@@ -807,6 +818,13 @@ private struct DaySpark: View {
                 g.stroke(tick, with: .color(Theme.ink3), lineWidth: 1)
             }
         }
+    }
+
+    /// Maximum scale height so neither upward nor downward values clip `pad` from the edge.
+    private static func twoWayReach(base: CGFloat, height: CGFloat, pad: CGFloat, upRatio: Double, downRatio: Double) -> CGFloat {
+        let upLimit = max(1, base - pad)
+        let downLimit = max(1, height - base - pad)
+        return min(upLimit / CGFloat(max(upRatio, 0.001)), downLimit / CGFloat(max(downRatio, 0.001)), max(upLimit, downLimit))
     }
 }
 
@@ -1362,6 +1380,8 @@ private struct PeakSpark: View {
     var body: some View {
         Canvas { g, size in
             let base = size.height - 1
+            let pad: CGFloat = 6
+            let reach = max(1, base - pad)
             var axis = Path()
             axis.move(to: CGPoint(x: 0, y: base))
             axis.addLine(to: CGPoint(x: size.width, y: base))
@@ -1373,7 +1393,7 @@ private struct PeakSpark: View {
                 var peak = dayPoints[0]
                 for (i, pt) in dayPoints.enumerated() {
                     if pt.w > peak.w { peak = pt }
-                    let p = CGPoint(x: size.width * CGFloat(pt.at), y: base - (size.height - 4) * CGFloat(min(1, pt.w / top)))
+                    let p = CGPoint(x: size.width * CGFloat(pt.at), y: base - reach * CGFloat(min(1, pt.w / top)))
                     if i == 0 {
                         line.move(to: p)
                         fill.move(to: CGPoint(x: p.x, y: base))
@@ -1389,16 +1409,16 @@ private struct PeakSpark: View {
                 }
                 g.fill(fill, with: .color(Theme.peak.opacity(0.18)))
                 g.stroke(line, with: .color(Theme.peak), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                let pk = CGPoint(x: size.width * CGFloat(peak.at), y: base - (size.height - 4) * CGFloat(min(1, peak.w / top)))
+                let pk = CGPoint(x: size.width * CGFloat(peak.at), y: base - reach * CGFloat(min(1, peak.w / top)))
                 let dot = Path(ellipseIn: CGRect(x: pk.x - 3.5, y: pk.y - 3.5, width: 7, height: 7))
                 g.fill(dot, with: .color(Theme.ground))
                 g.stroke(dot, with: .color(Theme.peak), lineWidth: 2)
             } else {
                 let bars = row.periodBars
-                DayBars.draw(bars, top: row.topKW * 1000, in: &g, size: size, base: base, twoWay: false, look: TraceLook(up: Theme.peak, down: Theme.peak), dark: scheme == .dark, spaced: true)
+                DayBars.draw(bars, top: row.topKW * 1000, in: &g, size: size, base: base, twoWay: false, look: TraceLook(up: Theme.peak, down: Theme.peak), dark: scheme == .dark, reach: max(1, base - pad - 0.5), spaced: true)
             }
             if let basis = row.basisKW, basis > 0 {
-                let y = base - (size.height - 2) * CGFloat(min(1, basis / top))
+                let y = base - reach * CGFloat(min(1, basis / top))
                 var line = Path()
                 line.move(to: CGPoint(x: 0, y: y))
                 line.addLine(to: CGPoint(x: size.width, y: y))

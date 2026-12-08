@@ -35,11 +35,13 @@ public final class NightShare {
         guard active, site.documentVisible, site.hasPassthrough else { return nil }
         let cal = Calendar.household(site.session.box?.tz)
         let now = Date(timeIntervalSince1970: site.nowMs / 1000)
-        let day = GridTodayEntry.dayName(site.nowMs, calendar: cal)
         let hour = cal.component(.hour, from: now)
-        if hour < 7 {
-            return "night \(day) q\(Int(site.nowMs / 900_000))"
+        if hour >= 22 || hour < 7 {
+            let nightDate = hour >= 22 ? now : (cal.date(byAdding: .day, value: -1, to: now) ?? now)
+            let nightDay = GridTodayEntry.dayName(nightDate.timeIntervalSince1970 * 1000, calendar: cal)
+            return "night \(nightDay) q\(Int(site.nowMs / 900_000))"
         }
+        let day = GridTodayEntry.dayName(site.nowMs, calendar: cal)
         return "night \(day) done"
     }
 
@@ -54,14 +56,24 @@ public final class NightShare {
             return
         }
         guard let wire else { return }
-        summary = Self.parse(wire)
+        summary = Self.parse(wire, nowMs: site.nowMs, tz: site.session.box?.tz)
     }
 
     /// Maps `GET /api/savings/night` JSON into `NightSummary`; returns nil when
     /// Core reports `available: false` or lacks data.
-    public static func parse(_ json: JSON) -> NightSummary? {
+    public static func parse(_ json: JSON, nowMs: Double? = nil, tz: String? = nil) -> NightSummary? {
         guard json["available"]?.bool == true else { return nil }
         let sv = AppWords.language == .sv
+        let settled: Bool
+        if let s = json["settled"]?.bool {
+            settled = s
+        } else if let nowMs {
+            let cal = Calendar.household(tz)
+            let hour = cal.component(.hour, from: Date(timeIntervalSince1970: nowMs / 1000))
+            settled = hour >= 7 && hour < 22
+        } else {
+            settled = true
+        }
         let kind = json["kind"]?.string ?? "koper"
         let currency = json["currency"]?.string ?? "SEK"
 
@@ -93,9 +105,11 @@ public final class NightShare {
             big = "+\(earnedKr)"
             sub = sv ? "sålde \(soldKwh)" : "sold \(soldKwh)"
             title = sv ? "Sålde el i toppen" : "Sold at peak prices"
-            lead = sv
-                ? "Medan du sov sålde batteriet \(soldKwh) när priset var högt."
-                : "While you slept, the battery sold \(soldKwh) at peak prices."
+            lead = settled
+                ? (sv ? "Medan du sov sålde batteriet \(soldKwh) när priset var högt."
+                      : "While you slept, the battery sold \(soldKwh) at peak prices.")
+                : (sv ? "Hittills i natt har batteriet sålt \(soldKwh) när priset var högt."
+                      : "So far tonight, the battery has sold \(soldKwh) at peak prices.")
             tiles = [
                 NightSummary.Tile(value: "+\(earnedKr)", label: sv ? "tjänade" : "earned"),
                 NightSummary.Tile(value: soldKwh, label: sv ? "sålt" : "sold"),
@@ -107,9 +121,11 @@ public final class NightShare {
             big = pvKwh
             sub = sv ? "egen sol" : "own solar"
             title = sv ? "Sol från gryningen" : "Solar from dawn"
-            lead = sv
-                ? "Medan du sov gick solen upp och gav \(pvKwh)."
-                : "While you slept, the sun rose and produced \(pvKwh)."
+            lead = settled
+                ? (sv ? "Medan du sov gick solen upp och gav \(pvKwh)."
+                      : "While you slept, the sun rose and produced \(pvKwh).")
+                : (sv ? "Hittills i natt har solen gett \(pvKwh)."
+                      : "So far tonight, solar has produced \(pvKwh).")
             tiles = [
                 NightSummary.Tile(value: kr, label: sv ? "kostnad" : "cost"),
                 NightSummary.Tile(value: pvKwh, label: sv ? "solproduktion" : "solar"),
@@ -120,9 +136,11 @@ public final class NightShare {
             big = evKwh
             sub = sv ? "bilen laddad" : "car charged"
             title = sv ? "Bilen laddades" : "Car charged"
-            lead = sv
-                ? "Medan du sov laddades bilen med \(evKwh) under nattens billigare timmar."
-                : "While you slept, the car charged \(evKwh) during cheaper hours."
+            lead = settled
+                ? (sv ? "Medan du sov laddades bilen med \(evKwh) under nattens billigare timmar."
+                      : "While you slept, the car charged \(evKwh) during cheaper hours.")
+                : (sv ? "Hittills i natt har bilen laddats med \(evKwh) under nattens billigare timmar."
+                      : "So far tonight, the car has charged \(evKwh) during cheaper hours.")
             tiles = [
                 NightSummary.Tile(value: evKwh, label: sv ? "laddat" : "charged"),
                 NightSummary.Tile(value: "\(Int(avgImportOre.rounded())) \(minorUnit)", label: sv ? "snitt per kWh" : "avg per kWh"),
@@ -135,10 +153,16 @@ public final class NightShare {
             sub = sv ? "sparat \(savedKr)" : "saved \(savedKr)"
             title = sv ? "Köpte billig el" : "Bought cheap power"
             lead = batChargeWh >= 100
-                ? (sv ? "Medan du sov köptes billig el och batteriet laddade \(batKwh)."
-                      : "While you slept, cheap power was bought and the battery charged \(batKwh).")
-                : (sv ? "Medan du sov använde huset \(impKwh) till lägre nattpris."
-                      : "While you slept, the home used \(impKwh) at lower night prices.")
+                ? (settled
+                    ? (sv ? "Medan du sov köptes billig el och batteriet laddade \(batKwh)."
+                          : "While you slept, cheap power was bought and the battery charged \(batKwh).")
+                    : (sv ? "Hittills i natt har billig el köpts och batteriet laddat \(batKwh)."
+                          : "So far tonight, cheap power has been bought and the battery charged \(batKwh)."))
+                : (settled
+                    ? (sv ? "Medan du sov använde huset \(impKwh) till lägre nattpris."
+                          : "While you slept, the home used \(impKwh) at lower night prices.")
+                    : (sv ? "Hittills i natt har huset använt \(impKwh) till lägre nattpris."
+                          : "So far tonight, the home has used \(impKwh) at lower night prices."))
             tiles = [
                 NightSummary.Tile(value: kr, label: sv ? "kostnad" : "cost"),
                 NightSummary.Tile(value: savedKr, label: sv ? "sparat" : "saved"),
@@ -176,7 +200,8 @@ public final class NightShare {
             lead: lead,
             lanes: lanes,
             tiles: tiles,
-            events: events
+            events: events,
+            settled: settled
         )
     }
 

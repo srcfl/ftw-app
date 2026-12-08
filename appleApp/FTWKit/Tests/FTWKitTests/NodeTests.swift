@@ -1040,7 +1040,16 @@ import FTWShared
         let on = try JSON(parsing: Array(#"{"available":true,"currency":"SEK","kind":"koper","import_wh":28400,"battery_charge_wh":3200,"actual_cost_ore":1400,"saved_ore":2600,"avg_import_ore_kwh":38,"lanes":[{"kind":"car","runs":[{"from":30,"to":225,"kind":"car","strength":1}]}],"events":[{"minute":30,"kind":"car","action":"start","power_w":7400}]}"#.utf8))
         AppWords.$language.withValue(.sv) {
             let s = NightShare.parse(on)
-            #expect(s?.big == "14 kr" && s?.sub == "sparat 26 kr" && s?.lanes.first?.name == "BIL")
+            #expect(s?.big == "14 kr" && s?.sub == "sparat 26 kr" && s?.lanes.first?.name == "BIL" && s?.settled == true)
+            let settledCard = HomeGlance.make(loadpoints: [], nowMs: 0, zone: .current, night: s)
+            #expect(settledCard.night.label == "INATT")
+        }
+        let live = try JSON(parsing: Array(#"{"available":true,"settled":false,"currency":"SEK","kind":"koper","import_wh":12000,"battery_charge_wh":3200,"actual_cost_ore":600,"saved_ore":1100,"avg_import_ore_kwh":38,"lanes":[],"events":[]}"#.utf8))
+        AppWords.$language.withValue(.sv) {
+            let s = NightShare.parse(live)
+            #expect(s?.settled == false && s?.lead.hasPrefix("Hittills i natt") == true)
+            let liveCard = HomeGlance.make(loadpoints: [], nowMs: 0, zone: .current, night: s)
+            #expect(liveCard.night.label == "INATT · HITTILLS")
         }
     }
 }

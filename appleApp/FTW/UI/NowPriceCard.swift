@@ -557,48 +557,56 @@ private struct BatteryPassFace: View {
     }
 
     private func footer(curPct: Double, goalPct: Double?, hue: Color, sv: Bool) -> some View {
-        GeometryReader { geo in
-            let w = max(1, geo.size.width - 6)
-            let curX = 3 + w * CGFloat(curPct / 100)
-            let goalX = goalPct.map { 3 + w * CGFloat($0 / 100) }
+        Canvas { g, size in
+            let nubW: CGFloat = 4
+            let bodyW = max(10, size.width - nubW - 2)
+            let innerMinX: CGFloat = 3.5
+            let innerW = max(1, bodyW - 6)
+            let curX = innerMinX + innerW * CGFloat(curPct / 100)
+            let goalX = goalPct.map { innerMinX + innerW * CGFloat($0 / 100) }
             let curText = "\(sv ? "Nu" : "Now") \(Int(curPct.rounded())) %"
             let goalText = goalPct.map { "\(sv ? "Mål" : "Goal") \(Int($0.rounded())) %" }
-            ZStack(alignment: .topLeading) {
-                if let goalX, let goalText {
-                    marker(text: goalText, x: goalX, totalWidth: geo.size.width, color: Theme.ink)
-                }
-                if goalX == nil || abs((goalX ?? 0) - curX) > 54 {
-                    marker(text: curText, x: curX, totalWidth: geo.size.width, color: hue)
-                }
-                if let total = pass.totalText {
-                    Text(total)
-                        .font(.system(size: small))
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.ink2)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.top, 5)
-                }
-            }
-        }
-    }
 
-    private func marker(text: String, x: CGFloat, totalWidth: CGFloat, color: Color) -> some View {
-        VStack(spacing: 1) {
-            Path { p in
-                p.move(to: CGPoint(x: 4, y: 0))
-                p.addLine(to: CGPoint(x: 8, y: 5))
-                p.addLine(to: CGPoint(x: 0, y: 5))
-                p.closeSubpath()
+            var rightLimit = size.width
+            if let total = pass.totalText {
+                let rTotal = g.resolve(Text(total).font(.system(size: small)).monospacedDigit().foregroundStyle(Theme.ink2))
+                let tSize = rTotal.measure(in: size)
+                g.draw(rTotal, at: CGPoint(x: size.width, y: 5), anchor: .topTrailing)
+                rightLimit = max(40, size.width - tSize.width - 10)
             }
-            .fill(color)
-            .frame(width: 8, height: 5)
-            Text(text)
-                .font(.system(size: small, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(color)
-                .fixedSize()
+
+            func markerRect(text: String, x: CGFloat, color: Color) -> (GraphicsContext.ResolvedText, CGFloat, CGRect) {
+                let r = g.resolve(Text(text).font(.system(size: small, weight: .medium)).monospacedDigit().foregroundStyle(color))
+                let sz = r.measure(in: size)
+                let half = sz.width / 2
+                let center = min(max(half, x), max(half, rightLimit - half))
+                return (r, center, CGRect(x: center - half, y: 6, width: sz.width, height: sz.height))
+            }
+
+            func drawTriangle(at x: CGFloat, color: Color) {
+                var p = Path()
+                p.move(to: CGPoint(x: x, y: 0))
+                p.addLine(to: CGPoint(x: x + 4, y: 5))
+                p.addLine(to: CGPoint(x: x - 4, y: 5))
+                p.closeSubpath()
+                g.fill(p, with: .color(color))
+            }
+
+            var goalBox: CGRect?
+            if let goalX, let goalText {
+                let (r, center, rect) = markerRect(text: goalText, x: goalX, color: Theme.ink)
+                drawTriangle(at: goalX, color: Theme.ink)
+                g.draw(r, at: CGPoint(x: center, y: 6), anchor: .top)
+                goalBox = rect
+            }
+
+            let (rCur, curCenter, curRect) = markerRect(text: curText, x: curX, color: hue)
+            let collides = goalBox.map { $0.insetBy(dx: -8, dy: 0).intersects(curRect) } ?? false
+            if !collides {
+                drawTriangle(at: curX, color: hue)
+                g.draw(rCur, at: CGPoint(x: curCenter, y: 6), anchor: .top)
+            }
         }
-        .position(x: min(max(32, x), max(32, totalWidth - 96)), y: 11)
     }
 }
 

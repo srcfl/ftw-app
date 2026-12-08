@@ -37,6 +37,7 @@ public enum NodeWords {
         "no goal": "inget mål", "⚠ plug in": "⚠ koppla in", "paused": "pausad", "⚠ goal %@": "⚠ mål %@",
         "CAR · GOAL": "BIL · MÅL", "CAR · MAX": "BIL · MAX", "NIGHT": "INATT", "HEAT": "VÄRME",
         "today": "idag", "not told yet": "väntar på boxen", "Done": "Klar", "NIGHT · 22–07": "INATT · 22–07",
+        "NIGHT · SO FAR": "INATT · HITTILLS", "NIGHT · 22–NOW": "INATT · 22–NU",
         "Home in brief": "Hemmet i korthet", "The box has not told the night yet.": "Boxen har inte berättat om natten än.",
         "on target": "på mål", "Opens the night, 22 to 07.": "Öppnar natten, 22 till 07.",
         // Notifications, under Home.

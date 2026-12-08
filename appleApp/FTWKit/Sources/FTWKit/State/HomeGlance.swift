@@ -120,8 +120,9 @@ public struct HomeGlance: Equatable, Sendable {
             plugged: lp?.pluggedIn ?? false, paused: lp.map(EVText.isPaused) ?? false,
             short: reach != nil, reachPct: reach,
             fromMin: window.map { minute(of: $0.fromMs, zone: zone) })
-        let nightCard = night.map { Card(label: NodeWords.text("NIGHT"), big: $0.big, line: $0.sub) }
-            ?? Card(label: NodeWords.text("NIGHT"), big: "–", line: NodeWords.text("not told yet"))
+        let nightCard = night.map {
+            Card(label: NodeWords.text($0.settled ? "NIGHT" : "NIGHT · SO FAR"), big: $0.big, line: $0.sub)
+        } ?? Card(label: NodeWords.text("NIGHT"), big: "–", line: NodeWords.text("not told yet"))
         return HomeGlance(heat: heat, car: car, night: nightCard, nightSummary: night)
     }
 }
@@ -161,4 +162,5 @@ public struct NightSummary: Equatable, Sendable {
     public var lanes: [Lane]
     public var tiles: [Tile]
     public var events: [Event]
+    public var settled: Bool = true
 }
