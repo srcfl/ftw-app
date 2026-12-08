@@ -217,19 +217,25 @@ private final class StripMemo {
 /// band draws them; magenta for what the battery gives that the home
 /// sells, while the plan sells; the sun's thin arc with its orb, the box's
 /// sun forecast; and the grey price ring by thirds.
+///
+/// No `ForEach` under a `ViewThatFits` may call into the main actor.
+/// While an animation runs, SwiftUI may lay out the choices off the main
+/// thread and run a `ForEach` closure there, at any depth (FB20692404); a
+/// closure bound to the main actor then stops the app. So each closure
+/// here is `@Sendable` and only makes a row, whose body runs on the main
+/// actor, and an entry's few marks are plain calls, not a `ForEach`.
 private struct Legend: View {
     var sun = false
     var sells = false
     var car = false
     var heat = false
     var price = false
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// One line each, or as many as the words need at the largest sizes.
     private var lines: Int? { typeSize.isAccessibilitySize ? nil : 1 }
 
-    enum Item: Hashable { case charges, discharges, sells, car, heat, sun, price }
+    enum Item: Hashable, Sendable { case charges, discharges, sells, car, heat, sun, price }
 
     /// The rings come first, as the drawing has them.
     private var items: [Item] {
@@ -239,20 +245,21 @@ private struct Legend: View {
 
     var body: some View {
         let all = items
+        let most = lines
         ViewThatFits(in: .horizontal) {
-            row(all)
+            LegendRow(items: all, lines: most)
             if all.count == 4 {
                 VStack(alignment: .center, spacing: 6) {
-                    row(Array(all.prefix(3)))
-                    row(Array(all.suffix(1)))
+                    LegendRow(items: Array(all.prefix(3)), lines: most)
+                    LegendRow(items: Array(all.suffix(1)), lines: most)
                 }
             }
-            rows(all, 2)
+            LegendRows(items: all, count: 2, lines: most)
             // With the rings on there are six: three rows of two, as the
             // design has them, before one a line.
-            if all.count > 4 { rows(all, 3) }
+            if all.count > 4 { LegendRows(items: all, count: 3, lines: most) }
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(all, id: \.self) { view($0) }
+                ForEach(all, id: \.self) { @Sendable item in LegendEntry(item: item, lines: most) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
@@ -260,24 +267,45 @@ private struct Legend: View {
         .foregroundStyle(Theme.ink2)
         .accessibilityElement(children: .contain)
     }
+}
 
-    /// `items` in `n` rows, as even as they go.
-    private func rows(_ items: [Item], _ n: Int) -> some View {
-        let per = (items.count + n - 1) / n
-        return VStack(alignment: .center, spacing: 6) {
-            ForEach(Array(stride(from: 0, to: items.count, by: per)), id: \.self) { k in
-                row(Array(items[k..<min(items.count, k + per)]))
+/// The legend's entries in `count` rows, as even as they go.
+private struct LegendRows: View {
+    let items: [Legend.Item]
+    let count: Int
+    let lines: Int?
+
+    var body: some View {
+        let all = items
+        let most = lines
+        let per = (all.count + count - 1) / count
+        VStack(alignment: .center, spacing: 6) {
+            ForEach(Array(stride(from: 0, to: all.count, by: per)), id: \.self) { @Sendable k in
+                LegendRow(items: Array(all[k..<min(all.count, k + per)]), lines: most)
             }
         }
     }
+}
 
-    private func row(_ items: [Item]) -> some View {
+/// The legend's entries side by side.
+private struct LegendRow: View {
+    let items: [Legend.Item]
+    let lines: Int?
+
+    var body: some View {
+        let most = lines
         HStack(spacing: 14) {
-            ForEach(items, id: \.self) { view($0) }
+            ForEach(items, id: \.self) { @Sendable item in LegendEntry(item: item, lines: most) }
         }
     }
+}
 
-    @ViewBuilder private func view(_ item: Item) -> some View {
+/// One colour of the legend and its words.
+private struct LegendEntry: View {
+    let item: Legend.Item
+    let lines: Int?
+
+    var body: some View {
         switch item {
         case .charges: pillSwatch(low: Theme.planChargeLow, high: Theme.planChargeHigh, L("charging").capitalizedFirst)
         case .discharges: pillSwatch(low: Theme.planGiveLow, high: Theme.planGiveHigh, L("discharging").capitalizedFirst)
@@ -312,9 +340,9 @@ private struct Legend: View {
         case .price:
             HStack(spacing: 6) {
                 HStack(spacing: 2) {
-                    ForEach([PriceChart.Third.cheap, .middle, .dear], id: \.self) { t in
-                        Capsule().fill(Theme.ink.opacity(PlanDialFace.priceInk(t))).frame(width: 7, height: 4)
-                    }
+                    third(.cheap)
+                    third(.middle)
+                    third(.dear)
                 }
                 Text(L("price low · normal · high").capitalizedFirst).lineLimit(lines)
             }
@@ -328,15 +356,25 @@ private struct Legend: View {
                 Capsule()
                     .fill(LinearGradient(colors: [low.mix(with: high, by: 0.65), high], startPoint: .leading, endPoint: .trailing))
                 HStack(spacing: 4) {
-                    ForEach(0..<3, id: \.self) { _ in
-                        Rectangle().fill(Theme.ground.opacity(0.25)).frame(width: 1, height: 7)
-                    }
+                    tick
+                    tick
+                    tick
                 }
             }
             .frame(width: 20, height: 7)
             .clipShape(Capsule())
             Text(text).lineLimit(lines)
         }
+    }
+
+    /// One third of the price ring.
+    private func third(_ t: PriceChart.Third) -> some View {
+        Capsule().fill(Theme.ink.opacity(PlanDialFace.priceInk(t))).frame(width: 7, height: 4)
+    }
+
+    /// A gap between the pill's segments.
+    private var tick: some View {
+        Rectangle().fill(Theme.ground.opacity(0.25)).frame(width: 1, height: 7)
     }
 
     /// A short capsule from the colour's ghost to its whole, as the band
@@ -577,31 +615,22 @@ struct PassColumns: View, Equatable {
 
     /// The three side by side, with hairlines between them.
     private func row(inset: CGFloat) -> some View {
-        let figures = pass.figures(levelNow: levelNow)
-        let levels = pass.levels(levelNow: levelNow)
+        let look = self.look
         return HStack(alignment: .top, spacing: 0) {
-            ForEach(Array(figures.enumerated()), id: \.offset) { i, f in
-                if i > 0 { Rectangle().fill(Theme.hairline).frame(width: 1) }
-                column(f, bar: i == 1 ? levels : nil, trailing: i == figures.count - 1)
-                    .frame(maxWidth: .infinity, alignment: i == figures.count - 1 ? .trailing : .leading)
-                    .padding(.horizontal, inset)
-                    .padding(.vertical, 14)
+            ForEach(look.figures, id: \.offset) { @Sendable i, f in
+                PassColumn(figure: f, index: i, look: look, inset: inset, stacked: false)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
 
     private var columns: some View {
-        let figures = pass.figures(levelNow: levelNow)
-        let levels = pass.levels(levelNow: levelNow)
+        let look = self.look
         return ViewThatFits(in: .horizontal) {
             row(inset: 14)
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(figures.enumerated()), id: \.offset) { i, f in
-                    if i > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                    column(f, bar: i == 1 ? levels : nil, trailing: false)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
+                ForEach(look.figures, id: \.offset) { @Sendable i, f in
+                    PassColumn(figure: f, index: i, look: look, inset: 14, stacked: true)
                 }
             }
         }
@@ -609,29 +638,78 @@ struct PassColumns: View, Equatable {
         .accessibilityLabel(pass.spoken)
     }
 
-    private func column(_ f: PlanPass.Figure, bar: (from: Double, to: Double)?, trailing: Bool) -> some View {
+    /// What every column needs, as values, so a `@Sendable` closure can
+    /// make one (see `Legend`).
+    private var look: PassColumn.Look {
+        PassColumn.Look(
+            figures: Array(pass.figures(levelNow: levelNow).enumerated()),
+            levels: pass.levels(levelNow: levelNow),
+            grey: grey,
+            hue: grey ? Theme.ink3 : PlanStripDrawing.hue(pass.kind),
+            figure: figure,
+            oneRow: oneRow
+        )
+    }
+}
+
+/// One of the pass's figures in `PassColumns`, with the hairline before it.
+private struct PassColumn: View {
+    struct Look: Sendable {
+        let figures: [(offset: Int, element: PlanPass.Figure)]
+        let levels: (from: Double, to: Double)?
+        let grey: Bool
+        let hue: Color
+        let figure: CGFloat
+        let oneRow: Bool
+    }
+
+    let figure: PlanPass.Figure
+    let index: Int
+    let look: Look
+    let inset: CGFloat
+    /// One under another, as at the largest text sizes.
+    let stacked: Bool
+
+    private var trailing: Bool { !stacked && index == look.figures.count - 1 }
+
+    var body: some View {
+        if stacked {
+            if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
+            column
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(inset)
+        } else {
+            if index > 0 { Rectangle().fill(Theme.hairline).frame(width: 1) }
+            column
+                .frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading)
+                .padding(.horizontal, inset)
+                .padding(.vertical, 14)
+        }
+    }
+
+    private var column: some View {
         VStack(alignment: trailing ? .trailing : .leading, spacing: 4) {
-            Text(f.title)
+            Text(figure.title)
                 .font(Theme.mono())
                 .tracking(0.5)
-                .foregroundStyle(grey ? Theme.ink3 : tint(f.tint))
+                .foregroundStyle(look.grey ? Theme.ink3 : tint(figure.tint))
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            Text(f.value)
-                .font(Theme.figure(figure))
-                .foregroundStyle(grey ? Theme.ink3 : Theme.ink)
+            Text(figure.value)
+                .font(Theme.figure(look.figure))
+                .foregroundStyle(look.grey ? Theme.ink3 : Theme.ink)
                 .minimumScaleFactor(0.7)
-            if let bar {
-                LevelBar(from: bar.from, to: bar.to, hue: grey ? Theme.ink3 : PlanStripDrawing.hue(pass.kind))
+            if index == 1, let bar = look.levels {
+                LevelBar(from: bar.from, to: bar.to, hue: look.hue)
                     .frame(height: 6)
                     .padding(.vertical, 2)
                     .accessibilityHidden(true)
             }
-            Text(f.sub)
+            Text(figure.sub)
                 .font(.footnote)
-                .foregroundStyle(grey ? Theme.ink3 : Theme.ink2)
+                .foregroundStyle(look.grey ? Theme.ink3 : Theme.ink2)
         }
         .lineLimit(1)
-        .minimumScaleFactor(oneRow ? 0.7 : 1)
+        .minimumScaleFactor(look.oneRow ? 0.7 : 1)
     }
 
     private func tint(_ t: PlanPass.Figure.Tint) -> Color {

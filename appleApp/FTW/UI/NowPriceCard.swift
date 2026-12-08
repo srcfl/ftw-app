@@ -390,7 +390,8 @@ struct NowPassCard: View {
     /// The longest form of the sentence that fits the pass's room.
     private var said: some View {
         ViewThatFits(in: .vertical) {
-            ForEach(Array(([sentence] + shorter).enumerated()), id: \.offset) { _, form in
+            // A closure that makes a view and nothing more, as `Legend` explains.
+            ForEach(Array(([sentence] + shorter).enumerated()), id: \.offset) { @Sendable _, form in
                 Text(form).font(.subheadline)
             }
         }
