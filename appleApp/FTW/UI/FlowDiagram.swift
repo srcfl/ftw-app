@@ -142,6 +142,7 @@ private struct FlowRing: View {
     /// Changes seen, and the last one the arcs have settled after.
     @State private var changes = 0
     @State private var settled = 0
+    @State private var resumeCount = 0
 
     /// Long enough for an arc to grow (τ 0.4 s) and a glow to cool.
     static let settle: Duration = .milliseconds(2_400)
@@ -160,8 +161,12 @@ private struct FlowRing: View {
                 draw(&g, at: (running ? tick.date : .now).timeIntervalSinceReferenceDate, still: still, running: running)
             }
         }
+        .id("\(resumeCount)-\(running)")
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { resumeCount += 1 }
+        }
         .onChange(of: arcs.map(\.target)) { changes += 1 }
         .task(id: changes) {
             try? await Task.sleep(for: Self.settle)

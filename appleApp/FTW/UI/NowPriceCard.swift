@@ -427,6 +427,8 @@ private struct BatteryPassFace: View {
     @ScaledMetric(relativeTo: .headline) private var title: CGFloat = 17
     @ScaledMetric(relativeTo: .footnote) private var small: CGFloat = 13
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var resumeCount = 0
 
     var body: some View {
         let levels = pass.levels(levelNow: levelNow)
@@ -472,7 +474,7 @@ private struct BatteryPassFace: View {
 
     @ViewBuilder
     private func batteryMeter(curPct: Double, goalPct: Double?, hue: Color) -> some View {
-        let moving = pass.running && !grey && !reduceMotion && goalPct != nil && abs((goalPct ?? curPct) - curPct) > 0.5
+        let moving = pass.running && !grey && !reduceMotion && scenePhase == .active && goalPct != nil && abs((goalPct ?? curPct) - curPct) > 0.5
         TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: !moving)) { tick in
             let raw = moving ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.6) / 3.6 : 0
             // Smooth ease-in-out sweep over the active 70% of the cycle, resting calmly between sweeps.
@@ -542,6 +544,10 @@ private struct BatteryPassFace: View {
                     }
                 }
             }
+        }
+        .id("\(resumeCount)-\(moving)")
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { resumeCount += 1 }
         }
     }
 
