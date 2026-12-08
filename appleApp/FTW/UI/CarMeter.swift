@@ -50,12 +50,14 @@ struct CarMeter: View {
 
     var body: some View {
         let running = (flow != 0 || sweep) && onScreen && scenePhase == .active && !reduceMotion
-        TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: !running)) { tick in
-            Canvas(rendersAsynchronously: true) { g, size in
-                draw(&g, size: size, time: running ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 7.2) : nil)
+        ZStack {
+            TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: !running)) { tick in
+                Canvas(rendersAsynchronously: true) { g, size in
+                    draw(&g, size: size, time: running ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 7.2) : nil)
+                }
             }
+            .id(resumeCount)
         }
-        .id("\(resumeCount)-\(running)")
         .frame(width: Self.width * scale, height: Self.height * scale)
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }

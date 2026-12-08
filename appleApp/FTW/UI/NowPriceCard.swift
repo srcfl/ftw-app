@@ -476,7 +476,8 @@ private struct BatteryPassFace: View {
     @ViewBuilder
     private func batteryMeter(curPct: Double, goalPct: Double?, hue: Color) -> some View {
         let moving = pass.running && !grey && !reduceMotion && scenePhase == .active && goalPct != nil && abs((goalPct ?? curPct) - curPct) > 0.5
-        TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: !moving)) { tick in
+        ZStack {
+            TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: !moving)) { tick in
             let raw = moving ? tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.6) / 3.6 : 0
             // Smooth ease-in-out sweep over the active 70% of the cycle, resting calmly between sweeps.
             let u = min(1, raw / 0.7)
@@ -545,8 +546,8 @@ private struct BatteryPassFace: View {
                     }
                 }
             }
+            .id(resumeCount)
         }
-        .id("\(resumeCount)-\(moving)")
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { resumeCount += 1 }
         }
