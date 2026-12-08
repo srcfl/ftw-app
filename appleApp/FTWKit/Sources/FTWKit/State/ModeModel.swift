@@ -175,14 +175,14 @@ public final class ModeModel {
 
     /// Every mode the box offers, in its order. Hidden ones are valid over
     /// the API but never choices.
-    public var modes: [ModeInfo] { site.session.modes.filter { $0.tier != "hidden" } }
+    public var modes: [ModeInfo] { site.standing.modes.filter { $0.tier != "hidden" } }
     /// The manual fallbacks: every mode the planner does not drive.
     public var manualModes: [ModeInfo] { modes.filter { !ModeWords.isPlan($0.key) } }
 
     /// The mode the box reports, which is the only one that counts.
     public var actual: String? {
-        guard let i = site.session.fields[Contract.FID.mode].map({ Int($0) }), i >= 0, i < site.session.modes.count else { return nil }
-        return site.session.modes[i].key
+        guard let i = site.standing.modeIndex, i >= 0, i < site.standing.modes.count else { return nil }
+        return site.standing.modes[i].key
     }
 
     /// The choice while it is on its way, else what the box reports.
@@ -243,11 +243,11 @@ public final class ModeModel {
     /// Whether a change can go now: commands travel only on a streaming
     /// session.
     public var connected: Bool {
-        site.session.phase == .streaming && site.carrier != .cache
+        site.standing.phase == .streaming && site.carrier != .cache
     }
 
     public func info(_ key: String?) -> ModeInfo? {
-        key.flatMap { k in site.session.modes.first { $0.key == k } }
+        key.flatMap { k in site.standing.modes.first { $0.key == k } }
     }
 
     /// The label on Plan's mode row: "Plan · Balanced", or a manual mode's name.
@@ -264,7 +264,7 @@ public final class ModeModel {
     /// is not drawn at all. From caps kept at an earlier launch this draws
     /// the control in its place; `canControl` says whether it works yet.
     public var mayControl: Bool {
-        site.session.caps.contains(Contract.capPlanDispatch) && site.session.scopes.contains(Contract.scopeModeWrite)
+        site.standing.caps.contains(Contract.capPlanDispatch) && site.standing.scopes.contains(Contract.scopeModeWrite)
     }
 
     /// A control works only once the box has spoken in this session: caps

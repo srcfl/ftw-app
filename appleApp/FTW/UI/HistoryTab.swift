@@ -22,6 +22,9 @@ struct HistoryTabView: View {
     @State private var carAsked = false
     @State private var monthAsked = false
     @State private var restored = false
+    @Environment(\.tabEntry) private var tabEntry
+    /// History chosen again opens at its top (HannesB, docs/01).
+    @State private var top = ScrollPosition(edge: .top)
 
     private var hasCharger: Bool { !home.loadpoints.points.isEmpty }
 
@@ -70,6 +73,8 @@ struct HistoryTabView: View {
             .frame(maxWidth: 640, alignment: .topLeading)
             .frame(maxWidth: .infinity)
         }
+        .scrollPosition($top)
+        .onChange(of: tabEntry) { top.scrollTo(edge: .top) }
         // Always, so a pull refreshes even while it all fits.
         .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable { await pull() }
@@ -412,7 +417,7 @@ private struct DayRows: View {
 
     var body: some View {
         let site = home.site
-        let nodes = NowFlow.nodes(fields: site.session.fields, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
+        let nodes = NowFlow.nodes(fieldIDs: site.standing.fieldIDs, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
         if home.nodes.history.available {
             DayList(nodes: Self.order.filter { nodes.contains($0) }, home: home, zoom: zoom)
                 .equatable()
@@ -926,7 +931,7 @@ private struct PastDayRows: View {
 
     var body: some View {
         let site = home.site
-        let nodes = NowFlow.nodes(fields: site.session.fields, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
+        let nodes = NowFlow.nodes(fieldIDs: site.standing.fieldIDs, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
         let past = home.nodes.pastDay
         VStack(spacing: 0) {
             ForEach(Array(DayRows.order.filter { nodes.contains($0) }.enumerated()), id: \.element) { i, node in
@@ -989,7 +994,7 @@ private struct PeriodRowsView: View {
 
     var body: some View {
         let site = home.site
-        let nodes = NowFlow.nodes(fields: site.session.fields, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
+        let nodes = NowFlow.nodes(fieldIDs: site.standing.fieldIDs, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
         PeriodList(nodes: DayRows.order.filter { nodes.contains($0) }, home: home, zoom: zoom)
             .equatable()
     }

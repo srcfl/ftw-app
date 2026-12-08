@@ -66,7 +66,7 @@ public final class SourcesModel {
     }
 
     private func check(force: Bool = false) {
-        guard !inFlight, site.session.phase == .streaming, site.hasPassthrough, site.documentVisible else { return }
+        guard !inFlight, site.standing.phase == .streaming, site.hasPassthrough, site.documentVisible else { return }
         let now = site.nowMs
         if let at = failedAtMs, now - at < LiveAsk.retryMs { return }
         // Never read yet (the view opened before the stream did): read now.

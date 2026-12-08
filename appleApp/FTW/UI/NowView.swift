@@ -37,12 +37,12 @@ struct NowView: View {
             .background(Theme.ground)
             // The first content is the first reading on screen, from the
             // cache or the box, not the bare shape before it.
-            .onChange(of: site.session.fields.isEmpty, initial: true) { _, empty in
+            .onChange(of: !site.standing.hasReadings, initial: true) { _, empty in
                 if !empty { LaunchClock.mark("first content") }
             }
             // The research ask paints from the phone's copy; the box's
             // answer, asked at most every five minutes, corrects it.
-            .task(id: site.session.phase == .streaming) { await home.research.load(maxAgeMs: 300_000) }
+            .task(id: site.standing.phase == .streaming) { await home.research.load(maxAgeMs: 300_000) }
             .onAppear {
                 home.prices.activate()
                 home.nodes.mode.activate()
@@ -58,12 +58,12 @@ struct NowView: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch site.session.phase {
+        switch site.standing.phase {
         case .booting:
-            Notice(title: L("Your box is starting"), text: L("This can take a few minutes after an update."), hint: site.session.boot.map { "\($0.pct)%" })
+            Notice(title: L("Your box is starting"), text: L("This can take a few minutes after an update."), hint: site.standing.boot.map { "\($0.pct)%" })
         case .terminated:
-            Notice(title: L("Access ended"), text: site.session.terminated == .revoked ? L("Your access to this home was withdrawn by its owner.") : L("This session ended.")) {
-                if site.session.terminated == .revoked {
+            Notice(title: L("Access ended"), text: site.standing.terminated == .revoked ? L("Your access to this home was withdrawn by its owner.") : L("This session ended.")) {
+                if site.standing.terminated == .revoked {
                     Button(L("Your box won't let this phone in?")) { app.recovering = true }.buttonStyle(.quiet)
                 }
             }
@@ -282,8 +282,8 @@ private struct PlanSlot: View {
 
     /// Paired, never a reading, and the app has stopped expecting one soon.
     private var nothingYet: Bool {
-        guard !app.isDemo, site.session.fields.isEmpty else { return false }
-        return app.connectHelp != nil || site.freshness(noCarrier: false).tone == .lost
+        guard !app.isDemo, !site.standing.hasReadings else { return false }
+        return app.connectHelp != nil || site.tone == .lost
     }
 
     var body: some View {
@@ -455,6 +455,7 @@ private struct PlanSection: View {
     /// The night's sheet, from its card.
     @State private var nightOpen = false
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.tabEntry) private var tabEntry
     @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
     @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
 
@@ -471,7 +472,7 @@ private struct PlanSection: View {
         // Heat, the car and the night in brief, under the flow (HannesB's
         // design). Heat and the night wait for what Core sends.
         let summary = night.summary.map {
-            NightShare.withPlannedSaving($0, planSlots: models.plan.plan?.slots ?? [], nowMs: minute, calendar: Calendar.household(site.session.box?.tz))
+            NightShare.withPlannedSaving($0, planSlots: models.plan.plan?.slots ?? [], nowMs: minute, calendar: Calendar.household(site.standing.box?.tz))
         }
         let glance = HomeGlance.make(loadpoints: loadpoints.points, nowMs: minute, zone: loadpoints.zone, readiness: loadpoints.readiness, night: summary)
         VStack(alignment: .leading, spacing: StripPlace.cardGap) {
@@ -502,5 +503,7 @@ private struct PlanSection: View {
         // cap too.
         .fitCap(.xLarge)
         .sheet(isPresented: $nightOpen) { NightSheet(night: glance.nightSummary) }
+        // Now chosen again starts with no pass chosen (HannesB, docs/01).
+        .onChange(of: tabEntry) { chosenID = nil }
     }
 }

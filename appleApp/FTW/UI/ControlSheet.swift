@@ -18,7 +18,7 @@ struct ControlSheet: View {
     private var journal: ControlJournal { home.journal }
     private var site: SiteModel { home.site }
     private func needsLook(_ row: ControlRow) -> Bool { row.severity == "warning" || row.severity == "alarm" }
-    private var zone: TimeZone { site.session.box.flatMap { TimeZone(identifier: $0.tz) } ?? .current }
+    private var zone: TimeZone { site.standing.box.flatMap { TimeZone(identifier: $0.tz) } ?? .current }
 
     var body: some View {
         NavigationStack {
@@ -133,7 +133,7 @@ struct ControlSheet: View {
             } else if let doubt = home.nodes.mode.doubt {
                 Text(doubt).foregroundStyle(Theme.ink)
             }
-            if site.session.needsUpdate {
+            if site.standing.needsUpdate {
                 Text(L("This app is older than your box. Some things are hidden until it updates."))
                     .foregroundStyle(Theme.ink2)
             }
@@ -142,7 +142,7 @@ struct ControlSheet: View {
                 Text(NodeWords.format("Read from your box at %@.", AppWords.clock(at, zone: zone)))
             } else if let problem = check.problem {
                 Text(problem)
-            } else if !check.canRead, site.session.phase == .streaming {
+            } else if !check.canRead, site.standing.phase == .streaming {
                 Text(L("Your box sends no more detail to this phone."))
             }
         }
@@ -159,7 +159,7 @@ struct ControlSheet: View {
         let a = InControl.answer(
             streaming: site.isLive,
             lastKnownMs: site.cachedAtMs ?? site.lastFrameAtMs,
-            dispatchBlockedBy: site.session.dispatchBlockedBy,
+            dispatchBlockedBy: site.standing.dispatchBlockedBy,
             sources: site.session.sources,
             zone: zone
         )

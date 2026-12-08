@@ -34,7 +34,7 @@ public final class WatchAccess {
     /// owner's phone, and a box whose link to FTW Cloud carries a watch's
     /// exchange (`cmd.exchange`).
     public func canAdd(_ home: HomeModels) -> Bool {
-        watchKey != nil && home.site.canConfigure && home.site.session.caps.contains(Contract.capCmdExchange)
+        watchKey != nil && home.site.canConfigure && home.site.standing.caps.contains(Contract.capCmdExchange)
     }
 
     /// This phone added the watch it has now to this home.
@@ -85,7 +85,7 @@ public final class WatchAccess {
             loadpoints: identity?.loadpoints ?? [:],
             watchKey: key,
             chargeNow: chargeNow,
-            timeZone: site.session.box?.tz
+            timeZone: site.standing.box?.tz
         )
     }
 }

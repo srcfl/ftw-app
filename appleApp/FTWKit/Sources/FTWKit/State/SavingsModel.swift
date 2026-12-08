@@ -110,7 +110,7 @@ public final class SavingsModel: Activatable {
         historyAsk?.evaluate()
     }
 
-    private var calendar: Calendar { .household(site.session.box?.tz) }
+    private var calendar: Calendar { .household(site.standing.box?.tz) }
 
     /// The months `history` needs: a month shown and the one before it, or
     /// every month of a year begun.

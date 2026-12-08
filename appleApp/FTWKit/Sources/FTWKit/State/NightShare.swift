@@ -33,7 +33,7 @@ public final class NightShare {
 
     var wanted: String? {
         guard active, site.documentVisible, site.hasPassthrough else { return nil }
-        let cal = Calendar.household(site.session.box?.tz)
+        let cal = Calendar.household(site.standing.box?.tz)
         let now = Date(timeIntervalSince1970: site.nowMs / 1000)
         let hour = cal.component(.hour, from: now)
         if hour >= 22 || hour < 7 {
@@ -56,7 +56,7 @@ public final class NightShare {
             return
         }
         guard let wire else { return }
-        summary = Self.parse(wire, nowMs: site.nowMs, tz: site.session.box?.tz)
+        summary = Self.parse(wire, nowMs: site.nowMs, tz: site.standing.box?.tz)
     }
 
     /// Maps `GET /api/savings/night` JSON into `NightSummary`; returns nil when

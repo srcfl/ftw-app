@@ -36,8 +36,14 @@ public enum NowFlow {
     /// the box sends no field for is left out rather than drawn at zero,
     /// unless the home is `known` to have it.
     public static func nodes(fields: [Int: Double], hasCar: Bool, known: [EnergyNode] = []) -> [EnergyNode] {
+        nodes(fieldIDs: Set(fields.keys), hasCar: hasCar, known: known)
+    }
+
+    /// The same from which fields have a reading, which a screen can read
+    /// without being drawn again with every reading.
+    public static func nodes(fieldIDs: Set<Int>, hasCar: Bool, known: [EnergyNode] = []) -> [EnergyNode] {
         EnergyNode.allCases.filter { node in
-            node == .grid || node == .home || fields[node.fid] != nil || (node == .car && hasCar) || known.contains(node)
+            node == .grid || node == .home || fieldIDs.contains(node.fid) || (node == .car && hasCar) || known.contains(node)
         }
     }
 

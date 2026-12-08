@@ -16,6 +16,14 @@ struct HomeTabView: View {
     @AppStorage(Appearance.key) private var appearance = Appearance.standard
     @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
     @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
+    @Environment(\.tabEntry) private var tabEntry
+    /// Whether the list is away from its top, and a count that makes it
+    /// again. Home chosen again opens at its top (HannesB, docs/01). A
+    /// list takes no `ScrollPosition`, and `scrollTo` stops short of the
+    /// first header, so a list rolled away is made again; one at its top
+    /// costs nothing.
+    @State private var away = false
+    @State private var made = 0
 
     var body: some View {
         List {
@@ -37,13 +45,16 @@ struct HomeTabView: View {
             look
             about
         }
+        .id(made)
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, now in away = now }
+        .onChange(of: tabEntry) { if away { made += 1 } }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Theme.ground)
         .animation(Theme.spring, value: home.research.rowShown)
         // The research choice paints from the phone's copy; the box's
         // answer, asked at most every five minutes, corrects it.
-        .task(id: home.site.session.phase == .streaming) { await home.research.load(maxAgeMs: 300_000) }
+        .task(id: home.site.standing.phase == .streaming) { await home.research.load(maxAgeMs: 300_000) }
         // A pull here also has the box ask for releases now, so a beta
         // out since its last look shows at once (Fredrik, 30 Nov 2026).
         .refreshable {

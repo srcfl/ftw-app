@@ -216,14 +216,14 @@ public final class BoxVersion {
 
     /// The version the box runs, from its hello.
     public var running: String? {
-        let build = site.session.box?.build ?? ""
+        let build = site.standing.box?.build ?? ""
         return build.isEmpty ? nil : build
     }
 
     /// Only an owner, over a box that serves its own API.
     public var canChange: Bool { site.canConfigure && site.hasPassthrough }
     /// Whether the box is listening, for a view that reads when it comes back.
-    public var streaming: Bool { site.session.phase == .streaming }
+    public var streaming: Bool { site.standing.phase == .streaming }
     /// Whether the box has spoken, so a sentence about it is not invented.
     public var heardFromBox: Bool { site.heardFromBox }
 
@@ -235,7 +235,7 @@ public final class BoxVersion {
     /// The box is gone for the restart, or the session dropped mid-run.
     public var waitingForBox: Bool {
         guard let run, run.outcome == nil, !run.sending else { return false }
-        return site.session.phase != .streaming
+        return site.standing.phase != .streaming
     }
 
     // MARK: Reading
@@ -246,7 +246,7 @@ public final class BoxVersion {
     /// a pull asks so, as a release published since shows at once
     /// (Fredrik, 30 Nov 2026: the box kept saying there was nothing new).
     public func load(maxAgeMs: Double = 0, force: Bool = false) async {
-        guard canChange, site.session.phase == .streaming, !busy, !loading, phase != .askFirst else { return }
+        guard canChange, site.standing.phase == .streaming, !busy, !loading, phase != .askFirst else { return }
         if !force, let readAtMs, phase != .unknown, site.scheduler.nowMs - readAtMs < maxAgeMs { return }
         // The row and the page may both ask as the page opens: one read.
         loading = true
@@ -433,7 +433,7 @@ public final class BoxVersion {
     /// Read the box's status again in two seconds, while the session streams.
     private func follow() {
         poll?.cancel()
-        guard let run, run.outcome == nil, !run.sending, site.session.phase == .streaming else { return }
+        guard let run, run.outcome == nil, !run.sending, site.standing.phase == .streaming else { return }
         let mine = generation
         poll = site.scheduler.after(Self.followMs) { [weak self] in
             Task { @MainActor [weak self] in await self?.tick(mine) }
@@ -441,7 +441,7 @@ public final class BoxVersion {
     }
 
     private func tick(_ mine: Int) async {
-        guard mine == generation, run?.outcome == nil, site.session.phase == .streaming else { return }
+        guard mine == generation, run?.outcome == nil, site.standing.phase == .streaming else { return }
         let read = try? await status()
         guard mine == generation, var run = self.run, run.outcome == nil else { return }
         if let read, Self.matches(read, run) {
@@ -489,7 +489,7 @@ public final class BoxVersion {
     /// The session dropped or came back. Back, the status is read at once:
     /// a restart is over.
     private func sessionMoved() {
-        let streaming = site.session.phase == .streaming
+        let streaming = site.standing.phase == .streaming
         guard streaming != wasStreaming else { return }
         wasStreaming = streaming
         guard let run, run.outcome == nil, !run.sending else { return }
@@ -536,7 +536,7 @@ public final class BoxVersion {
     /// One sentence for where the run is now.
     public var headline: String? {
         guard let run else { return nil }
-        return Self.headline(run, running: running, streaming: site.session.phase == .streaming)
+        return Self.headline(run, running: running, streaming: site.standing.phase == .streaming)
     }
 
     nonisolated public static func headline(_ run: Run, running: String?, streaming: Bool) -> String {

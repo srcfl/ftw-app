@@ -95,7 +95,7 @@ public final class PlanModel {
 
     /// Take the session's plan when the box sent a new one.
     func sync() {
-        guard let p = site.session.plan, p != sessionPlan else { return }
+        guard let p = site.standing.plan, p != sessionPlan else { return }
         sessionPlan = p
         receivedAtMs = site.nowMs
         take(p)

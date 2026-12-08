@@ -65,7 +65,7 @@ public final class CloudConsent {
     public static func audience(_ site: SiteModel) -> Audience {
         guard site.heardFromBox else { return .unknown }
         guard site.canConfigure else { return .viewer }
-        return site.session.caps.contains(Contract.capCloudLink) ? .owner : .ownerLater
+        return site.standing.caps.contains(Contract.capCloudLink) ? .owner : .ownerLater
     }
     /// The person accepts the current terms, and is let in at once. An
     /// owner's box gets the grant now if it can take it, or else when it

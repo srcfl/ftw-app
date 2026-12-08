@@ -39,12 +39,12 @@ public final class PriceHistoryModel {
     /// from home still asks for the box's own days and months: a window cut
     /// at the phone's midnight spans one row more on each side, and a year
     /// of them is more than the box sends (`max_rows`).
-    public var calendar: Calendar { EVText.calendar(EVText.householdZone(boxTZ: site.session.box?.tz, phone: phone)) }
+    public var calendar: Calendar { EVText.calendar(EVText.householdZone(boxTZ: site.standing.box?.tz, phone: phone)) }
 
     /// Whether this box sums its stored prices. Unknown until its hello,
     /// so the tab holds its shape rather than saying the box is old.
     public var available: Bool {
-        !site.heardFromBox || site.session.caps.contains(Contract.capPriceSummary)
+        !site.heardFromBox || site.standing.caps.contains(Contract.capPriceSummary)
     }
 
     /// The stretch on screen, or nil when the history leaves it.

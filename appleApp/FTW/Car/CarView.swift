@@ -28,6 +28,7 @@ struct CarView: View {
     /// A finger on the clock: the page holds still.
     @State private var clockHolds = false
     @State private var clockTouch = DialTouch()
+    @Environment(\.tabEntry) private var tabEntry
 
     private var model: LoadpointsModel { home.loadpoints }
     private var cars: CarsModel { home.cars }
@@ -176,6 +177,8 @@ struct CarView: View {
         .onChange(of: pick) { _, newPick in
             goalCarID = newPick
         }
+        // Charging chosen again shows the picked car's goal (HannesB, docs/01).
+        .onChange(of: tabEntry) { goalCarID = nil }
         .sheet(isPresented: $editingGoal) {
             let sheetCar = goalCarID.flatMap { cars.car($0) } ?? car
             if let sheetCar {

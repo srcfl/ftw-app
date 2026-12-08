@@ -121,15 +121,15 @@ public final class CarsModel: Activatable {
 
     /// The box keeps cars apart from chargers. Before hello this is what
     /// the box said last time, from the home file.
-    public var keepsCars: Bool { site.session.caps.contains(Contract.capDerCar) }
+    public var keepsCars: Bool { site.standing.caps.contains(Contract.capDerCar) }
     /// The box keeps a goal per weekday (`car.goals`). One without it
     /// ignores a list and answers applied, so the list goes only to a box
     /// that says this; others get one goal.
-    public var keepsGoals: Bool { keepsCars && site.session.caps.contains(Contract.capCarGoals) }
+    public var keepsGoals: Bool { keepsCars && site.standing.caps.contains(Contract.capCarGoals) }
 
     /// This phone may keep the owner's list: add, rename, remove.
     public var canEdit: Bool {
-        site.canConfigure && site.session.scopes.contains(Contract.scopeCarsWrite) && site.heardFromBox
+        site.canConfigure && site.standing.scopes.contains(Contract.scopeCarsWrite) && site.heardFromBox
     }
 
     /// This phone may set a car's goal and level and say which car is on a
@@ -155,7 +155,7 @@ public final class CarsModel: Activatable {
     }
 
     private func noticeHello() {
-        let streaming = site.session.phase == .streaming
+        let streaming = site.standing.phase == .streaming
         defer { wasStreaming = streaming }
         guard streaming, !wasStreaming else { return }
         hellos += 1
@@ -211,7 +211,7 @@ public final class CarsModel: Activatable {
     /// level and no "Which car?" button until the table is asked for again:
     /// once per set of missing cars.
     private func refreshCloudTable() {
-        guard keepsCars, let table = site.session.cloud?.cars else { return }
+        guard keepsCars, let table = site.standing.cloud?.cars else { return }
         let known = Set(table.values)
         let missing = cars.map(\.id).filter { !known.contains($0) }
         guard !missing.isEmpty, missing != askedTableFor else { return }
@@ -394,7 +394,7 @@ public final class CarsModel: Activatable {
 
     /// Out of date: from the cache, the read failed, or the stream stopped.
     public var stale: Bool {
-        fromCache || error != nil || site.session.phase != .streaming
+        fromCache || error != nil || site.standing.phase != .streaming
     }
 
     // MARK: Which car?

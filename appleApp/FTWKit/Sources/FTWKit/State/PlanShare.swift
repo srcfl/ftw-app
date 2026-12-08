@@ -103,7 +103,7 @@ public final class PlanShare {
         let entry = self.entry
         // A box this phone cannot reach may have planned again since: what
         // is on screen is the last plan known, dated and grey.
-        let away = site.freshness(noCarrier: false).tone == .lost
+        let away = site.tone == .lost
         if let s = plan.stamped {
             // Dated by when the plan came, as Plan, the widget and the watch
             // date it: a plan sent again keeps its first stamp.

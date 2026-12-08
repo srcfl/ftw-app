@@ -135,7 +135,7 @@ final class IntentRunner: CommandRunner {
         if app.home == nil { app.launch() }
         guard let home = app.home else { return nil }
         running += 1
-        if !app.isDemo, home.site.session.phase != .streaming {
+        if !app.isDemo, home.site.standing.phase != .streaming {
             await app.refresh()
         }
         return home

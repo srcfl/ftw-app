@@ -177,7 +177,7 @@ public final class LiveAsk {
                 site.pullWork += 1
             }
         }
-        guard site.session.phase == .streaming else {
+        guard site.standing.phase == .streaming else {
             // What was on the wire is settled with the carrier. The next
             // live moment asks again at once rather than waiting out a
             // backoff; an answer already given still stands.

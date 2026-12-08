@@ -59,6 +59,67 @@ public struct SessionState: Sendable {
     public var plan: Plan?
 
     public init() {}
+
+    /// The state without its readings: what the box said about itself and
+    /// how it is reached. It changes seldom, so a screen that reads only
+    /// this is not drawn again with every reading, nor is one in a tab
+    /// nobody sees.
+    public struct Standing: Equatable, Sendable {
+        public var phase: SessionPhase = .idle
+        public var carrier: CarrierKind = .none
+        public var proto: Int = Proto.max
+        public var mode: BoxMode = .full
+        public var caps: Set<String> = []
+        public var role: String = Contract.roleOwner
+        public var scopes: Set<String> = Set(Contract.roleScopes[Contract.roleOwner] ?? [])
+        public var heardFromBox = false
+        public var box: BoxInfo?
+        public var cloud: CloudIdentity?
+        public var controlRev: UInt64 = 0
+        public var dispatchBlockedBy: [String] = []
+        public var boot: BootProgress?
+        public var lastError: ErrorMsg?
+        public var terminated: TerminateReason?
+        public var needsUpdate = false
+        public var busy = false
+        public var modes: [ModeInfo] = []
+        public var plan: Plan?
+        /// Which fields have a reading. What they read is not here.
+        public var fieldIDs: Set<Int> = []
+        /// The mode the box runs, as a place in `modes`. It comes as a
+        /// reading, but changes seldom.
+        public var modeIndex: Int?
+
+        public var hasReadings: Bool { !fieldIDs.isEmpty }
+
+        public init() {}
+    }
+
+    public var standing: Standing {
+        var s = Standing()
+        s.phase = phase
+        s.carrier = carrier
+        s.proto = proto
+        s.mode = mode
+        s.caps = caps
+        s.role = role
+        s.scopes = scopes
+        s.heardFromBox = heardFromBox
+        s.box = box
+        s.cloud = cloud
+        s.controlRev = controlRev
+        s.dispatchBlockedBy = dispatchBlockedBy
+        s.boot = boot
+        s.lastError = lastError
+        s.terminated = terminated
+        s.needsUpdate = needsUpdate
+        s.busy = busy
+        s.modes = modes
+        s.plan = plan
+        s.fieldIDs = Set(fields.keys)
+        s.modeIndex = fields[Contract.FID.mode].map { Int($0) }
+        return s
+    }
 }
 
 public struct Subscription: Equatable, Sendable {

@@ -249,7 +249,7 @@ public final class AccessModel {
 
     /// The box takes agents and this phone is an owner there.
     public var available: Bool {
-        site.heardFromBox && site.canConfigure && site.session.caps.contains(Contract.capAccessAgents)
+        site.heardFromBox && site.canConfigure && site.standing.caps.contains(Contract.capAccessAgents)
     }
 
     public var assistants: [AgentRow] { (list?.agents ?? []).filter { !$0.isSupport && !removing.contains($0.id) } }
@@ -309,7 +309,7 @@ public final class AccessModel {
         }
     }
 
-    public var invitationsAvailable: Bool { available && site.session.caps.contains(Contract.capAccessInvites) }
+    public var invitationsAvailable: Bool { available && site.standing.caps.contains(Contract.capAccessInvites) }
 
     public func refreshInvitations() async {
         guard invitationsAvailable else { return }

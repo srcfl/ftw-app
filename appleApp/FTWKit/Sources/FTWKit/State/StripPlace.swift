@@ -48,7 +48,7 @@ extension NowFlow {
     /// least height.
     @MainActor
     public static func drawn(site: SiteModel, loadpoints: LoadpointsModel) -> [NodeReading] {
-        if site.session.fields.isEmpty, (site.kept?.nodes ?? []).isEmpty { return skeleton }
+        if !site.standing.hasReadings, (site.kept?.nodes ?? []).isEmpty { return skeleton }
         // The stream carries the car's watts; a box that leaves them out
         // gets the charger's last answer, with its age.
         return readings(site: site, loadpoints: loadpoints)

@@ -98,7 +98,7 @@ public final class HistoryModel {
 
     /// Whether this box keeps history at all. Unknown until its hello.
     public var available: Bool {
-        !site.heardFromBox || site.session.caps.contains(Contract.capHistory5m)
+        !site.heardFromBox || site.standing.caps.contains(Contract.capHistory5m)
     }
 
     public func activate() {
@@ -197,7 +197,7 @@ public final class HistoryModel {
     // MARK: FTW Cloud's copy
 
     /// The box streams: it answers for itself.
-    private var boxAnswers: Bool { site.session.phase == .streaming }
+    private var boxAnswers: Bool { site.standing.phase == .streaming }
 
     /// While the box cannot answer, ask FTW Cloud once per session for the
     /// tiles this phone lacks: the closed tiles held go as `have`.
@@ -387,7 +387,7 @@ public final class HistoryModel {
 
     /// Local midnight today, on the phone's clock.
     public var midnightMs: Double {
-        calendar.startOfDay(for: Date(timeIntervalSince1970: site.nowMs / 1000)).timeIntervalSince1970 * 1000
+        calendar.startOfDay(for: Date(timeIntervalSince1970: site.minuteMs / 1000)).timeIntervalSince1970 * 1000
     }
 
     /// Energy since midnight, from the same tiles the chart draws. Nil

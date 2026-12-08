@@ -37,7 +37,7 @@ public final class ControlJournal {
     }
 
     /// The box answers only over its own API, on a session that streams.
-    public var canRead: Bool { site.session.phase == .streaming && site.hasPassthrough }
+    public var canRead: Bool { site.standing.phase == .streaming && site.hasPassthrough }
 
     /// Whether the sheet has a place for it: a box that serves its own API
     /// and has not said it lacks the journal.

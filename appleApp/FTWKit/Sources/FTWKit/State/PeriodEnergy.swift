@@ -358,15 +358,15 @@ public final class PeriodEnergyModel {
     }
 
     /// The household's clock: the box's zone once it has named one.
-    public var calendar: Calendar { EVText.calendar(EVText.householdZone(boxTZ: site.session.box?.tz)) }
+    public var calendar: Calendar { EVText.calendar(EVText.householdZone(boxTZ: site.standing.box?.tz)) }
 
-    public var currentMonth: MonthKey { MonthKey.of(site.nowMs, calendar: calendar) }
+    public var currentMonth: MonthKey { MonthKey.of(site.minuteMs, calendar: calendar) }
     public var shownMonth: MonthKey { month ?? currentMonth }
 
     public var shownYear: Int { year ?? currentMonth.year }
 
     /// The day Day shows.
-    public var shownDay: PeriodDay { day(nowMs: site.nowMs) }
+    public var shownDay: PeriodDay { day(nowMs: site.minuteMs) }
 
     /// The day Day shows, by `nowMs`'s clock.
     public func day(nowMs: Double) -> PeriodDay { HistoryPeriod.day(nowMs: nowMs, back: dayBack, calendar: calendar) }
@@ -387,8 +387,8 @@ public final class PeriodEnergyModel {
     /// the year shown.
     public var steps: MonthSteps {
         switch span {
-        case .today: return MonthSteps.of(daysBack: dayBack, step: 1, nowMs: site.nowMs, earliest: earliest, calendar: calendar)
-        case .week: return MonthSteps.of(daysBack: 7 * weekBack, step: 7, nowMs: site.nowMs, earliest: earliest, calendar: calendar)
+        case .today: return MonthSteps.of(daysBack: dayBack, step: 1, nowMs: site.minuteMs, earliest: earliest, calendar: calendar)
+        case .week: return MonthSteps.of(daysBack: 7 * weekBack, step: 7, nowMs: site.minuteMs, earliest: earliest, calendar: calendar)
         case .month: return MonthSteps.of(shownMonth, current: currentMonth, earliest: earliest)
         case .year: return MonthSteps.of(year: shownYear, current: currentMonth.year, earliest: earliest)
         }

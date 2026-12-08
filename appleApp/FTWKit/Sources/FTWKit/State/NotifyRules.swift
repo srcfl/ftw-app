@@ -57,7 +57,7 @@ public final class NotifyRules {
     public var canChange: Bool { site.canConfigure && site.hasPassthrough }
 
     public func load() async {
-        guard canChange, site.session.phase == .streaming else { return }
+        guard canChange, site.standing.phase == .streaming else { return }
         do {
             apply(try await site.callBox(.get, "/api/notifications/rules"))
             problem = nil
