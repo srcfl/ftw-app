@@ -1,8 +1,8 @@
 import XCTest
 
 /// What a tester could not reach in the car view (Erik, 31 Oct 2026): the
-/// goal sat under the plan, a swipe that started on the plan did not
-/// scroll, and neither the level ring nor Plan opened the goal. The car
+/// goal sat under the plan, and neither the level ring nor Plan opened
+/// the goal. The page now fits one screen and does not scroll. The car
 /// view is the Charging tab since HannesB's design (Fredrik, 5 Dec 2026):
 /// the car clock holds the plan, and the goal card opens the goal.
 final class CarReachTests: XCTestCase {
@@ -37,18 +37,20 @@ final class CarReachTests: XCTestCase {
         return false
     }
 
+    /// Charging fits one screen (Fredrik, 8 Dec 2026): a swipe up from the
+    /// ring at twelve, across the ring, has no page to scroll, so the
+    /// clock holds its place once the pull's bounce settles.
     @MainActor
-    func testASwipeUpOnTheClockScrollsThePage() throws {
+    func testASwipeUpOnTheClockLeavesThePageInPlace() throws {
         let app = launch()
         let clock = app.descendants(matching: .any)["car.dial"].firstMatch
         XCTAssertTrue(clock.waitForExistence(timeout: 15), "no car clock")
         Thread.sleep(forTimeInterval: 2)
         let before = clock.frame.minY
-        // On the ring at twelve, where up and down cross the ring: the page's.
         let from = clock.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
         from.press(forDuration: 0.02, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -200)), withVelocity: .fast, thenHoldForDuration: 0.3)
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertLessThan(clock.frame.minY, before - 100, "a swipe up on the clock left the page where it was")
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(clock.frame.minY, before, accuracy: 2, "the page moved under a swipe up on the clock")
     }
 
     @MainActor

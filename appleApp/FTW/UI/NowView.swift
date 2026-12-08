@@ -6,18 +6,24 @@ import SwiftUI
 /// and what comes next. The status line under the title says whether this
 /// is now and who controls the home; the mode changes in Plan. Every node
 /// of the flow opens its own view, the car's corner the car's; the price
-/// card opens the price, and the pass card under it the plan.
+/// card opens the price, and the pass under it the plan.
 ///
-/// One page that scrolls, as drawn: the flow at its drawn height, then the
-/// price card, the pass card and the home in brief (`HomeCards`). Each
-/// part keeps its size whatever arrives, so nothing moves when the box
-/// answers (`StripPlace`). In a window wider than it is high, as the iPhone
-/// app gets on an iPad turned on its side, the flow and the plan stand side
-/// by side instead, each its own column. At the accessibility sizes each
-/// node gets a row of its own, so its figure can grow with the text.
+/// On a phone the page fits one screen, the iPhone SE included (Fredrik,
+/// 8 Dec 2026: "informationen som finns på skärmen ska få plats på
+/// skärmen"). The flow takes the room the cards leave; under it the price
+/// card, then one row of cards in brief: the pass, the car and the night,
+/// each a door to the whole of it (`NowFit`). Where the home's shape needs
+/// more height, the price comes in brief too. Each part keeps its size
+/// whatever arrives, so nothing moves when the box answers. In a window
+/// wider than it is high, as the iPhone app gets on an iPad turned on its
+/// side, the flow and the plan stand side by side instead, each its own
+/// column, with the pass card whole. At the accessibility sizes each node
+/// gets a row of its own, so its figure can grow with the text, and the
+/// page scrolls.
 ///
-/// Until an owner answers it, the one-time research ask stands over the
-/// page (`ResearchAsk`; Fredrik, 1 Dec 2026: very visible).
+/// Until an owner answers it, the one-time research ask stands in the bar's
+/// trailing corner and opens in a sheet (`ResearchAsk`; Fredrik, 1 Dec
+/// 2026: very visible), so it takes no room from the page.
 ///
 /// Lane 0 drives it. Nothing here asks the box on a timer: the readings
 /// arrive on the stream, the price when the day or the published window
@@ -28,6 +34,8 @@ struct NowView: View {
     let home: HomeModels
     let zoom: Namespace.ID
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The research ask's sheet is open.
+    @State private var asking = false
 
     private var site: SiteModel { home.site }
 
@@ -43,6 +51,16 @@ struct NowView: View {
             // The research ask paints from the phone's copy; the box's
             // answer, asked at most every five minutes, corrects it.
             .task(id: site.session.phase == .streaming) { await home.research.load(maxAgeMs: 300_000) }
+            .toolbar {
+                if home.research.asks {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ResearchAsk { asking = true }
+                    }
+                }
+            }
+            .sheet(isPresented: $asking) { ResearchSheet(research: home.research) }
+            // Answered, here or elsewhere: the sheet goes with the flask.
+            .onChange(of: home.research.asks) { _, asks in if !asks { asking = false } }
             .onAppear {
                 home.prices.activate()
                 home.nodes.mode.activate()
@@ -74,70 +92,73 @@ struct NowView: View {
                 } else {
                     GeometryReader { geo in
                         if StripPlace.sideBySide(geo.size) {
-                            PullPage { _ in
-                                VStack(spacing: 0) {
-                                    ResearchAsk(research: home.research)
-                                    NowPage(app: app, home: home, zoom: zoom)
-                                }
-                            }
+                            PullPage { _ in NowPage(app: app, home: home, zoom: zoom) }
                         } else {
-                            NowScroll(app: app, home: home, zoom: zoom)
+                            NowFit(app: app, home: home, zoom: zoom)
                         }
                     }
                 }
             }
-            .animation(Theme.spring, value: home.research.asks)
             .sensoryFeedback(.success, trigger: home.research.answered) { _, answered in answered }
         }
     }
 }
 
-/// The one-time research ask, over the page while it asks
-/// (`ResearchShare.asks`: an owner, once). It takes its room from the top.
+/// The one-time research ask (`ResearchShare.asks`: an owner, once), in the
+/// bar's trailing corner: a flask, as the bar draws its buttons, and a tap
+/// opens the ask itself in a sheet.
 private struct ResearchAsk: View {
-    let research: ResearchShare
-    /// Room round the card: the fixed page's, or none in the list, whose
-    /// own spacing serves.
-    var room = EdgeInsets(top: 8, leading: 16, bottom: 16, trailing: 16)
+    let open: () -> Void
 
     var body: some View {
-        if research.asks {
-            ResearchCard(research: research)
-                .frame(maxWidth: NowColumn.readable)
-                .padding(room)
-                .transition(.move(edge: .top).combined(with: .opacity))
+        Button(action: open) {
+            Label(ResearchWords.text("Help FTW plan better"), systemImage: "flask")
         }
+        .accessibilityIdentifier("research.ask")
     }
 }
 
-/// Now as HannesB drew it (`nu.dc.html`): a page that scrolls under the
-/// tab bar, the flow in its 252 pt section 34 pt under the title, 60 pt of
-/// air, then the price card, the pass card and the cards in brief. The
-/// flow keeps its size whatever stands over it, the research ask too.
-private struct NowScroll: View {
+/// Now on a phone, fitted to one screen (Fredrik, 8 Dec 2026), as Plan
+/// is: the flow is the picture and takes the room the cards leave, never
+/// less than the home's shape needs (`FlowPlan.least`); the price card and
+/// the row of cards in brief stand at the foot at their own height. Where
+/// they do not fit under the flow, the price comes in brief too. The
+/// scroll view is there for the pull alone while it all fits.
+private struct NowFit: View {
+    @Environment(\.pull) private var pull
+    @Environment(\.dynamicTypeSize) private var typeSize
     let app: AppModel
     let home: HomeModels
     let zoom: Namespace.ID
+    /// The page's height between the bar and the tab menu.
+    @State private var height: CGFloat = 0
+
+    /// Air under the bar and over the tab menu. On the iPhone SE the page
+    /// has 529 pt; the four-corner flow at its least, the price card and
+    /// the row take 520 of them.
+    static let inset: CGFloat = 2
+    /// Between the flow and the price card, and between the cards: as
+    /// between the cards of the row.
+    static let gap: CGFloat = 8
 
     var body: some View {
-        let least = FlowPlan.least(FlowSection.readings(site: home.site, loadpoints: home.loadpoints).map(\.node))
-        PullScroll {
-            VStack(spacing: 0) {
-                ResearchAsk(research: home.research)
-                VStack(spacing: 0) {
-                    FlowSection(site: home.site, loadpoints: home.loadpoints, cars: home.cars, zoom: zoom, canCommand: home.site.canConfigure && home.site.heardFromBox)
-                        .frame(height: max(least, NowLayout.maxFlow))
-                        .padding(.horizontal, 4)
-                        .padding(.top, 34)
-                    PlanSlot(app: app, home: home, zoom: zoom)
-                        .padding(.top, 60)
-                }
-                .frame(maxWidth: NowColumn.readable)
-                .padding(.horizontal, 16)
-                .padding(.bottom, StripPlace.foot)
+        ScrollView {
+            FitColumn(room: FitColumn.room(height, inset: Self.inset, typeSize: typeSize), least: 0, spacing: Self.gap) {
+                FlowSection(site: home.site, loadpoints: home.loadpoints, cars: home.cars, zoom: zoom, canCommand: home.site.canConfigure && home.site.heardFromBox, fits: true)
+                    .padding(.horizontal, 4)
+                // Offered the room the flow leaves, so the price card can
+                // give way to the price in brief (`PlanSection`).
+                PlanSlot(app: app, home: home, zoom: zoom, tiles: true)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, Self.inset)
+            .frame(maxWidth: NowColumn.readable)
             .frame(maxWidth: .infinity)
         }
+        .onGeometryChange(for: CGFloat.self) { FitColumn.height($0) } action: { height = $0 }
+        // Always, so a pull refreshes while it all fits.
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .refreshable { await pull() }
     }
 }
 
@@ -230,7 +251,6 @@ private struct NowList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                ResearchAsk(research: home.research, room: EdgeInsets())
                 NodeList(readings: FlowSection.readings(site: home.site, loadpoints: home.loadpoints), carName: FlowSection.carName(home.cars), zoom: zoom)
                 PlanSlot(app: app, home: home, zoom: zoom)
             }
@@ -277,6 +297,9 @@ private struct PlanSlot: View {
     let app: AppModel
     let home: HomeModels
     let zoom: Namespace.ID
+    /// The pass in brief in the row of cards, where the page fits one
+    /// screen.
+    var tiles = false
 
     private var site: SiteModel { home.site }
 
@@ -288,7 +311,7 @@ private struct PlanSlot: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            PlanSection(site: site, models: home.nodes, control: home.control, prices: home.prices, loadpoints: home.loadpoints, night: home.night, zoom: zoom)
+            PlanSection(site: site, models: home.nodes, control: home.control, prices: home.prices, loadpoints: home.loadpoints, night: home.night, zoom: zoom, tiles: tiles)
                 .opacity(nothingYet ? 0 : 1)
                 .allowsHitTesting(!nothingYet)
                 .accessibilityHidden(nothingYet)
@@ -338,6 +361,9 @@ private struct FlowSection: View {
     let cars: CarsModel
     let zoom: Namespace.ID
     let canCommand: Bool
+    /// The page fits one screen: the flow never takes less than the home's
+    /// shape needs, so a page short of that grows and scrolls.
+    var fits = false
 
     /// What the drawing shows (`NowFlow.drawn`).
     @MainActor
@@ -355,12 +381,14 @@ private struct FlowSection: View {
 
     var body: some View {
         let readings = Self.readings(site: site, loadpoints: loadpoints)
+        let least = FlowPlan.least(readings.map(\.node))
         FlowDiagram(readings: readings, readingAt: site.lastFrameAtMs, zoom: zoom, car: carActions, carName: Self.carName(cars))
             // A drawing with fixed places: its figures grow with the text
             // to the largest standard size, its names stop at the default
             // one. Capped here, so the drawing's scaled sizes see the cap.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .layoutValue(key: FlowLeast.self, value: FlowPlan.least(readings.map(\.node)))
+            .frame(minHeight: fits ? least : nil)
+            .layoutValue(key: FlowLeast.self, value: least)
             .sensoryFeedback(trigger: carPoint.flatMap { loadpoints.outcome(hold: $0)?.tone }) { _, tone in ModeSheet.feedback(tone) }
     }
 
@@ -441,7 +469,10 @@ private struct NodeList: View {
 
 /// The plan's two cards under the ring: the price over the day with the
 /// battery's runs over it, and the pass a tap on a run chose, or the one
-/// under way or next.
+/// under way or next. Where the page fits one screen the pass is the first
+/// card of the row in brief: what it does and until when, a door to the
+/// plan, where it is whole. Where the room is shorter still, the price
+/// comes in brief too.
 private struct PlanSection: View {
     let site: SiteModel
     let models: NodeModels
@@ -450,6 +481,8 @@ private struct PlanSection: View {
     let loadpoints: LoadpointsModel
     let night: NightShare
     let zoom: Namespace.ID
+    /// The pass in brief in the row, not a card of its own.
+    var tiles = false
     /// The pass a tap chose on the band.
     @State private var chosenID: String?
     /// The night's sheet, from its card.
@@ -474,33 +507,72 @@ private struct PlanSection: View {
             NightShare.withPlannedSaving($0, planSlots: models.plan.plan?.slots ?? [], nowMs: minute, calendar: Calendar.household(site.session.box?.tz))
         }
         let glance = HomeGlance.make(loadpoints: loadpoints.points, nowMs: minute, zone: loadpoints.zone, readiness: loadpoints.readiness, night: summary)
-        VStack(alignment: .leading, spacing: StripPlace.cardGap) {
-            NowPriceCard(
-                price: price,
-                tomorrow: tomorrow,
-                priceLabel: window.map { PriceShown.label(choice.kind(vatPermille: $0.vatPermille)) },
-                unit: PriceUnits.unit(window?.currency).label,
-                placeholder: shown.moment.placeholder,
-                fade: NowPriceFade.make(models.planShare.before, price: price, prices: window?.slots),
-                zoom: zoom,
-                chosenID: $chosenID,
-                site: site
-            )
-            .equatable()
-            NowPassCard(
-                pass: price.pass(chosenID),
-                sentence: shown.moment.nextText,
-                shorter: shown.moment.nextShorter,
-                placeholder: shown.moment.placeholder,
-                grey: price.grey,
-                zoom: zoom,
-                site: site
-            )
-            HomeCards(glance: glance, openCar: { openRoute(.car(nil)) }, openNight: { nightOpen = true })
+        let unit = PriceUnits.unit(window?.currency).label
+        let card = NowPriceCard(
+            price: price,
+            tomorrow: tomorrow,
+            priceLabel: window.map { PriceShown.label(choice.kind(vatPermille: $0.vatPermille)) },
+            unit: unit,
+            placeholder: shown.moment.placeholder,
+            fade: NowPriceFade.make(models.planShare.before, price: price, prices: window?.slots),
+            zoom: zoom,
+            chosenID: $chosenID,
+            site: site
+        )
+        .equatable()
+        Group {
+            if tiles {
+                let pass = brief(price.pass(chosenID), moment: shown.moment, grey: price.grey)
+                // The price card where the room the flow leaves holds it;
+                // else the price in brief too, as for a home whose shape
+                // needs more height on an iPhone SE. Past that the page
+                // scrolls. Each form holds its own height: offered its
+                // height back by the stack around it, a form that could
+                // give a point or two would no longer fit, and give way.
+                ViewThatFits(in: .vertical) {
+                    VStack(alignment: .leading, spacing: NowFit.gap) {
+                        card
+                        cards(glance, plan: pass)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    cards(glance, plan: pass, price: HomeGlance.price(price, unit: unit))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: StripPlace.cardGap) {
+                    card
+                    NowPassCard(
+                        pass: price.pass(chosenID),
+                        sentence: shown.moment.nextText,
+                        shorter: shown.moment.nextShorter,
+                        placeholder: shown.moment.placeholder,
+                        grey: price.grey,
+                        zoom: zoom,
+                        site: site
+                    )
+                    cards(glance)
+                }
+            }
         }
         // Capped where it is placed, so the cards' scaled sizes read the
         // cap too.
         .fitCap(.xLarge)
         .sheet(isPresented: $nightOpen) { NightSheet(night: glance.nightSummary) }
     }
+
+    private func cards(_ glance: HomeGlance, plan: (card: HomeGlance.Card, hue: Color)? = nil, price: HomeGlance.Card? = nil) -> some View {
+        HomeCards(glance: glance, plan: plan, price: price, zoom: zoom, openCar: { openRoute(.car(nil)) }, openNight: { nightOpen = true })
+    }
+
+    /// The pass as a card in the row, its label in the pass's colour.
+    private func brief(_ pass: PlanPass?, moment: PlanGlance.Moment, grey: Bool) -> (card: HomeGlance.Card, hue: Color) {
+        let card = HomeGlance.pass(pass, next: moment.nextShorter.last ?? moment.nextText)
+        guard let pass, !grey else { return (card, Theme.ink2) }
+        switch pass.kind {
+        case .gives: return (card, Theme.gives)
+        case .stores: return (card, Theme.stores)
+        case .car: return (card, Theme.car)
+        }
+    }
 }
+

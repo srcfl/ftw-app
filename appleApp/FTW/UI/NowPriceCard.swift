@@ -62,31 +62,37 @@ struct NowPriceCard: View, Equatable {
     private var page: NowPrice { day == 1 ? tomorrow : price }
 
     /// "Idag" and "Imorgon" in the card's top corner, as drawn: a pill of
-    /// 13 pt, the chosen one lit, each a 44 pt target.
+    /// 13 pt, the chosen one lit, each a 44 pt target. Two plain calls, not
+    /// a `ForEach`: the card may stand in a `ViewThatFits`, where SwiftUI can
+    /// run a `ForEach` closure off the main thread while an animation runs
+    /// (FB20692404).
     private var tabs: some View {
         HStack(spacing: 0) {
-            ForEach([0, 1], id: \.self) { d in
-                Button {
-                    guard day != d else { return }
-                    scrub.lift()
-                    withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.4)) { day = d }
-                } label: {
-                    Text(L(d == 0 ? "Price today" : "Price tomorrow"))
-                        .font(.system(size: small, weight: .semibold))
-                        .foregroundStyle(day == d ? Theme.ink : Theme.ink2)
-                        .padding(.horizontal, 11).padding(.vertical, 5)
-                        .background { if day == d { Capsule().fill(Theme.ink.opacity(0.1)).overlay(Capsule().strokeBorder(Theme.hairline)) } }
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(day == d ? .isSelected : [])
-            }
+            dayTab(0)
+            dayTab(1)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("Show the price for"))
         .padding(.top, 5)
         .padding(.trailing, 10)
+    }
+
+    private func dayTab(_ d: Int) -> some View {
+        Button {
+            guard day != d else { return }
+            scrub.lift()
+            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.4)) { day = d }
+        } label: {
+            Text(L(d == 0 ? "Price today" : "Price tomorrow"))
+                .font(.system(size: small, weight: .semibold))
+                .foregroundStyle(day == d ? Theme.ink : Theme.ink2)
+                .padding(.horizontal, 11).padding(.vertical, 5)
+                .background { if day == d { Capsule().fill(Theme.ink.opacity(0.1)).overlay(Capsule().strokeBorder(Theme.hairline)) } }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(day == d ? .isSelected : [])
     }
 
     var body: some View {
@@ -305,7 +311,9 @@ private struct NowPriceHead: View {
 
 /// A tap target over each battery run in the band, as wide as its run and
 /// at least 28 pt, from over the band to just under it. A tap chooses the
-/// pass; VoiceOver reads each as a button that says the pass.
+/// pass; VoiceOver reads each as a button that says the pass. The places
+/// are worked out first, and the `ForEach` closure only makes a target:
+/// under a `ViewThatFits` it may run off the main thread (FB20692404).
 private struct NowPassTargets: View {
     let price: NowPrice
     @Binding var chosenID: String?
@@ -314,19 +322,12 @@ private struct NowPassTargets: View {
         GeometryReader { geo in
             let width = geo.size.width
             let chosen = price.pass(chosenID)?.id
-            ForEach(price.passes.filter { $0.isBattery && $0.first < price.grid.count }) { pass in
-                let r = rect(pass, width: width)
-                Button {
-                    chosenID = pass.id
-                } label: {
-                    Color.clear
-                        .frame(width: r.width, height: r.height)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .position(x: r.midX, y: r.midY)
-                .accessibilityLabel(pass.spoken)
-                .accessibilityAddTraits(pass.id == chosen ? .isSelected : [])
+            let spots = price.passes
+                .filter { $0.isBattery && $0.first < price.grid.count }
+                .map { PassSpot(pass: $0, rect: rect($0, width: width), chosen: $0.id == chosen) }
+            let pick = $chosenID
+            ForEach(spots, id: \.pass.id) { @Sendable spot in
+                PassSpotButton(spot: spot, chosenID: pick)
             }
         }
     }
@@ -341,6 +342,33 @@ private struct NowPassTargets: View {
         let x = min(max(gutter, (x0 + x1) / 2 - w / 2), max(gutter, width - w))
         let top: CGFloat = -10, bottom = NowPriceLayout.band + NowPriceLayout.bandGap + 4
         return CGRect(x: x, y: top, width: w, height: bottom - top)
+    }
+}
+
+/// Where a pass's tap target stands, and whether it is the chosen one.
+private struct PassSpot: Sendable {
+    let pass: PlanPass
+    let rect: CGRect
+    let chosen: Bool
+}
+
+private struct PassSpotButton: View {
+    let spot: PassSpot
+    @Binding var chosenID: String?
+
+    var body: some View {
+        let r = spot.rect
+        Button {
+            chosenID = spot.pass.id
+        } label: {
+            Color.clear
+                .frame(width: r.width, height: r.height)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .position(x: r.midX, y: r.midY)
+        .accessibilityLabel(spot.pass.spoken)
+        .accessibilityAddTraits(spot.chosen ? .isSelected : [])
     }
 }
 
@@ -545,6 +573,7 @@ private struct BatteryPassFace: View {
                                    with: .color(Theme.ink))
                     }
                 }
+            }
             }
             .id(resumeCount)
         }

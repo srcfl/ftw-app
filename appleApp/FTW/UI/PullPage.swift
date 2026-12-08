@@ -15,12 +15,29 @@ struct PullPage<Content: View>: View {
     var body: some View {
         GeometryReader { geo in
             ScrollView {
-                content(geo)
-                    .frame(width: geo.size.width, height: geo.size.height)
+                AtLeast(height: geo.size.height) { content(geo) }
+                    .frame(width: geo.size.width)
             }
             .scrollBounceBehavior(.always, axes: .vertical)
             .refreshable { await pull() }
         }
+    }
+}
+
+/// Its one view at the height given, or at the least it needs where that
+/// is more. A page too tall for the screen then scrolls from its top,
+/// where before it overflowed both ways and its head could not be reached.
+private struct AtLeast: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let view = subviews.first else { return .zero }
+        let least = view.sizeThatFits(ProposedViewSize(width: proposal.width, height: 0)).height
+        return CGSize(width: proposal.width ?? 0, height: max(height, least))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }
 

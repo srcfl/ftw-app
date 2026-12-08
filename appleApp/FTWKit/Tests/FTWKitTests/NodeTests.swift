@@ -999,6 +999,39 @@ import FTWShared
         }
     }
 
+    /// Where a phone's Now has no room for the pass card, or the price card
+    /// either (Fredrik, 8 Dec 2026: one screen, no scroll), each comes in
+    /// brief from the same price card: the pass its first figure, or what
+    /// comes next with no pass; the price now with its quarter, or a dash
+    /// before the market priced it.
+    @Test func thePriceAndThePassInBrief() throws {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Europe/Stockholm")!
+        let midnight = cal.date(from: DateComponents(year: 2026, month: 12, day: 8))!.timeIntervalSince1970 * 1000
+        let hour = 3_600_000.0, quarter = 900_000.0
+        let now = midnight + 12 * hour + 20 * 60_000
+        // The battery charges 13:00 to 14:30.
+        let battery = (0..<48).map { i -> PlanEntry.Slot in
+            let w: Double = (4..<10).contains(i) ? 3_000 : 0
+            return PlanEntry.Slot(startMs: midnight + 12 * hour + Double(i) * quarter, durationMs: quarter, batteryW: w, reason: w > 0 ? "cheap_import" : "idle")
+        }
+        let prices = (0..<24).map { PriceSlot(startMs: midnight + Double($0) * hour, durationMs: hour, spotMinor: 90, totalMinor: 90) }
+        let entry = PlanEntry(battery: battery, charges: [], prices: prices, currency: "SEK", boxStale: false)
+        let moment = PlanGlance.live(entry, nowMs: now, calendar: cal)
+        try AppWords.$language.withValue(.en) {
+            let card = NowPrice.build(entry, moment: moment, prices: prices)
+            let price = HomeGlance.price(card, unit: "öre")
+            #expect(price.label == "PRICE" && price.big == "90 öre" && price.line == "12:15–12:30")
+            // The pass's first figure, whatever the pass says of itself.
+            let first = try #require(card.pass(nil)?.figures.first)
+            let pass = HomeGlance.pass(card.pass(nil), next: "Charges 13:00")
+            #expect([pass.label, pass.big, pass.line] == [first.title, first.value, first.sub] && pass.label == "BATTERY")
+            let unpriced = HomeGlance.price(NowPrice.build(entry, moment: moment, prices: []), unit: "öre")
+            #expect(unpriced.big == "–" && unpriced.line == "12:15–12:30")
+            let none = HomeGlance.pass(nil, next: "Nothing planned")
+            #expect(none.label == "PLAN" && none.big == "–" && none.line == "Nothing planned")
+        }
+    }
+
     @Test func aGoalIsDueTodayOrOnTheNextDayItRuns() {
         let zone = TimeZone(identifier: "Europe/Stockholm")!
         var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
