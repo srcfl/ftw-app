@@ -11,6 +11,26 @@ import XCTest
 /// Light or dark is the simulator's own setting.
 final class AccessTour: XCTestCase {
     @MainActor
+    func testAssistantOpensAccess() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-FTWDemo", "YES", "-FTWSheet", "settings",
+            "-AppleLanguages", "(sv)", "-AppleLocale", "sv_SE",
+        ]
+        app.launch()
+
+        XCTAssertTrue(app.collectionViews.firstMatch.waitForExistence(timeout: 15))
+        let assistant = reveal(app, app.buttons["help.assistant"])
+        XCTAssertTrue(assistant.waitForExistence(timeout: 5))
+        XCTAssertEqual(assistant.label, "Fråga din assistent först")
+        shoot(app, "assistant-settings")
+
+        assistant.tap()
+        XCTAssertTrue(app.buttons["access.add"].waitForExistence(timeout: 5))
+        shoot(app, "assistant-access")
+    }
+
+    @MainActor
     func testTour() throws {
         let env = ProcessInfo.processInfo.environment
         try XCTSkipUnless(env["FTW_ACCESS_SHOTS"] == "1", "Set TEST_RUNNER_FTW_ACCESS_SHOTS=1 to photograph Access.")

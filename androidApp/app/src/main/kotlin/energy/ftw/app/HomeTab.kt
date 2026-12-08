@@ -59,8 +59,8 @@ internal fun HomeTabView(app: AppModel, home: HomeModels, open: (HomeRoute) -> U
         HomeBar(app, home, HomeTab.HOME.title)
         GroupedList {
             item { ThisHome(app, home, open) }
-            if (home.research.rowShown) item { ResearchRow(home.research) }
             item { HelpSection() }
+            if (home.research.rowShown) item { ResearchRow(home.research) }
             item { Homes(app) }
             item { ThisPhone(app, open) }
             item { PriceGroup(home) }
