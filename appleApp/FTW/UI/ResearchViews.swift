@@ -52,13 +52,15 @@ struct ResearchCard: View {
     }
 }
 
-/// Settings' switch for research sharing, with one fact under it. Off asks
-/// first, since the box then deletes every day it sent.
+/// Settings' switch for research sharing, with one fact under it and, while
+/// sharing, the research id to copy. Off asks first: it says whether the
+/// box deletes what it sent or keeps it, and how to have it deleted.
 struct ResearchRow: View {
     let research: ResearchShare
     @State private var stopping = false
 
     var body: some View {
+        let stop = ResearchShare.stop(research.status)
         Section {
             Toggle(isOn: Binding(get: { research.on }, set: { want in
                 if want { Task { await research.set(true) } } else { stopping = true }
@@ -74,6 +76,12 @@ struct ResearchRow: View {
                     Text(ResearchShare.fact(status))
                         .monospacedDigit()
                         .contentTransition(.numericText())
+                    if let id = ResearchShare.idLine(status) {
+                        Text(id)
+                            .monospacedDigit()
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("research.id")
+                    }
                 }
                 Link(ResearchWords.text("What goes"), destination: Origin.researchURL())
                 // The card on Now says the same failure there.
@@ -83,9 +91,11 @@ struct ResearchRow: View {
             }
             .animation(Theme.spring, value: research.status)
         }
-        .confirmationDialog(ResearchWords.text("Stop sharing and delete everything this box has sent?"), isPresented: $stopping, titleVisibility: .visible) {
-            Button(ResearchWords.text("Stop and delete"), role: .destructive) { Task { await research.set(false) } }
+        .confirmationDialog(stop.title, isPresented: $stopping, titleVisibility: .visible) {
+            Button(stop.button, role: .destructive) { Task { await research.set(false) } }
             Button(ResearchWords.text("Cancel"), role: .cancel) {}
+        } message: {
+            if let message = stop.message { Text(message) }
         }
     }
 }

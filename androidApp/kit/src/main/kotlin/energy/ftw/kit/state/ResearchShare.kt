@@ -23,8 +23,8 @@ import kotlinx.serialization.json.put
 /**
  * The owner's choice to share the home's energy days with FTW research
  * (research.ftw.energy): GET and POST /api/research/share (srcfl/ftw#2147).
- * Off until the owner says yes. The box sends and deletes; this phone only
- * asks and says what the box answered.
+ * Off until the owner says yes. The box does the work; this phone only asks
+ * and says what the box answered.
  *
  * It is a free choice (Fredrik, 1 Dec 2026): asked once, on a card with two
  * buttons of equal weight, and never again once the box says it was
@@ -32,11 +32,17 @@ import kotlinx.serialization.json.put
  * switch. Only an owner sees either, and a box without the route shows
  * nothing.
  *
+ * Stopping ends new uploads and the box forgets its key; the days sent stay
+ * until the owner asks, by email, to have them deleted (Fredrik, 8 Dec
+ * 2026). A box that began sharing before then keeps its old promise and
+ * deletes what it sent ([Status.stopDeletes]).
+ *
  * The last answer is kept in `research-<site>`, so Settings paints its row
- * and the card at once, and the box's answer corrects them. "Not now" turns
- * sharing off, which deletes what was sent, so it asks the box again first
- * and never stands on what an older look saw. The twin of
- * ResearchShare.swift; each call runs to its end in [scope], the owner's.
+ * and the card at once, and the box's answer corrects them. "Not now" sends
+ * off, which deletes nothing on a box that does not share. It asks the box
+ * first, so a card left open never stops sharing the owner turned on
+ * elsewhere. The twin of ResearchShare.swift; each call runs to its end in
+ * [scope], the owner's.
  */
 public class ResearchShare(private val site: SiteModel, private val scope: CoroutineScope) {
     /** What the box says about the choice. */
@@ -52,6 +58,11 @@ public class ResearchShare(private val site: SiteModel, private val scope: Corou
         val sentEpisodes: Int = 0,
         val backfillDone: Boolean = false,
         val deletesPending: Int = 0,
+        /**
+         * Off deletes what the box sent: a key from before off kept the
+         * days. True from a box too old to say.
+         */
+        val stopDeletes: Boolean = true,
         val lastError: String? = null,
         val lastUploadMs: Double? = null,
         val researchId: String? = null,
@@ -66,6 +77,7 @@ public class ResearchShare(private val site: SiteModel, private val scope: Corou
                 put("sentEpisodes", sentEpisodes)
                 put("backfillDone", backfillDone)
                 put("deletesPending", deletesPending)
+                put("stopDeletes", stopDeletes)
                 lastError?.let { put("lastError", it) }
                 lastUploadMs?.let { put("lastUploadMs", it) }
                 researchId?.let { put("researchID", it) }
@@ -85,14 +97,19 @@ public class ResearchShare(private val site: SiteModel, private val scope: Corou
                     sentEpisodes = maxOf(0, json["sent_episodes"]?.number?.toInt() ?: 0),
                     backfillDone = json["backfill_done"]?.bool ?: false,
                     deletesPending = maxOf(0, json["deletes_pending"]?.number?.toInt() ?: 0),
+                    stopDeletes = json["stop_deletes"]?.bool ?: true,
                     lastError = json["last_error"]?.string?.takeIf { it.isNotEmpty() },
                     lastUploadMs = json["last_upload_ms"]?.number,
-                    researchId = json["research_id"]?.string,
+                    researchId = json["research_id"]?.string?.takeIf { it.isNotEmpty() },
                     endpoint = json["endpoint"]?.string,
                 )
             }
 
-            /** The phone's copy, as [json] wrote it. */
+            /**
+             * The phone's copy, as [json] wrote it. A copy from before
+             * [Status.stopDeletes] reads it as true, as from an older box, so
+             * it still paints at once.
+             */
             internal fun kept(json: JsonElement?): Status? {
                 json as? JsonObject ?: return null
                 return Status(
@@ -102,6 +119,7 @@ public class ResearchShare(private val site: SiteModel, private val scope: Corou
                     sentEpisodes = json["sentEpisodes"]?.number?.toInt() ?: 0,
                     backfillDone = json["backfillDone"]?.bool ?: false,
                     deletesPending = json["deletesPending"]?.number?.toInt() ?: 0,
+                    stopDeletes = json["stopDeletes"]?.bool ?: true,
                     lastError = json["lastError"]?.string,
                     lastUploadMs = json["lastUploadMs"]?.number,
                     researchId = json["researchID"]?.string,
@@ -110,6 +128,14 @@ public class ResearchShare(private val site: SiteModel, private val scope: Corou
             }
         }
     }
+
+    /** What the stop asks before it goes. */
+    public data class Stop(
+        val title: String,
+        /** Null: the title says it all. */
+        val message: String?,
+        val button: String,
+    )
 
     public enum class Phase {
         /** Not read yet. */
@@ -189,8 +215,7 @@ public class ResearchShare(private val site: SiteModel, private val scope: Corou
 
     /**
      * The switch moves while the box can take it: on where this home may
-     * share, and off whenever it shares, so a partner's site can still stop
-     * and delete.
+     * share, and off whenever it shares, so a partner's site can still stop.
      */
     public val canToggle: Boolean
         get() {
@@ -252,7 +277,8 @@ public class ResearchShare(private val site: SiteModel, private val scope: Corou
     }
 
     /**
-     * Share, or stop and delete what was sent. A failed write leaves the
+     * Share, or stop. Stopping deletes what was sent only on a box that keeps
+     * its old promise ([Status.stopDeletes]). A failed write leaves the
      * choice as the box holds it, and says why. True once the box took it.
      */
     public suspend fun set(share: Boolean): Boolean = scope.runToEnd { setting(share) }
@@ -306,6 +332,38 @@ public class ResearchShare(private val site: SiteModel, private val scope: Corou
             return if (s.allowed) ResearchWords.text("Off.") else ResearchWords.text("Off. A partner controls this home.")
         }
 
+        /**
+         * The line under the fact while sharing: the id the owner emails to
+         * have the days deleted. Null when not sharing or the box sends none.
+         */
+        public fun idLine(s: Status): String? {
+            if (!s.sharing) return null
+            val id = s.researchId ?: return null
+            return ResearchWords.format("Research id %@", id)
+        }
+
+        /**
+         * What Settings asks before it stops. A box that keeps its old
+         * promise deletes what it sent and says so; a newer one only stops,
+         * and names the id to email while the box still knows it.
+         */
+        public fun stop(s: Status?): Stop {
+            if (s == null || s.stopDeletes) {
+                return Stop(
+                    title = ResearchWords.text("Stop sharing and delete everything this box has sent?"),
+                    message = null,
+                    button = ResearchWords.text("Stop and delete"),
+                )
+            }
+            val message = s.researchId?.let {
+                ResearchWords.format(
+                    "Days already sent stay with research. To have them deleted, email this id to support@sourceful.energy: %@. Note it first, because the box forgets it when you stop.",
+                    it,
+                )
+            } ?: ResearchWords.text("Days already sent stay with research.")
+            return Stop(title = ResearchWords.text("Stop sharing?"), message = message, button = ResearchWords.text("Stop sharing"))
+        }
+
         /** The write's body. */
         public fun body(share: Boolean): JsonElement = JsonObject(mapOf("sharing" to JsonPrimitive(share)))
     }
@@ -340,6 +398,12 @@ public object ResearchWords {
         "Share with research" to "Dela med forskning",
         "Stop sharing and delete everything this box has sent?" to "Sluta dela och radera allt som boxen har skickat?",
         "Stop and delete" to "Sluta och radera",
+        "Stop sharing?" to "Sluta dela?",
+        "Days already sent stay with research. To have them deleted, email this id to support@sourceful.energy: %@. Note it first, because the box forgets it when you stop." to
+            "Dygn som redan skickats ligger kvar hos forskningen. Vill du få dem raderade, mejla detta id till support@sourceful.energy: %@. Spara det först, för boxen glömmer det när du slutar.",
+        "Days already sent stay with research." to "Dygn som redan skickats ligger kvar hos forskningen.",
+        "Stop sharing" to "Sluta dela",
+        "Research id %@" to "Forsknings-id %@",
         "Cancel" to "Avbryt",
         "On. 1 day sent." to "På. 1 dygn skickat.",
         "On. %@ days sent." to "På. %@ dygn skickade.",

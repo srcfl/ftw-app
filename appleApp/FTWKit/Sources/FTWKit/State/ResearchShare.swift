@@ -3,7 +3,7 @@ import Observation
 
 /// The owner's choice to share the home's energy days with FTW research
 /// (research.ftw.energy): GET and POST /api/research/share (srcfl/ftw#2147).
-/// Off until the owner says yes. The box sends and deletes; this phone only
+/// Off until the owner says yes. The box does the work; this phone only
 /// asks and says what the box answered.
 ///
 /// It is a free choice (Fredrik, 1 Dec 2026): asked once, on a card over
@@ -12,10 +12,16 @@ import Observation
 /// switch.
 /// Only an owner sees either, and a box without the route shows nothing.
 ///
+/// Stopping ends new uploads and the box forgets its key; the days sent
+/// stay until the owner asks, by email, to have them deleted (Fredrik,
+/// 8 Dec 2026). A box that began sharing before then keeps its old promise
+/// and deletes what it sent (`stopDeletes`).
+///
 /// The last answer is kept in `research-<site>`, so Now's card and
 /// Settings' row paint at once, and the box's answer corrects them. "Not now"
-/// turns sharing off, which deletes what was sent, so it asks the box again
-/// first and never stands on what an older look saw.
+/// sends off, which deletes nothing on a box that does not share. It asks
+/// the box first, so a card left open never stops sharing the owner turned
+/// on elsewhere.
 @Observable
 @MainActor
 public final class ResearchShare {
@@ -30,19 +36,24 @@ public final class ResearchShare {
         public var sentEpisodes: Int
         public var backfillDone: Bool
         public var deletesPending: Int
+        /// Off deletes what the box sent: a key from before off kept the
+        /// days. True from a box too old to say.
+        public var stopDeletes: Bool
         public var lastError: String?
         public var lastUploadMs: Double?
         public var researchID: String?
         public var endpoint: String?
 
         public init(sharing: Bool, allowed: Bool, asked: Bool?, sentEpisodes: Int = 0, backfillDone: Bool = false, deletesPending: Int = 0,
-                    lastError: String? = nil, lastUploadMs: Double? = nil, researchID: String? = nil, endpoint: String? = nil) {
+                    stopDeletes: Bool = true, lastError: String? = nil, lastUploadMs: Double? = nil, researchID: String? = nil,
+                    endpoint: String? = nil) {
             self.sharing = sharing
             self.allowed = allowed
             self.asked = asked
             self.sentEpisodes = sentEpisodes
             self.backfillDone = backfillDone
             self.deletesPending = deletesPending
+            self.stopDeletes = stopDeletes
             self.lastError = lastError
             self.lastUploadMs = lastUploadMs
             self.researchID = researchID
@@ -59,12 +70,38 @@ public final class ResearchShare {
                 sentEpisodes: max(0, Int(json["sent_episodes"]?.number ?? 0)),
                 backfillDone: json["backfill_done"]?.bool ?? false,
                 deletesPending: max(0, Int(json["deletes_pending"]?.number ?? 0)),
+                stopDeletes: json["stop_deletes"]?.bool ?? true,
                 lastError: json["last_error"]?.string.flatMap { $0.isEmpty ? nil : $0 },
                 lastUploadMs: json["last_upload_ms"]?.number,
-                researchID: json["research_id"]?.string,
+                researchID: json["research_id"]?.string.flatMap { $0.isEmpty ? nil : $0 },
                 endpoint: json["endpoint"]?.string
             )
         }
+
+        /// The phone's copy. A copy from before `stopDeletes` reads it as
+        /// true, as from an older box, so it still paints at once.
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            sharing = try c.decode(Bool.self, forKey: .sharing)
+            allowed = try c.decode(Bool.self, forKey: .allowed)
+            asked = try c.decodeIfPresent(Bool.self, forKey: .asked)
+            sentEpisodes = try c.decode(Int.self, forKey: .sentEpisodes)
+            backfillDone = try c.decode(Bool.self, forKey: .backfillDone)
+            deletesPending = try c.decode(Int.self, forKey: .deletesPending)
+            stopDeletes = try c.decodeIfPresent(Bool.self, forKey: .stopDeletes) ?? true
+            lastError = try c.decodeIfPresent(String.self, forKey: .lastError)
+            lastUploadMs = try c.decodeIfPresent(Double.self, forKey: .lastUploadMs)
+            researchID = try c.decodeIfPresent(String.self, forKey: .researchID)
+            endpoint = try c.decodeIfPresent(String.self, forKey: .endpoint)
+        }
+    }
+
+    /// What the stop asks before it goes.
+    public struct Stop: Equatable, Sendable {
+        public var title: String
+        /// Nil: the title says it all.
+        public var message: String?
+        public var button: String
     }
 
     public enum Phase: Equatable, Sendable {
@@ -124,7 +161,7 @@ public final class ResearchShare {
 
     /// The switch moves while the box can take it: on where this home may
     /// share, and off whenever it shares, so a partner's site can still
-    /// stop and delete.
+    /// stop.
     public var canToggle: Bool {
         guard let status, !saving, site.heardFromBox, site.session.phase == .streaming else { return false }
         return status.allowed || status.sharing
@@ -152,6 +189,27 @@ public final class ResearchShare {
         }
         if s.deletesPending > 0 { return ResearchWords.text("Off. Deleting what was sent…") }
         return s.allowed ? ResearchWords.text("Off.") : ResearchWords.text("Off. A partner controls this home.")
+    }
+
+    /// The line under the fact while sharing: the id the owner emails to
+    /// have the days deleted. Nil when not sharing or the box sends none.
+    public nonisolated static func idLine(_ s: Status) -> String? {
+        guard s.sharing, let id = s.researchID else { return nil }
+        return ResearchWords.format("Research id %@", id)
+    }
+
+    /// What Settings asks before it stops. A box that keeps its old promise
+    /// deletes what it sent and says so; a newer one only stops, and names
+    /// the id to email while the box still knows it.
+    public nonisolated static func stop(_ s: Status?) -> Stop {
+        guard let s, !s.stopDeletes else {
+            return Stop(title: ResearchWords.text("Stop sharing and delete everything this box has sent?"), message: nil,
+                        button: ResearchWords.text("Stop and delete"))
+        }
+        let message = s.researchID.map {
+            ResearchWords.format("Days already sent stay with research. To have them deleted, email this id to support@sourceful.energy: %@. Note it first, because the box forgets it when you stop.", $0)
+        } ?? ResearchWords.text("Days already sent stay with research.")
+        return Stop(title: ResearchWords.text("Stop sharing?"), message: message, button: ResearchWords.text("Stop sharing"))
     }
 
     /// The write's body.
@@ -197,7 +255,8 @@ public final class ResearchShare {
         if await set(share) { answered = true }
     }
 
-    /// Share, or stop and delete what was sent. A failed write leaves the
+    /// Share, or stop. Stopping deletes what was sent only on a box that
+    /// keeps its old promise (`stopDeletes`). A failed write leaves the
     /// choice as the box holds it, and says why. True once the box took it.
     @discardableResult
     public func set(_ share: Bool) async -> Bool {
@@ -248,6 +307,12 @@ public enum ResearchWords {
         "Share with research": "Dela med forskning",
         "Stop sharing and delete everything this box has sent?": "Sluta dela och radera allt som boxen har skickat?",
         "Stop and delete": "Sluta och radera",
+        "Stop sharing?": "Sluta dela?",
+        "Days already sent stay with research. To have them deleted, email this id to support@sourceful.energy: %@. Note it first, because the box forgets it when you stop.":
+            "Dygn som redan skickats ligger kvar hos forskningen. Vill du få dem raderade, mejla detta id till support@sourceful.energy: %@. Spara det först, för boxen glömmer det när du slutar.",
+        "Days already sent stay with research.": "Dygn som redan skickats ligger kvar hos forskningen.",
+        "Stop sharing": "Sluta dela",
+        "Research id %@": "Forsknings-id %@",
         "Cancel": "Avbryt",
         "On. 1 day sent.": "På. 1 dygn skickat.",
         "On. %@ days sent.": "På. %@ dygn skickade.",

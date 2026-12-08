@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -129,8 +130,9 @@ private fun WhatGoes(modifier: Modifier = Modifier) {
 }
 
 /**
- * Settings' switch for research sharing, with one fact under it. Off asks
- * first, since the box then deletes every day it sent. The twin of
+ * Settings' switch for research sharing, with one fact under it and, while
+ * sharing, the research id to copy. Off asks first: it says whether the box
+ * deletes what it sent or keeps it, and how to have it deleted. The twin of
  * `ResearchRow` in appleApp/FTW/UI/ResearchViews.swift.
  */
 @Composable
@@ -139,7 +141,14 @@ internal fun ResearchRow(research: ResearchShare) {
     var stopping by rememberSaveable { mutableStateOf(false) }
     Group(
         footer = {
-            research.status?.let { FooterText(ResearchShare.fact(it), color = Theme.ink2) }
+            research.status?.let { status ->
+                FooterText(ResearchShare.fact(status), color = Theme.ink2)
+                ResearchShare.idLine(status)?.let { id ->
+                    SelectionContainer(Modifier.testTag("research.id")) {
+                        FooterText(id, color = Theme.ink2, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, fontFeatureSettings = "tnum"))
+                    }
+                }
+            }
             WhatGoes()
             research.problem?.let { FooterText(it, color = Theme.alarm) }
         },
@@ -154,17 +163,24 @@ internal fun ResearchRow(research: ResearchShare) {
         },
     )
     if (stopping) {
+        val stop = ResearchShare.stop(research.status)
         AlertDialog(
             onDismissRequest = { stopping = false },
-            text = { Text(RW("Stop sharing and delete everything this box has sent?"), style = MaterialTheme.typography.bodyLarge) },
+            // Without a message the question stands alone, as before.
+            title = stop.message?.let { { Text(stop.title) } },
+            text = {
+                val message = stop.message
+                if (message == null) Text(stop.title, style = MaterialTheme.typography.bodyLarge) else Text(message, color = Theme.ink2)
+            },
             confirmButton = {
                 TextButton(onClick = {
                     stopping = false
                     scope.launch { research.set(false) }
-                }, modifier = Modifier.testTag("research.stop")) { Text(RW("Stop and delete"), color = Theme.alarm, fontWeight = FontWeight.SemiBold) }
+                }, modifier = Modifier.testTag("research.stop")) { Text(stop.button, color = Theme.alarm, fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = { TextButton(onClick = { stopping = false }) { Text(RW("Cancel"), color = Theme.ink) } },
             containerColor = Theme.raised,
+            titleContentColor = Theme.ink,
             textContentColor = Theme.ink,
         )
     }
