@@ -404,7 +404,6 @@ private struct TabStack<Root: View>: View {
         NavigationStack(path: $path) {
             root(zoom)
                 .tabRoom()
-                .id(fresh)
                 .background(Theme.surface)
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(for: HomeRoute.self) { route in
