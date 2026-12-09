@@ -24,16 +24,19 @@ struct PullPage<Content: View>: View {
     }
 }
 
-/// Its one view at the height given, or at the least it needs where that
-/// is more. A page too tall for the screen then scrolls from its top,
+/// Its one view at the height given, or at the height it takes there where
+/// that is more. A page too tall for the screen then scrolls from its top,
 /// where before it overflowed both ways and its head could not be reached.
+/// The view is measured once, at the height it is then placed at, so a
+/// page that fits is laid out once; measured at no height first, every
+/// page was laid out twice as it opened.
 private struct AtLeast: Layout {
     let height: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let view = subviews.first else { return .zero }
-        let least = view.sizeThatFits(ProposedViewSize(width: proposal.width, height: 0)).height
-        return CGSize(width: proposal.width ?? 0, height: max(height, least))
+        let taken = view.sizeThatFits(ProposedViewSize(width: proposal.width, height: height)).height
+        return CGSize(width: proposal.width ?? 0, height: max(height, taken))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

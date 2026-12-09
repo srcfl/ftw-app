@@ -119,10 +119,43 @@ extension HomeRoute {
 extension EnvironmentValues {
     /// Opens a route on the tab's own stack, for a view that opens one
     /// from a gesture rather than a link: a bar in a node's History.
-    @Entry var openRoute: (HomeRoute) -> Void = { _ in }
+    @Entry var openRoute = OpenRoute()
     /// A pull on any screen of a home: a fresh stream and everything on
     /// screen asked for again (`AppModel.pulled`).
-    @Entry var pull: @MainActor () async -> Void = {}
+    @Entry var pull = Pull()
+}
+
+/// Opens a route on a tab's own stack. Equal while it names the same tab,
+/// so a page that reads it is not drawn again each time its stack opens or
+/// closes a page: as a closure it was new each time, and Now's whole page
+/// drew again under the zoom.
+struct OpenRoute {
+    fileprivate var tab: HomeTab?
+    fileprivate var routes: TabRoutes?
+    fileprivate var door: StackDoor?
+
+    @MainActor func callAsFunction(_ route: HomeRoute) {
+        guard let tab, let routes, let door else { return }
+        door.set(tab, routes[tab] + [route])
+    }
+}
+
+/// A tab stack's way to set its pages, one object for the stack's life,
+/// so `OpenRoute` holds no closure of its own: SwiftUI compares a value's
+/// parts, and a closure made again never compares equal.
+@MainActor
+final class StackDoor {
+    var set: (HomeTab, [HomeRoute]) -> Void = { _, _ in }
+}
+
+/// A pull on a home's screens, equal while it names the same app, for the
+/// same reason as `OpenRoute`.
+struct Pull {
+    fileprivate var app: AppModel?
+
+    @MainActor func callAsFunction() async {
+        await app?.pulled()
+    }
 }
 
 /// One home in its tabs: Now, Charging in a home with a charger, the
@@ -283,6 +316,22 @@ struct HomeView: View {
                     }
                 }
                 log.info("tab tour done")
+            }
+            // `-FTWNodeTour battery` opens that node from Home and goes back,
+            // five times, as a tap on it and the back button do, for the
+            // frame log: no test runner asks the app for its elements.
+            if let name = UserDefaults.standard.string(forKey: "FTWNodeTour"), let node = EnergyNode(rawValue: name) {
+                let log = Logger(subsystem: "energy.ftw.app", category: "frames")
+                try? await Task.sleep(for: .seconds(5))
+                for _ in 0..<5 {
+                    log.info("node push")
+                    routes[.now] = [.node(node)]
+                    try? await Task.sleep(for: .seconds(2.5))
+                    log.info("node pop")
+                    routes[.now] = []
+                    try? await Task.sleep(for: .seconds(2.5))
+                }
+                log.info("node tour done")
             }
         }
         #endif
@@ -478,6 +527,7 @@ private struct TabStack<Root: View>: View, Equatable {
     let set: (HomeTab, [HomeRoute]) -> Void
     @ViewBuilder let root: (Namespace.ID) -> Root
     @Namespace private var zoom
+    @State private var door = StackDoor()
 
     /// HomeView's body runs on every switch and hands each stack new
     /// closures. Taken as changes, they drew all five tabs again on each
@@ -509,11 +559,18 @@ private struct TabStack<Root: View>: View, Equatable {
         .environment(\.tabRoom, TabBar.room)
         .environment(\.tabEntry, entry)
         .environment(\.tabShown, shown)
-        .environment(\.openRoute) { set(tab, routes[tab] + [$0]) }
+        .environment(\.openRoute, opener())
         // Each screen's list or scroll view takes the pull with
         // `.refreshable { await pull() }`, as in every other app (Fredrik,
         // 30 Nov 2026).
-        .environment(\.pull) { await app.pulled() }
+        .environment(\.pull, Pull(app: app))
+    }
+
+    /// The pages' way to open a route: the same value each time this stack
+    /// draws, with HomeView's rule for a route to the car behind it.
+    private func opener() -> OpenRoute {
+        door.set = set
+        return OpenRoute(tab: tab, routes: routes, door: door)
     }
 
     @ViewBuilder private func destination(_ route: HomeRoute) -> some View {

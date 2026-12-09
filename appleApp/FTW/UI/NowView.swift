@@ -467,6 +467,26 @@ private struct NodeList: View {
 
 // MARK: The price, and the pass under it
 
+/// The row of cards in brief, with the car's card read here. Whether the
+/// car will reach its goal reads its level and the clock, which move with
+/// each reading: read here, they draw this row again, not the plan and the
+/// price above it.
+private struct GlanceCards: View {
+    let loadpoints: LoadpointsModel
+    let minute: Double
+    let night: NightSummary?
+    var plan: (card: HomeGlance.Card, hue: Color)?
+    var price: HomeGlance.Card?
+    let zoom: Namespace.ID
+    let openCar: () -> Void
+    let openNight: () -> Void
+
+    var body: some View {
+        let glance = HomeGlance.make(loadpoints: loadpoints.points, nowMs: minute, zone: loadpoints.zone, readiness: loadpoints.readiness, night: night)
+        HomeCards(glance: glance, plan: plan, price: price, zoom: zoom, openCar: openCar, openNight: openNight)
+    }
+}
+
 /// The plan's two cards under the ring: the price over the day with the
 /// battery's runs over it, and the pass a tap on a run chose, or the one
 /// under way or next. Where the page fits one screen the pass is the first
@@ -507,7 +527,6 @@ private struct PlanSection: View {
         let summary = night.summary.map {
             NightShare.withPlannedSaving($0, planSlots: models.plan.plan?.slots ?? [], nowMs: minute, calendar: Calendar.household(site.standing.box?.tz))
         }
-        let glance = HomeGlance.make(loadpoints: loadpoints.points, nowMs: minute, zone: loadpoints.zone, readiness: loadpoints.readiness, night: summary)
         let unit = PriceUnits.unit(window?.currency).label
         let card = NowPriceCard(
             price: price,
@@ -533,10 +552,10 @@ private struct PlanSection: View {
                 ViewThatFits(in: .vertical) {
                     VStack(alignment: .leading, spacing: NowFit.gap) {
                         card
-                        cards(glance, plan: pass)
+                        cards(minute, summary, plan: pass)
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    cards(glance, plan: pass, price: HomeGlance.price(price, unit: unit))
+                    cards(minute, summary, plan: pass, price: HomeGlance.price(price, unit: unit))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
@@ -551,20 +570,20 @@ private struct PlanSection: View {
                         zoom: zoom,
                         site: site
                     )
-                    cards(glance)
+                    cards(minute, summary)
                 }
             }
         }
         // Capped where it is placed, so the cards' scaled sizes read the
         // cap too.
         .fitCap(.xLarge)
-        .sheet(isPresented: $nightOpen) { NightSheet(night: glance.nightSummary) }
+        .sheet(isPresented: $nightOpen) { NightSheet(night: summary) }
         // Now chosen again starts with no pass chosen (HannesB, docs/01).
         .onChange(of: tabEntry) { chosenID = nil }
     }
 
-    private func cards(_ glance: HomeGlance, plan: (card: HomeGlance.Card, hue: Color)? = nil, price: HomeGlance.Card? = nil) -> some View {
-        HomeCards(glance: glance, plan: plan, price: price, zoom: zoom, openCar: { openRoute(.car(nil)) }, openNight: { nightOpen = true })
+    private func cards(_ minute: Double, _ night: NightSummary?, plan: (card: HomeGlance.Card, hue: Color)? = nil, price: HomeGlance.Card? = nil) -> some View {
+        GlanceCards(loadpoints: loadpoints, minute: minute, night: night, plan: plan, price: price, zoom: zoom, openCar: { openRoute(.car(nil)) }, openNight: { nightOpen = true })
     }
 
     /// The pass as a card in the row, its label in the pass's colour.
