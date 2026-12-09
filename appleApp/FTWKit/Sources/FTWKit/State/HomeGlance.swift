@@ -30,6 +30,34 @@ public struct HomeGlance: Equatable, Sendable {
     /// What the night sheet shows; nil until Core sends the night.
     public var nightSummary: NightSummary?
 
+    // MARK: The pass
+
+    /// The plan's pass as a card, where a phone's Now has no room for the
+    /// pass card (Fredrik, 8 Dec 2026: one screen, no scroll): its first
+    /// figure, "BATTERY", "Charges", "until 05:00", or a car's window. With
+    /// no pass, "PLAN" and the shortest form of what comes next. The card
+    /// opens the plan, where the pass is whole.
+    public static func pass(_ pass: PlanPass?, next: String) -> Card {
+        guard let first = pass?.figures.first else {
+            return Card(label: NodeWords.text("PLAN"), big: "–", line: next)
+        }
+        return Card(label: first.title, big: first.value, line: first.sub)
+    }
+
+    // MARK: The price
+
+    /// The price now as a card, where a phone's Now has no room for the
+    /// price card either, as for a home whose shape needs more height on an
+    /// iPhone SE: "PRICE", "103 öre", and its quarter. A dash before the
+    /// market priced it. The card opens the price, where the day is whole.
+    public static func price(_ price: NowPrice, unit: String) -> Card {
+        let label = NodeWords.text("PRICE")
+        guard price.quarters.indices.contains(price.nowIndex) else { return Card(label: label, big: "–", line: "") }
+        let quarter = price.quarters[price.nowIndex]
+        guard price.nowMinor != nil, let value = quarter.price else { return Card(label: label, big: "–", line: quarter.range) }
+        return Card(label: label, big: value + " " + unit, line: quarter.range)
+    }
+
     // MARK: Car
 
     /// The car card as drawn: the goal and when it is due, or why it is not

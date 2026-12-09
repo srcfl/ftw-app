@@ -33,7 +33,7 @@ final class EveryCarGoalTour: XCTestCase {
         app.launch()
         // A launch has at times opened on pairing, as if without its
         // arguments: once more.
-        if !app.tabBars.firstMatch.waitForExistence(timeout: 15) {
+        if !app.buttons["tab.now"].waitForExistence(timeout: 15) {
             app.terminate()
             app.launch()
         }

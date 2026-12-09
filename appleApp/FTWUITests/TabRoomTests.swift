@@ -16,7 +16,7 @@ final class TabRoomTests: XCTestCase {
         app.launch()
         let list = app.collectionViews.firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 15))
-        let menu = app.buttons["Settings"].firstMatch
+        let menu = app.buttons["tab.home"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
         let top = menu.frame.minY
 

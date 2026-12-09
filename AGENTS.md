@@ -118,6 +118,17 @@ answer (light mode, the largest text, a state it does not draw), do what
 fits the drawing, ask HannesB or Fredrik when in doubt, and do not write a
 new rule here.
 
+Two rules of Fredrik's (8 Dec 2026) hold over the drawing:
+
+- **One screen, no scroll.** Home, Charging and Plan fit one screen on
+  every phone the app runs on, the iPhone SE included, at the default
+  text size. What does not fit goes behind one tap, in a sheet, and the
+  sheet may scroll. Lists (History, Settings, a node's history) scroll as
+  lists do. The largest text may bring the scroll back.
+- **Clock or chart.** Plan and Charging show the plan ahead as a clock or
+  as a chart. The clock comes first; the chart is one tap away, and the
+  phone keeps the choice.
+
 These hold whatever the drawing shows, since they are about the truth of
 the data, not the look:
 

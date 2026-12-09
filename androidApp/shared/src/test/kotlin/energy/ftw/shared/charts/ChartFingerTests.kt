@@ -111,8 +111,10 @@ class ChartFingerTests {
         assertEquals(scrub, RingIntent.decide(start = top, now = CGPoint(180.0, 21.0), centre = c, heldMs = 40.0))
         // At the top, straight down is across the ring: the page's.
         assertEquals(pass, RingIntent.decide(start = top, now = CGPoint(171.0, 34.0), centre = c, heldMs = 40.0))
-        // At the left, up or down runs along the ring but is a scroll.
-        assertEquals(pass, RingIntent.decide(start = left, now = CGPoint(21.0, 150.0), centre = c, heldMs = 40.0))
+        // At the left, up or down runs along the ring: the ring's.
+        assertEquals(scrub, RingIntent.decide(start = left, now = CGPoint(21.0, 150.0), centre = c, heldMs = 40.0))
+        // At the left, sideways is across the ring: the page's.
+        assertEquals(pass, RingIntent.decide(start = left, now = CGPoint(34.0, 175.0), centre = c, heldMs = 40.0))
         // Half way round, along the ring and as much sideways as down.
         assertEquals(scrub, RingIntent.decide(start = upperRight, now = CGPoint(284.0, 72.0), centre = c, heldMs = 40.0))
         // A finger that rests 0.1 s scrubs, wherever it goes next.

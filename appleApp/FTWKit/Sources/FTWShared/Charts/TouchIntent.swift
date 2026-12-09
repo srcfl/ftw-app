@@ -91,9 +91,11 @@ public enum EdgeRule {
     }
 }
 
-/// A finger on the plan dial's ring, inside the plan's scroll. The ring
-/// scrubs on a move along it, or after the finger rests 0.1 s; a move that
-/// is mostly up or down, or across the ring, is the page's, and it scrolls.
+/// A finger on a clock's ring. The ring scrubs on a move along it,
+/// wherever on the ring it starts, or after the finger rests 0.1 s; a move
+/// across the ring is the page's. The pages fit one screen and do not
+/// scroll (Fredrik, 8 Dec 2026), so a move up or down on the ring's sides
+/// is the ring's too.
 public enum RingIntent {
     public static let holdMs: Double = 100
 
@@ -118,7 +120,7 @@ public enum RingIntent {
         // Along the ring is across the radius.
         let along = abs((dx * -ry + dy * rx) / r)
         let across = abs((dx * rx + dy * ry) / r)
-        return along >= across && abs(dx) >= abs(dy) ? .scrub : .pass
+        return along >= across ? .scrub : .pass
     }
 }
 

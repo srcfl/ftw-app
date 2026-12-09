@@ -372,8 +372,8 @@ struct HomeView: View {
 }
 
 /// The floating tab menu's room at the foot of every tab: its 58 pt and a
-/// little air. A page scrolls under it; a list's last row and a button
-/// held at a page's foot end over it.
+/// little air. A page scrolls under it; a page that fits one screen, a
+/// list's last row and a button held at a page's foot end over it.
 enum TabBar {
     static let room: CGFloat = 64
 }
