@@ -21,7 +21,7 @@ struct RequestView: View {
                     Text(AccessWords.op(request.op)).font(.title2.weight(.bold))
                 }
                 .padding(.vertical, 4)
-                ForEach(Array(AccessWords.arguments(request, modes: access.site.session.modes).enumerated()), id: \.offset) { _, line in
+                ForEach(Array(AccessWords.arguments(request, modes: access.site.standing.modes).enumerated()), id: \.offset) { _, line in
                     LabeledContent(line.label, value: line.value)
                 }
             }

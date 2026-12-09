@@ -236,7 +236,7 @@ extension StatusLine {
     /// - noCarrier: the app gave up connecting and holds a sentence of help.
     @MainActor
     public static func facts(site: SiteModel, mode: ModeModel, check: ControlCheck? = nil, demo: Bool, online: Bool, noCarrier: Bool, receipt: Receipt?) -> Facts {
-        let s = site.session
+        let s = site.standing
         let reach: Reach
         if demo {
             // Lit while the simulated stream runs, hollow once it has gone
@@ -258,7 +258,7 @@ extension StatusLine {
             }
         }
         var asOf: Double?
-        if reach != .live, reach != .demo, !s.fields.isEmpty {
+        if reach != .live, reach != .demo, s.hasReadings {
             // The oldest reading on screen, which holds still while the
             // clock moves: a cache's age grows with the clock.
             if let age = site.ageMs, age.isFinite {
@@ -272,10 +272,10 @@ extension StatusLine {
 
     @MainActor
     static func control(site: SiteModel, mode: ModeModel, attention: [ControlRow] = []) -> Control {
-        let s = site.session
-        guard !s.fields.isEmpty || site.heardFromBox else { return .unknown }
+        let s = site.standing
+        guard s.hasReadings || site.heardFromBox else { return .unknown }
         if !s.dispatchBlockedBy.isEmpty { return .paused }
-        let quiet = s.sources.values.filter { $0.state == .stale || $0.state == .down }.count
+        let quiet = site.session.sources.values.filter { $0.state == .stale || $0.state == .down }.count
         if quiet > 0 { return .quiet(quiet) }
         // What the stream cannot say: a device that does not do what it
         // was told, in any mode.

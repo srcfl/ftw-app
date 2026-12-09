@@ -41,7 +41,7 @@ struct NotifySettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .animation(Theme.spring, value: rules.kinds)
         // Read when the view opens and when the session comes back.
-        .task(id: home.site.session.phase == .streaming) { await rules.load() }
+        .task(id: home.site.standing.phase == .streaming) { await rules.load() }
         // Back from the iPhone's Settings, the answer may have changed.
         .task(id: scenePhase) { allowed = await Notifications.allowed() }
     }
@@ -82,7 +82,7 @@ struct NotifySettingsView: View {
             } else if rules.phase == .oldBox {
                 Text(AppWords.text("Your box doesn't have that yet — it may be running older software.")).foregroundStyle(Theme.ink2)
             } else if rules.phase == .unknown {
-                Text(L(home.site.session.phase == .streaming ? "Reading your box…" : "Shown when your box is in reach."))
+                Text(L(home.site.standing.phase == .streaming ? "Reading your box…" : "Shown when your box is in reach."))
                     .foregroundStyle(Theme.ink2)
             } else {
                 Toggle(L("Notifications from your box"), isOn: Binding(

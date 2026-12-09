@@ -1,4 +1,5 @@
 import FTWKit
+import os
 import SwiftUI
 
 /// The shell: pairing when there is nothing to show, else one home. Paints
@@ -37,7 +38,7 @@ enum HomeRoute: Hashable {
     case car(String?)
     /// Live, history, plan and mode for one node of the flow.
     case node(EnergyNode)
-    /// One node's view from History's row for today, which it zooms out of.
+    /// One node's view, from History's row for today.
     case day(EnergyNode)
     /// One node over a day before today, a week, a month or a year, from
     /// History's row or a bar of its own (Fredrik, 30 Nov 2026).
@@ -118,10 +119,43 @@ extension HomeRoute {
 extension EnvironmentValues {
     /// Opens a route on the tab's own stack, for a view that opens one
     /// from a gesture rather than a link: a bar in a node's History.
-    @Entry var openRoute: (HomeRoute) -> Void = { _ in }
+    @Entry var openRoute = OpenRoute()
     /// A pull on any screen of a home: a fresh stream and everything on
     /// screen asked for again (`AppModel.pulled`).
-    @Entry var pull: @MainActor () async -> Void = {}
+    @Entry var pull = Pull()
+}
+
+/// Opens a route on a tab's own stack. Equal while it names the same tab,
+/// so a page that reads it is not drawn again each time its stack opens or
+/// closes a page: as a closure it was new each time, and Now's whole page
+/// drew again as a page opened.
+struct OpenRoute {
+    fileprivate var tab: HomeTab?
+    fileprivate var routes: TabRoutes?
+    fileprivate var door: StackDoor?
+
+    @MainActor func callAsFunction(_ route: HomeRoute) {
+        guard let tab, let routes, let door else { return }
+        door.set(tab, routes[tab] + [route])
+    }
+}
+
+/// A tab stack's way to set its pages, one object for the stack's life,
+/// so `OpenRoute` holds no closure of its own: SwiftUI compares a value's
+/// parts, and a closure made again never compares equal.
+@MainActor
+final class StackDoor {
+    var set: (HomeTab, [HomeRoute]) -> Void = { _, _ in }
+}
+
+/// A pull on a home's screens, equal while it names the same app, for the
+/// same reason as `OpenRoute`.
+struct Pull {
+    fileprivate var app: AppModel?
+
+    @MainActor func callAsFunction() async {
+        await app?.pulled()
+    }
 }
 
 /// One home in its tabs: Now, Charging in a home with a charger, the
@@ -135,60 +169,68 @@ struct HomeView: View {
     let app: AppModel
     let home: HomeModels
     @State private var tab: HomeTab
-    @State private var paths: [HomeTab: [HomeRoute]]
+    @State private var routes: TabRoutes
     @State private var sheet: HomeSheet?
     /// The car or the charger Charging shows; nil for the first.
     @State private var carPick: String?
-    /// A tab chosen from another opens at its top with its own choices as new,
-    /// as in HannesB's drawing (docs/01: "byte av flik nollställer vyns lokala val
-    /// och scrollar till toppen"): its root is made again.
-    @State private var fresh: [HomeTab: Int] = [:]
+    /// How often each tab was chosen from another. A tab opens at its top
+    /// with its own choices as new, as in HannesB's drawing (docs/01: "byte
+    /// av flik nollställer vyns lokala val och scrollar till toppen"): its
+    /// pages read the count as `tabEntry` and reset what they hold. Its
+    /// root is not made again; that froze each switch for a tenth of a
+    /// second or more.
+    @State private var entries: [HomeTab: Int] = [:]
 
     init(app: AppModel, home: HomeModels) {
         self.app = app
         self.home = home
         let start = HomeRoute.initial
         _tab = State(initialValue: start.tab)
-        _paths = State(initialValue: [start.tab: start.path])
+        _routes = State(initialValue: TabRoutes(start.tab, start.path))
     }
 
     var body: some View {
         TabView(selection: selection) {
             Tab(HomeTab.now.title, systemImage: HomeTab.now.symbol, value: HomeTab.now) {
-                TabStack(app: app, home: home, path: path(.now), fresh: fresh[.now, default: 0]) { zoom in
-                    NowView(app: app, home: home, zoom: zoom)
+                TabStack(app: app, home: home, tab: .now, routes: routes, entry: entries[.now, default: 0], shown: tab == .now, set: setPath) {
+                    NowView(app: app, home: home)
                         .homeBar(app: app, home: home, title: app.homeName, id: "now.title")
                 }
+                .equatable()
                 .toolbarVisibility(.hidden, for: .tabBar)
             }
             if showsCar {
                 Tab(HomeTab.car.title, systemImage: HomeTab.car.symbol, value: HomeTab.car) {
-                    TabStack(app: app, home: home, path: path(.car), fresh: fresh[.car, default: 0]) { _ in
+                    TabStack(app: app, home: home, tab: .car, routes: routes, entry: entries[.car, default: 0], shown: tab == .car, set: setPath) {
                         CarView(app: app, home: home, pick: $carPick)
                             .homeBar(app: app, home: home, title: HomeTab.car.title)
                     }
+                    .equatable()
                     .toolbarVisibility(.hidden, for: .tabBar)
                 }
             }
             Tab(HomeTab.plan.title, systemImage: HomeTab.plan.symbol, value: HomeTab.plan) {
-                TabStack(app: app, home: home, path: path(.plan), fresh: fresh[.plan, default: 0]) { _ in
+                TabStack(app: app, home: home, tab: .plan, routes: routes, entry: entries[.plan, default: 0], shown: tab == .plan, set: setPath) {
                     PlanView(app: app, home: home)
                         .homeBar(app: app, home: home, title: HomeTab.plan.title)
                 }
+                .equatable()
                 .toolbarVisibility(.hidden, for: .tabBar)
             }
             Tab(HomeTab.history.title, systemImage: HomeTab.history.symbol, value: HomeTab.history) {
-                TabStack(app: app, home: home, path: path(.history), fresh: fresh[.history, default: 0]) { zoom in
-                    HistoryTabView(home: home, zoom: zoom)
+                TabStack(app: app, home: home, tab: .history, routes: routes, entry: entries[.history, default: 0], shown: tab == .history, set: setPath) {
+                    HistoryTabView(home: home)
                         .homeBar(app: app, home: home, title: HomeTab.history.title)
                 }
+                .equatable()
                 .toolbarVisibility(.hidden, for: .tabBar)
             }
             Tab(HomeTab.home.title, systemImage: HomeTab.home.symbol, value: HomeTab.home) {
-                TabStack(app: app, home: home, path: path(.home), fresh: fresh[.home, default: 0]) { _ in
-                    HomeTabView(app: app, home: home, sheet: $sheet) { paths[.home] = [] }
+                TabStack(app: app, home: home, tab: .home, routes: routes, entry: entries[.home, default: 0], shown: tab == .home, set: setPath) {
+                    HomeTabView(app: app, home: home, sheet: $sheet) { routes[.home] = [] }
                         .homeBar(app: app, home: home, title: HomeTab.home.title)
                 }
+                .equatable()
                 .toolbarVisibility(.hidden, for: .tabBar)
             }
         }
@@ -205,10 +247,10 @@ struct HomeView: View {
             guard let link, home.access != nil else { return }
             app.accessLink = nil
             sheet = nil
-            var stack = paths[.home] ?? []
+            var stack = routes[.home]
             stack.removeAll { if case .offer = $0 { return true } else { return false } }
             stack.append(.offer(link))
-            paths[.home] = stack
+            routes[.home] = stack
             tab = .home
         }
         // A tap on "A newer FTW is ready" opens the box's version under
@@ -217,7 +259,7 @@ struct HomeView: View {
             guard asked else { return }
             app.versionAsked = false
             sheet = nil
-            paths[.home] = [.version]
+            routes[.home] = [.version]
             tab = .home
         }
         // A tap on "Which car is plugged in?" opens that charger on
@@ -229,7 +271,7 @@ struct HomeView: View {
             app.carAsked = nil
             sheet = nil
             carPick = asked.isEmpty ? nil : asked
-            paths[.car] = []
+            routes[.car] = []
             tab = .car
             home.loadpoints.reread()
         }
@@ -259,6 +301,37 @@ struct HomeView: View {
             if let lp = UserDefaults.standard.string(forKey: "FTWOpenCar") {
                 try? await Task.sleep(for: .seconds(1))
                 app.carAsked = lp
+            }
+            // `-FTWTabTour YES` goes round the menu three times by itself,
+            // as a tap on each tab does, for the frame log: no test runner
+            // asks the app for its elements meanwhile.
+            if UserDefaults.standard.bool(forKey: "FTWTabTour") {
+                let log = Logger(subsystem: "energy.ftw.app", category: "frames")
+                try? await Task.sleep(for: .seconds(4))
+                for _ in 0..<3 {
+                    for t in Array(HomeTab.shown(charger: showsCar).dropFirst()) + [.now] {
+                        log.info("tab \(t.rawValue, privacy: .public)")
+                        selection.wrappedValue = t
+                        try? await Task.sleep(for: .seconds(1.5))
+                    }
+                }
+                log.info("tab tour done")
+            }
+            // `-FTWNodeTour battery` opens that node from Home and goes back,
+            // five times, as a tap on it and the back button do, for the
+            // frame log: no test runner asks the app for its elements.
+            if let name = UserDefaults.standard.string(forKey: "FTWNodeTour"), let node = EnergyNode(rawValue: name) {
+                let log = Logger(subsystem: "energy.ftw.app", category: "frames")
+                try? await Task.sleep(for: .seconds(5))
+                for _ in 0..<5 {
+                    log.info("node push")
+                    routes[.now] = [.node(node)]
+                    try? await Task.sleep(for: .seconds(2.5))
+                    log.info("node pop")
+                    routes[.now] = []
+                    try? await Task.sleep(for: .seconds(2.5))
+                }
+                log.info("node tour done")
             }
         }
         #endif
@@ -312,8 +385,8 @@ struct HomeView: View {
         Binding(get: { tab }, set: { chosen in
             // Whichever way, the tab opens on its main page: a subpage left open in
             // it is closed (docs/01: the tab menu goes to the view, never to a subpage).
-            paths[chosen] = []
-            if chosen != tab { fresh[chosen, default: 0] += 1 }
+            routes[chosen] = []
+            if chosen != tab { entries[chosen, default: 0] += 1 }
             tab = chosen
         })
     }
@@ -323,18 +396,17 @@ struct HomeView: View {
     /// for a car that is not plugged in. A box with no charger says so there.
     private var showsCar: Bool { true }
 
-    /// A route to the car from another tab switches to Charging on that
-    /// car instead of opening it there.
-    private func path(_ t: HomeTab) -> Binding<[HomeRoute]> {
-        Binding(get: { paths[t] ?? [] }, set: { new in
-            if t != .car, !home.loadpoints.points.isEmpty, new.count > (paths[t] ?? []).count, let last = new.last, let pick = carTarget(last) {
-                carPick = pick
-                paths[.car] = []
-                tab = .car
-                return
-            }
-            paths[t] = new
-        })
+    /// A tab's pages, as its stack sets them. A route to the car from
+    /// another tab switches to Charging on that car instead of opening it
+    /// there.
+    private func setPath(_ t: HomeTab, _ new: [HomeRoute]) {
+        if t != .car, !home.loadpoints.points.isEmpty, new.count > routes[t].count, let last = new.last, let pick = carTarget(last) {
+            carPick = pick
+            routes[.car] = []
+            tab = .car
+            return
+        }
+        routes[t] = new
     }
 
     /// The car a route opens: a car's or a charger's id, or nil for the
@@ -358,6 +430,79 @@ enum TabBar {
 extension EnvironmentValues {
     /// The tab menu's room under a page in a tab; none in a sheet.
     @Entry var tabRoom: CGFloat = 0
+    /// How often this page's tab was chosen from another. On a new count a
+    /// page resets what it holds and goes to its top (HannesB, docs/01).
+    @Entry var tabEntry = 0
+    /// The page's tab is in front. TabView keeps a tab behind alive, so a
+    /// view there that reads each reading draws again on each one, seen or
+    /// not; behind, it keeps what it last read (`Kept`). True outside tabs.
+    @Entry var tabShown = true
+}
+
+/// A tab's scroll view goes back to its top when the tab is chosen from
+/// another (`tabEntry`). The tabs are kept, not made again, so a page
+/// scrolled down stayed there; at the largest text sizes Now, Plan and
+/// Charging scroll.
+private struct TopOnEntry: ViewModifier {
+    @Environment(\.tabEntry) private var entry
+    @State private var top = ScrollPosition(edge: .top)
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($top)
+            .onChange(of: entry) { top.scrollTo(edge: .top) }
+    }
+}
+
+extension View {
+    func topOnEntry() -> some View { modifier(TopOnEntry()) }
+}
+
+/// What a view last read from the site, for while its tab is behind
+/// another (`tabShown`). Behind, the view shows that and reads nothing,
+/// so it stops drawing again on each reading until its tab comes back to
+/// the front. A plain object, not observed: keeping a value draws nothing.
+@MainActor
+final class Kept<Value> {
+    private var value: Value?
+
+    /// `read()` while `shown`, and the first time; behind, what it last
+    /// gave, without reading.
+    func callAsFunction(_ shown: Bool, _ read: () -> Value) -> Value {
+        if !shown, let value { return value }
+        let fresh = read()
+        value = fresh
+        return fresh
+    }
+}
+
+/// Each tab's open pages. A tab's list is an object of its own, so a page
+/// opened in one tab draws that tab's stack again and no other.
+@MainActor
+final class TabRoutes {
+    @Observable @MainActor
+    final class Stack {
+        var list: [HomeRoute] = []
+    }
+
+    private var stacks: [HomeTab: Stack] = [:]
+
+    init(_ tab: HomeTab, _ list: [HomeRoute]) {
+        self[tab] = list
+    }
+
+    func stack(_ tab: HomeTab) -> Stack {
+        if let s = stacks[tab] { return s }
+        let s = Stack()
+        stacks[tab] = s
+        return s
+    }
+
+    /// A tab's pages. Setting the same list again tells no one.
+    subscript(tab: HomeTab) -> [HomeRoute] {
+        get { stack(tab).list }
+        set { if stack(tab).list != newValue { stack(tab).list = newValue } }
+    }
 }
 
 /// Keeps a page's foot over the tab menu. Every page in a tab's stack
@@ -385,41 +530,65 @@ struct PageLink<Label: View, Destination: View>: View {
     }
 }
 
-/// One tab's stack: its root, and every route a home's screens open. Each
-/// route zooms out of the view that names it as its source: a node on Now,
-/// a day in History, the car row in the car's node view.
-private struct TabStack<Root: View>: View {
+/// One tab's stack: its root, and every route a home's screens open. A
+/// page slides in, the system's plain push (Fredrik, 9 Dec 2026). The zoom
+/// out of its source cost 60 % more lost frame time on each push and pop,
+/// most of it the system's own work as the zoom starts.
+private struct TabStack<Root: View>: View, Equatable {
     let app: AppModel
     let home: HomeModels
-    @Binding var path: [HomeRoute]
-    /// Counts how often the tab was chosen from another: a new count makes its root again.
-    var fresh = 0
-    @ViewBuilder let root: (Namespace.ID) -> Root
-    @Namespace private var zoom
+    let tab: HomeTab
+    let routes: TabRoutes
+    /// How often the tab was chosen from another (`tabEntry`).
+    var entry = 0
+    /// The tab is in front (`tabShown`).
+    var shown = true
+    /// Sets the tab's pages: HomeView's own rule for a route to the car.
+    let set: (HomeTab, [HomeRoute]) -> Void
+    @ViewBuilder let root: () -> Root
+    @State private var door = StackDoor()
+
+    /// HomeView's body runs on every switch and hands each stack new
+    /// closures. Taken as changes, they drew all five tabs again on each
+    /// switch; the stack draws again for its own count and its own pages.
+    /// A new home is a new HomeView, so the models never differ here.
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.tab == b.tab && a.entry == b.entry && a.shown == b.shown
+    }
 
     var body: some View {
+        // Read here, so this stack, and only this one, draws again when
+        // its pages change.
+        let _ = routes[tab]
         // The menu's room goes on each page, not on the stack: from the
         // stack it reached no page, so a list's last row and a button held
         // at a page's foot ended under the menu.
-        NavigationStack(path: $path) {
-            root(zoom)
+        NavigationStack(path: Binding(get: { routes[tab] }, set: { set(tab, $0) })) {
+            root()
                 .tabRoom()
-                .id(fresh)
                 .background(Theme.surface)
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(for: HomeRoute.self) { route in
                     destination(route)
                         .tabRoom()
                         .homeBar(app: app, home: home, title: route.title)
-                        .navigationTransition(.zoom(sourceID: route, in: zoom))
                 }
         }
         .environment(\.tabRoom, TabBar.room)
-        .environment(\.openRoute) { path.append($0) }
+        .environment(\.tabEntry, entry)
+        .environment(\.tabShown, shown)
+        .environment(\.openRoute, opener())
         // Each screen's list or scroll view takes the pull with
         // `.refreshable { await pull() }`, as in every other app (Fredrik,
         // 30 Nov 2026).
-        .environment(\.pull) { await app.pulled() }
+        .environment(\.pull, Pull(app: app))
+    }
+
+    /// The pages' way to open a route: the same value each time this stack
+    /// draws, with HomeView's rule for a route to the car behind it.
+    private func opener() -> OpenRoute {
+        door.set = set
+        return OpenRoute(tab: tab, routes: routes, door: door)
     }
 
     @ViewBuilder private func destination(_ route: HomeRoute) -> some View {
@@ -434,14 +603,13 @@ private struct TabStack<Root: View>: View {
             // 2026). History's row still opens the car's day.
             CarPage(app: app, home: home, pick: home.loadpoints.points.first(where: \.pluggedIn)?.id)
         case .node(let node):
-            NodeDetailView(app: app, home: home, node: node, zoom: zoom)
+            NodeDetailView(app: app, home: home, node: node)
         case .day(let node):
-            // Every node opens on today; from History's today the same,
-            // zooming out of its row.
-            NodeDetailView(app: app, home: home, node: node, zoom: zoom)
+            // Every node opens on today; from History's today the same.
+            NodeDetailView(app: app, home: home, node: node)
         case .history(let node, let focus):
             // Any other row of History opens the node's History on its days.
-            NodeDetailView(app: app, home: home, node: node, zoom: zoom, focus: focus)
+            NodeDetailView(app: app, home: home, node: node, focus: focus)
         case .peaks(let focus):
             PeakHistoryView(home: home, focus: focus)
         case .plan:

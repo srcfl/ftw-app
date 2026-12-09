@@ -119,7 +119,7 @@ public enum WatchShare {
         let site = home.site
         guard let at = site.readingAtMs ?? site.lastFrameAtMs ?? site.cachedAtMs else { return nil }
         let readings = NowFlow.readings(site: site, loadpoints: home.loadpoints).map(reading)
-        let answer = InControl.answer(streaming: site.isLive, lastKnownMs: nil, dispatchBlockedBy: site.session.dispatchBlockedBy, sources: site.session.sources)
+        let answer = InControl.answer(streaming: site.isLive, lastKnownMs: nil, dispatchBlockedBy: site.standing.dispatchBlockedBy, sources: site.session.sources)
         let control: WatchNow.Control
         switch answer.tone {
         case .ok: control = .inControl
@@ -294,7 +294,7 @@ public enum WatchShare {
 
     /// True once the session streams, false if it has not within `ms`.
     static func streaming(_ site: SiteModel, within ms: Double) async -> Bool {
-        if site.session.phase == .streaming { return true }
+        if site.standing.phase == .streaming { return true }
         let wait = StreamWait()
         let ok = await withCheckedContinuation { cont in
             wait.continuation = cont

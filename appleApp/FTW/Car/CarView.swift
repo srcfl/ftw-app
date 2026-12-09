@@ -40,6 +40,7 @@ struct CarView: View {
 
     /// How far under the bar the page's content starts.
     static let inset: CGFloat = 8
+    @Environment(\.tabEntry) private var tabEntry
 
     private var model: LoadpointsModel { home.loadpoints }
     private var cars: CarsModel { home.cars }
@@ -197,6 +198,7 @@ struct CarView: View {
         }
         .onGeometryChange(for: CGFloat.self) { FitColumn.height($0) } action: { height = $0 }
         .scrollDisabled(clockHolds)
+        .topOnEntry()
         // Always, so a pull refreshes while it all fits.
         .scrollBounceBehavior(.always, axes: .vertical)
         // Every touch, beside the scroll, for the clock and the chart: a
@@ -260,6 +262,8 @@ struct CarView: View {
         .onChange(of: pick) { _, newPick in
             goalCarID = newPick
         }
+        // Charging chosen again shows the picked car's goal (HannesB, docs/01).
+        .onChange(of: tabEntry) { goalCarID = nil }
         .sheet(isPresented: $editingGoal) {
             let sheetCar = goalCarID.flatMap { cars.car($0) } ?? car
             if let sheetCar {
@@ -392,6 +396,22 @@ private struct CarPill: View {
 
 // MARK: The clock
 
+/// What Charging reads from each reading, kept while its tab is behind
+/// another (`Kept`).
+private struct CarReading {
+    var level: (pct: Double, guessed: Bool)?
+    var readiness: EVText.Readiness?
+    var power: (watts: Double, live: Bool)?
+    var otherLevelPct: Double?
+
+    /// The car's level: its own on a box with cars, else the charger's.
+    @MainActor
+    static func level(_ car: Car?, _ lp: Loadpoint?, cars: CarsModel, model: LoadpointsModel) -> (pct: Double, guessed: Bool)? {
+        car.flatMap { cars.level($0).map { ($0.pct, $0.guessed) } }
+            ?? lp.flatMap { model.level($0).map { ($0.pct, $0.origin == .assumed || $0.origin == .unconfirmed) } }
+    }
+}
+
 /// The clock with what it needs, apart from the page, so a reading or a
 /// minute redraws this and not the cards under it.
 private struct CarClock: View {
@@ -406,6 +426,9 @@ private struct CarClock: View {
     @State private var memo = CarDialMemo()
     @State private var otherMemo = CarDialMemo()
     @State private var showOther = true
+    @Environment(\.tabShown) private var shown
+    /// Behind, the clock keeps what it read (`Kept`).
+    @State private var kept = Kept<CarReading>()
 
     var body: some View {
         let model = home.loadpoints
@@ -413,25 +436,31 @@ private struct CarClock: View {
         let site = home.site
         let minute = site.minuteMs
         let zone = model.zone
-        // The car's level: its own on a box with cars, else the charger's.
-        let level: (pct: Double, guessed: Bool)? = car.flatMap { cars.level($0).map { ($0.pct, $0.guessed) } }
-            ?? lp.flatMap { model.level($0).map { ($0.pct, $0.origin == .assumed || $0.origin == .unconfirmed) } }
+        let otherLP = model.points.first { $0.pluggedIn && $0.id != lp?.id }
+        let otherCar = otherLP.flatMap { cars.car(on: $0) }
+        let read = kept(shown) {
+            CarReading(
+                level: CarReading.level(car, lp, cars: cars, model: model),
+                readiness: lp.flatMap { $0.pluggedIn ? model.readiness($0) : nil },
+                power: model.carPower(lp),
+                otherLevelPct: otherCar.flatMap { cars.level($0)?.pct } ?? otherLP.flatMap { model.level($0)?.pct }
+            )
+        }
+        let level = read.level
         let schedule = car?.goal.map { CarsModel.schedule($0, nowMs: minute, zone: zone) } ?? (car == nil ? lp?.schedule : nil)
         let goalPct = schedule.flatMap(CarText.goalPct)
         let goalAt = schedule.map { AppWords.clock(minute: EVText.goalClock($0, at: Date(timeIntervalSince1970: minute / 1000), zone: zone)) }
         // The car's power, as Now marks it: the stream's while it is live,
         // else the charger's own figure, live only while its read stands.
         // Only a live reading lights the clock and says charging.
-        let power = model.carPower(lp)
+        let power = read.power
         let live = lp?.pluggedIn == true && power?.live == true
         let watts: Double? = power?.watts
         let now = LoadpointsModel.clockNow(lp, livePowerW: power.flatMap { $0.live ? $0.watts : nil })
         let clock: (slots: [CarDial.Slot], fromWindows: Bool) = lp.map { model.clockSlots($0) } ?? ([], false)
         let dial = memo.dial(home.nodes.planShare.entry, slots: clock.slots, fromWindows: clock.fromWindows, startPct: level?.pct, nowMs: minute)
-        let otherLP = model.points.first { $0.pluggedIn && $0.id != lp?.id }
-        let otherCar = otherLP.flatMap { cars.car(on: $0) }
         let otherName: String? = otherLP.map { otherCar?.shownName ?? CarText.chargerName($0) }
-        let otherLevelPct: Double? = otherCar.flatMap { cars.level($0)?.pct } ?? otherLP.flatMap { model.level($0)?.pct }
+        let otherLevelPct = read.otherLevelPct
         let otherClock: (slots: [CarDial.Slot], fromWindows: Bool)? = otherLP.map { model.clockSlots($0) }
         let otherDial: CarDial? = otherClock.map {
             otherMemo.dial(home.nodes.planShare.entry, slots: $0.slots, fromWindows: $0.fromWindows, startPct: otherLevelPct, nowMs: minute)
@@ -439,7 +468,7 @@ private struct CarClock: View {
         let canGoal = car.map { _ in cars.canControl && site.heardFromBox } ?? (site.canConfigure && site.heardFromBox && lp?.schedule != nil)
         // As HannesB drew the middle: "20 → 80 %" while a plan works to the
         // goal, and "MAX 42 % 07:00" when the box says it falls short.
-        let readiness = lp.flatMap { $0.pluggedIn ? model.readiness($0) : nil }
+        let readiness = read.readiness
         let short = CarClockMiddle.short(readiness, zone: zone)
         let endPct = CarClockMiddle.end(plugged: lp?.pluggedIn == true, paused: now == .paused, goalPct: goalPct, short: short, planEnd: dial.endPct, readiness: readiness)
         // The drawing marks the departure whenever a goal stands, plugged in or
@@ -619,6 +648,9 @@ private struct GoalCard: View {
     /// The goal line 18 pt and its day 14 pt, growing with the text.
     @ScaledMetric(relativeTo: .title3) private var goalSize: CGFloat = 18
     @ScaledMetric(relativeTo: .subheadline) private var subSize: CGFloat = 14
+    @Environment(\.tabShown) private var shown
+    /// Behind, the card keeps what it read (`Kept`).
+    @State private var kept = Kept<CarReading>()
 
     var body: some View {
         let model = home.loadpoints
@@ -630,11 +662,14 @@ private struct GoalCard: View {
         let canControl = car != nil ? cars.canControl : site.canConfigure
         let goal = car?.goal ?? (car == nil ? lp?.schedule.map { Self.goal($0, zone: zone) } : nil)
         let save = car.flatMap { cars.goalSave[$0.id] } ?? lp.flatMap { model.goalSave[$0.id] }
-        let level: (pct: Double, guessed: Bool)? = car.flatMap { cars.level($0).map { ($0.pct, $0.guessed) } }
-            ?? lp.flatMap { model.level($0).map { ($0.pct, $0.origin == .assumed || $0.origin == .unconfirmed) } }
         // Whether the plan makes the goal, from the box's shortfall: when
         // it does not, the card says what it reaches instead (the drawing).
-        let readiness = lp.flatMap { $0.pluggedIn ? model.readiness($0) : nil }
+        let read = kept(shown) {
+            CarReading(level: CarReading.level(car, lp, cars: cars, model: model),
+                       readiness: lp.flatMap { $0.pluggedIn ? model.readiness($0) : nil })
+        }
+        let level = read.level
+        let readiness = read.readiness
         let short = goal == nil ? nil : CarClockMiddle.short(readiness, zone: zone)
         VStack(alignment: .leading, spacing: goal == nil ? 10 : 14) {
             // "GOAL · WEEKLY SCHEDULE ACTIVE", the state in the sun's gold,

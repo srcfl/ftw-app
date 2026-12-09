@@ -215,7 +215,7 @@ public final class LoadpointsModel: Activatable {
     /// at once, without a read. A cable that moved, or a car this phone
     /// has not read, is read once for the rest of the car.
     func takePlan() {
-        guard let plan = site.session.plan, plan != planTaken, let chargers = plan.chargers else { return }
+        guard let plan = site.standing.plan, plan != planTaken, let chargers = plan.chargers else { return }
         planTaken = plan
         planTakes += 1
         var nextWindows = windows
@@ -326,7 +326,7 @@ public final class LoadpointsModel: Activatable {
 
     /// Whether this box pushes its plan, chargers and all, each time it
     /// replans: a plan with chargers has come.
-    var boxPushesPlan: Bool { site.session.plan?.chargers != nil }
+    var boxPushesPlan: Bool { site.standing.plan?.chargers != nil }
 
     /// A charger as the cache kept it: enough for the level, its source and
     /// age, the cable and the power. The goal and the plan wait for the box.
@@ -362,7 +362,7 @@ public final class LoadpointsModel: Activatable {
     /// 10 s, or 40 s after a replan of its own, and then solves. Nothing until a plan has come,
     /// so a box that pushes never pays for the fallback.
     var unpushedPlan: String {
-        guard let plan = site.session.plan, plan.chargers == nil else { return "" }
+        guard let plan = site.standing.plan, plan.chargers == nil else { return "" }
         let nowMs = site.nowMs
         let settling = plugNewsAtMs.map { nowMs - $0 < Self.plugSettleMs } ?? false
         if settling || points.contains(where: \.planPending) { return " pending \(Int(nowMs / Self.pendingAskMs))" }
@@ -416,7 +416,7 @@ public final class LoadpointsModel: Activatable {
     /// An answer is not out of date for being minutes old: the stream would
     /// have said if the car started or stopped drawing.
     public var stale: Bool {
-        fromCache || error != nil || site.session.phase != .streaming
+        fromCache || error != nil || site.standing.phase != .streaming
     }
 
     /// How fresh the chargers' figures are, as a node says it: live while
@@ -1018,7 +1018,7 @@ public final class LoadpointsModel: Activatable {
     // MARK: What the view shows
 
     /// The household zone, from the box's hello.
-    public var zone: TimeZone { EVText.householdZone(boxTZ: site.session.box?.tz) }
+    public var zone: TimeZone { EVText.householdZone(boxTZ: site.standing.box?.tz) }
 
     public func readiness(_ lp: Loadpoint) -> EVText.Readiness? {
         EVText.readiness(lp, level: level(lp), shortfallWh: shortfallWh[lp.id], nowMs: site.nowMs, zone: zone)
@@ -1217,12 +1217,12 @@ public final class LoadpointsModel: Activatable {
 
     /// True once the session streams, false if it has not within `ms`.
     private func streaming(within ms: Double) async -> Bool {
-        if site.session.phase == .streaming { return true }
+        if site.standing.phase == .streaming { return true }
         let wait = RemoteWait()
         let ok = await withCheckedContinuation { cont in
             wait.continuation = cont
             wait.token = site.observe { [weak self, wait] in
-                if self?.site.session.phase == .streaming { wait.settle(true) }
+                if self?.site.standing.phase == .streaming { wait.settle(true) }
             }
             wait.timer = site.scheduler.after(ms) { [wait] in wait.settle(false) }
         }

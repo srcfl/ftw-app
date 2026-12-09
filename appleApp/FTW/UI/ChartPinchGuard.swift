@@ -5,7 +5,9 @@ import UIKit
 ///
 /// A view that zooms in from its source (`navigationTransition(.zoom)`)
 /// can be pinched closed by the system, and on a chart that pinch closed
-/// the whole view instead of zooming time (Fredrik, 26 October 2026). This
+/// the whole view instead of zooming time (Fredrik, 26 October 2026). Since
+/// 9 December 2026 pages push plainly, so that view is the chart on the
+/// whole screen (`TimelineFullScreen`). This
 /// pinch recognizer only watches: it recognises together with the chart's
 /// own gesture, and the transition's gesture has to wait for it to fail,
 /// which it does when no second finger lands. On iOS 26 that gesture is a

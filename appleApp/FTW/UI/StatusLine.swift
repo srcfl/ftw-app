@@ -77,19 +77,24 @@ private struct StatusLineButton: View {
     let app: AppModel
     let home: HomeModels
     let tap: () -> Void
+    @Environment(\.tabShown) private var shown
+    /// Each tab has its own bar: behind, it keeps its line (`Kept`).
+    @State private var kept = Kept<StatusLine>()
 
     var body: some View {
-        let site = home.site
-        let mode = home.nodes.mode
-        let line = StatusLine.make(StatusLine.facts(
-            site: site,
-            mode: mode,
-            check: home.control,
-            demo: app.isDemo,
-            online: NetworkState.shared.online,
-            noCarrier: app.connectHelp != nil,
-            receipt: StatusLine.receipt(mode, nowMs: site.nowMs)
-        ))
+        let line = kept(shown) {
+            let site = home.site
+            let mode = home.nodes.mode
+            return StatusLine.make(StatusLine.facts(
+                site: site,
+                mode: mode,
+                check: home.control,
+                demo: app.isDemo,
+                online: NetworkState.shared.online,
+                noCarrier: app.connectHelp != nil,
+                receipt: StatusLine.receipt(mode, nowMs: site.nowMs)
+            ))
+        }
         Button(action: tap) {
             StatusLineView(line: line)
         }

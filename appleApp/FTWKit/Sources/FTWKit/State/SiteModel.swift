@@ -37,9 +37,21 @@ public final class SiteModel {
     public static let foregroundFrameDeadlineMs: Double = 2_500
     static let snapshotIntervalMs: Double = 15_000
 
-    public private(set) var session = SessionState()
+    /// Every reading changes it. A screen that needs no reading reads
+    /// `standing`.
+    public private(set) var session = SessionState() {
+        didSet {
+            let s = session.standing
+            if s != standing { standing = s }
+            settle()
+        }
+    }
+    /// `session` without its readings, set only when one of its parts
+    /// changes. Tabs are kept alive behind the one in front; while their
+    /// screens read `session`, every reading drew all five again.
+    public private(set) var standing = SessionState.Standing()
     /// Wall clock the cached view was captured. Nil when live.
-    public private(set) var cachedAtMs: Double?
+    public private(set) var cachedAtMs: Double? { didSet { settle() } }
     /// The box's uptime when the cached view was captured. Its sources'
     /// ages count against this until the box streams: hello names the
     /// uptime now, which is not the clock those readings were taken on.
@@ -65,7 +77,7 @@ public final class SiteModel {
     /// between readings only when something on screen would change: the
     /// minute, a stream going quiet, a grade lapsing, or a counter the band
     /// shows in seconds.
-    public private(set) var nowMs: Double
+    public private(set) var nowMs: Double { didSet { settle() } }
     /// The current minute. Text that needs no finer clock reads this and
     /// redraws once a minute.
     public private(set) var minuteMs: Double
@@ -157,7 +169,7 @@ public final class SiteModel {
     @ObservationIgnored private var liveSpan: (name: StaticString, state: OSSignpostIntervalState, fromMs: Double)?
     /// What the band and the cards derive from, taken in the same change as
     /// `session`, so they never disagree while a burst waits for its frame.
-    private var shown = Shown()
+    private var shown = Shown() { didSet { settle() } }
 
     private struct Shown {
         var source: ReadingSource = .relay
@@ -238,6 +250,7 @@ public final class SiteModel {
         lastHome = kept?.asRead
         core = Session(build: build, ua: ua, scheduler: scheduler)
         core.onChange = { [weak self] s in self?.onSession(s) }
+        settle()
     }
 
     // MARK: Lifecycle
@@ -286,7 +299,10 @@ public final class SiteModel {
     private func returned() {
         guard suspended else { return }
         suspended = false
-        if relay.phase != .streaming { attemptStartedAtMs = scheduler.nowMs }
+        if relay.phase != .streaming {
+            attemptStartedAtMs = scheduler.nowMs
+            settle()
+        }
     }
 
     public func destroy() {
@@ -759,19 +775,33 @@ public final class SiteModel {
 
     // MARK: What the screens read
 
-    public var role: String { session.role }
+    public var role: String { standing.role }
     /// Whether to draw controls at all. Hiding is presentation; the box is
     /// what refuses.
-    public var canConfigure: Bool { session.role == Contract.roleOwner }
+    public var canConfigure: Bool { standing.role == Contract.roleOwner }
     /// Before the box's hello, role and caps are this app's assumptions, and
     /// a sentence about the box built on them would be invented.
-    public var heardFromBox: Bool { session.heardFromBox }
-    public var paired: Bool { session.box != nil || !session.fields.isEmpty }
-    public var hasPassthrough: Bool { session.caps.contains(Contract.capAPIPassthrough) }
+    public var heardFromBox: Bool { standing.heardFromBox }
+    public var paired: Bool { standing.box != nil || standing.hasReadings }
+    public var hasPassthrough: Bool { standing.caps.contains(Contract.capAPIPassthrough) }
 
     /// How the readings on screen reach us. A carrier is claimed only once it
     /// has delivered a reading: an open socket is evidence of nothing.
-    public var carrier: CarrierKind {
+    public private(set) var carrier: CarrierKind = .none
+    /// The band's tone, as `freshness(noCarrier: false)` gives it.
+    public private(set) var tone: Freshness.Tone = .reaching
+
+    /// Sets `carrier` and `tone` again after any of their inputs changed,
+    /// and only when they change, so a screen that reads them is not
+    /// drawn again with every reading as one that reads the clock is.
+    private func settle() {
+        let c = carrierNow
+        if c != carrier { carrier = c }
+        let t = freshness(noCarrier: false).tone
+        if t != tone { tone = t }
+    }
+
+    private var carrierNow: CarrierKind {
         if shown.source == .cloud {
             if shown.cloudOpen { return .cloud }
             return cachedAtMs != nil ? .cache : .none
@@ -784,18 +814,18 @@ public final class SiteModel {
 
     /// The relay turned this phone away: the home has as many phones
     /// watching as it serves. Said as such, never as a fault.
-    public var busy: Bool { session.busy }
+    public var busy: Bool { standing.busy }
 
     /// The band for this home, read the way the web app's shell reads it.
     public func freshness(noCarrier: Bool) -> Freshness.Band {
         Freshness.band(
             carrier: carrier,
-            transport: session.carrier,
+            transport: standing.carrier,
             srcState: srcState,
             ageMs: ageMs,
-            phase: session.phase,
+            phase: standing.phase,
             waitMs: connectionWaitMs,
-            bootPct: session.boot?.pct,
+            bootPct: standing.boot?.pct,
             noCarrier: noCarrier,
             busy: busy,
             lastReading: (readingAtMs ?? cachedAtMs).map { AppWords.clock($0, zone: householdZone) }
@@ -804,7 +834,7 @@ public final class SiteModel {
 
     /// The household's time zone, as the box names it, else the phone's.
     var householdZone: TimeZone {
-        session.box.flatMap { TimeZone(identifier: $0.tz) } ?? .current
+        standing.box.flatMap { TimeZone(identifier: $0.tz) } ?? .current
     }
 
     /// The sources behind what the Now screen draws, named by the box.
@@ -821,7 +851,7 @@ public final class SiteModel {
     }
 
     public var srcState: SourceState {
-        if session.fields.isEmpty { return .never }
+        if !standing.hasReadings { return .never }
         if shown.source == .cloud, let view = shown.cloudView { return Self.cloudState(view, nowMs: nowMs) }
         return Self.relayState(shown.relay, frameAtMs: shown.relayFrameAtMs, nowMs: nowMs)
     }
@@ -885,7 +915,7 @@ public final class SiteModel {
     /// Live is three claims at once: streaming, not the cache, and every
     /// source answering.
     public var isLive: Bool {
-        let streaming = shown.source == .cloud ? shown.cloudOpen : session.phase == .streaming
+        let streaming = shown.source == .cloud ? shown.cloudOpen : standing.phase == .streaming
         return streaming && carrier != .cache && srcState == .live
     }
 

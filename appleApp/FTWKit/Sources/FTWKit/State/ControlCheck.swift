@@ -63,11 +63,11 @@ public final class ControlCheck {
     }
 
     /// The box answers only over its own API, on a session that streams.
-    public var canRead: Bool { site.session.phase == .streaming && site.hasPassthrough }
+    public var canRead: Bool { site.standing.phase == .streaming && site.hasPassthrough }
 
     /// The answer is current while the session streams; a sheet left open
     /// on a dropped session says so, as the box's page does.
-    public var live: Bool { readAtMs != nil && site.session.phase == .streaming }
+    public var live: Bool { readAtMs != nil && site.standing.phase == .streaming }
 
     /// The rows the owner should look at, while the answer is current:
     /// Core's warnings and alarms. An answer from before someone started
@@ -105,7 +105,7 @@ public final class ControlCheck {
     private var wanted: String? {
         guard looking > 0, site.hasPassthrough else { return nil }
         let quarter = Int(site.scheduler.nowMs / 900_000)
-        return "\(key) q\(quarter) p\(site.session.plan?.rev ?? 0) e\(epoch)"
+        return "\(key) q\(quarter) p\(site.standing.plan?.rev ?? 0) e\(epoch)"
     }
 
     private func moved() {

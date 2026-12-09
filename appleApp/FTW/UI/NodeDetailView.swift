@@ -13,16 +13,14 @@ struct NodeDetailView: View {
     let app: AppModel
     let home: HomeModels
     let node: EnergyNode
-    let zoom: Namespace.ID
     /// What History opens on: the days the row came from, or yesterday.
     let focus: HistoryFocus?
     @State private var side: Side
 
-    init(app: AppModel, home: HomeModels, node: EnergyNode, zoom: Namespace.ID, focus: HistoryFocus? = nil) {
+    init(app: AppModel, home: HomeModels, node: EnergyNode, focus: HistoryFocus? = nil) {
         self.app = app
         self.home = home
         self.node = node
-        self.zoom = zoom
         self.focus = focus
         _side = State(initialValue: focus == nil ? .today : .history)
     }
@@ -31,7 +29,7 @@ struct NodeDetailView: View {
         Group {
             switch side {
             case .today:
-                NodeView(app: app, home: home, node: node, zoom: zoom)
+                NodeView(app: app, home: home, node: node)
             case .history:
                 NodeHistoryView(home: home, node: node,
                                 focus: focus ?? HistoryFocus.newest(.today, nowMs: home.site.nowMs, calendar: home.nodes.periods.calendar))

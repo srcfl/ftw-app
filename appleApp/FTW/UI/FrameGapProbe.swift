@@ -37,6 +37,11 @@ final class FrameGaps {
             return
         }
         gaps.append(t - last)
+        // Each gap of more than two 60 Hz frames, on its own line, so a
+        // hitch can be laid against what the app did at that moment.
+        if t - last > 0.034 {
+            Self.log.info("gap \((t - last) * 1000, format: .fixed(precision: 1)) ms")
+        }
         guard let start = windowStart, t - start >= 1 else { return }
         // The median gap is the display's own frame; a gap past 1.5 of
         // them counts for the time beyond one frame.

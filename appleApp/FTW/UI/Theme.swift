@@ -62,12 +62,21 @@ extension Theme {
 @MainActor
 final class PowerState {
     static let shared = PowerState()
-    private(set) var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    private(set) var lowPower = PowerState.system
+
+    /// Low Power Mode, or `-FTWLowPower YES` in a debug build, where the
+    /// simulator cannot turn it on.
+    private static var system: Bool {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "FTWLowPower") { return true }
+        #endif
+        return ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
 
     private init() {
         Task { @MainActor [weak self] in
             for await _ in NotificationCenter.default.notifications(named: Notification.Name.NSProcessInfoPowerStateDidChange) {
-                self?.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+                self?.lowPower = PowerState.system
             }
         }
     }

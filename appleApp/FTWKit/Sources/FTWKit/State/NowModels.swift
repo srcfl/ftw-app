@@ -82,7 +82,7 @@ public final class StatusWatch: Activatable {
         self.site = site
         poller = Poller(scheduler: site.scheduler, periodMs: 2_000, shouldRun: { [weak self] in
             guard let self else { return false }
-            return self.site.documentVisible && self.site.session.phase == .streaming && self.site.hasPassthrough
+            return self.site.documentVisible && self.site.standing.phase == .streaming && self.site.hasPassthrough
         }, work: { [weak self] in await self?.read() })
     }
 
@@ -106,7 +106,7 @@ public final class StatusWatch: Activatable {
             let took = site.scheduler.nowMs - started
             status = json
             receivedAtMs = site.scheduler.nowMs
-            fresh = took < Self.maxAgeMs && site.session.phase == .streaming
+            fresh = took < Self.maxAgeMs && site.standing.phase == .streaming
             expiry?.cancel()
             expiry = site.scheduler.after(max(0, Self.maxAgeMs - took)) { [weak self] in self?.fresh = false }
         } catch {
@@ -133,7 +133,7 @@ public final class ChargingWatch: Activatable {
         self.site = site
         poller = Poller(scheduler: site.scheduler, periodMs: 5_000, shouldRun: { [weak self] in
             guard let self else { return false }
-            if !(self.site.documentVisible && self.site.session.phase == .streaming && self.site.hasPassthrough) {
+            if !(self.site.documentVisible && self.site.standing.phase == .streaming && self.site.hasPassthrough) {
                 self.fresh = false
                 return false
             }
@@ -171,7 +171,7 @@ public final class ChargingWatch: Activatable {
                 return lp
             }
             points = next
-            fresh = site.documentVisible && site.session.phase == .streaming
+            fresh = site.documentVisible && site.standing.phase == .streaming
             site.shareCars(next, fresh: fresh)
             expiry?.cancel()
             expiry = site.scheduler.after(15_000) { [weak self] in self?.fresh = false }
@@ -251,7 +251,7 @@ public final class PriceModel: Activatable {
     /// Whether this box serves prices at all. Unknown until its hello, so
     /// a screen holds the shape of a price row rather than hiding it.
     public var available: Bool {
-        !site.heardFromBox || site.session.caps.contains(Contract.capPriceSpot)
+        !site.heardFromBox || site.standing.caps.contains(Contract.capPriceSpot)
     }
 
     /// Every slot the phone holds in a window, the days behind and the days
@@ -288,7 +288,7 @@ public final class PriceModel: Activatable {
     /// hour tomorrow's rates publish, and, while they are late, each
     /// quarter hour until they come.
     var wanted: String? {
-        guard active > 0, site.session.caps.contains(Contract.capPriceSpot) else { return nil }
+        guard active > 0, site.standing.caps.contains(Contract.capPriceSpot) else { return nil }
         let now = Date(timeIntervalSince1970: site.nowMs / 1000)
         let hour = calendar.component(.hour, from: now)
         let day = midnight(site.nowMs)
@@ -314,7 +314,7 @@ public final class PriceModel: Activatable {
                 // A box that says it no longer offers prices shows none. A
                 // window from yesterday still holds today's prices, so it
                 // stays until the new one lands.
-                if self.site.heardFromBox, !self.site.session.caps.contains(Contract.capPriceSpot), self.window != nil { self.window = nil }
+                if self.site.heardFromBox, !self.site.standing.caps.contains(Contract.capPriceSpot), self.window != nil { self.window = nil }
                 return self.wanted
             }, ask: { [weak self] in try await self?.load() })
         }
@@ -357,7 +357,7 @@ public final class PriceModel: Activatable {
         do {
             let wire = try await site.prices(fromMs: from, toMs: from + Self.horizonMs)
             guard mine == generation else { return }
-            take(Stamped(PriceEntry(fromMs: from, prices: wire, timeZone: site.session.box?.tz), asOfMs: site.nowMs, origin: .relay))
+            take(Stamped(PriceEntry(fromMs: from, prices: wire, timeZone: site.standing.box?.tz), asOfMs: site.nowMs, origin: .relay))
             site.sharePrices(wire, fromMs: from)
         } catch {
             // A window already drawn stays drawn; today's prices are still
@@ -378,7 +378,7 @@ public final class PriceModel: Activatable {
         do {
             let wire = try await site.prices(fromMs: from, toMs: from + Self.pastMs)
             guard mine == pastGeneration else { return }
-            let next = Stamped(PriceEntry(fromMs: from, prices: wire, timeZone: site.session.box?.tz), asOfMs: site.nowMs, origin: .relay)
+            let next = Stamped(PriceEntry(fromMs: from, prices: wire, timeZone: site.standing.box?.tz), asOfMs: site.nowMs, origin: .relay)
             if let taken = Stamped.taking(next, over: past) { past = taken }
             pastProblem = nil
         } catch {

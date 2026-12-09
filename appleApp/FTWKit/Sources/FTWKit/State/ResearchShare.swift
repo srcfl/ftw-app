@@ -163,7 +163,7 @@ public final class ResearchShare {
     /// share, and off whenever it shares, so a partner's site can still
     /// stop.
     public var canToggle: Bool {
-        guard let status, !saving, site.heardFromBox, site.session.phase == .streaming else { return false }
+        guard let status, !saving, site.heardFromBox, site.standing.phase == .streaming else { return false }
         return status.allowed || status.sharing
     }
 
@@ -221,7 +221,7 @@ public final class ResearchShare {
 
     /// Read the choice when the last answer is older than `maxAgeMs`.
     public func load(maxAgeMs: Double = 0) async {
-        guard canChange, site.session.phase == .streaming, !loading, !saving else { return }
+        guard canChange, site.standing.phase == .streaming, !loading, !saving else { return }
         if maxAgeMs > 0, let readAtMs, site.scheduler.nowMs - readAtMs < maxAgeMs { return }
         loading = true
         defer { loading = false }

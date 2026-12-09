@@ -17,11 +17,13 @@ import SwiftUI
 struct HistoryTabView: View {
     @Environment(\.pull) private var pull
     let home: HomeModels
-    let zoom: Namespace.ID
     @State private var visible = false
     @State private var carAsked = false
     @State private var monthAsked = false
     @State private var restored = false
+    @Environment(\.tabEntry) private var tabEntry
+    /// History chosen again opens at its top (HannesB, docs/01).
+    @State private var top = ScrollPosition(edge: .top)
 
     private var hasCharger: Bool { !home.loadpoints.points.isEmpty }
 
@@ -47,20 +49,20 @@ struct HistoryTabView: View {
                     .padding(.bottom, 6)
                 PeriodHeader(periods: periods, nowMs: home.site.minuteMs)
                     .padding(.bottom, 4)
-                HistorySavings(home: home, zoom: zoom)
+                HistorySavings(home: home)
                     .padding(.bottom, 8)
-                SavingsBlock(home: home, zoom: zoom)
+                SavingsBlock(home: home)
                 Divider().overlay(Theme.line).padding(.leading, DayRow.indent)
                 if periods.span == .today, periods.dayBack > 0 {
-                    PastDayRows(home: home, zoom: zoom)
+                    PastDayRows(home: home)
                     Foot(text: home.nodes.pastDay.problem)
                         .padding(.top, 10)
                 } else if periods.span == .today {
-                    DayRows(home: home, zoom: zoom)
+                    DayRows(home: home)
                     DayFoot(history: home.nodes.history, minuteMs: home.site.minuteMs)
                         .padding(.top, 10)
                 } else {
-                    PeriodRowsView(home: home, zoom: zoom)
+                    PeriodRowsView(home: home)
                     PeriodFoot(periods: periods, minuteMs: home.site.minuteMs)
                         .padding(.top, 10)
                 }
@@ -70,6 +72,8 @@ struct HistoryTabView: View {
             .frame(maxWidth: 640, alignment: .topLeading)
             .frame(maxWidth: .infinity)
         }
+        .scrollPosition($top)
+        .onChange(of: tabEntry) { top.scrollTo(edge: .top) }
         // Always, so a pull refreshes even while it all fits.
         .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable { await pull() }
@@ -230,7 +234,6 @@ struct StepButton: View {
 /// the savings view does.
 private struct HistorySavings: View {
     let home: HomeModels
-    let zoom: Namespace.ID
     @ScaledMetric(relativeTo: .largeTitle) private var figureSize: CGFloat = 64
     @ScaledMetric(relativeTo: .title2) private var unitSize: CGFloat = 24
 
@@ -298,7 +301,6 @@ private struct HistorySavings: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .matchedTransitionSource(id: HomeRoute.savings, in: zoom)
         .animation(Theme.spring, value: r)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .modifier(NotReadYet(placeholder: glance.placeholder, label: L("Savings")))
@@ -320,7 +322,6 @@ private struct HistorySavings: View {
 /// a day's saving once the day is over.
 private struct SavingsBlock: View {
     let home: HomeModels
-    let zoom: Namespace.ID
 
     var body: some View {
         let periods = home.nodes.periods
@@ -406,15 +407,14 @@ private struct NotReadYet: ViewModifier {
 /// tiles, the car's ledger or the minute move, never on a reading.
 private struct DayRows: View {
     let home: HomeModels
-    let zoom: Namespace.ID
 
     static let order: [EnergyNode] = [.solar, .home, .battery, .grid, .car]
 
     var body: some View {
         let site = home.site
-        let nodes = NowFlow.nodes(fields: site.session.fields, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
+        let nodes = NowFlow.nodes(fieldIDs: site.standing.fieldIDs, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
         if home.nodes.history.available {
-            DayList(nodes: Self.order.filter { nodes.contains($0) }, home: home, zoom: zoom)
+            DayList(nodes: Self.order.filter { nodes.contains($0) }, home: home)
                 .equatable()
         } else {
             Hint(L("Your box keeps no history."))
@@ -426,7 +426,6 @@ private struct DayRows: View {
 private struct DayList: View, Equatable {
     let nodes: [EnergyNode]
     let home: HomeModels
-    let zoom: Namespace.ID
 
     nonisolated static func == (a: Self, b: Self) -> Bool { a.nodes == b.nodes }
 
@@ -442,9 +441,8 @@ private struct DayList: View, Equatable {
                         .equatable()
                 }
                 .buttonStyle(.plain)
-                .matchedTransitionSource(id: HomeRoute.day(node), in: zoom)
                 .accessibilityIdentifier("history.node.\(node.rawValue)")
-                if node == .grid { PeakLink(home: home, zoom: zoom, order: i + 2) }
+                if node == .grid { PeakLink(home: home, order: i + 2) }
             }
         }
     }
@@ -922,11 +920,10 @@ enum DayBars {
 /// day.
 private struct PastDayRows: View {
     let home: HomeModels
-    let zoom: Namespace.ID
 
     var body: some View {
         let site = home.site
-        let nodes = NowFlow.nodes(fields: site.session.fields, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
+        let nodes = NowFlow.nodes(fieldIDs: site.standing.fieldIDs, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
         let past = home.nodes.pastDay
         VStack(spacing: 0) {
             ForEach(Array(DayRows.order.filter { nodes.contains($0) }.enumerated()), id: \.element) { i, node in
@@ -938,9 +935,8 @@ private struct PastDayRows: View {
                         .equatable()
                 }
                 .buttonStyle(.plain)
-                .matchedTransitionSource(id: route, in: zoom)
                 .accessibilityIdentifier("history.node.\(node.rawValue)")
-                if node == .grid { PeakLink(home: home, zoom: zoom, order: i + 2) }
+                if node == .grid { PeakLink(home: home, order: i + 2) }
             }
         }
     }
@@ -985,12 +981,11 @@ private struct Foot: View {
 /// daily ledger. Reads the model and the minute; each row is a value.
 private struct PeriodRowsView: View {
     let home: HomeModels
-    let zoom: Namespace.ID
 
     var body: some View {
         let site = home.site
-        let nodes = NowFlow.nodes(fields: site.session.fields, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
-        PeriodList(nodes: DayRows.order.filter { nodes.contains($0) }, home: home, zoom: zoom)
+        let nodes = NowFlow.nodes(fieldIDs: site.standing.fieldIDs, hasCar: !home.loadpoints.points.isEmpty, known: site.kept?.nodes ?? [])
+        PeriodList(nodes: DayRows.order.filter { nodes.contains($0) }, home: home)
             .equatable()
     }
 }
@@ -998,7 +993,6 @@ private struct PeriodRowsView: View {
 private struct PeriodList: View, Equatable {
     let nodes: [EnergyNode]
     let home: HomeModels
-    let zoom: Namespace.ID
 
     nonisolated static func == (a: Self, b: Self) -> Bool { a.nodes == b.nodes }
 
@@ -1018,9 +1012,8 @@ private struct PeriodList: View, Equatable {
                             .equatable()
                     }
                     .buttonStyle(.plain)
-                    .matchedTransitionSource(id: route, in: zoom)
                     .accessibilityIdentifier("history.node.\(node.rawValue)")
-                    if node == .grid { PeakLink(home: home, zoom: zoom, order: i + 2) }
+                    if node == .grid { PeakLink(home: home, order: i + 2) }
                 }
             }
         }
@@ -1133,7 +1126,6 @@ private struct DayFoot: View {
 /// peaks.
 private struct PeakLink: View {
     let home: HomeModels
-    let zoom: Namespace.ID
     var order = 0
     @State private var open = false
 
@@ -1154,7 +1146,6 @@ private struct PeakLink: View {
                     .equatable()
             }
             .buttonStyle(.plain)
-            .matchedTransitionSource(id: route, in: zoom)
             .accessibilityIdentifier("history.peak")
             if let fee = row.fee {
                 FeeCard(fee: fee, currency: home.prices.currency, open: $open)

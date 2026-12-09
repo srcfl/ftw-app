@@ -35,7 +35,7 @@ public final class GridTodayShare {
         return "grid today \(day) \(Int(site.nowMs / GridTodayEntry.quarterMs))"
     }
 
-    private var calendar: Calendar { .household(site.session.box?.tz) }
+    private var calendar: Calendar { .household(site.standing.box?.tz) }
 
     func load() async throws {
         let readAt = site.nowMs
@@ -64,7 +64,7 @@ public final class GridTodayShare {
             costMinor: totals.costMinor,
             pricedCoverage: totals.pricedCoverage,
             currency: prices.currency,
-            timeZone: site.session.box?.tz,
+            timeZone: site.standing.box?.tz,
             quarters: GridTodayEntry.quarters(steps, dayStartMs: day.startMs, untilMs: min(day.endMs, site.nowMs))
         )
         site.shareGridToday(entry, readAtMs: readAt, srcState: site.freshness(.grid).srcState)

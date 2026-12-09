@@ -13,7 +13,6 @@ struct NodeView: View {
     let app: AppModel
     let home: HomeModels
     let node: EnergyNode
-    let zoom: Namespace.ID
     @State private var scrub = ScrubModel()
     /// Every node opens on today; a drag or a pinch moves from there.
     @State private var window = TimelineWindow.today(nowMs: Date().timeIntervalSince1970 * 1000, clock: .of(.current))
@@ -25,11 +24,10 @@ struct NodeView: View {
     @Namespace private var chartZoom
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(app: AppModel, home: HomeModels, node: EnergyNode, zoom: Namespace.ID) {
+    init(app: AppModel, home: HomeModels, node: EnergyNode) {
         self.app = app
         self.home = home
         self.node = node
-        self.zoom = zoom
         _series = State(initialValue: SeriesChoice.load(node))
         #if DEBUG
         let hours = UserDefaults.standard.double(forKey: "FTWTimelineHours")
@@ -139,11 +137,11 @@ struct NodeView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 4)
                 if node == .car {
-                    CarRow(home: home, zoom: zoom)
+                    CarRow(home: home)
                         .padding(.horizontal, 20)
                         .padding(.top, 4)
                 } else if node == .home {
-                    SavingsRow(home: home, zoom: zoom)
+                    SavingsRow(home: home)
                         .padding(.horizontal, 20)
                         .padding(.top, 4)
                 } else if node == .grid, let phases = site.gridPhases {
@@ -459,7 +457,6 @@ struct NodeFooter: View {
 /// its level, and "Which car?" while a charger asks.
 private struct CarRow: View {
     let home: HomeModels
-    let zoom: Namespace.ID
 
     var body: some View {
         let cars = home.cars
@@ -516,7 +513,6 @@ private struct CarRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .matchedTransitionSource(id: route, in: zoom)
         .accessibilityIdentifier(id)
     }
 }
@@ -525,7 +521,6 @@ private struct CarRow: View {
 /// The row is there before the box answers, so nothing moves when it does.
 private struct SavingsRow: View {
     let home: HomeModels
-    let zoom: Namespace.ID
 
     var body: some View {
         NavigationLink(value: HomeRoute.savings) {
@@ -548,7 +543,6 @@ private struct SavingsRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .matchedTransitionSource(id: HomeRoute.savings, in: zoom)
         .animation(Theme.spring, value: home.savings.week?.value)
         .accessibilityIdentifier("node.savings.open")
     }
