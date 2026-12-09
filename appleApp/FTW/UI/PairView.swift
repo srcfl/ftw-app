@@ -194,7 +194,7 @@ struct PairView: View {
         if let known = model.known {
             mono(NodeWords.format("This link points at box %@. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone.", fingerprint, known.label, known.label), fingerprint)
         } else {
-            mono(NodeWords.format("This link points at box %@. Only continue if you just opened Settings → FTW app on this box's page and chose Show pairing code.", fingerprint), fingerprint)
+            mono(NodeWords.format("This link points at box %@. Only continue if you asked for this link: from your assistant, or under Settings → FTW app on this box's page.", fingerprint), fingerprint)
         }
         if let message = model.message { Problem(message) }
     }
