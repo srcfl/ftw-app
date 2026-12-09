@@ -38,7 +38,7 @@ enum HomeRoute: Hashable {
     case car(String?)
     /// Live, history, plan and mode for one node of the flow.
     case node(EnergyNode)
-    /// One node's view from History's row for today, which it zooms out of.
+    /// One node's view, from History's row for today.
     case day(EnergyNode)
     /// One node over a day before today, a week, a month or a year, from
     /// History's row or a bar of its own (Fredrik, 30 Nov 2026).
@@ -128,7 +128,7 @@ extension EnvironmentValues {
 /// Opens a route on a tab's own stack. Equal while it names the same tab,
 /// so a page that reads it is not drawn again each time its stack opens or
 /// closes a page: as a closure it was new each time, and Now's whole page
-/// drew again under the zoom.
+/// drew again as a page opened.
 struct OpenRoute {
     fileprivate var tab: HomeTab?
     fileprivate var routes: TabRoutes?
@@ -192,8 +192,8 @@ struct HomeView: View {
     var body: some View {
         TabView(selection: selection) {
             Tab(HomeTab.now.title, systemImage: HomeTab.now.symbol, value: HomeTab.now) {
-                TabStack(app: app, home: home, tab: .now, routes: routes, entry: entries[.now, default: 0], shown: tab == .now, set: setPath) { zoom in
-                    NowView(app: app, home: home, zoom: zoom)
+                TabStack(app: app, home: home, tab: .now, routes: routes, entry: entries[.now, default: 0], shown: tab == .now, set: setPath) {
+                    NowView(app: app, home: home)
                         .homeBar(app: app, home: home, title: app.homeName, id: "now.title")
                 }
                 .equatable()
@@ -201,7 +201,7 @@ struct HomeView: View {
             }
             if showsCar {
                 Tab(HomeTab.car.title, systemImage: HomeTab.car.symbol, value: HomeTab.car) {
-                    TabStack(app: app, home: home, tab: .car, routes: routes, entry: entries[.car, default: 0], shown: tab == .car, set: setPath) { _ in
+                    TabStack(app: app, home: home, tab: .car, routes: routes, entry: entries[.car, default: 0], shown: tab == .car, set: setPath) {
                         CarView(app: app, home: home, pick: $carPick)
                             .homeBar(app: app, home: home, title: HomeTab.car.title)
                     }
@@ -210,7 +210,7 @@ struct HomeView: View {
                 }
             }
             Tab(HomeTab.plan.title, systemImage: HomeTab.plan.symbol, value: HomeTab.plan) {
-                TabStack(app: app, home: home, tab: .plan, routes: routes, entry: entries[.plan, default: 0], shown: tab == .plan, set: setPath) { _ in
+                TabStack(app: app, home: home, tab: .plan, routes: routes, entry: entries[.plan, default: 0], shown: tab == .plan, set: setPath) {
                     PlanView(app: app, home: home)
                         .homeBar(app: app, home: home, title: HomeTab.plan.title)
                 }
@@ -218,15 +218,15 @@ struct HomeView: View {
                 .toolbarVisibility(.hidden, for: .tabBar)
             }
             Tab(HomeTab.history.title, systemImage: HomeTab.history.symbol, value: HomeTab.history) {
-                TabStack(app: app, home: home, tab: .history, routes: routes, entry: entries[.history, default: 0], shown: tab == .history, set: setPath) { zoom in
-                    HistoryTabView(home: home, zoom: zoom)
+                TabStack(app: app, home: home, tab: .history, routes: routes, entry: entries[.history, default: 0], shown: tab == .history, set: setPath) {
+                    HistoryTabView(home: home)
                         .homeBar(app: app, home: home, title: HomeTab.history.title)
                 }
                 .equatable()
                 .toolbarVisibility(.hidden, for: .tabBar)
             }
             Tab(HomeTab.home.title, systemImage: HomeTab.home.symbol, value: HomeTab.home) {
-                TabStack(app: app, home: home, tab: .home, routes: routes, entry: entries[.home, default: 0], shown: tab == .home, set: setPath) { _ in
+                TabStack(app: app, home: home, tab: .home, routes: routes, entry: entries[.home, default: 0], shown: tab == .home, set: setPath) {
                     HomeTabView(app: app, home: home, sheet: $sheet) { routes[.home] = [] }
                         .homeBar(app: app, home: home, title: HomeTab.home.title)
                 }
@@ -530,9 +530,10 @@ struct PageLink<Label: View, Destination: View>: View {
     }
 }
 
-/// One tab's stack: its root, and every route a home's screens open. Each
-/// route zooms out of the view that names it as its source: a node on Now,
-/// a day in History, the car row in the car's node view.
+/// One tab's stack: its root, and every route a home's screens open. A
+/// page slides in, the system's plain push (Fredrik, 9 Dec 2026). The zoom
+/// out of its source cost 60 % more lost frame time on each push and pop,
+/// most of it the system's own work as the zoom starts.
 private struct TabStack<Root: View>: View, Equatable {
     let app: AppModel
     let home: HomeModels
@@ -544,8 +545,7 @@ private struct TabStack<Root: View>: View, Equatable {
     var shown = true
     /// Sets the tab's pages: HomeView's own rule for a route to the car.
     let set: (HomeTab, [HomeRoute]) -> Void
-    @ViewBuilder let root: (Namespace.ID) -> Root
-    @Namespace private var zoom
+    @ViewBuilder let root: () -> Root
     @State private var door = StackDoor()
 
     /// HomeView's body runs on every switch and hands each stack new
@@ -564,7 +564,7 @@ private struct TabStack<Root: View>: View, Equatable {
         // stack it reached no page, so a list's last row and a button held
         // at a page's foot ended under the menu.
         NavigationStack(path: Binding(get: { routes[tab] }, set: { set(tab, $0) })) {
-            root(zoom)
+            root()
                 .tabRoom()
                 .background(Theme.surface)
                 .navigationBarTitleDisplayMode(.inline)
@@ -572,7 +572,6 @@ private struct TabStack<Root: View>: View, Equatable {
                     destination(route)
                         .tabRoom()
                         .homeBar(app: app, home: home, title: route.title)
-                        .navigationTransition(.zoom(sourceID: route, in: zoom))
                 }
         }
         .environment(\.tabRoom, TabBar.room)
@@ -604,14 +603,13 @@ private struct TabStack<Root: View>: View, Equatable {
             // 2026). History's row still opens the car's day.
             CarPage(app: app, home: home, pick: home.loadpoints.points.first(where: \.pluggedIn)?.id)
         case .node(let node):
-            NodeDetailView(app: app, home: home, node: node, zoom: zoom)
+            NodeDetailView(app: app, home: home, node: node)
         case .day(let node):
-            // Every node opens on today; from History's today the same,
-            // zooming out of its row.
-            NodeDetailView(app: app, home: home, node: node, zoom: zoom)
+            // Every node opens on today; from History's today the same.
+            NodeDetailView(app: app, home: home, node: node)
         case .history(let node, let focus):
             // Any other row of History opens the node's History on its days.
-            NodeDetailView(app: app, home: home, node: node, zoom: zoom, focus: focus)
+            NodeDetailView(app: app, home: home, node: node, focus: focus)
         case .peaks(let focus):
             PeakHistoryView(home: home, focus: focus)
         case .plan:

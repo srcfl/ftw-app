@@ -6,7 +6,7 @@ import SwiftUI
 /// car bottom right, and the home's own use in the middle of a ring. A node
 /// whose partner across the middle is missing moves onto the middle axis
 /// (`FlowPlan`). Each node is text on the ground, with no box, and a door to
-/// its own view that grows out of it.
+/// its own view.
 ///
 /// The ring (Ring / Quiet, chosen by Fredrik on 24 October 2026) gives each
 /// node the quarter that faces it. Its arc lights from the quarter's middle
@@ -27,7 +27,6 @@ struct FlowDiagram: View {
     let readings: [NodeReading]
     /// When the newest reading from the box came, in ms by the phone clock.
     var readingAt: Double?
-    let zoom: Namespace.ID
     /// Charge now, Pause and Back to the plan, held on the car.
     var car: CarActions?
     /// The car's own name, on a box that keeps cars; else the car is "Car".
@@ -86,7 +85,6 @@ struct FlowDiagram: View {
         NavigationLink(value: HomeRoute.node(r.node)) { label() }
             .buttonStyle(LockOnPress())
             .modifier(CarMenu(actions: r.node == .car ? car : nil))
-            .matchedTransitionSource(id: HomeRoute.node(r.node), in: zoom)
             .accessibilityIdentifier("now.node.\(r.node.rawValue)")
     }
 

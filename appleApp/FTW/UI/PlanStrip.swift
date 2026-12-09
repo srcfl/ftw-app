@@ -44,8 +44,6 @@ struct PlanStripView: View, Equatable {
     let unit: String
     /// The strip before the person's last change, while its plan stands.
     var fade: StripFade?
-    /// The zooms into the plan and the price grow out of this strip.
-    let zoom: Namespace.ID
 
     @State private var scrub = ScrubModel()
     @State private var width: CGFloat = 0
@@ -86,7 +84,7 @@ struct PlanStripView: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.strip == b.strip && a.sentence == b.sentence && a.shorter == b.shorter && a.placeholder == b.placeholder
-            && a.priceNow == b.priceNow && a.unit == b.unit && a.fade == b.fade && a.zoom == b.zoom
+            && a.priceNow == b.priceNow && a.unit == b.unit && a.fade == b.fade
             && a.chosenID == b.chosenID && a.opensPlan == b.opensPlan && a.sentenceFirst == b.sentenceFirst && a.levelHeight == b.levelHeight && a.leastPrice == b.leastPrice && a.mostPrice == b.mostPrice
             && a.priceLabel == b.priceLabel && a.touch === b.touch && a.site === b.site
 
@@ -109,7 +107,6 @@ struct PlanStripView: View, Equatable {
                     plan
                 }
                 .buttonStyle(.plain)
-                .matchedTransitionSource(id: HomeRoute.plan, in: zoom)
                 .accessibilityIdentifier("now.plan")
             } else {
                 plan
@@ -120,7 +117,6 @@ struct PlanStripView: View, Equatable {
                         .contentShape(Rectangle().inset(by: -8))
                 }
                 .buttonStyle(.plain)
-                .matchedTransitionSource(id: HomeRoute.price(nil), in: zoom)
                 .accessibilityLabel(L("Price now"))
                 .accessibilityValue("\(priceNow) \(unit.lowercased())")
                 .accessibilityHint(L("Opens the price ahead."))

@@ -32,7 +32,6 @@ import SwiftUI
 struct NowView: View {
     let app: AppModel
     let home: HomeModels
-    let zoom: Namespace.ID
     @Environment(\.dynamicTypeSize) private var typeSize
     /// The research ask's sheet is open.
     @State private var asking = false
@@ -88,13 +87,13 @@ struct NowView: View {
         default:
             Group {
                 if typeSize.isAccessibilitySize {
-                    NowList(app: app, home: home, zoom: zoom)
+                    NowList(app: app, home: home)
                 } else {
                     GeometryReader { geo in
                         if StripPlace.sideBySide(geo.size) {
-                            PullPage { _ in NowPage(app: app, home: home, zoom: zoom) }
+                            PullPage { _ in NowPage(app: app, home: home) }
                         } else {
-                            NowFit(app: app, home: home, zoom: zoom)
+                            NowFit(app: app, home: home)
                         }
                     }
                 }
@@ -129,7 +128,6 @@ private struct NowFit: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let app: AppModel
     let home: HomeModels
-    let zoom: Namespace.ID
     /// The page's height between the bar and the tab menu.
     @State private var height: CGFloat = 0
 
@@ -144,11 +142,11 @@ private struct NowFit: View {
     var body: some View {
         ScrollView {
             FitColumn(room: FitColumn.room(height, inset: Self.inset, typeSize: typeSize), least: 0, spacing: Self.gap) {
-                FlowSection(site: home.site, loadpoints: home.loadpoints, cars: home.cars, zoom: zoom, canCommand: home.site.canConfigure && home.site.heardFromBox, fits: true)
+                FlowSection(site: home.site, loadpoints: home.loadpoints, cars: home.cars, canCommand: home.site.canConfigure && home.site.heardFromBox, fits: true)
                     .padding(.horizontal, 4)
                 // Offered the room the flow leaves, so the price card can
                 // give way to the price in brief (`PlanSection`).
-                PlanSlot(app: app, home: home, zoom: zoom, tiles: true)
+                PlanSlot(app: app, home: home, tiles: true)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, Self.inset)
@@ -168,13 +166,12 @@ private struct NowFit: View {
 private struct NowPage: View {
     let app: AppModel
     let home: HomeModels
-    let zoom: Namespace.ID
     /// The flow and the plan stand side by side (`StripPlace.sideBySide`).
     @State private var wide = false
 
     var body: some View {
         NowColumn {
-            FlowSection(site: home.site, loadpoints: home.loadpoints, cars: home.cars, zoom: zoom, canCommand: home.site.canConfigure && home.site.heardFromBox)
+            FlowSection(site: home.site, loadpoints: home.loadpoints, cars: home.cars, canCommand: home.site.canConfigure && home.site.heardFromBox)
             if wide {
                 // A window too short for both cards at their least (the
                 // iPhone app on its side) scrolls the cards in their own
@@ -194,7 +191,7 @@ private struct NowPage: View {
         .padding(.bottom, StripPlace.foot)
     }
 
-    private var plan: some View { PlanSlot(app: app, home: home, zoom: zoom) }
+    private var plan: some View { PlanSlot(app: app, home: home) }
 }
 
 /// Places Now's two parts by `StripPlace`: the plan's cards at the foot,
@@ -247,13 +244,12 @@ private struct NowList: View {
     @Environment(\.pull) private var pull
     let app: AppModel
     let home: HomeModels
-    let zoom: Namespace.ID
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                NodeList(readings: FlowSection.readings(site: home.site, loadpoints: home.loadpoints), carName: FlowSection.carName(home.cars), zoom: zoom)
-                PlanSlot(app: app, home: home, zoom: zoom)
+                NodeList(readings: FlowSection.readings(site: home.site, loadpoints: home.loadpoints), carName: FlowSection.carName(home.cars))
+                PlanSlot(app: app, home: home)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -298,7 +294,6 @@ extension Notice where Actions == EmptyView {
 private struct PlanSlot: View {
     let app: AppModel
     let home: HomeModels
-    let zoom: Namespace.ID
     /// The pass in brief in the row of cards, where the page fits one
     /// screen.
     var tiles = false
@@ -313,7 +308,7 @@ private struct PlanSlot: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            PlanSection(site: site, models: home.nodes, control: home.control, prices: home.prices, loadpoints: home.loadpoints, night: home.night, zoom: zoom, tiles: tiles)
+            PlanSection(site: site, models: home.nodes, control: home.control, prices: home.prices, loadpoints: home.loadpoints, night: home.night, tiles: tiles)
                 .opacity(nothingYet ? 0 : 1)
                 .allowsHitTesting(!nothingYet)
                 .accessibilityHidden(nothingYet)
@@ -361,7 +356,6 @@ private struct FlowSection: View {
     let site: SiteModel
     let loadpoints: LoadpointsModel
     let cars: CarsModel
-    let zoom: Namespace.ID
     let canCommand: Bool
     /// The page fits one screen: the flow never takes less than the home's
     /// shape needs, so a page short of that grows and scrolls.
@@ -384,7 +378,7 @@ private struct FlowSection: View {
     var body: some View {
         let readings = Self.readings(site: site, loadpoints: loadpoints)
         let least = FlowPlan.least(readings.map(\.node))
-        FlowDiagram(readings: readings, readingAt: site.lastFrameAtMs, zoom: zoom, car: carActions, carName: Self.carName(cars))
+        FlowDiagram(readings: readings, readingAt: site.lastFrameAtMs, car: carActions, carName: Self.carName(cars))
             // A drawing with fixed places: its figures grow with the text
             // to the largest standard size, its names stop at the default
             // one. Capped here, so the drawing's scaled sizes see the cap.
@@ -418,7 +412,6 @@ private struct FlowSection: View {
 private struct NodeList: View {
     let readings: [NodeReading]
     var carName: String?
-    let zoom: Namespace.ID
     /// The figure grows with the text, the way the drawing's cannot.
     @ScaledMetric(relativeTo: .title) private var figure: CGFloat = 28
 
@@ -431,7 +424,6 @@ private struct NodeList: View {
                     row(r)
                 }
                 .buttonStyle(.plain)
-                .matchedTransitionSource(id: HomeRoute.node(r.node), in: zoom)
                 .accessibilityIdentifier("now.node.\(r.node.rawValue)")
             }
         }
@@ -479,13 +471,12 @@ private struct GlanceCards: View {
     let night: NightSummary?
     var plan: (card: HomeGlance.Card, hue: Color)?
     var price: HomeGlance.Card?
-    let zoom: Namespace.ID
     let openCar: () -> Void
     let openNight: () -> Void
 
     var body: some View {
         let glance = HomeGlance.make(loadpoints: loadpoints.points, nowMs: minute, zone: loadpoints.zone, readiness: loadpoints.readiness, night: night)
-        HomeCards(glance: glance, plan: plan, price: price, zoom: zoom, openCar: openCar, openNight: openNight)
+        HomeCards(glance: glance, plan: plan, price: price, openCar: openCar, openNight: openNight)
     }
 }
 
@@ -502,7 +493,6 @@ private struct PlanSection: View {
     let prices: PriceModel
     let loadpoints: LoadpointsModel
     let night: NightShare
-    let zoom: Namespace.ID
     /// The pass in brief in the row, not a card of its own.
     var tiles = false
     /// The pass a tap chose on the band.
@@ -537,7 +527,6 @@ private struct PlanSection: View {
             unit: unit,
             placeholder: shown.moment.placeholder,
             fade: NowPriceFade.make(models.planShare.before, price: price, prices: window?.slots),
-            zoom: zoom,
             chosenID: $chosenID,
             site: site
         )
@@ -569,7 +558,6 @@ private struct PlanSection: View {
                         shorter: shown.moment.nextShorter,
                         placeholder: shown.moment.placeholder,
                         grey: price.grey,
-                        zoom: zoom,
                         site: site
                     )
                     cards(minute, summary)
@@ -585,7 +573,7 @@ private struct PlanSection: View {
     }
 
     private func cards(_ minute: Double, _ night: NightSummary?, plan: (card: HomeGlance.Card, hue: Color)? = nil, price: HomeGlance.Card? = nil) -> some View {
-        GlanceCards(loadpoints: loadpoints, minute: minute, night: night, plan: plan, price: price, zoom: zoom, openCar: { openRoute(.car(nil)) }, openNight: { nightOpen = true })
+        GlanceCards(loadpoints: loadpoints, minute: minute, night: night, plan: plan, price: price, openCar: { openRoute(.car(nil)) }, openNight: { nightOpen = true })
     }
 
     /// The pass as a card in the row, its label in the pass's colour.

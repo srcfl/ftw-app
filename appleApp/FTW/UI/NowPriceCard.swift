@@ -34,7 +34,6 @@ struct NowPriceCard: View, Equatable {
     let placeholder: Bool
     /// The card before the person's last change, while its plan stands.
     var fade: NowPriceFade?
-    let zoom: Namespace.ID
     /// The pass a tap chose, by id, so it holds while the plan stands.
     @Binding var chosenID: String?
     /// Read by the breathing run alone, so a reading redraws nothing else.
@@ -52,7 +51,7 @@ struct NowPriceCard: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.price == b.price && a.tomorrow == b.tomorrow && a.priceLabel == b.priceLabel && a.unit == b.unit && a.placeholder == b.placeholder
-            && a.fade == b.fade && a.zoom == b.zoom && a.chosenID == b.chosenID
+            && a.fade == b.fade && a.chosenID == b.chosenID
     }
 
     /// Mono stops growing at accessibility1.
@@ -122,7 +121,6 @@ struct NowPriceCard: View, Equatable {
             .contentShape(RoundedRectangle(cornerRadius: NowCards.radius, style: .continuous))
         }
         .buttonStyle(.plain)
-        .matchedTransitionSource(id: HomeRoute.price(nil), in: zoom)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(L("Price now"))
@@ -384,7 +382,6 @@ struct NowPassCard: View {
     var shorter: [String] = []
     let placeholder: Bool
     let grey: Bool
-    let zoom: Namespace.ID
     /// The battery's level now, read by the figures alone.
     var site: SiteModel?
 
@@ -409,7 +406,6 @@ struct NowPassCard: View {
             .animation(.easeOut(duration: 0.2), value: sentence)
         }
         .buttonStyle(.plain)
-        .matchedTransitionSource(id: HomeRoute.plan, in: zoom)
         .accessibilityElement(children: .combine)
         .accessibilityHint(L("Opens the plan."))
         .accessibilityIdentifier("now.plan")

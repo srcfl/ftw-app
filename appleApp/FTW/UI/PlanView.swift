@@ -116,7 +116,6 @@ private struct PlanBody: View {
     /// `-FTWPlanRingHeat NO` at launch switch them off, for screenshots.
     @AppStorage("FTWPlanRingCar") private var ringCar = true
     @AppStorage("FTWPlanRingHeat") private var ringHeat = true
-    @Namespace private var zoom
 
     /// The clock, with its legend, at the least it draws at before the
     /// page scrolls; the lanes have their own least.
@@ -181,7 +180,6 @@ private struct PlanBody: View {
                 placeholder: moment.placeholder,
                 priceNow: priceNow(window, minute),
                 unit: PriceUnits.unit(prices.prices?.currency).label.uppercased(),
-                zoom: zoom,
                 chosenID: $chosenID,
                 opensPlan: false,
                 sentenceFirst: offPlan,

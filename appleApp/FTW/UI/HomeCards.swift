@@ -18,7 +18,6 @@ struct HomeCards: View {
     var plan: (card: HomeGlance.Card, hue: Color)?
     /// The price in brief; nil where the price card stands above.
     var price: HomeGlance.Card?
-    let zoom: Namespace.ID
     /// Opens the car view.
     let openCar: () -> Void
     let openNight: () -> Void
@@ -51,7 +50,6 @@ struct HomeCards: View {
             face(c, labelColor: Theme.ink2)
         }
         .buttonStyle(.plain)
-        .matchedTransitionSource(id: HomeRoute.price(nil), in: zoom)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(L("Price now"))
@@ -66,7 +64,6 @@ struct HomeCards: View {
                 face(plan.card, labelColor: plan.hue)
             }
             .buttonStyle(.plain)
-            .matchedTransitionSource(id: HomeRoute.plan, in: zoom)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(plan.card.label)
