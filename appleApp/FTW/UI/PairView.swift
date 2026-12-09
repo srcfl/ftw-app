@@ -268,7 +268,7 @@ struct PairView: View {
         Card {
             Text(L("Connect your own box")).font(.title3.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            Text(L("On the box's page in your browser (where you set FTW up), open Settings → FTW app and choose Show pairing code. Scan the QR here."))
+            Text(L("Ask your assistant for a phone link and open it on this phone. Or, on the box's page, open Settings → FTW app, choose Show pairing code and scan the QR here."))
                 .font(.callout)
             DisclosureGroup(L("How?")) {
                 VStack(alignment: .leading, spacing: 6) {

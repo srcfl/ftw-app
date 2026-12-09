@@ -526,7 +526,7 @@ public enum NodeWords {
         "Try the live demo": "Prova demon",
         "Connect your own box": "Anslut din egen box",
         "How?": "Hur?",
-        "On the box's page in your browser (where you set FTW up), open Settings → FTW app and choose Show pairing code. Scan the QR here.": "Öppna Settings → FTW app på boxens sida i webbläsaren (där du satte upp FTW) och välj ”Show pairing code”. Skanna QR-koden här.",
+        "Ask your assistant for a phone link and open it on this phone. Or, on the box's page, open Settings → FTW app, choose Show pairing code and scan the QR here.": "Be din assistent om en länk till telefonen och öppna den här. Eller öppna Settings → FTW app på boxens sida, välj ”Show pairing code” och skanna QR-koden här.",
         "The QR code is inside FTW Settings. It is not printed on the Raspberry Pi or its case.": "QR-koden finns i FTW:s inställningar. Den står inte på Raspberry Pi:n eller dess låda.",
         "Next, your phone asks for Face ID or Touch ID to protect your FTW key. There is no FTW account or password. If this phone loses its key, a new Settings QR is the way back.": "Sedan ber telefonen om Face ID eller Touch ID för att skydda din FTW-nyckel. Det finns inget FTW-konto och inget lösenord. Tappar telefonen nyckeln tar en ny QR-kod från Settings dig tillbaka.",
         "Choose a picture of the QR": "Välj en bild på QR-koden",
