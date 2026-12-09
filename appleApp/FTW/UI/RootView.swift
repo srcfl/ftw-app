@@ -439,6 +439,25 @@ extension EnvironmentValues {
     @Entry var tabShown = true
 }
 
+/// A tab's scroll view goes back to its top when the tab is chosen from
+/// another (`tabEntry`). The tabs are kept, not made again, so a page
+/// scrolled down stayed there; at the largest text sizes Now, Plan and
+/// Charging scroll.
+private struct TopOnEntry: ViewModifier {
+    @Environment(\.tabEntry) private var entry
+    @State private var top = ScrollPosition(edge: .top)
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($top)
+            .onChange(of: entry) { top.scrollTo(edge: .top) }
+    }
+}
+
+extension View {
+    func topOnEntry() -> some View { modifier(TopOnEntry()) }
+}
+
 /// What a view last read from the site, for while its tab is behind
 /// another (`tabShown`). Behind, the view shows that and reads nothing,
 /// so it stops drawing again on each reading until its tab comes back to

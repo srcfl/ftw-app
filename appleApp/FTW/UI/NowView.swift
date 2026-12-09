@@ -159,6 +159,7 @@ private struct NowFit: View {
         // Always, so a pull refreshes while it all fits.
         .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable { await pull() }
+        .topOnEntry()
     }
 }
 
@@ -260,6 +261,7 @@ private struct NowList: View {
         // Always, so a pull refreshes even while the rows fit.
         .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable { await pull() }
+        .topOnEntry()
     }
 }
 

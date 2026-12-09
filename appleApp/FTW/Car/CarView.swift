@@ -198,6 +198,7 @@ struct CarView: View {
         }
         .onGeometryChange(for: CGFloat.self) { FitColumn.height($0) } action: { height = $0 }
         .scrollDisabled(clockHolds)
+        .topOnEntry()
         // Always, so a pull refreshes while it all fits.
         .scrollBounceBehavior(.always, axes: .vertical)
         // Every touch, beside the scroll, for the clock and the chart: a
