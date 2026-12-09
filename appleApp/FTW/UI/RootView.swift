@@ -358,6 +358,28 @@ enum TabBar {
 extension EnvironmentValues {
     /// The tab menu's room under a page in a tab; none in a sheet.
     @Entry var tabRoom: CGFloat = 0
+    /// How often this page's tab was chosen from another. On a new count a
+    /// page resets what it holds and goes to its top (HannesB, docs/01).
+    @Entry var tabEntry = 0
+}
+
+/// A tab's scroll view goes back to its top when the tab is chosen from
+/// another (`tabEntry`). The tabs are kept, not made again: a tab made
+/// again lost what its views had switched on as they appeared, so the
+/// clocks' drag was dead and Home's ring stood still after a switch.
+private struct TopOnEntry: ViewModifier {
+    @Environment(\.tabEntry) private var entry
+    @State private var top = ScrollPosition(edge: .top)
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($top)
+            .onChange(of: entry) { top.scrollTo(edge: .top) }
+    }
+}
+
+extension View {
+    func topOnEntry() -> some View { modifier(TopOnEntry()) }
 }
 
 /// Keeps a page's foot over the tab menu. Every page in a tab's stack
@@ -392,7 +414,8 @@ private struct TabStack<Root: View>: View {
     let app: AppModel
     let home: HomeModels
     @Binding var path: [HomeRoute]
-    /// Counts how often the tab was chosen from another: a new count makes its root again.
+    /// Counts how often the tab was chosen from another: its pages read it
+    /// as `tabEntry`, go to their top and reset what they hold.
     var fresh = 0
     @ViewBuilder let root: (Namespace.ID) -> Root
     @Namespace private var zoom
@@ -414,6 +437,7 @@ private struct TabStack<Root: View>: View {
                 }
         }
         .environment(\.tabRoom, TabBar.room)
+        .environment(\.tabEntry, fresh)
         .environment(\.openRoute) { path.append($0) }
         // Each screen's list or scroll view takes the pull with
         // `.refreshable { await pull() }`, as in every other app (Fredrik,

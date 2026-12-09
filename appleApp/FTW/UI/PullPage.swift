@@ -20,6 +20,7 @@ struct PullPage<Content: View>: View {
             }
             .scrollBounceBehavior(.always, axes: .vertical)
             .refreshable { await pull() }
+            .topOnEntry()
         }
     }
 }
@@ -50,5 +51,6 @@ struct PullScroll<Content: View>: View {
         ScrollView { content }
             .scrollBounceBehavior(.always, axes: .vertical)
             .refreshable { await pull() }
+            .topOnEntry()
     }
 }
