@@ -159,6 +159,7 @@ private struct NowFit: View {
         // Always, so a pull refreshes while it all fits.
         .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable { await pull() }
+        .topOnEntry()
     }
 }
 
@@ -260,6 +261,7 @@ private struct NowList: View {
         // Always, so a pull refreshes even while the rows fit.
         .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable { await pull() }
+        .topOnEntry()
     }
 }
 
@@ -488,6 +490,7 @@ private struct PlanSection: View {
     /// The night's sheet, from its card.
     @State private var nightOpen = false
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.tabEntry) private var tabEntry
     @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
     @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
 
@@ -558,6 +561,8 @@ private struct PlanSection: View {
         // cap too.
         .fitCap(.xLarge)
         .sheet(isPresented: $nightOpen) { NightSheet(night: glance.nightSummary) }
+        // Now chosen again starts with no pass chosen (HannesB, docs/01).
+        .onChange(of: tabEntry) { chosenID = nil }
     }
 
     private func cards(_ glance: HomeGlance, plan: (card: HomeGlance.Card, hue: Color)? = nil, price: HomeGlance.Card? = nil) -> some View {

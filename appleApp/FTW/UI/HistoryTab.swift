@@ -22,6 +22,9 @@ struct HistoryTabView: View {
     @State private var carAsked = false
     @State private var monthAsked = false
     @State private var restored = false
+    @Environment(\.tabEntry) private var tabEntry
+    /// History chosen again opens at its top (HannesB, docs/01).
+    @State private var top = ScrollPosition(edge: .top)
 
     private var hasCharger: Bool { !home.loadpoints.points.isEmpty }
 
@@ -70,6 +73,8 @@ struct HistoryTabView: View {
             .frame(maxWidth: 640, alignment: .topLeading)
             .frame(maxWidth: .infinity)
         }
+        .scrollPosition($top)
+        .onChange(of: tabEntry) { top.scrollTo(edge: .top) }
         // Always, so a pull refreshes even while it all fits.
         .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable { await pull() }

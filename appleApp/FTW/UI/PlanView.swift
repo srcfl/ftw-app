@@ -45,6 +45,7 @@ struct PlanView: View {
         }
         .onGeometryChange(for: CGFloat.self) { FitColumn.height($0) } action: { height = $0 }
         .scrollDisabled(dialHolds)
+        .topOnEntry()
         // Every touch, beside the scroll, for the dial's ring and the
         // lanes: a gesture on them stops the page moving. None from the
         // screen's leading 20 pt, which are the back swipe's.

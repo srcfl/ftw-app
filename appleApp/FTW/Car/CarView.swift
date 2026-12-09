@@ -40,6 +40,7 @@ struct CarView: View {
 
     /// How far under the bar the page's content starts.
     static let inset: CGFloat = 8
+    @Environment(\.tabEntry) private var tabEntry
 
     private var model: LoadpointsModel { home.loadpoints }
     private var cars: CarsModel { home.cars }
@@ -197,6 +198,7 @@ struct CarView: View {
         }
         .onGeometryChange(for: CGFloat.self) { FitColumn.height($0) } action: { height = $0 }
         .scrollDisabled(clockHolds)
+        .topOnEntry()
         // Always, so a pull refreshes while it all fits.
         .scrollBounceBehavior(.always, axes: .vertical)
         // Every touch, beside the scroll, for the clock and the chart: a
@@ -260,6 +262,8 @@ struct CarView: View {
         .onChange(of: pick) { _, newPick in
             goalCarID = newPick
         }
+        // Charging chosen again shows the picked car's goal (HannesB, docs/01).
+        .onChange(of: tabEntry) { goalCarID = nil }
         .sheet(isPresented: $editingGoal) {
             let sheetCar = goalCarID.flatMap { cars.car($0) } ?? car
             if let sheetCar {
