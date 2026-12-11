@@ -119,7 +119,70 @@ import Testing
         let finder = NearbyFinder(radio: nil)
         finder.look()
         #expect(finder.phase == .off)
+        finder.lookAgain()
+        #expect(finder.phase == .off)
         await #expect(throws: NearbyTrouble.unreachable) { try await finder.link() }
+    }
+
+    @Test func aLookThatSeesNoBoxSaysSoAndTheOwnerLooksAgain() async throws {
+        let radio = ScriptedRadio(link: EnrollmentTests.v3)
+        let patience = Patience()
+        let finder = NearbyFinder(radio: radio, patience: patience.wait)
+        finder.look()
+        #expect(finder.phase == .looking)
+        patience.runOut()
+        try await settle { finder.phase == .nothing }
+        #expect(finder.box == nil)
+
+        // Another look starts the radio over, and its box comes on show.
+        finder.lookAgain()
+        #expect(finder.phase == .looking)
+        try await settle { radio.looks == 2 }
+        radio.send(.box(Self.box))
+        try await settle { finder.phase == .found(Self.box) }
+        // A box on show stays on show, however long it has been.
+        patience.runOut()
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(finder.phase == .found(Self.box))
+    }
+
+    @Test func aBoxThatTurnsUpLateStillComesOnShow() async throws {
+        let radio = ScriptedRadio(link: EnrollmentTests.v3)
+        let patience = Patience()
+        let finder = NearbyFinder(radio: radio, patience: patience.wait)
+        finder.look()
+        patience.runOut()
+        try await settle { finder.phase == .nothing }
+        // Nobody asked again: the radio was listening all along.
+        radio.send(.box(Self.box))
+        try await settle { finder.phase == .found(Self.box) }
+        #expect(radio.looks == 1)
+        // It leaves, and the look that follows runs out as the first did.
+        radio.send(.gone("radio-1"))
+        try await settle { finder.phase == .looking }
+        patience.runOut()
+        try await settle { finder.phase == .nothing }
+    }
+
+    @Test func bluetoothThatCannotLookIsNotABoxNotFound() async throws {
+        let radio = ScriptedRadio(link: EnrollmentTests.v3)
+        let patience = Patience()
+        let finder = NearbyFinder(radio: radio, patience: patience.wait)
+        finder.look()
+        radio.send(.unavailable(.off))
+        try await settle { finder.trouble == .off }
+        patience.runOut()
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(finder.phase == .looking)
+        #expect(finder.trouble == .off)
+
+        // Switched back on: the sentence goes and the look starts over.
+        patience.reset()
+        radio.send(.available)
+        try await settle { finder.trouble == nil }
+        #expect(finder.phase == .looking)
+        patience.runOut()
+        try await settle { finder.phase == .nothing }
     }
 
     /// The finder reads the radio on its own task; give it a moment.
@@ -135,6 +198,7 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     private var continuation: AsyncStream<NearbySighting>.Continuation?
     private var waiting: [NearbySighting] = []
     private var askedIDs: [String] = []
+    private var looked = 0
     private let link: String?
     private let reply: Data?
     private let failure: NearbyTrouble?
@@ -146,6 +210,8 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     }
 
     var asked: [String] { lock.withLock { askedIDs } }
+    /// How many times the radio was asked to look.
+    var looks: Int { lock.withLock { looked } }
 
     func send(_ sighting: NearbySighting) {
         lock.withLock {
@@ -156,6 +222,7 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     func sightings() -> AsyncStream<NearbySighting> {
         AsyncStream { continuation in
             lock.withLock {
+                looked += 1
                 waiting.forEach { continuation.yield($0) }
                 waiting = []
                 self.continuation = continuation
@@ -169,6 +236,31 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
         if let reply { return reply }
         return try NearbyWire.answer(to: request, link: link ?? "")
     }
+}
+
+/// A finder's patience, which a test ends by hand: each `runOut` lets one
+/// look that is waiting, or the next one to wait, see that it found nothing.
+final class Patience: @unchecked Sendable {
+    private let lock = NSLock()
+    private var spent = 0
+
+    var wait: @Sendable () async -> Void {
+        { [self] in
+            while !Task.isCancelled {
+                let out = lock.withLock {
+                    guard spent > 0 else { return false }
+                    spent -= 1
+                    return true
+                }
+                if out { return }
+                try? await Task.sleep(for: .milliseconds(2))
+            }
+        }
+    }
+
+    func runOut() { lock.withLock { spent += 1 } }
+    /// Forgets a `runOut` no look took.
+    func reset() { lock.withLock { spent = 0 } }
 }
 
 private extension Data {

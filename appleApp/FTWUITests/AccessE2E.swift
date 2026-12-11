@@ -3,7 +3,8 @@ import XCTest
 /// One assistant approved end to end against a real box and a local FTW
 /// Cloud, then removed. Skipped unless the rig is up:
 ///
-///     TEST_RUNNER_FTW_E2E_PAIR=<pairing link from the box>
+///     TEST_RUNNER_FTW_E2E_PAIR=<pairing link from the box>, which a
+///         pretend box beside the phone hands over as Bluetooth would
 ///     TEST_RUNNER_FTW_E2E_LINK=<the consent page's app link>
 ///     TEST_RUNNER_FTW_E2E_CLOUD=wss://127.0.0.1:18943/v1/app
 ///     TEST_RUNNER_FTW_E2E_CLOUD_KEY=<ftwcloudd's Noise key, base64url>
@@ -25,7 +26,7 @@ final class AccessE2E: XCTestCase {
         }
         let app = XCUIApplication()
         app.launchArguments = [
-            "-FTWPairLink", pair, "-FTWAccessLink", link,
+            "-FTWNearby", "found", "-FTWNearbyLink", pair, "-FTWAccessLink", link,
             "-FTWCloudURL", cloud, "-FTWCloudKey", key,
             "-FTWOfferKeys", offers, "-FTWOfferURL", "https://127.0.0.1:18943",
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
@@ -38,9 +39,10 @@ final class AccessE2E: XCTestCase {
         let pairButton = app.buttons["pair.primary"]
         XCTAssertTrue(pairButton.waitForExistence(timeout: 20))
         pairButton.tap()
-        if app.staticTexts["Securing this phone"].waitForExistence(timeout: 5) {
+        let box = app.descendants(matching: .any)["pair.nearby"].firstMatch
+        if box.waitForExistence(timeout: 5), box.label.contains("Connecting") {
             let add = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Add Passkey"]
-            if add.waitForExistence(timeout: 5) {
+            if add.waitForExistence(timeout: 8) {
                 add.tap()
             } else {
                 // The system's sheet, outside the app: its button's place.

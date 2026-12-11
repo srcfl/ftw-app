@@ -58,6 +58,12 @@ public final class PairModel {
     /// Scanned with the camera or pasted: a deliberate act, so it pairs.
     /// An assistant's consent page goes where its link goes.
     public func pair(_ raw: String) async {
+        await pair(raw, retry: NodeWords.text("That didn't work. Try scanning again."))
+    }
+
+    /// `retry` is the sentence for a failure with no words of its own: a
+    /// link that was never scanned does not say to scan again.
+    private func pair(_ raw: String, retry: String) async {
         if OfferLink(raw) != nil { return scannedOffer(raw) }
         stage = .pairing
         say(nil)
@@ -74,7 +80,7 @@ public final class PairModel {
             say(e.help, appBehind: (e as? EnrollmentError)?.updatesApp == true)
         } catch {
             stage = .intro
-            say(NodeWords.text("That didn't work. Try scanning again."))
+            say(retry)
         }
     }
 
@@ -119,13 +125,20 @@ public final class PairModel {
         nearby.look()
     }
 
+    /// The look saw no box and the owner asks for another.
+    public func lookAgain() {
+        guard noBoxYet, offeredFingerprint == nil else { return }
+        say(nil)
+        nearby.lookAgain()
+    }
+
     /// The box found beside the phone hands over its pairing link, which
     /// then pairs as a scanned one does.
     public func connectNearby() async {
         say(nil)
         do {
             let link = try await nearby.link()
-            await pair(link)
+            await pair(link, retry: NodeWords.text("That didn't work. Try again."))
         } catch let e as HelpfulError {
             say(e.help)
         } catch {

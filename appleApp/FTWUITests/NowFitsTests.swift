@@ -510,28 +510,27 @@ final class NowFitsTests: XCTestCase {
         shoot(app, "mode-applied")
     }
 
-    /// The first screen: a large title, one prominent action in reach
-    /// without scrolling, the demo as a second choice, all in Swedish on a
-    /// Swedish phone.
+    /// The first screen: the search for a box and, once one is found, one
+    /// prominent action in reach without scrolling, in Swedish on a Swedish
+    /// phone. A pretend box stands in for Bluetooth.
     @MainActor
     func testPairingHasOneActionInReachInSwedish() throws {
         let app = XCUIApplication()
         app.launchArguments = [
+            "-FTWNearby", "found",
             "-AppleLanguages", "(sv)", "-AppleLocale", "sv_SE",
             "-UIPreferredContentSizeCategoryName", Self.standard,
         ]
         app.launch()
-        let scan = app.buttons["pair.primary"]
-        guard scan.waitForExistence(timeout: 10) else {
+        let connect = app.buttons["pair.primary"]
+        guard connect.waitForExistence(timeout: 10) else {
             // A phone that holds a home opens it instead; nothing to see here.
             throw XCTSkip("this simulator holds a paired home")
         }
         shoot(app, "pair")
-        XCTAssertTrue(app.navigationBars["Anslut FTW"].exists, "no large Swedish title")
-        XCTAssertEqual(scan.label, "Skanna QR-koden")
-        XCTAssertTrue(scan.isHittable)
-        XCTAssertTrue(app.windows.firstMatch.frame.contains(scan.frame))
-        XCTAssertTrue(app.buttons["pair.demo"].exists)
+        XCTAssertEqual(connect.label, "Anslut den här boxen")
+        XCTAssertTrue(connect.isHittable)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(connect.frame))
         XCTAssertEqual(app.buttons.matching(identifier: "pair.primary").count, 1, "more than one prominent action")
     }
 

@@ -178,6 +178,29 @@ import FTWDemo
         #expect(!PairModel(app: app).noBoxYet)
     }
 
+    /// A phone with no home looks for a box beside it, and again when asked.
+    /// One that has a home, or is finding its way back to one, does not.
+    @Test func onlyAPhoneWithNoHomeLooksForABoxNearby() async throws {
+        let world = World()
+        let app = world.app()
+        app.launch()
+        let patience = Patience()
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: ScriptedRadio(), patience: patience.wait))
+        pair.lookNearby()
+        #expect(pair.nearby.phase == .looking)
+        patience.runOut()
+        for _ in 0..<200 where pair.nearby.phase != .nothing { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(pair.nearby.phase == .nothing)
+        pair.lookAgain()
+        #expect(pair.nearby.phase == .looking)
+
+        pair.nearby.stop()
+        app.recovering = true
+        pair.lookNearby()
+        pair.lookAgain()
+        #expect(pair.nearby.phase == .off)
+    }
+
     @Test func decliningCloudOnThisPhoneSurvivesRestartWithoutOpeningASocket() async throws {
         let world = World()
         let app = world.app()

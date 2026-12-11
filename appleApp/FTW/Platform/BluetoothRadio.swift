@@ -128,7 +128,9 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
 extension BluetoothRadio: CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
-        case .poweredOn: scan()
+        case .poweredOn:
+            out?.yield(.available)
+            scan()
         case .poweredOff: lost(.off)
         case .unauthorized: lost(.notAllowed)
         case .unsupported: lost(.unsupported)
@@ -221,20 +223,35 @@ extension BluetoothRadio: CBPeripheralDelegate {
 }
 
 #if DEBUG
-/// A box that is always found, for the simulator, which has no Bluetooth:
-/// `-FTWNearby found` shows it, and `-FTWNearbyLink <link>` is what it
-/// hands over.
+/// A pretend box for the simulator, which has no Bluetooth. `-FTWNearby`
+/// says how the look goes: `found` shows the box a moment in, `none` never
+/// does, and `again` shows it only once the owner looks again.
+/// `-FTWNearbyLink <link>` is what the box hands over.
 struct PretendRadio: NearbyRadio {
+    enum Script: String {
+        case found, none, again
+    }
+
+    let script: Script
     let link: String?
+    private let looks = Looks()
 
     static func fromLaunch() -> PretendRadio? {
-        guard UserDefaults.standard.string(forKey: "FTWNearby") == "found" else { return nil }
-        return PretendRadio(link: UserDefaults.standard.string(forKey: "FTWNearbyLink"))
+        guard let script = UserDefaults.standard.string(forKey: "FTWNearby").flatMap(Script.init) else { return nil }
+        return PretendRadio(script: script, link: UserDefaults.standard.string(forKey: "FTWNearbyLink"))
     }
 
     func sightings() -> AsyncStream<NearbySighting> {
-        AsyncStream { continuation in
+        let look = looks.next()
+        let shows = switch script {
+        case .found: true
+        case .none: false
+        case .again: look > 1
+        }
+        return AsyncStream { continuation in
             let wait = Task {
+                continuation.yield(.available)
+                guard shows else { return }
                 try? await Task.sleep(for: .seconds(1.2))
                 continuation.yield(.box(NearbyBox(id: "pretend", name: "FTW-7K2P")))
             }
@@ -246,6 +263,19 @@ struct PretendRadio: NearbyRadio {
         try await Task.sleep(for: .seconds(1.5))
         guard let link else { throw NearbyTrouble.unreachable }
         return try NearbyWire.answer(to: request, link: link)
+    }
+
+    /// How many times the radio was asked to look.
+    private final class Looks: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+
+        func next() -> Int {
+            lock.withLock {
+                count += 1
+                return count
+            }
+        }
     }
 }
 #endif

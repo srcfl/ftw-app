@@ -20,6 +20,8 @@ public enum NearbySighting: Equatable, Sendable {
     case box(NearbyBox)
     /// The box went out of range or stopped saying it is new.
     case gone(String)
+    /// Bluetooth can look, at the start or again after it could not.
+    case available
     /// Bluetooth cannot look right now.
     case unavailable(NearbyTrouble)
 }
@@ -45,8 +47,8 @@ public enum NearbyTrouble: Error, HelpfulError, Equatable, Sendable {
         case .notAllowed: "Allow Bluetooth for FTW in iPhone Settings to find a new box near you."
         case .unsupported: "This device has no Bluetooth to find a box with."
         case .unreachable: "The box did not answer. Stay close to it and try again."
-        case .owned: "This box already has an owner. Use a pairing code from its page."
-        case .failed: "The box could not pair right now. Try again, or use a pairing code from its page."
+        case .owned: "This box already has an owner."
+        case .failed: "The box could not pair right now. Try again."
         }
         return NodeWords.text(english)
     }
@@ -62,6 +64,10 @@ public protocol NearbyRadio: Sendable {
 
 /// Looks for a new box beside the phone and asks it for its pairing link.
 /// It shows one box at a time: the first one found, until that one is gone.
+///
+/// A look that sees no box for a while says so, and the owner may look
+/// again. The radio keeps listening meanwhile, so a box that turns up late
+/// still comes on show by itself.
 @Observable
 @MainActor
 public final class NearbyFinder {
@@ -69,6 +75,8 @@ public final class NearbyFinder {
         /// Not looking: no radio, or not asked to.
         case off
         case looking
+        /// Looked for a while and saw no box.
+        case nothing
         case found(NearbyBox)
         /// Asking the box for its link.
         case connecting(NearbyBox)
@@ -78,22 +86,33 @@ public final class NearbyFinder {
     /// Why Bluetooth cannot look, when it cannot.
     public private(set) var trouble: NearbyTrouble?
 
-    @ObservationIgnored private let radio: (any NearbyRadio)?
-    @ObservationIgnored private var search: Task<Void, Never>?
+    /// How long a look goes on before the screen says no box was found.
+    public static let patience: Duration = .seconds(8)
 
-    public init(radio: (any NearbyRadio)?) { self.radio = radio }
+    @ObservationIgnored private let radio: (any NearbyRadio)?
+    /// Returns when a look has gone on long enough. A test ends it by hand.
+    @ObservationIgnored private let patience: @Sendable () async -> Void
+    @ObservationIgnored private var search: Task<Void, Never>?
+    @ObservationIgnored private var waiting: Task<Void, Never>?
+
+    public init(
+        radio: (any NearbyRadio)?,
+        patience: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: NearbyFinder.patience) }
+    ) {
+        self.radio = radio
+        self.patience = patience
+    }
 
     /// The box on show, found or being asked.
     public var box: NearbyBox? {
         switch phase {
         case .found(let box), .connecting(let box): box
-        case .off, .looking: nil
+        case .off, .looking, .nothing: nil
         }
     }
 
     public func look() {
         guard let radio, search == nil else { return }
-        phase = .looking
         trouble = nil
         search = Task { [weak self] in
             for await sighting in radio.sightings() {
@@ -101,13 +120,36 @@ public final class NearbyFinder {
                 self.take(sighting)
             }
         }
+        lookOn()
+    }
+
+    /// Starts over, as the owner asked: what the radio heard is forgotten,
+    /// so a box it passed by is heard afresh.
+    public func lookAgain() {
+        guard radio != nil else { return }
+        stop()
+        look()
     }
 
     public func stop() {
         search?.cancel()
         search = nil
+        waiting?.cancel()
+        waiting = nil
         phase = .off
         trouble = nil
+    }
+
+    /// Looking, for as long as patience lasts.
+    private func lookOn() {
+        phase = .looking
+        waiting?.cancel()
+        waiting = Task { [weak self, patience] in
+            await patience()
+            // Bluetooth that cannot look has its own sentence.
+            guard let self, !Task.isCancelled, self.phase == .looking, self.trouble == nil else { return }
+            self.phase = .nothing
+        }
     }
 
     private func take(_ sighting: NearbySighting) {
@@ -115,12 +157,20 @@ public final class NearbyFinder {
         case .box(let box):
             trouble = nil
             // The first box stays on show; a second one waits its turn.
-            if phase == .looking { phase = .found(box) }
+            guard phase == .looking || phase == .nothing else { return }
+            waiting?.cancel()
+            waiting = nil
+            phase = .found(box)
         case .gone(let id):
-            if case .found(let box) = phase, box.id == id { phase = .looking }
+            if case .found(let box) = phase, box.id == id { lookOn() }
+        case .available:
+            trouble = nil
+            if phase == .looking || phase == .nothing { lookOn() }
         case .unavailable(let why):
             trouble = why
             if case .connecting = phase { return }
+            waiting?.cancel()
+            waiting = nil
             phase = .looking
         }
     }
