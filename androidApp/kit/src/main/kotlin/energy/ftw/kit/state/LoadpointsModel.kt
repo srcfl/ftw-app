@@ -18,6 +18,7 @@ import energy.ftw.kit.support.JsonShape
 import energy.ftw.kit.support.optArray
 import energy.ftw.kit.support.optObject
 import energy.ftw.shared.CarrierKind
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.PowerFormat
 import energy.ftw.shared.ReceiptLog
 import energy.ftw.shared.SessionPhase
@@ -100,6 +101,14 @@ public class LoadpointsModel(
         public data object Removed : GoalSave
 
         public data class Failed(val help: String) : GoalSave
+
+        /** A goal saved or removed plays success; one refused, an error. */
+        public val haptic: Haptic?
+            get() = when (this) {
+                Saving -> null
+                Saved, Removed -> Haptic.SUCCESS
+                is Failed -> Haptic.ERROR
+            }
     }
 
     /**

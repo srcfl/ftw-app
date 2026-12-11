@@ -1,5 +1,7 @@
 package energy.ftw.shared.charts
 
+import energy.ftw.shared.Haptic
+
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -31,6 +33,17 @@ public data class TimelineWindow private constructor(
 
     /** Moves on its own: today at midnight, or with now. */
     public val followsNow: Boolean get() = isToday || nowFraction != null
+
+    /** An end of the zoom: the closest a pinch goes, or the whole reach. */
+    public enum class ZoomEnd { CLOSEST, WIDEST }
+
+    /** The end of the zoom this window sits at, if any. */
+    public val zoomEnd: ZoomEnd?
+        get() = when {
+            spanMs <= MINIMUM_SPAN_MS + 1 -> ZoomEnd.CLOSEST
+            spanMs >= MAXIMUM_SPAN_MS - 1 -> ZoomEnd.WIDEST
+            else -> null
+        }
 
     /**
      * A reading or a minute moves the window only as it follows: today
@@ -91,6 +104,9 @@ public data class TimelineWindow private constructor(
          */
         public const val AHEAD_MS: Double = 30 * 3_600_000.0
         public const val MINIMUM_SPAN_MS: Double = 5 * 60_000.0
+
+        /** A pinch that reaches an end of the zoom snaps, once per arrival. */
+        public fun zoomHaptic(from: ZoomEnd?, to: ZoomEnd?): Haptic? = if (to == null || to == from) null else Haptic.SNAP
 
         /** The whole reach, two days back and the day ahead, at once. */
         public const val MAXIMUM_SPAN_MS: Double = HISTORY_MS + AHEAD_MS
