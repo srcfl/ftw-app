@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -66,14 +67,14 @@ import energy.ftw.app.L
 import energy.ftw.app.LaunchClock
 import energy.ftw.app.LevelRing
 import energy.ftw.app.NodeHero
-import energy.ftw.app.OutcomeHaptic
 import energy.ftw.app.PeriodText
-import energy.ftw.app.SelectionHaptic
 import energy.ftw.app.Symbol
 import energy.ftw.app.TimelineChartArea
 import energy.ftw.app.Type
 import energy.ftw.app.now.TextCap
 import energy.ftw.app.toneColor
+import energy.ftw.charts.HapticOn
+import energy.ftw.charts.Haptics
 import energy.ftw.charts.ReceiptRow
 import energy.ftw.charts.ScrubModel
 import energy.ftw.charts.Theme
@@ -93,6 +94,7 @@ import energy.ftw.kit.state.LoadpointsModel
 import energy.ftw.kit.state.NowFlow
 import energy.ftw.kit.state.PlanText
 import energy.ftw.kit.state.SiteModel
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.PowerFormat
 import energy.ftw.shared.ReceiptLog
 import energy.ftw.shared.charts.TimelineWindow
@@ -132,6 +134,7 @@ internal fun CarView(app: AppModel, home: HomeModels, id: String?) {
     // every car's goal is a tap away.
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
 
     val car = shownCar(cars, model, picked, id)
@@ -157,6 +160,8 @@ internal fun CarView(app: AppModel, home: HomeModels, id: String?) {
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
+                // Material's pull plays nothing as it lets go; the iPhone's does.
+                Haptics.play(view, Haptic.SNAP)
                 refreshing = true
                 scope.launch {
                     runCatching { model.loadChargers() }
@@ -376,8 +381,8 @@ internal fun LevelBlock(lp: Loadpoint, model: LoadpointsModel, canControl: Boole
             if (receipt != null && outcome != null) CommandReceipt(receipt, outcome.text, outcome.tone)
         }
     }
-    SelectionHaptic(model.chosenLevel(lp))
-    OutcomeHaptic(outcome?.tone)
+    HapticOn(model.chosenLevel(lp), Haptic.SELECTION)
+    HapticOn(outcome?.tone) { _, tone -> tone?.haptic }
 }
 
 /**
@@ -465,7 +470,7 @@ private fun GoalBlock(
         }
         if (save != null && !editing) Hint(LoadpointsModel.goalText(save), tone = if (save is LoadpointsModel.GoalSave.Failed) Theme.alarm else Theme.ink2)
     }
-    GoalHaptic(save)
+    HapticOn(save) { _, s -> s?.haptic }
 }
 
 /** "Use 80 % by 07:00 on weekdays" and "Change", side by side. */
@@ -479,18 +484,6 @@ internal fun SuggestedGoal(enabled: Boolean, onUse: () -> Unit, onChange: () -> 
         }
         GlassButton(onChange, modifier = Modifier.heightIn(min = 52.dp), enabled = enabled) { Text(L("Change"), style = Type.body) }
     }
-}
-
-/** A goal saved or removed plays success; one refused, an error. */
-@Composable
-internal fun GoalHaptic(save: LoadpointsModel.GoalSave?) {
-    OutcomeHaptic(
-        when (save) {
-            LoadpointsModel.GoalSave.Saved, LoadpointsModel.GoalSave.Removed -> EVText.Outcome.Tone.DONE
-            is LoadpointsModel.GoalSave.Failed -> EVText.Outcome.Tone.FAILED
-            LoadpointsModel.GoalSave.Saving, null -> null
-        },
-    )
 }
 
 /** Whether the car makes its goal, in the plan's own numbers. */
@@ -595,7 +588,7 @@ internal fun ControlBar(lp: Loadpoint, model: LoadpointsModel, editGoal: (() -> 
         }
     }
     // Commands answer once, when the box says what it did.
-    OutcomeHaptic(outcome?.tone)
+    HapticOn(outcome?.tone) { _, tone -> tone?.haptic }
 }
 
 @Composable

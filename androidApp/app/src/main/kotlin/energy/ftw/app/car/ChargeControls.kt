@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -54,10 +55,10 @@ import androidx.compose.ui.unit.dp
 import energy.ftw.app.GlassButton
 import energy.ftw.app.Kicker
 import energy.ftw.app.L
-import energy.ftw.app.OutcomeHaptic
-import energy.ftw.app.SelectionHaptic
 import energy.ftw.app.Symbol
 import energy.ftw.app.Type
+import energy.ftw.charts.HapticOn
+import energy.ftw.charts.Haptics
 import energy.ftw.charts.Theme
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.ChargeText
@@ -65,6 +66,7 @@ import energy.ftw.kit.format.ChargeWords
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Loadpoint
 import energy.ftw.kit.state.LoadpointsModel
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.ReceiptLog
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -114,10 +116,15 @@ internal fun SurplusSwitch(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("car.surplus"), verticalAlignment = Alignment.CenterVertically) {
             Text(ChargeWords.text("Only spare solar"), style = Type.subheadline.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink, modifier = Modifier.weight(1f))
-            // On shows the live green, as on iPhone (`OnSwitch`).
+            // On shows the live green, as on iPhone (`OnSwitch`). Material's
+            // switch plays nothing; the iPhone's plays the system's tap.
+            val view = LocalView.current
             Switch(
                 checked = on,
-                onCheckedChange = set,
+                onCheckedChange = {
+                    Haptics.playToggle(view, it)
+                    set(it)
+                },
                 enabled = enabled && !sending,
                 colors = SwitchDefaults.colors(
                     checkedTrackColor = Theme.live, checkedThumbColor = Color.White, checkedBorderColor = Theme.live,
@@ -127,7 +134,7 @@ internal fun SurplusSwitch(
         }
         ReceiptSlot(ChargeWords.text("It may miss its goal."), receipt, outcome)
     }
-    OutcomeHaptic(outcome?.tone)
+    HapticOn(outcome?.tone) { _, tone -> tone?.haptic }
 }
 
 /**
@@ -172,7 +179,7 @@ internal fun SpeedBlock(lp: Loadpoint, model: LoadpointsModel, enabled: Boolean)
             Text("${range.maxA} A", style = Theme.percent(Type.footnote, FontWeight.Normal), color = Theme.ink2)
         }
     }
-    SelectionHaptic(amps)
+    HapticOn(amps, Haptic.SELECTION)
 }
 
 /**
@@ -244,7 +251,7 @@ internal fun BatteryBlock(lp: Loadpoint, model: LoadpointsModel, surplusOnly: Bo
         }
         ReceiptSlot(hint.text, model.boostReceipt(lp), model.boostOutcome(lp), Modifier.padding(top = 4.dp).testTag("car.battery.slot"))
     }
-    OutcomeHaptic(model.boostOutcome(lp)?.tone)
+    HapticOn(model.boostOutcome(lp)?.tone) { _, tone -> tone?.haptic }
 }
 
 private val value get() = Theme.percent(Type.subheadline)

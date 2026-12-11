@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import energy.ftw.charts.Haptics
 import energy.ftw.charts.Theme
 import java.net.URI
 import java.net.URISyntaxException
@@ -211,6 +213,8 @@ internal fun SwitchRow(
     subtitle: String? = null,
     onChange: (Boolean) -> Unit,
 ) {
+    // Material's switch plays nothing; the iPhone's plays the system's tap.
+    val view = LocalView.current
     ListRow(title, modifier = modifier, symbol = symbol, subtitle = subtitle, enabled = enabled, role = Role.Switch, trailing = {
         Switch(
             checked = checked,
@@ -221,7 +225,10 @@ internal fun SwitchRow(
                 uncheckedTrackColor = Theme.hairline, uncheckedThumbColor = Theme.ink2, uncheckedBorderColor = Theme.ink3,
             ),
         )
-    }) { onChange(!checked) }
+    }) {
+        Haptics.playToggle(view, !checked)
+        onChange(!checked)
+    }
 }
 
 /** The widest a page of rows reads well, as on iPhone. */

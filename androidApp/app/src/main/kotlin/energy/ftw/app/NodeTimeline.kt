@@ -62,6 +62,7 @@ import energy.ftw.charts.ChartLabels
 import energy.ftw.charts.ChartSurface
 import energy.ftw.charts.ChartText
 import energy.ftw.charts.FingerGate
+import energy.ftw.charts.Haptics
 import energy.ftw.charts.LockOn
 import energy.ftw.charts.ScaleMotion
 import energy.ftw.charts.ScrubHaptics
@@ -440,6 +441,8 @@ private fun TimelineTouchOverlay(
                     touching(true)
                     var last: List<PointerInputChange> = listOf(first)
                     var pinch: Triple<TimelineWindow, Double, Double>? = null
+                    // The end of the zoom the pinch last reached; reaching one snaps.
+                    var zoomEnd: TimelineWindow.ZoomEnd? = null
                     var acted = false
                     fun end() {
                         selectedMs = null
@@ -478,8 +481,14 @@ private fun TimelineTouchOverlay(
                                 val x1 = down.last().position.x / d
                                 val centre = ((x0 + x1) / 2 - p.minX) / max(1.0, p.width)
                                 val spread = max(1.0, x1 - x0)
-                                val from = pinch ?: Triple(currentWindow, centre, spread).also { pinch = it }
-                                set(from.first.transformed(anchor = from.second, destination = centre, magnification = spread / from.third, nowMs = currentNow))
+                                val from = pinch ?: Triple(currentWindow, centre, spread).also {
+                                    pinch = it
+                                    zoomEnd = currentWindow.zoomEnd
+                                }
+                                val next = from.first.transformed(anchor = from.second, destination = centre, magnification = spread / from.third, nowMs = currentNow)
+                                Haptics.play(view, TimelineWindow.zoomHaptic(zoomEnd, next.zoomEnd))
+                                zoomEnd = next.zoomEnd
+                                set(next)
                                 event.changes.forEach { it.consume() }
                                 last = down
                                 continue

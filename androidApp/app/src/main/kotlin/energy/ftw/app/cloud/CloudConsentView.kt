@@ -31,11 +31,13 @@ import energy.ftw.app.ListRow
 import energy.ftw.app.READABLE
 import energy.ftw.app.Symbol
 import energy.ftw.app.TextRow
+import energy.ftw.charts.HapticOn
 import energy.ftw.charts.Theme
 import energy.ftw.kit.identity.CloudConsent
 import energy.ftw.kit.identity.CloudWords
 import energy.ftw.kit.identity.Origin
 import energy.ftw.kit.state.AppModel
+import energy.ftw.shared.Haptic
 import kotlinx.coroutines.launch
 
 /**
@@ -96,6 +98,7 @@ internal fun ColumnScope.CloudConsentView(app: AppModel, consent: CloudConsent, 
         }
     }
     if (!large) Actions(app, consent, onPausedChoice)
+    HapticOn(consent.answered, Haptic.SUCCESS)
     LaunchedEffect(audience) {
         val site = app.site
         // An owner who accepted on the box's own page is not asked again.

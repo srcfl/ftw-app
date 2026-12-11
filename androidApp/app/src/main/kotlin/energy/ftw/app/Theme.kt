@@ -7,22 +7,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import energy.ftw.charts.FtwFonts
 import energy.ftw.charts.Theme
-import energy.ftw.kit.format.EVText
 import energy.ftw.kit.state.NodeWords
 
 // The twin of appleApp/FTW/UI/Theme.swift's helpers the car view reads:
@@ -84,37 +76,4 @@ internal fun GlassButton(
         ),
         content = content,
     )
-}
-
-/**
- * The one haptic a command's outcome plays, when the box has answered:
- * done, a warning or a failure. Nothing on the first frame, nothing while
- * it works, and nothing on data updates. Android's own kinds stand for
- * iOS's `.success`, `.warning` and `.error`.
- */
-@Composable
-internal fun OutcomeHaptic(tone: EVText.Outcome.Tone?) {
-    val haptics = LocalHapticFeedback.current
-    var last by remember { mutableStateOf(tone) }
-    LaunchedEffect(tone) {
-        if (tone == last) return@LaunchedEffect
-        last = tone
-        when (tone) {
-            EVText.Outcome.Tone.DONE -> haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            EVText.Outcome.Tone.WARNING, EVText.Outcome.Tone.FAILED -> haptics.performHapticFeedback(HapticFeedbackType.Reject)
-            EVText.Outcome.Tone.WORKING, null -> {}
-        }
-    }
-}
-
-/** A tick per step, as iOS's `.selection`: a chip chosen, a slider's amp. */
-@Composable
-internal fun SelectionHaptic(value: Any?) {
-    val haptics = LocalHapticFeedback.current
-    var last by remember { mutableStateOf(value) }
-    LaunchedEffect(value) {
-        if (value == last) return@LaunchedEffect
-        last = value
-        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-    }
 }
