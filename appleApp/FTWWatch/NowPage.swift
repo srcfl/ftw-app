@@ -263,8 +263,7 @@ private struct TraceView: View {
             .onAppear { trace.resize(plot.size) }
             .onChange(of: plot.size) { _, size in trace.resize(size) }
         }
-        .sensoryFeedback(.selection, trigger: step.ticks)
-        .sensoryFeedback(.impact(weight: .light), trigger: step.bumps)
+        .scrubHaptics(ticks: step.ticks, bumps: step.bumps)
         .accessibilityHidden(true)
     }
 

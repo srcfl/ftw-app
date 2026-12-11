@@ -95,7 +95,7 @@ struct CarDialCard: View {
             touch.release(finger)
             end()
         }
-        .sensoryFeedback(.selection, trigger: dragged)
+        .haptic(.selection, trigger: dragged)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(CarDial.title)
         .accessibilityValue(spokenValue)
@@ -591,8 +591,7 @@ private struct CarHand: View {
 
     var body: some View {
         PlanDialHand(dial: dial.time, selected: model.index)
-            .sensoryFeedback(.selection, trigger: model.ticks)
-            .sensoryFeedback(.impact(weight: .light), trigger: model.bumps)
+            .scrubHaptics(ticks: model.ticks, bumps: model.bumps)
     }
 }
 

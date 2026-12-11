@@ -92,6 +92,7 @@ struct GoalWeekSheet: View {
                         Text(C("Only next time")).tag(Mode.once)
                     }
                     .pickerStyle(.segmented)
+                    .haptic(.selection, trigger: mode)
                     .accessibilityIdentifier("goals.mode")
                     if mode == .week {
                         days
@@ -330,7 +331,7 @@ struct GoalWeekSheet: View {
             .disabled(idle)
             .opacity(on ? 1 : 0.4)
         }
-        .sensoryFeedback(.selection, trigger: pct)
+        .haptic(.selection, trigger: pct)
     }
 
     /// "TOMORROW TUESDAY 07:00": the departure a once goal at the wheels'

@@ -832,13 +832,7 @@ private struct GoalCard: View {
         .padding(.vertical, goal == nil ? 12 : 16)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.raised))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
-        .sensoryFeedback(trigger: save) { _, save in
-            switch save {
-            case .saved?, .removed?: return .success
-            case .failed?: return .error
-            default: return nil
-            }
-        }
+        .haptic(trigger: save) { _, save in save?.haptic }
     }
 
     /// The sentence under the bar, by what the charger is told to do
@@ -969,7 +963,7 @@ private struct CarLevelBar: View {
         .frame(height: 44)
         .padding(.vertical, -11)
         .onChange(of: goalPct) { _, _ in saving = nil }
-        .sensoryFeedback(.selection, trigger: dragged)
+        .haptic(.selection, trigger: dragged)
         .animation(Theme.spring, value: pct)
         .accessibilityElement()
         .accessibilityLabel(C("Charge level"))
@@ -1096,8 +1090,8 @@ private struct ManualLevel: View {
             .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.raised))
             .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
             .animation(Theme.spring, value: receipt)
-            .sensoryFeedback(.selection, trigger: current)
-            .sensoryFeedback(trigger: outcome?.tone) { _, tone in CommandReceipt.feedback(tone) }
+            .haptic(.selection, trigger: current)
+            .haptic(trigger: outcome?.tone) { _, tone in tone?.haptic }
         }
     }
 
@@ -1264,7 +1258,7 @@ struct ControlBar: View {
         .animation(Theme.spring, value: shown)
         .animation(Theme.spring, value: current)
         // Commands answer once, when the box says what it did.
-        .sensoryFeedback(trigger: model.outcome(hold: lp)?.tone) { _, tone in CommandReceipt.feedback(tone) }
+        .haptic(trigger: model.outcome(hold: lp)?.tone) { _, tone in tone?.haptic }
         // A row of controls: whole words before the largest letters.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
@@ -1377,16 +1371,6 @@ struct CommandReceipt: View {
         case .working: return Theme.ink2
         case .done: return Theme.live
         case .warning, .failed: return Theme.alarm
-        }
-    }
-
-    /// The outcome's one haptic.
-    static func feedback(_ tone: EVText.Outcome.Tone?) -> SensoryFeedback? {
-        switch tone {
-        case .done?: return .success
-        case .warning?: return .warning
-        case .failed?: return .error
-        default: return nil
         }
     }
 }

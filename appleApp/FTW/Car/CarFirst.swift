@@ -49,14 +49,7 @@ struct WhichCar: View {
             }
         }
         .animation(Theme.spring, value: step)
-        .sensoryFeedback(trigger: step?.result) { _, result in
-            switch result {
-            case .applied?: return .success
-            case .unconfirmed?: return .warning
-            case .refused?: return .error
-            case nil: return nil
-            }
-        }
+        .haptic(trigger: step?.result) { _, result in result?.haptic }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("car.which")
     }

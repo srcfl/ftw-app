@@ -41,6 +41,7 @@ struct NodeDetailView: View {
                 Text(L("History")).tag(Side.history)
             }
             .pickerStyle(.segmented)
+            .haptic(.selection, trigger: side)
             .padding(.horizontal, 16)
             .padding(.top, 4)
             .padding(.bottom, 6)

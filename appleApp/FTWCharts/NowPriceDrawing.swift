@@ -294,8 +294,7 @@ struct NowPriceOverlay: View {
         .opacity(down ? 1 : 0)
         .animation(.easeOut(duration: down ? 0.08 : 0.15), value: down)
         .allowsHitTesting(false)
-        .sensoryFeedback(.selection, trigger: model.ticks)
-        .sensoryFeedback(.impact(weight: .light), trigger: model.bumps)
+        .scrubHaptics(ticks: model.ticks, bumps: model.bumps)
     }
 
     private func draw(_ i: Int, in g: inout GraphicsContext, size: CGSize) {

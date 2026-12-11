@@ -107,10 +107,7 @@ struct StyleScale: View {
             caption
         }
         .opacity(live || mode.sending ? 1 : 0.55)
-        .sensoryFeedback(trigger: held) { old, new in
-            guard let new, new != (old ?? boxStop) else { return nil }
-            return .selection
-        }
+        .haptic(trigger: held) { old, new in Haptic.step(from: old ?? boxStop, to: new) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("Planning style"))
         .accessibilityValue(stop.map { "\(L(Self.styles[$0].name)). \(L(Self.styles[$0].help))" } ?? "")
