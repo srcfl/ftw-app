@@ -29,7 +29,7 @@ in Swedish); README's Android status has what each step proved.
 | A7 Settings and access | Tabs, Settings, the box update and FTW Cloud's terms done (#203); access and assistants to come |
 | A8 Notifications through Firebase Cloud Messaging | Waits for a Firebase project and an FCM sender in FTW Cloud; Fredrik chose to wait |
 | A9 The surfaces: widgets, a quick settings tile, Live Update, shortcuts | To come |
-| A10 Release through Play | To come |
+| A10 Release through Play | Done: on Google Play, December 2026 |
 
 ## How the app runs
 
@@ -190,7 +190,8 @@ intent extra. Tests opt in freely.
   APK with another certificate, and prints the size and SHA-256. The key's
   password lives only in this Mac's Keychain. Only that key makes passkeys
   and opens the app's links; a build from any other key, a debug build
-  included, does neither. Play's key comes with A10.
+  included, does neither. A build from Google Play carries Play's app
+  signing key, which `assetlinks.json` names too (srcfl/ftw-webapp#170).
 - **Launch extras** (`adb shell am start --es name value`) open the demo,
   a tab, a sheet or a state for screenshots and benchmarks. They are read
   once per process and listed in `LaunchOptions.kt`. None points the app at

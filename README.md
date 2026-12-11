@@ -5,7 +5,7 @@ Your home's energy, on the phone.
 Two native apps. The iPhone app is pure Swift in `appleApp/` and carries
 pairing, passkeys, Noise, the relay and the session. The Android app is pure
 Kotlin and Jetpack Compose in `androidApp/`, built from scratch since 12
-November 2026; today it pairs with a box, shows it live and has the iPhone's four tabs, the car, the plan and the node views. Widgets, notifications and Play come later. The box at home is
+November 2026; today it pairs with a box, shows it live and has the iPhone's four tabs, the car, the plan and the node views. It has been on [Google Play](https://play.google.com/store/apps/details?id=energy.ftw.app) since December 2026. Widgets and notifications come later. The box at home is
 the record. This app is a cached projection of it. The cloud is blind.
 
 Not a wrap of the [web app](https://github.com/srcfl/ftw-webapp). Same protocol,
@@ -125,7 +125,7 @@ Simulator builds sign ad hoc and need no Apple account.
 Plan, History, Box admin, escrow and recovery, spoken box codes, macOS,
 LAN, WebRTC, push and the store listing.
 
-## Status: Android (2026-11-28)
+## Status: Android (2026-12-11)
 
 Fredrik, 11 November 2026: a native Android app with the iPhone's bar, built
 from scratch. The August prototype (Kotlin Multiplatform, Pair + Now) is
@@ -331,9 +331,15 @@ a paired, live app. `androidApp/AGENTS.md` lists what each step holds.
   strip, mode and control sheets. **A5** node views with one timeline each,
   History in Today, Week and Month, the savings, the price view and Price
   shown.
+- **A10** FTW Energy is on
+  [Google Play](https://play.google.com/store/apps/details?id=energy.ftw.app)
+  as `energy.ftw.app`, December 2026. Play signs it with its own key;
+  `app.ftw.energy`'s `assetlinks.json` names that key beside the test key
+  (srcfl/ftw-webapp#170). When a box is newer than the app, pairing offers
+  Update on Google Play, as the iPhone offers the App Store.
 - Still to come: A7's access and assistants, A8 notifications (needs a
   Firebase project and an FCM sender in FTW Cloud; Fredrik chose to wait),
-  A9 widgets and system surfaces, A10 Play.
+  A9 widgets and system surfaces.
 
 Emulator figures (Android 17), a floor for the code and not a phone's:
 

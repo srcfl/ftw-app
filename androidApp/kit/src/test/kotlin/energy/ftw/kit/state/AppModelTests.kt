@@ -377,6 +377,33 @@ class ShellTests {
         }
     }
 
+    /**
+     * A box newer than this app: the sentence says update the app, and the
+     * screen offers Google Play beside it. The offer leaves with the
+     * sentence, as the iPhone's App Store button does.
+     */
+    @Test
+    fun aBoxNewerThanTheAppOffersGooglePlay() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val world = World(this)
+            val pair = PairModel(world.app(), MemoryDefaults())
+            val link = Enrollment(ByteArray(32) { 1 }, ByteArray(16) { 2 }, "10.0.0.2:8080", ByteArray(32) { 3 }).url()
+            val newer = task { pair.pair(link.replace("#v2.", "#v4.")) }
+            world.run(5.0)
+            newer.value
+            assertEquals(PairModel.Stage.INTRO, pair.stage)
+            assertTrue(pair.message!!.contains("newer version of the app"), pair.message)
+            assertTrue(pair.appBehind)
+            pair.cameraRefused(forGood = false)
+            assertFalse(pair.appBehind)
+            val older = task { pair.pair(link.replace("#v2.", "#v1.")) }
+            world.run(5.0)
+            older.value
+            assertTrue(pair.message!!.contains("box needs a software update"), pair.message)
+            assertFalse(pair.appBehind)
+        }
+    }
+
     /** A paired, streaming phone on [world]'s clocks, and its home. */
     private fun streaming(world: World): SiteModel {
         val app = world.app()

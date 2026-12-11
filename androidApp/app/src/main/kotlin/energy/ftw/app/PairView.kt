@@ -311,6 +311,7 @@ private fun Intro(app: AppModel, model: PairModel, choosePicture: () -> Unit) {
         model.canOpen -> Text(NodeWords.text("Your key is still on this phone. Nothing to set up again."), style = MaterialTheme.typography.bodyLarge, color = Theme.ink)
     }
     model.message?.let { Problem(it) }
+    if (model.appBehind) UpdateApp()
     if (model.noBoxYet) NoBoxYet()
     if (model.canOpen) {
         Hint(NodeWords.text("Use a new QR from Settings → FTW app if this key no longer works."))
@@ -318,6 +319,18 @@ private fun Intro(app: AppModel, model: PairModel, choosePicture: () -> Unit) {
         Setup(choosePicture)
     }
     if (problem == null && !app.recovering && !model.canOpen && app.canDemo) DemoOffer(model)
+}
+
+/** The box is newer than this app: the way on is Google Play, as the iPhone's is the App Store. */
+@Composable
+private fun UpdateApp() {
+    val uri = LocalUriHandler.current
+    Button(
+        onClick = { open(uri, Origin.PLAY_STORE_URL) },
+        shape = MaterialTheme.shapes.small,
+        colors = ButtonDefaults.buttonColors(containerColor = Theme.raised, contentColor = Theme.ink),
+        modifier = Modifier.heightIn(min = 48.dp).testTag("pair.playStore"),
+    ) { Text(NodeWords.text("Update on Google Play"), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) }
 }
 
 /** For someone who has the app and no FTW: what it runs on, and the one page that says how to start. */

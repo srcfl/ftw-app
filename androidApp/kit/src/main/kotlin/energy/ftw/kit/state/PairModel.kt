@@ -7,6 +7,7 @@ import energy.ftw.kit.HttpSend
 import energy.ftw.kit.access.OfferLink
 import energy.ftw.kit.identity.CloudConsent
 import energy.ftw.kit.identity.Enrollment
+import energy.ftw.kit.identity.EnrollmentError
 import energy.ftw.kit.identity.HelpfulError
 import energy.ftw.kit.identity.LocalPairing
 import energy.ftw.kit.identity.LocalPairingError
@@ -38,6 +39,13 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
 
     /** A sentence, when something did not work. */
     public var message: String? by mutableStateOf(null)
+        private set
+
+    /**
+     * The box is newer than this app: the screen offers Google Play beside
+     * [message]. Set only with it, through [say].
+     */
+    public var appBehind: Boolean by mutableStateOf(false)
         private set
 
     /**
@@ -78,7 +86,7 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
             try {
                 offeredFingerprint = SiteList.fingerprint(Enrollment.parseScanned(link).boxStaticPublic)
             } catch (_: Exception) {
-                message = NodeWords.text("That link is not an FTW pairing code.")
+                say(NodeWords.text("That link is not an FTW pairing code."))
             }
         }
     }
@@ -102,7 +110,7 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
     public suspend fun pair(raw: String) {
         if (OfferLink.parse(raw) != null) return scannedOffer(raw)
         stage = Stage.PAIRING
-        message = null
+        say(null)
         try {
             val site = app.pairing.pair(raw)
             // The pairing screen says pairing accepts the FTW Cloud terms.
@@ -118,7 +126,7 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
             stage = Stage.INTRO
         } catch (e: Exception) {
             stage = Stage.INTRO
-            message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try scanning again.")
+            say((e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try scanning again."), appBehind = (e as? EnrollmentError)?.updatesApp == true)
         }
     }
 
@@ -133,19 +141,19 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
             app.vault.isEnrolled
         } catch (e: Exception) {
             // A store that cannot answer is not a phone without a home.
-            message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try scanning again.")
+            say((e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try scanning again."))
             return
         }
         val home = if (enrolled) app.sites.current() else null
         if (home == null) {
-            message = NodeWords.text("That is an assistant's QR code. Connect your box first, then scan it with the phone's camera.")
+            say(NodeWords.text("That is an assistant's QR code. Connect your box first, then scan it with the phone's camera."))
             return
         }
         app.offer(raw)
         if (app.connectHelp == null) {
             app.paired(home.siteId)
         } else {
-            message = NodeWords.text("The assistant's request opens once your home does.")
+            say(NodeWords.text("The assistant's request opens once your home does."))
         }
     }
 
@@ -156,7 +164,7 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
     }
 
     public fun enterCode() {
-        message = null
+        say(null)
         stage = Stage.ENTERING_CODE
     }
 
@@ -171,7 +179,7 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
         val attempt = codeAttempt
         codeBusy = true
         try {
-            message = null
+            say(null)
             try {
                 val link = if (runCatching { Enrollment.parseScanned(code) }.isSuccess) code else local.redeem(boxAddress, code, password)
                 if (attempt != codeAttempt || !currentCoroutineContext().isActive) return
@@ -185,7 +193,7 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
                 codeBusy = false
                 password = ""
                 needsPassword = (e as? LocalPairingException)?.error == LocalPairingError.PASSWORD
-                message = (e as? HelpfulError)?.help ?: LocalPairingError.UNREACHABLE.help
+                say((e as? HelpfulError)?.help ?: LocalPairingError.UNREACHABLE.help)
             }
         } finally {
             if (attempt == codeAttempt) {
@@ -208,7 +216,7 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
     /** A picture was read and held no pairing code. */
     public fun noCodeFound() {
         stage = Stage.INTRO
-        message = NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR.")
+        say(NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR."))
     }
 
     /**
@@ -217,7 +225,7 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
      */
     public fun cannotScan() {
         stage = Stage.INTRO
-        message = NodeWords.text("This phone cannot scan a QR code right now. Choose a picture of the QR, paste the link or enter the pairing code.")
+        say(NodeWords.text("This phone cannot scan a QR code right now. Choose a picture of the QR, paste the link or enter the pairing code."))
     }
 
     /**
@@ -228,7 +236,16 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
     public fun cameraRefused(forGood: Boolean) {
         stage = Stage.INTRO
         val others = NodeWords.text("Without the camera, choose a picture of the QR, paste the link or enter the pairing code.")
-        message = if (forGood) NodeWords.text("FTW needs the camera to read the pairing code. Allow it in Settings, then try again.") + " " + others else others
+        say(if (forGood) NodeWords.text("FTW needs the camera to read the pairing code. Allow it in Settings, then try again.") + " " + others else others)
+    }
+
+    /**
+     * Every sentence goes through here, so the store's offer never
+     * outlives the sentence it belongs to.
+     */
+    private fun say(text: String?, appBehind: Boolean = false) {
+        message = text
+        this.appBehind = appBehind
     }
 
     public fun tryDemo() {
@@ -274,7 +291,7 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
         codeBusy = false
         password = ""
         stage = Stage.INTRO
-        message = null
+        say(null)
     }
 
     public fun dismiss() {
