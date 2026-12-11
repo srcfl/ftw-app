@@ -15,7 +15,7 @@ struct PairView: View {
 
     init(app: AppModel) {
         self.app = app
-        _model = State(initialValue: PairModel(app: app))
+        _model = State(initialValue: PairModel(app: app, nearby: .forThisPhone()))
     }
 
     var body: some View {
@@ -44,8 +44,17 @@ struct PairView: View {
                     .frame(maxWidth: 520)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .animation(Theme.spring, value: model.stage)
+                    .animation(Theme.spring, value: model.nearby.phase)
             }
+            .task { model.lookNearby() }
+            .onDisappear { model.nearby.stop() }
         }
+    }
+
+    /// The box found beside the phone is handing over its link.
+    private var nearbyConnecting: Bool {
+        if case .connecting = model.nearby.phase { return true }
+        return false
     }
 
     /// A screen reached from a home says what this phone cannot do.
@@ -56,12 +65,14 @@ struct PairView: View {
         switch model.stage {
         case .scanning: return L("Scan the pairing QR")
         case .enteringCode: return L("Enter pairing code")
-        case .pairing: return L("Securing this phone")
+        case .pairing: return model.nearby.box != nil ? "" : L("Securing this phone")
         case .demoing: return L("Starting the demo")
         case .intro:
             if model.offeredFingerprint != nil {
                 return model.known != nil ? L("Connect to a different box?") : L("Connect this box?")
             }
+            // A box found beside the phone carries the headline itself.
+            if model.nearby.box != nil { return "" }
             return problem != nil ? L("Get this phone back in") : model.canOpen ? L("Welcome back") : L("Connect FTW")
         }
     }
@@ -111,7 +122,11 @@ struct PairView: View {
             }
 
         case .pairing:
-            ProgressView()
+            if let box = model.nearby.box {
+                NearbyHero(box: box, connecting: true, arrived: true)
+            } else {
+                ProgressView()
+            }
 
         case .demoing:
             Text(L("Loading a simulated home."))
@@ -153,6 +168,15 @@ struct PairView: View {
                 Button(L("Scan a new pairing QR")) { model.stage = .scanning }.buttonStyle(.quiet)
                 Button(L("Enter pairing code")) { model.enterCode() }.buttonStyle(.quiet)
                 // A new QR pairs again, and so accepts the terms again.
+                termsNote
+            } else if let box = model.nearby.box {
+                prominent(L("Connect this box")) { Task { await model.connectNearby() } }
+                    .disabled(nearbyConnecting)
+                    .id(box.id)
+                Button(L("Scan the pairing QR")) { model.stage = .scanning }.buttonStyle(.quiet)
+                Button(L("Enter pairing code")) { model.enterCode() }
+                    .buttonStyle(.quiet)
+                    .accessibilityIdentifier("pair.enterCode")
                 termsNote
             } else {
                 prominent(L("Scan the pairing QR")) { model.stage = .scanning }
@@ -220,16 +244,24 @@ struct PairView: View {
                 .accessibilityIdentifier("pair.appStore")
         }
 
-        if model.noBoxYet { noBoxYet }
-
-        if model.canOpen {
-            Hint(L("Use a new QR from Settings → FTW app if this key no longer works."))
+        if let box = model.nearby.box {
+            NearbyHero(box: box, connecting: nearbyConnecting)
+                .id(box.id)
+                .transition(.scale(scale: 0.92).combined(with: .opacity))
         } else {
-            setup
-        }
+            if model.nearby.phase == .looking { NearbyLooking(trouble: model.nearby.trouble) }
 
-        if problem == nil, !canDismiss, !model.canOpen, app.canDemo {
-            demoOffer
+            if model.noBoxYet { noBoxYet }
+
+            if model.canOpen {
+                Hint(L("Use a new QR from Settings → FTW app if this key no longer works."))
+            } else {
+                setup
+            }
+
+            if problem == nil, !canDismiss, !model.canOpen, app.canDemo {
+                demoOffer
+            }
         }
     }
 

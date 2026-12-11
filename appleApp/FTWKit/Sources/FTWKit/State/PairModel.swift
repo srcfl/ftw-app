@@ -28,11 +28,15 @@ public final class PairModel {
     public private(set) var needsPassword = false
     public private(set) var codeBusy = false
 
+    /// Looks for a new box beside the phone, over Bluetooth.
+    public let nearby: NearbyFinder
+
     @ObservationIgnored private unowned let app: AppModel
     @ObservationIgnored private var codeAttempt = 0
 
-    public init(app: AppModel) {
+    public init(app: AppModel, nearby: NearbyFinder = NearbyFinder(radio: nil)) {
         self.app = app
+        self.nearby = nearby
         if (try? app.vault.isEnrolled) == true { known = app.sites.all().first }
         if let link = app.offeredLink {
             do {
@@ -106,6 +110,27 @@ public final class PairModel {
     public func acceptOffer() async {
         guard let link = app.offeredLink else { return }
         await pair(link)
+    }
+
+    /// A phone with no home looks for a new box beside it. A phone that has
+    /// one, or a link in hand, has nothing to look for.
+    public func lookNearby() {
+        guard noBoxYet, offeredFingerprint == nil else { return }
+        nearby.look()
+    }
+
+    /// The box found beside the phone hands over its pairing link, which
+    /// then pairs as a scanned one does.
+    public func connectNearby() async {
+        say(nil)
+        do {
+            let link = try await nearby.link()
+            await pair(link)
+        } catch let e as HelpfulError {
+            say(e.help)
+        } catch {
+            say(NodeWords.text("That didn't work. Try again."))
+        }
     }
 
     public func enterCode() {
