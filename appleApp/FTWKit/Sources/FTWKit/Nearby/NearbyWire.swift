@@ -1,10 +1,14 @@
 import CryptoKit
 import Foundation
 
-/// A new box says over Bluetooth that it is here, so the phone beside it
-/// pairs without the box's page. The box hands the phone the v3 pairing
-/// link its Settings QR shows, sealed to a key the phone made for this one
-/// ask. The link then takes the path a scanned QR takes.
+/// A box says over Bluetooth that it is here. A new box hands the phone
+/// beside it the v3 pairing link its Settings QR shows, sealed to a key the
+/// phone made for this one ask, so the phone pairs without the box's page.
+/// The link then takes the path a scanned QR takes.
+///
+/// A phone paired as an owner can also send the box back to how it came, a
+/// factory reset: the box gives a number to use once, and the phone answers
+/// with a proof made from the key it paired with and the box's own.
 ///
 /// Foundation and CryptoKit only: the stand-in box radio a Mac runs in the
 /// lab compiles this file as it is.
@@ -15,11 +19,16 @@ public enum NearbyWire {
     public static let info = "7B1F0002-6C5E-4F2A-9D3B-F7A2E5C40B17"
     /// Write the ask here; the reply comes back as notifications.
     public static let pair = "7B1F0003-6C5E-4F2A-9D3B-F7A2E5C40B17"
+    /// An owner's asks for a factory reset go here the same way.
+    public static let reset = "7B1F0004-6C5E-4F2A-9D3B-F7A2E5C40B17"
 
     public static let version: UInt8 = 1
     static let refused: UInt8 = 0
     static let keyBytes = 32
     static let label = Data("ftw.nearby.pair.v1".utf8)
+    static let resetLabel = Data("ftw.nearby.reset.v1".utf8)
+    /// The number a box gives for one reset.
+    static let nonceBytes = 16
     /// A pairing link is a few hundred bytes; nothing near this is one.
     static let longest = 4_096
 
@@ -117,6 +126,46 @@ public enum NearbyWire {
     ) throws -> SymmetricKey {
         try mine.sharedSecretFromKeyAgreement(with: theirs)
             .hkdfDerivedSymmetricKey(using: SHA256.self, salt: phone + box, sharedInfo: label, outputByteCount: 32)
+    }
+
+    // MARK: A factory reset
+
+    /// The ask for a number to use once.
+    public static var challengeAsk: Data { Data([version, 1]) }
+
+    /// The number in the box's reply to `challengeAsk`.
+    public static func nonce(in reply: Data) throws -> Data {
+        guard let kind = reply.first else { throw Fault.malformed }
+        if kind == refused { throw Fault.refused(String(decoding: reply.dropFirst().prefix(32), as: UTF8.self)) }
+        guard kind == version, reply.count == 1 + nonceBytes else { throw Fault.malformed }
+        return Data(reply.dropFirst())
+    }
+
+    /// The reset an owner's phone sends: its key, and a tag over both keys.
+    /// The tag's key comes from the secret the phone's key and the box's
+    /// share, salted with the box's number, so only a paired phone makes it
+    /// and it is good once.
+    public static func resetAsk(deviceKey: Data, boxKey: Data, nonce: Data) throws -> Data {
+        guard nonce.count == nonceBytes, boxKey.count == keyBytes else { throw Fault.malformed }
+        do {
+            let mine = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: deviceKey)
+            let box = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: boxKey)
+            let phoneKey = mine.publicKey.rawRepresentation
+            let key = try mine.sharedSecretFromKeyAgreement(with: box)
+                .hkdfDerivedSymmetricKey(using: SHA256.self, salt: nonce, sharedInfo: resetLabel, outputByteCount: 32)
+            let tag = HMAC<SHA256>.authenticationCode(for: phoneKey + boxKey, using: key)
+            return Data([version, 2]) + phoneKey + Data(tag)
+        } catch {
+            throw Fault.malformed
+        }
+    }
+
+    /// Reads the box's reply to a reset: nothing when the box did it, its
+    /// refusal when it did not (`denied` or `failed`).
+    public static func resetDone(_ reply: Data) throws {
+        guard let kind = reply.first else { throw Fault.malformed }
+        if kind == refused { throw Fault.refused(String(decoding: reply.dropFirst().prefix(32), as: UTF8.self)) }
+        guard kind == version, reply.count == 1 else { throw Fault.malformed }
     }
 
     /// A reply is longer than one notification: two bytes of length, then

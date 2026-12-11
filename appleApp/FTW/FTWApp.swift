@@ -95,6 +95,22 @@ struct FTWApp: App {
         // `-FTWAccessLink <url>` offers a consent page's link as a tap on it
         // would, where the simulator has no universal link to the app yet.
         if let link = UserDefaults.standard.string(forKey: "FTWAccessLink") { model.offer(link) }
+        // `-FTWFactoryReset YES`: for whoever tests a box, with no screen of
+        // its own. The paired home's box is sent back to how it came, over
+        // Bluetooth and after Face ID, and this phone forgets the home, so
+        // the search for a box is what shows next. The log says how it went.
+        if UserDefaults.standard.bool(forKey: "FTWFactoryReset") {
+            Task { @MainActor [model] in
+                let log = Logger(subsystem: "energy.ftw.app", category: "reset")
+                do {
+                    try await model.factoryResetBox { BluetoothRadio.forReset(boxNamed: $0) }
+                    log.notice("factory reset: the box took it and this phone forgot the home")
+                } catch {
+                    let why = (error as? any HelpfulError)?.help ?? "\(error)"
+                    log.error("factory reset did not happen: \(why, privacy: .public)")
+                }
+            }
+        }
         #endif
         _app = State(initialValue: model)
         network = NetworkWatch { [weak model] in model?.networkOnline() }
