@@ -2,38 +2,26 @@
 import Foundation
 import FTWKit
 
-/// Bluetooth for `NearbyFinder` and `BoxReset`: it scans for a box's setup
-/// service, reads what the box says of itself, and carries asks to it.
+/// Bluetooth for `NearbyFinder`: it scans for a box's setup service, reads
+/// what the box says of itself, and carries one ask to it.
 ///
 /// Every stored property is touched on `queue` alone, the queue Core
 /// Bluetooth also calls back on.
 final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
-    /// Which boxes come on show, and which characteristic takes the asks.
-    enum Seeking: Sendable {
-        /// A box with no owner, to pair with.
-        case newBox
-        /// The box of this name, whoever owns it, to reset.
-        case box(named: String)
-    }
-
     private static let service = CBUUID(string: NearbyWire.service)
     private static let info = CBUUID(string: NearbyWire.info)
     private static let pair = CBUUID(string: NearbyWire.pair)
-    private static let reset = CBUUID(string: NearbyWire.reset)
     /// One ask, from the write to the last piece of the reply.
     private static let patience: TimeInterval = 15
 
-    private let seeking: Seeking
-    /// The characteristic the asks go to.
-    private let asked: CBUUID
     private let queue = DispatchQueue(label: "energy.ftw.nearby")
     private var central: CBCentralManager?
     private var out: AsyncStream<NearbySighting>.Continuation?
     /// Boxes heard, kept so Core Bluetooth does not let go of them.
     private var heard: [UUID: CBPeripheral] = [:]
-    /// Boxes on show, with the characteristic an ask goes to.
+    /// Boxes that said they are new, with the characteristic an ask goes to.
     private var ready: [UUID: CBCharacteristic] = [:]
-    /// Boxes that are not the one looked for: not asked again while this looks.
+    /// Boxes that said they are not new: not asked again while this looks.
     private var passed: Set<UUID> = []
     private var asking: Asking?
     private var asks = 0
@@ -44,22 +32,6 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
         let request: Data
         let done: CheckedContinuation<Data, any Error>
         var assembler = NearbyWire.Assembler()
-    }
-
-    init(seeking: Seeking = .newBox) {
-        self.seeking = seeking
-        switch seeking {
-        case .newBox: asked = Self.pair
-        case .box: asked = Self.reset
-        }
-    }
-
-    /// Whether a box that says this of itself is the one looked for.
-    private func wanted(_ info: NearbyWire.Info) -> Bool {
-        switch seeking {
-        case .newBox: info.isNew
-        case .box(let name): info.v == Int(NearbyWire.version) && info.name == name
-        }
     }
 
     func sightings() -> AsyncStream<NearbySighting> {
@@ -194,12 +166,12 @@ extension BluetoothRadio: CBCentralManagerDelegate {
 extension BluetoothRadio: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
         guard let service = peripheral.services?.first(where: { $0.uuid == Self.service }) else { return pass(peripheral) }
-        peripheral.discoverCharacteristics([Self.info, asked], for: service)
+        peripheral.discoverCharacteristics([Self.info, Self.pair], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: (any Error)?) {
         let found = service.characteristics ?? []
-        guard let info = found.first(where: { $0.uuid == Self.info }), found.contains(where: { $0.uuid == asked }) else {
+        guard let info = found.first(where: { $0.uuid == Self.info }), found.contains(where: { $0.uuid == Self.pair }) else {
             return pass(peripheral)
         }
         peripheral.readValue(for: info)
@@ -208,7 +180,7 @@ extension BluetoothRadio: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: (any Error)?) {
         if characteristic.uuid == Self.info {
             said(peripheral, characteristic)
-        } else if characteristic.uuid == asked {
+        } else if characteristic.uuid == Self.pair {
             piece(peripheral, characteristic.value, failed: error != nil)
         }
     }
@@ -216,7 +188,7 @@ extension BluetoothRadio: CBPeripheralDelegate {
     func peripheral(
         _ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: (any Error)?
     ) {
-        guard characteristic.uuid == asked, let asking, asking.box == peripheral.identifier else { return }
+        guard characteristic.uuid == Self.pair, let asking, asking.box == peripheral.identifier else { return }
         guard error == nil, characteristic.isNotifying else { return finish(.failure(NearbyTrouble.unreachable)) }
         peripheral.writeValue(asking.request, for: characteristic, type: .withResponse)
     }
@@ -226,12 +198,12 @@ extension BluetoothRadio: CBPeripheralDelegate {
         finish(.failure(NearbyTrouble.unreachable))
     }
 
-    /// The box's own words: the one looked for goes on show.
+    /// The box's own words: a new one goes on show.
     private func said(_ peripheral: CBPeripheral, _ characteristic: CBCharacteristic) {
         let id = peripheral.identifier
         guard ready[id] == nil else { return }
-        guard let data = characteristic.value, let info = try? NearbyWire.info(data), wanted(info),
-              let pair = characteristic.service?.characteristics?.first(where: { $0.uuid == asked }) else {
+        guard let data = characteristic.value, let info = try? NearbyWire.info(data), info.isNew,
+              let pair = characteristic.service?.characteristics?.first(where: { $0.uuid == Self.pair }) else {
             return pass(peripheral)
         }
         ready[id] = pair
@@ -307,11 +279,6 @@ struct PretendRadio: NearbyRadio {
     }
 }
 #endif
-
-extension BluetoothRadio {
-    /// The radio that looks for one box by its name, to reset it.
-    static func forReset(boxNamed name: String) -> any NearbyRadio { BluetoothRadio(seeking: .box(named: name)) }
-}
 
 extension NearbyFinder {
     /// The finder this build looks with: Bluetooth, or in a debug build the
