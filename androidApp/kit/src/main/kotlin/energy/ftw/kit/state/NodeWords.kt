@@ -141,8 +141,8 @@ public object NodeWords {
         "Scan a new pairing QR" to "Skanna en ny QR-kod",
         "This link points at box %@. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone." to
             "Länken pekar på boxen %@. Ansluter du den ersätter den %@ som hemmet appen visar och styr. Din nyckel för %@ finns kvar på telefonen.",
-        "This link points at box %@. Only continue if you just opened Settings → FTW app on this box's page and chose Show pairing code." to
-            "Länken pekar på boxen %@. Fortsätt bara om du nyss öppnade Settings → FTW app på boxens sida och valde ”Show pairing code”.",
+        "This link points at box %@. Only continue if you asked for this link: from your assistant, or under Settings → FTW app on this box's page." to
+            "Länken pekar på boxen %@. Fortsätt bara om du bad om länken: från din assistent, eller under Settings → FTW app på boxens sida.",
         "Your key is still on this phone. Nothing to set up again." to "Din nyckel finns kvar på telefonen. Inget behöver ställas in igen.",
         "Use a new QR from Settings → FTW app if this key no longer works." to
             "Använd en ny QR-kod från Settings → FTW app om nyckeln inte längre fungerar.",

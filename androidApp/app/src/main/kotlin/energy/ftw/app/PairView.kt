@@ -278,7 +278,7 @@ private fun Offer(model: PairModel, fingerprint: String) {
     val sentence = if (known != null) {
         NodeWords.format("This link points at box %@. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone.", fingerprint, known.label, known.label)
     } else {
-        NodeWords.format("This link points at box %@. Only continue if you just opened Settings → FTW app on this box's page and chose Show pairing code.", fingerprint)
+        NodeWords.format("This link points at box %@. Only continue if you asked for this link: from your assistant, or under Settings → FTW app on this box's page.", fingerprint)
     }
     Mono(sentence, fingerprint)
     model.message?.let { Problem(it) }
