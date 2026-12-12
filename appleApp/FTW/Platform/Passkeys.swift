@@ -134,3 +134,47 @@ extension Ceremony: ASAuthorizationControllerPresentationContextProviding {
         return ASPresentationAnchor(windowScene: scene)
     }
 }
+
+#if DEBUG
+/// A pretend authenticator for the simulator, which has no passkeys:
+/// `-FTWPasskey pretend`. Its PRF output is a random secret kept for this
+/// install, so a home it wrapped opens again after a restart. The box never
+/// checks an assertion (`PRF`), so this pairs a simulator with a real box
+/// end to end. Never in a release build.
+final class PretendPasskeys: PasskeyAuthenticator {
+    private static let key = "FTWPretendPasskeySecret"
+
+    static func fromLaunch() -> PretendPasskeys? {
+        UserDefaults.standard.string(forKey: "FTWPasskey") == "pretend" ? PretendPasskeys() : nil
+    }
+
+    var isAvailable: Bool { true }
+
+    private var secret: Bytes {
+        if let saved = UserDefaults.standard.data(forKey: Self.key), saved.count == 32 { return Bytes(saved) }
+        var fresh = Bytes(repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, fresh.count, &fresh)
+        UserDefaults.standard.set(Data(fresh), forKey: Self.key)
+        return fresh
+    }
+
+    func register(label: String, userHandle: Bytes, excludeCredentialIDs: [String]) async throws -> PasskeyOutcome {
+        PasskeyOutcome(credentialID: "cHJldGVuZA", prfOutput: secret)
+    }
+
+    func assert(credentialIDs: [String]) async throws -> PasskeyOutcome {
+        PasskeyOutcome(credentialID: "cHJldGVuZA", prfOutput: secret)
+    }
+}
+#endif
+
+extension Passkeys {
+    /// The authenticator this build asks: the platform's, or in a debug
+    /// build the pretend one a launch asked for.
+    static func forThisPhone() -> any PasskeyAuthenticator {
+        #if DEBUG
+        if let pretend = PretendPasskeys.fromLaunch() { return pretend }
+        #endif
+        return Passkeys()
+    }
+}

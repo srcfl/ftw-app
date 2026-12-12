@@ -35,7 +35,7 @@ struct FTWApp: App {
                 WidgetCenter.shared.reloadAllTimelines()
                 WatchBridge.shared.cacheWritten()
             },
-            passkeys: Passkeys(),
+            passkeys: Passkeys.forThisPhone(),
             build: AppInfo.build,
             ua: AppInfo.userAgent,
             // FTW Cloud over QUIC, with the WebSocket 250 ms behind where
