@@ -248,7 +248,7 @@ class AboutTests {
     @Test
     fun helpSaysWhatTheIPhoneSays() {
         val swift = RepoFiles.read("appleApp/FTWKit/Sources/FTWKit/Identity/AboutWords.swift")
-        val help = listOf("Help", "Ask your AI assistant", "Ask the community on Discord", "An assistant you let in can read your box.")
+        val help = listOf("Help", "Ask your assistant first", "Ask the community on Discord", "Start here for setup, device connections, settings and troubleshooting.")
         for (english in help) {
             val entry = Regex("""^\s*"${Regex.escape(english)}":\s*"((?:[^"\\]|\\.)*)",\s*$""", RegexOption.MULTILINE).find(swift)
             assertNotNull(entry, "the iPhone has no \"$english\"")

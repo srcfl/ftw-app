@@ -27,9 +27,9 @@ import energy.ftw.kit.identity.Origin
 internal fun HelpSection() {
     Group(
         header = AboutWords.text("Help"),
-        footer = { FooterText(AboutWords.text("An assistant you let in can read your box.")) },
+        footer = { FooterText(AboutWords.text("Start here for setup, device connections, settings and troubleshooting.")) },
         rows = listOf(
-            { Box(Modifier.testTag("help.assistant")) { LinkRow(AboutWords.text("Ask your AI assistant"), Origin.assistantURL(), symbol = Symbol.SPARKLES) } },
+            { Box(Modifier.testTag("help.assistant")) { LinkRow(AboutWords.text("Ask your assistant first"), Origin.assistantURL(), symbol = Symbol.SPARKLES) } },
             { Box(Modifier.testTag("help.discord")) { LinkRow(AboutWords.text("Ask the community on Discord"), Origin.discordURL(), symbol = Symbol.BUBBLES) } },
         ),
     )

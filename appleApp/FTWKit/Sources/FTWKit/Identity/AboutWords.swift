@@ -65,9 +65,9 @@ public enum AboutWords {
         "Privacy and support": "Integritet och support",
         // Help
         "Help": "Hjälp",
-        "Ask your AI assistant": "Fråga din AI-assistent",
+        "Ask your assistant first": "Fråga din assistent först",
         "Ask the community on Discord": "Fråga communityn på Discord",
-        "An assistant you let in can read your box.": "En assistent du släpper in kan läsa din box.",
+        "Start here for setup, device connections, settings and troubleshooting.": "Börja här för installation, enheter, inställningar och felsökning.",
         "FTW collects nothing about you. Readings and commands travel encrypted between this phone and your box, and Sourceful cannot read them.":
             "FTW samlar inte in något om dig. Mätvärden och kommandon går krypterade mellan telefonen och boxen, och Sourceful kan inte läsa dem.",
 

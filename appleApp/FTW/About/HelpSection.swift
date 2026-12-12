@@ -31,11 +31,11 @@ struct HelpSection: View {
         } header: {
             Text(AboutWords.text("Help"))
         } footer: {
-            Text(AboutWords.text("An assistant you let in can read your box."))
+            Text(AboutWords.text("Start here for setup, device connections, settings and troubleshooting."))
         }
     }
 
     private var assistant: some View {
-        Label(AboutWords.text("Ask your AI assistant"), systemImage: "sparkles")
+        Label(AboutWords.text("Ask your assistant first"), systemImage: "sparkles")
     }
 }

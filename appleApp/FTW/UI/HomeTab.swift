@@ -28,6 +28,7 @@ struct HomeTabView: View {
     var body: some View {
         List {
             thisHome
+            HelpSection(app: app, access: home.access)
             if let access = home.access {
                 AccessSettingsSection(app: app, access: access)
             }
@@ -38,7 +39,6 @@ struct HomeTabView: View {
             if home.research.rowShown {
                 ResearchRow(research: home.research)
             }
-            HelpSection(app: app, access: home.access)
             homes
             phone
             price
