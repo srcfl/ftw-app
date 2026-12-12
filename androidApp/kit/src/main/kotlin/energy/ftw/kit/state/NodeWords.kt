@@ -146,8 +146,8 @@ public object NodeWords {
         "Your key is still on this phone. Nothing to set up again." to "Din nyckel finns kvar på telefonen. Inget behöver ställas in igen.",
         "Use a new QR from Settings → FTW app if this key no longer works." to
             "Använd en ny QR-kod från Settings → FTW app om nyckeln inte längre fungerar.",
-        "On the box's page in your browser (where you set FTW up), open Settings → FTW app and choose Show pairing code. Scan the QR here." to
-            "Öppna Settings → FTW app på boxens sida i webbläsaren (där du satte upp FTW) och välj ”Show pairing code”. Skanna QR-koden här.",
+        "Ask your assistant for a phone link and open it on this phone. Or, on the box's page, open Settings → FTW app, choose Show pairing code and scan the QR here." to
+            "Be din assistent om en länk till telefonen och öppna den här. Eller öppna Settings → FTW app på boxens sida, välj ”Show pairing code” och skanna QR-koden här.",
         "The QR code is inside FTW Settings. It is not printed on the Raspberry Pi or its case." to
             "QR-koden finns i FTW:s inställningar. Den står inte på Raspberry Pi:n eller dess låda.",
         "Can't see Show pairing code? Turn on Let the FTW app connect to this box, then choose Save and restart FTW on the box's page." to

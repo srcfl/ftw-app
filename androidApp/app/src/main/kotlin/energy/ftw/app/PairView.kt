@@ -371,7 +371,7 @@ private fun Setup(choosePicture: () -> Unit) {
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            NodeWords.text("On the box's page in your browser (where you set FTW up), open Settings → FTW app and choose Show pairing code. Scan the QR here."),
+            NodeWords.text("Ask your assistant for a phone link and open it on this phone. Or, on the box's page, open Settings → FTW app, choose Show pairing code and scan the QR here."),
             style = MaterialTheme.typography.bodyMedium,
             color = Theme.ink,
         )
