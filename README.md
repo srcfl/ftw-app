@@ -1,6 +1,10 @@
 # FTW app
 
-Your home's energy, on the phone.
+Your home's energy on iOS, Android and the web.
+
+The [installable web app](webApp/README.md) uses Svelte and TypeScript.
+From `webApp/`, run `npm ci` and `npm run verify` with Node 24.
+All clients share [protocol/](protocol/). See [web deployment](docs/web-deployment.md).
 
 Two native apps. The iPhone app is pure Swift in `appleApp/` and carries
 pairing, passkeys, Noise, the relay and the session. The Android app is pure
@@ -8,7 +12,7 @@ Kotlin and Jetpack Compose in `androidApp/`, built from scratch since 12
 November 2026; today it pairs with a box, shows it live and has the iPhone's four tabs, the car, the plan and the node views. Widgets, notifications and Play come later. The box at home is
 the record. This app is a cached projection of it. The cloud is blind.
 
-Not a wrap of the [web app](https://github.com/srcfl/ftw-webapp). Same protocol,
+All three use the same protocol,
 same QR, same relay, same RP ID (`app.ftw.energy`).
 
 ## Product direction and contributions
@@ -116,7 +120,7 @@ Someone in that team still has to:
   through automatic signing; the developer portal works too.
 - Publish `apple-app-site-association` on `app.ftw.energy` with
   `L66M368PZ6.energy.ftw.app` under `webcredentials` and `/p` under
-  `applinks` (in ftw-webapp). Passkeys and the camera QR link need it.
+  `applinks` (in webApp/public). Passkeys and the camera QR link need it.
 
 Simulator builds sign ad hoc and need no Apple account.
 
