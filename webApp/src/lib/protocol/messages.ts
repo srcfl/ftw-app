@@ -506,6 +506,8 @@ export const OP_PLANNER_PREFS_SET = 'planner.prefs.set'
  * E_PRECONDITION with the zone it keeps in args.tz.
  */
 export const OP_SITE_TIME_ZONE_PROPOSE = 'site.time_zone.propose'
+export const OP_BATTERY_GOAL_SET = 'battery.goal.set'
+export const OP_BATTERY_RESERVE_SET = 'battery.reserve.set'
 export const OP_BATTERY_HOLD = 'battery.hold'
 export const OP_LOADPOINT_HOLD = 'loadpoint.hold'
 export const OP_LOADPOINT_BOOST = 'loadpoint.boost'

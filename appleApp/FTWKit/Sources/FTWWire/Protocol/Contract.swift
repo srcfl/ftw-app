@@ -3,7 +3,7 @@ import Foundation
 /// Names from protocol/registry.yaml, in Swift.
 ///
 /// The registry is one file shared byte for byte with srcfl/ftw and
-/// srcfl/ftw-webapp. There is no generator here, so this is written by hand
+/// all three clients. There is no generator here, so this is written by hand
 /// and `ContractTests` reads the registry back and fails when anything has
 /// stopped matching. Add nothing here that is not in the registry.
 public enum Contract {
@@ -145,6 +145,8 @@ public enum Contract {
     public static let cloudPurposeStats = "stats"
 
     public static let opSetMode = "site.mode.set"
+    public static let opBatteryGoalSet = "battery.goal.set"
+    public static let opBatteryReserveSet = "battery.reserve.set"
     public static let opPlannerPrefsSet = "planner.prefs.set"
     /// Offer the phone's time zone as the household clock. The box takes it
     /// only while it keeps none; a box that keeps one answers E_PRECONDITION
@@ -164,7 +166,7 @@ public enum Contract {
     public static let opCarRemove = "car.remove"
 
     public static let ops = [
-        opSetMode, opPlannerPrefsSet, opSiteTimeZonePropose, opBatteryHold, opLoadpointHold, opLoadpointBoost, opLoadpointSocSet, opLoadpointSurplusOnlySet,
+        opSetMode, opPlannerPrefsSet, opSiteTimeZonePropose, opBatteryGoalSet, opBatteryReserveSet, opBatteryHold, opLoadpointHold, opLoadpointBoost, opLoadpointSocSet, opLoadpointSurplusOnlySet,
         opCarGoalSet, opCarSocSet, opSessionCarSet, opCarAdd, opCarUpdate, opCarRemove,
     ]
 
@@ -174,6 +176,8 @@ public enum Contract {
     /// An op not listed is never open to an agent.
     public static let agentOps: [String: String] = [
         opSetMode: "ftw.goals.request",
+        opBatteryGoalSet: "ftw.goals.request",
+        opBatteryReserveSet: "ftw.goals.request",
         opPlannerPrefsSet: "ftw.goals.request",
         opLoadpointHold: "ftw.dispatch.hold",
         opLoadpointSocSet: "ftw.goals.request",
@@ -185,6 +189,8 @@ public enum Contract {
     /// Each op's description, from the registry.
     public static let opDescs: [String: String] = [
         opSetMode: "Change the site operating mode",
+        opBatteryGoalSet: "Set or clear a timed battery charge goal",
+        opBatteryReserveSet: "Set or turn off the backup reserve",
         opPlannerPrefsSet: "Set household planner preferences",
         opSiteTimeZonePropose: "Offer the phone's time zone to a box that keeps none",
         opBatteryHold: "Hold the battery at a fixed setpoint",
@@ -228,6 +234,15 @@ public enum Contract {
 
     public static let agentArgs: [String: [AgentArg]] = [
         opSetMode: [AgentArg("mode", "mode", required: true, label: "Operating mode")],
+        opBatteryGoalSet: [
+            AgentArg("soc", "ratio", min: 0, max: 1, label: "Charge level to reach"),
+            AgentArg("by_ms", "number", min: 1, label: "Deadline in Unix milliseconds"),
+            AgentArg("cancel", "bool", label: "Clear the goal"),
+        ],
+        opBatteryReserveSet: [
+            AgentArg("kind", "enum", values: ["percent", "hours", "off"], required: true, label: "Reserve unit"),
+            AgentArg("value", "number", min: 0, max: 100, label: "Percent or hours to keep"),
+        ],
         opPlannerPrefsSet: [
             AgentArg("safety_k", "number", min: 0, max: 2, label: "How cautious the plan is"),
             AgentArg("battery_export", "enum", values: ["unknown", "not_allowed", "allowed"], label: "Whether the battery may sell to the grid"),

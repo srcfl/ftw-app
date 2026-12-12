@@ -4,7 +4,7 @@ package energy.ftw.wire.protocol
  * Names from protocol/registry.yaml, in Kotlin.
  *
  * The registry is one file shared byte for byte with srcfl/ftw and
- * srcfl/ftw-webapp. There is no generator here, so this is written by hand
+ * all three clients. There is no generator here, so this is written by hand
  * and `ContractTests` reads the registry back and fails when anything has
  * stopped matching. Add nothing here that is not in the registry.
  */
@@ -164,6 +164,8 @@ public object Contract {
     public const val CLOUD_PURPOSE_STATS: String = "stats"
 
     public const val OP_SET_MODE: String = "site.mode.set"
+    public const val OP_BATTERY_GOAL_SET: String = "battery.goal.set"
+    public const val OP_BATTERY_RESERVE_SET: String = "battery.reserve.set"
     public const val OP_PLANNER_PREFS_SET: String = "planner.prefs.set"
 
     /**
@@ -187,7 +189,7 @@ public object Contract {
     public const val OP_CAR_REMOVE: String = "car.remove"
 
     public val OPS: List<String> = listOf(
-        OP_SET_MODE, OP_PLANNER_PREFS_SET, OP_SITE_TIME_ZONE_PROPOSE, OP_BATTERY_HOLD, OP_LOADPOINT_HOLD, OP_LOADPOINT_BOOST,
+        OP_SET_MODE, OP_PLANNER_PREFS_SET, OP_SITE_TIME_ZONE_PROPOSE, OP_BATTERY_GOAL_SET, OP_BATTERY_RESERVE_SET, OP_BATTERY_HOLD, OP_LOADPOINT_HOLD, OP_LOADPOINT_BOOST,
         OP_LOADPOINT_SOC_SET, OP_LOADPOINT_SURPLUS_ONLY_SET,
         OP_CAR_GOAL_SET, OP_CAR_SOC_SET, OP_SESSION_CAR_SET, OP_CAR_ADD, OP_CAR_UPDATE, OP_CAR_REMOVE,
     )
@@ -200,6 +202,8 @@ public object Contract {
      */
     public val AGENT_OPS: Map<String, String> = mapOf(
         OP_SET_MODE to "ftw.goals.request",
+        OP_BATTERY_GOAL_SET to "ftw.goals.request",
+        OP_BATTERY_RESERVE_SET to "ftw.goals.request",
         OP_PLANNER_PREFS_SET to "ftw.goals.request",
         OP_LOADPOINT_HOLD to "ftw.dispatch.hold",
         OP_LOADPOINT_SOC_SET to "ftw.goals.request",
@@ -211,6 +215,8 @@ public object Contract {
     /** Each op's description, from the registry. */
     public val OP_DESCS: Map<String, String> = mapOf(
         OP_SET_MODE to "Change the site operating mode",
+        OP_BATTERY_GOAL_SET to "Set or clear a timed battery charge goal",
+        OP_BATTERY_RESERVE_SET to "Set or turn off the backup reserve",
         OP_PLANNER_PREFS_SET to "Set household planner preferences",
         OP_SITE_TIME_ZONE_PROPOSE to "Offer the phone's time zone to a box that keeps none",
         OP_BATTERY_HOLD to "Hold the battery at a fixed setpoint",
@@ -244,6 +250,15 @@ public object Contract {
 
     public val AGENT_ARGS: Map<String, List<AgentArg>> = mapOf(
         OP_SET_MODE to listOf(AgentArg("mode", "mode", required = true, label = "Operating mode")),
+        OP_BATTERY_GOAL_SET to listOf(
+            AgentArg("soc", "ratio", min = 0.0, max = 1.0, label = "Charge level to reach"),
+            AgentArg("by_ms", "number", min = 1.0, label = "Deadline in Unix milliseconds"),
+            AgentArg("cancel", "bool", label = "Clear the goal"),
+        ),
+        OP_BATTERY_RESERVE_SET to listOf(
+            AgentArg("kind", "enum", values = listOf("percent", "hours", "off"), required = true, label = "Reserve unit"),
+            AgentArg("value", "number", min = 0.0, max = 100.0, label = "Percent or hours to keep"),
+        ),
         OP_PLANNER_PREFS_SET to listOf(
             AgentArg("safety_k", "number", min = 0.0, max = 2.0, label = "How cautious the plan is"),
             AgentArg("battery_export", "enum", values = listOf("unknown", "not_allowed", "allowed"), label = "Whether the battery may sell to the grid"),
