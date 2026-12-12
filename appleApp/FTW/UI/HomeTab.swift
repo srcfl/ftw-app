@@ -80,6 +80,11 @@ struct HomeTabView: View {
                 .accessibilityIdentifier("settings.cars")
             }
             BoxVersionRow(version: home.version)
+            // The step after pairing, again whenever a device is new.
+            Button { sheet = .devices } label: {
+                Label(L("Look for devices"), systemImage: "dot.radiowaves.left.and.right")
+            }
+            .accessibilityIdentifier("settings.devices")
         } header: {
             Text(app.homeName)
         }

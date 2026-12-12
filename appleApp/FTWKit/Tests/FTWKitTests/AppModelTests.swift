@@ -201,6 +201,34 @@ import FTWDemo
         #expect(pair.nearby.phase == .off)
     }
 
+    /// A new box paired beside the phone goes on to its devices; a home
+    /// paired another way opens as it is.
+    @Test func aBoxPairedBesideThePhoneGoesOnToItsDevices() async throws {
+        let world = World()
+        let app = world.app()
+        app.launch()
+        let radio = ScriptedRadio(link: world.pairingURL)
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio))
+        pair.lookNearby()
+        radio.send(.box(NearbyFinderTests.box))
+        for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
+        let connecting = Task { await pair.connectNearby() }
+        await world.run(500)
+        await connecting.value
+        #expect(app.site?.session.phase == .streaming)
+        #expect(app.settingUpDevices)
+        app.doneSettingUpDevices()
+        #expect(!app.settingUpDevices)
+
+        let other = World()
+        let scanned = other.app()
+        let pairing = Task { await PairModel(app: scanned).pair(other.pairingURL) }
+        await other.run(500)
+        await pairing.value
+        #expect(scanned.site?.session.phase == .streaming)
+        #expect(!scanned.settingUpDevices)
+    }
+
     @Test func decliningCloudOnThisPhoneSurvivesRestartWithoutOpeningASocket() async throws {
         let world = World()
         let app = world.app()

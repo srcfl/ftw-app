@@ -397,10 +397,21 @@ public final class AppModel {
         offeredLink = link
     }
 
-    public func paired(_ siteId: String) {
+    /// A new box paired beside the phone: its devices are set up next.
+    public func paired(_ siteId: String, newBox: Bool = false) {
         offeredLink = nil
         recovering = false
         open(siteId)
+        settingUpDevices = newBox
+    }
+
+    /// The last step of a new box's first minute is under way: the devices
+    /// on the home's network (`DeviceSetupModel`).
+    public private(set) var settingUpDevices = false
+
+    /// The owner is done with the devices, for now.
+    public func doneSettingUpDevices() {
+        settingUpDevices = false
     }
 
     // MARK: Access

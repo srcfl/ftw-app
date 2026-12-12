@@ -60,6 +60,29 @@ final class PairTour: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
     }
 
+    /// The devices after pairing, on a pretend box.
+    @MainActor
+    func testTheDevicesOneAtATime() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["FTW_PAIR_TOUR"] == "1", "Set TEST_RUNNER_FTW_PAIR_TOUR=1 to tour the pairing screen.")
+        let lang = env["FTW_LANG"] ?? "sv"
+        let app = XCUIApplication()
+        app.launchArguments = ["-FTWDeviceSetup", "pretend", "-AppleLanguages", "(\(lang))", "-AppleLocale", lang == "sv" ? "sv_SE" : "en_US"]
+        app.launch()
+        let add = app.buttons["devices.add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 15))
+        for _ in 0..<2 {
+            Thread.sleep(forTimeInterval: 2.5)
+            add.tap()
+            Thread.sleep(forTimeInterval: 2.5)
+        }
+        add.tap()
+        Thread.sleep(forTimeInterval: 3)
+        app.buttons["devices.skip"].tap()
+        XCTAssertTrue(app.buttons["devices.done"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 3.5)
+    }
+
     @MainActor
     private func open(nearby: String) throws -> XCUIApplication {
         let env = ProcessInfo.processInfo.environment

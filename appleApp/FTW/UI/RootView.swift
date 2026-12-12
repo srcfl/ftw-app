@@ -6,19 +6,22 @@ import SwiftUI
 /// from what is on the phone and never waits on the network.
 struct RootView: View {
     let app: AppModel
+    #if DEBUG
+    /// `-FTWDeviceSetup pretend`: the device setup alone, on a pretend box.
+    @State private var pretendSetup = PretendSetupBox.fromLaunch()
+    #endif
 
     var body: some View {
         Group {
-            if app.needsPairing {
-                // A new link is a new offer, and gets a fresh screen.
-                PairView(app: app)
-                    .id(app.offeredLink ?? "")
-            } else if let home = app.home {
-                // A new home is a new set of tabs: no route, tab or model
-                // count carries over from the last one.
-                HomeView(app: app, home: home)
-                    .id(ObjectIdentifier(home))
+            #if DEBUG
+            if let pretendSetup {
+                DeviceSetupView(model: DeviceSetupModel(box: pretendSetup)) { self.pretendSetup = nil }
+            } else {
+                shell
             }
+            #else
+            shell
+            #endif
         }
         .background(Theme.surface.ignoresSafeArea())
         .tint(Theme.accent)
@@ -28,6 +31,30 @@ struct RootView: View {
         #if DEBUG
         .overlay(alignment: .topLeading) { if FrameGapProbe.enabled { FrameGapProbe() } }
         #endif
+    }
+
+    /// Pairing, a new box's devices, or the home.
+    @ViewBuilder private var shell: some View {
+        Group {
+            if app.needsPairing {
+                // A new link is a new offer, and gets a fresh screen.
+                PairView(app: app)
+                    .id(app.offeredLink ?? "")
+            } else if let home = app.home {
+                if app.settingUpDevices {
+                    // A new box's first minute ends with its devices.
+                    DeviceSetupView(model: DeviceSetupModel(box: home.site)) { app.doneSettingUpDevices() }
+                        .id(ObjectIdentifier(home))
+                        .transition(.opacity)
+                } else {
+                    // A new home is a new set of tabs: no route, tab or
+                    // model count carries over from the last one.
+                    HomeView(app: app, home: home)
+                        .id(ObjectIdentifier(home))
+                }
+            }
+        }
+        .animation(Theme.spring, value: app.settingUpDevices)
     }
 }
 
@@ -238,6 +265,7 @@ struct HomeView: View {
         .sheet(item: $sheet) { which in
             switch which {
             case .about(let start): AboutView(app: app, start: start)
+            case .devices: DeviceSetupView(model: DeviceSetupModel(box: home.site)) { sheet = nil }
             }
         }
         // A consent page's link opens its offer on Home, over anything
@@ -644,6 +672,8 @@ private struct CarPage: View {
 /// style are changed in one place, Plan (Fredrik, 25 October 2026).
 enum HomeSheet: Hashable, Identifiable {
     case about(AboutView.Start)
+    /// The devices on the home's network, as after pairing.
+    case devices
     var id: Self { self }
 }
 

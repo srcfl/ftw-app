@@ -43,8 +43,8 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
     /// The box iOS set up for this app.
     private var accessory: ASAccessory?
     private var picking = false
-    /// The last look showed the box iOS set up: the next starts with it
-    /// again. One that did not starts over with iOS's card.
+    /// The last look showed the box iOS set up. When it did not, the next
+    /// look also opens iOS's card, for another box, while it keeps trying.
     private var reached = true
     private var peripheral: CBPeripheral?
     private var characteristics: [CBUUID: CBCharacteristic] = [:]
@@ -114,16 +114,17 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
         accessory.descriptor.bluetoothServiceUUID == service && accessory.bluetoothIdentifier != nil
     }
 
-    /// A look starts with the box iOS set up for this app before, when the
-    /// last look reached it; otherwise iOS's card finds one.
+    /// A look starts with the box iOS set up for this app before. One the
+    /// last look did not reach may be switched off: it is still tried, and
+    /// iOS's card opens too, for another box. With none, the card finds one.
     private func begin() {
         guard out != nil else { return }
-        let known = accessories.accessories.first(where: Self.ours)
-        guard let known else { return pick() }
-        guard reached else { return forget(known) }
+        guard let known = accessories.accessories.first(where: Self.ours) else { return pick() }
+        let missed = !reached
         reached = false
         accessory = known
         reach()
+        if missed { pick() }
     }
 
     private func pick() {
@@ -171,6 +172,9 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
             if peripheral.state == .disconnected { central.connect(peripheral) }
             return
         }
+        // Another box now: the try for the last one ends.
+        if let peripheral { central.cancelPeripheralConnection(peripheral) }
+        characteristics = [:]
         guard let found = central.retrievePeripherals(withIdentifiers: [id]).first else { return }
         peripheral = found
         found.delegate = self
@@ -344,6 +348,7 @@ extension BluetoothRadio: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?) {
+        // A box let go of for another is not tried again.
         guard peripheral == self.peripheral else { return }
         characteristics = [:]
         unshow()

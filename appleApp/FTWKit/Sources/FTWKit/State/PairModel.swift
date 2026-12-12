@@ -69,7 +69,7 @@ public final class PairModel {
 
     /// `retry` is the sentence for a failure with no words of its own: a
     /// link that was never scanned does not say to scan again.
-    private func pair(_ raw: String, retry: String) async {
+    private func pair(_ raw: String, retry: String, newBox: Bool = false) async {
         if OfferLink(raw) != nil { return scannedOffer(raw) }
         stage = .pairing
         say(nil)
@@ -77,7 +77,7 @@ public final class PairModel {
             let site = try await app.pairing.pair(scanned: raw)
             // The pairing screen says pairing accepts the FTW Cloud terms.
             CloudConsent.acceptByPairing(site.siteId)
-            app.paired(site.siteId)
+            app.paired(site.siteId, newBox: newBox)
         } catch is PasskeyCancelled {
             // A dismissed sheet is not a fault and gets no error voice.
             stage = .intro
@@ -149,7 +149,7 @@ public final class PairModel {
                 return
             }
             let link = try await nearby.link()
-            await pair(link, retry: NodeWords.text("That didn't work. Try again."))
+            await pair(link, retry: NodeWords.text("That didn't work. Try again."), newBox: true)
         } catch let e as HelpfulError {
             say(e.help)
         } catch {
