@@ -10,7 +10,7 @@
     }
   }
   const revision = /^[0-9a-f]{7,40}$/.test(__APP_BUILD__) ? __APP_BUILD__ : null
-  const base = 'https://github.com/srcfl/ftw-webapp'
+  const base = 'https://github.com/srcfl/ftw-app'
 </script>
 
 <details class="source-notice" ontoggle={loadTexts}>
@@ -18,7 +18,7 @@
   <p>© 2026 Sourceful Labs AB and contributors. AGPLv3 with the Energyplan
     combination permission. You may copy, modify and redistribute this app
     under its license. No warranty to the extent permitted by law.</p>
-  <a href={revision ? `${base}/tree/${revision}` : base} target="_blank" rel="noreferrer">
+  <a href={`${base}/tree/${revision ?? 'main'}/webApp`} target="_blank" rel="noreferrer">
     {revision ? 'Source code of this version' : 'Source code on GitHub'}
   </a>
   {#if texts}

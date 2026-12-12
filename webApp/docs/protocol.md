@@ -4,7 +4,7 @@ The contract between this app and an FTW box. It runs inside a Noise IK
 session, which runs inside whichever carrier is active.
 
 Names shared with the box — scopes, capabilities, error codes, field ids —
-come from [`contract/registry.yaml`](../contract/registry.yaml), which is one
+come from [`protocol/registry.yaml`](../../protocol/registry.yaml), which is one
 file living in two repositories, byte for byte.
 
 It generates Go constants in the box. It generates nothing here: the names in

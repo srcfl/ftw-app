@@ -1,4 +1,4 @@
-name: CI
+name: Web
 
 # On Sourceful's office Mac mini (org runner `mac-mini-m4`) while the
 # repository is private (Fredrik, 11 November 2026: every build on the Mac
@@ -10,7 +10,13 @@ name: CI
 on:
   push:
     branches: [main]
+    paths: ['webApp/**', 'protocol/**', '.github/workflows/web.yml']
   pull_request:
+    paths: ['webApp/**', 'protocol/**', '.github/workflows/web.yml']
+
+defaults:
+  run:
+    working-directory: webApp
 
 permissions:
   contents: read
@@ -19,7 +25,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: web-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -89,8 +95,8 @@ jobs:
             web/components/theme.css
           sparse-checkout-cone-mode: false
 
-      - run: node scripts/check-contract-drift.mjs .box/contract/registry.yaml
-      - run: node scripts/check-token-drift.mjs .box/web/components/theme.css
+      - run: node scripts/check-contract-drift.mjs ../.box/contract/registry.yaml
+      - run: node scripts/check-token-drift.mjs ../.box/web/components/theme.css
 
   verify:
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","macOS","mac-mini"]') || 'ubuntu-latest' }}
@@ -107,6 +113,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: webApp/package-lock.json
 
       - run: npm ci
 

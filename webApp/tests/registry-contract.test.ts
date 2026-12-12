@@ -39,7 +39,7 @@ function sourceFiles(): string[] {
     .filter((p) => /\.(ts|svelte)$/.test(p) && !p.endsWith('.test.ts'))
 }
 
-const registry = readFileSync(root('contract/registry.yaml'), 'utf8')
+const registry = readFileSync(root('../protocol/registry.yaml'), 'utf8')
 
 /** Lines of one top-level block, comments and blanks dropped. */
 function block(name: string): string[] {
@@ -213,7 +213,7 @@ describe('scopes and roles', () => {
   it('give a Cloud grant the registry’s cloud_scopes, in its order', () => {
     const line = registry.split('\n').find((l) => l.startsWith('cloud_scopes:'))
     const listed = /^cloud_scopes:\s*\[([^\]]*)\]/.exec(line ?? '')
-    expect(listed, 'contract/registry.yaml has no cloud_scopes: line').not.toBeNull()
+    expect(listed, '../protocol/registry.yaml has no cloud_scopes: line').not.toBeNull()
     expect([...CLOUD_SCOPES]).toEqual(listed![1]!.split(',').map((s) => s.trim()))
   })
 })

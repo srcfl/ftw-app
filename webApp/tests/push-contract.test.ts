@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { KINDS } from '$lib/notify/kinds'
 
-const catalogue = readFileSync(join(process.cwd(), 'contract/push-catalogue.yaml'), 'utf8')
+const catalogue = readFileSync(join(process.cwd(), '../protocol/push-catalogue.yaml'), 'utf8')
 
 /** Every event block: its kind, and which of title and body it carries. */
 function catalogueEvents(): { kind: string; title: boolean; body: boolean }[] {

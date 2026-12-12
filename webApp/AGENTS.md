@@ -35,7 +35,7 @@ The web app follows the iPhone app (`ftw-app`) in design, function, tabs and
 words, as far as the web allows (Fredrik, 22 November 2026). Port its rules,
 tests and English words rather than writing new ones. Where the web cannot
 match it (widgets, the watch, haptics), say so in the PR. A change to the
-iPhone app names what the web owes; that work lands here in a paired PR.
+iPhone app names what the web owes; that work lands here in the same PR or a linked follow-up.
 
 ## Invariants
 
@@ -61,9 +61,9 @@ iPhone app names what the web owes; that work lands here in a paired PR.
 
 ## Shared contracts
 
-- `contract/` holds byte copies of Core's `contract/` files (Apache-2.0).
+- `../protocol/` holds byte copies of Core's `contract/` files (Apache-2.0).
   Never hand-write a scope, capability, field id or error code. Change Core
-  first, then copy its files here in a paired PR. Core never needs this
+  first, then update the shared client files in a paired PR. Core never needs this
   repo.
 - `docs/protocol.md` is this client's working copy of Core's; tests read it.
   Change both together.
@@ -92,18 +92,18 @@ npm run dev       # dev server
 npm test          # unit and contract tests
 npm run check     # types
 npm run verify    # all of the above plus the production builds
-npm run check:contract ../FTW/contract/registry.yaml   # needs a Core checkout
-npm run check:tokens ../FTW/web/components/theme.css
+npm run check:contract ../../ftw/contract/registry.yaml   # needs a Core checkout
+npm run check:tokens ../../ftw/web/components/theme.css
 ```
 
 Run the narrow test while working, `npm run verify` before handoff, and look
-at UI changes in a browser. CI (`.github/workflows/ci.yml`) also runs the two
+at UI changes in a browser. CI (`../.github/workflows/web.yml`) also runs the two
 drift checks, the bundle budget and the launch-bundle guards.
 
 ## Licence
 
 The web app is AGPL-3.0-only with the Energyplan permission in
-[LICENSE](LICENSE) (Fredrik and the team, 7 December 2026). `contract/`
+[LICENSE](LICENSE) (Fredrik and the team, 7 December 2026). `../protocol/`
 stays Apache-2.0 and public in Core. Keep third-party notices. Outside
 contributions come under the repository's license, with no CLA (Fredrik,
 7 December 2026), so Sourceful can offer other terms only for its own code.

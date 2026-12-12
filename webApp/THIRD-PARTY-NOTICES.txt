@@ -1,7 +1,7 @@
 FTW webapp third-party notices
 Includes runtime dependencies and the Svelte package dependency tree.
 Each component retains its own terms. Earlier Apache notices remain in NOTICE.
-The shared contract uses contract/LICENSE (Apache-2.0).
+The shared contract uses ../protocol/LICENSE (Apache-2.0).
 
 ========================================================================
 @cto.af/wtf8@0.0.5 (MIT)

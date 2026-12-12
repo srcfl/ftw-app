@@ -15,7 +15,7 @@ clear outcomes for both people and authorized agents. The
 Goals such as cloud MCP access are distinct from implemented protocol support.
 
 Sourceful maintains the app. PRs are welcome, preferably based on
-[issues](https://github.com/srcfl/ftw-webapp/issues). Share a short Markdown
+[issues](https://github.com/srcfl/ftw-app/issues). Share a short Markdown
 proposal or a focused fix with relevant test evidence.
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -96,12 +96,11 @@ Runs type checks, tests and a production build. Green before every handoff.
 | `src/lib/store` | IndexedDB — the local projection |
 | `src/lib/ui` | Components |
 | `src/views` | Screens |
-| `contract/` | The shared registry: scopes, capabilities, error codes, field ids |
+| `../protocol/` | The shared registry: scopes, capabilities, error codes, field ids |
 | `stats/` | The Worker behind `stats.ftw.energy` |
 
-`contract/` contains Apache-2.0 snapshots of the public contracts in Core.
-Edit Core first, then copy its files here and into the native client in paired
-PRs. Client checks reject drift; Core needs no client checkout.
+`../protocol/` contains Apache-2.0 snapshots of the public contracts in Core.
+Edit Core first, then update the shared client copy in a paired PR. Client checks reject drift; Core needs no client checkout.
 Do not hand-write shared names.
 
 ## Licence

@@ -1,5 +1,5 @@
 import { Validator, type Schema } from '@cfworker/json-schema'
-import schema from '../../contract/research-episode-v1.schema.json'
+import schema from '../../../protocol/research-episode-v1.schema.json'
 
 /** Compressed body limit. The schema promises the box no more than this. */
 export const MAX_COMPRESSED_BYTES = 256 * 1024

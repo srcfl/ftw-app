@@ -36,7 +36,7 @@ AGPL-covered code when used without those restricted binaries.
 
 ## Source for a distributed version
 
-The source repository is https://github.com/srcfl/ftw-webapp.
+The source repository is https://github.com/srcfl/ftw-app under webApp/.
 Use the running build's commit or release tag, not the moving default branch,
 to obtain matching source. Download an archive from that revision's Code menu,
 or clone the repository and check out the revision. Include build and install

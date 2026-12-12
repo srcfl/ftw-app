@@ -14,7 +14,7 @@
    * links below must lead to the fork's own source. The build's commit pins
    * them, as on the iPhone.
    */
-  export const SOURCE_URL = 'https://github.com/srcfl/ftw-webapp'
+  export const SOURCE_URL = 'https://github.com/srcfl/ftw-app'
 </script>
 
 <script lang="ts">
@@ -45,8 +45,8 @@
   }
 
   const commit = /^[0-9a-f]{7,40}$/.test(__APP_BUILD__) ? __APP_BUILD__ : null
-  const sourceHref = commit ? `${SOURCE_URL}/tree/${commit}` : SOURCE_URL
-  const licenseHref = `${SOURCE_URL}/blob/${commit ?? 'main'}/LICENSE`
+  const sourceHref = commit ? `${SOURCE_URL}/tree/${commit}/webApp` : `${SOURCE_URL}/tree/main/webApp`
+  const licenseHref = `${SOURCE_URL}/blob/${commit ?? 'main'}/webApp/LICENSE`
 
   const DOCUMENTS = [
     { title: 'License', text: (t: Texts) => t.licenseText },

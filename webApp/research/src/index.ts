@@ -1,4 +1,4 @@
-import schema from '../../contract/research-episode-v1.schema.json'
+import schema from '../../../protocol/research-episode-v1.schema.json'
 import {
   bearerKey,
   episodePrefix,

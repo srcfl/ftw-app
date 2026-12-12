@@ -32,7 +32,7 @@ beforeEach(() => {
   // copies — which is what "no drift" means.
   boxContract = mkdtempSync(join(tmpdir(), 'ftw-box-contract-'))
   for (const name of ['registry.yaml', 'push-catalogue.yaml', 'research-episode-v1.schema.json']) {
-    cpSync(join(ROOT, 'contract', name), join(boxContract, name))
+    cpSync(join(ROOT, '..', 'protocol', name), join(boxContract, name))
   }
 })
 

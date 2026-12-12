@@ -1,7 +1,7 @@
 import { env as cloudflareEnv, reset } from 'cloudflare:test'
 import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import schemaFile from '../../contract/research-episode-v1.schema.json'
+import schemaFile from '../../../protocol/research-episode-v1.schema.json'
 import {
   FORBIDDEN_KEYS,
   MAX_COMPRESSED_BYTES,

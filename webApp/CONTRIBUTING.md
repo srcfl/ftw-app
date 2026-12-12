@@ -3,7 +3,7 @@
 Sourceful maintains this repository. Fredrik owns FTW's direction in
 [the shared vision](https://github.com/srcfl/ftw/blob/master/VISION.md).
 External PRs are welcome, preferably based on an
-[issue](https://github.com/srcfl/ftw-webapp/issues). Small fixes need no separate issue.
+[issue](https://github.com/srcfl/ftw-app/issues). Small fixes need no separate issue.
 Users' bug reports and ideas also come through the
 [FTW Discord](https://discord.gg/25xcBzQaux).
 

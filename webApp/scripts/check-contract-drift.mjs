@@ -2,10 +2,10 @@
 
 /* Compare the client's snapshots with the canonical contracts in public Core.
  * A missing Core checkout fails. Update Core first, then copy its files into
- * this repository in a paired PR. Core never reads this private repository.
+ * this repository in a paired PR. Core never reads this client repository.
  *
- * node scripts/check-contract-drift.mjs ../FTW/contract/registry.yaml
- * FTW_BOX_REGISTRY=../FTW/contract/registry.yaml npm run check:contract
+ * node scripts/check-contract-drift.mjs ../../ftw/contract/registry.yaml
+ * FTW_BOX_REGISTRY=../../ftw/contract/registry.yaml npm run check:contract
  */
 
 import { readFileSync, statSync } from 'node:fs'
@@ -28,7 +28,7 @@ if (!given) {
   stop(
     'no box copy to compare against.\n\n' +
       "  Pass the path to the box's contract/registry.yaml:\n" +
-      '    node scripts/check-contract-drift.mjs ../ftw/contract/registry.yaml\n\n' +
+      '    node scripts/check-contract-drift.mjs ../../ftw/contract/registry.yaml\n\n' +
       '  In CI this means the srcfl/ftw checkout step is missing or moved.\n' +
       '  This check has no opinion without both copies and will not pretend to.'
   )
@@ -37,7 +37,7 @@ if (!given) {
 const boxContract = dirname(resolve(given))
 
 for (const name of PAIRED) {
-  const mine = join(HERE, '..', 'contract', name)
+  const mine = join(HERE, '..', '..', 'protocol', name)
   const theirs = join(boxContract, name)
 
   try {
