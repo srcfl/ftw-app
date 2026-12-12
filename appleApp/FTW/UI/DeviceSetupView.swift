@@ -25,6 +25,9 @@ struct DeviceSetupView: View {
                         .accessibilityAddTraits(.isHeader)
                     content
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        // What a tried device read, and a sentence, come in
+                        // softly; the parts hand over by their transitions.
+                        .animation(.easeOut(duration: 0.25), value: model.reading)
                     if let message = model.message {
                         Problem(message).accessibilityIdentifier("devices.problem")
                     }
@@ -37,33 +40,38 @@ struct DeviceSetupView: View {
             .scrollBounceBehavior(.basedOnSize)
             .background(Theme.surface)
             .safeAreaBar(edge: .bottom) {
+                // The actions swap at once: two sets never cross on the bar.
                 VStack(spacing: 8) { foot }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
                     .frame(maxWidth: 520)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                    .animation(Theme.spring, value: model.phase)
             }
-            .animation(Theme.spring, value: model.phase)
-            .animation(Theme.spring, value: model.index)
             .task { if model.phase == .starting { await model.start() } }
         }
     }
 
     // MARK: the page
 
+    /// One part at a time: the last fades out quickly before the next comes
+    /// in, so the two never show over each other.
     @ViewBuilder private var content: some View {
         switch model.phase {
         case .starting, .looking:
-            looking
+            looking.transition(Self.handOver)
         case .offering, .trying, .adding:
             if let offer = model.current { offerCard(offer) }
         case .done:
-            summary
+            summary.transition(Self.handOver)
         case .failed:
             EmptyView()
         }
     }
+
+    private static let handOver = AnyTransition.asymmetric(
+        insertion: .opacity.animation(.easeOut(duration: 0.3).delay(0.14)),
+        removal: .opacity.animation(.easeIn(duration: 0.12))
+    )
 
     private var looking: some View {
         VStack(spacing: 22) {
@@ -145,7 +153,10 @@ struct DeviceSetupView: View {
             .accessibilityIdentifier("devices.offer")
         }
         .id(offer.id)
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(.asymmetric(
+            insertion: .move(edge: .trailing).combined(with: .opacity).animation(Theme.spring.delay(0.14)),
+            removal: .opacity.animation(.easeIn(duration: 0.12))
+        ))
     }
 
     private var summary: some View {
