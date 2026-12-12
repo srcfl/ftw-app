@@ -194,7 +194,7 @@ struct PairView: View {
         if let known = model.known {
             mono(NodeWords.format("This link points at box %@. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone.", fingerprint, known.label, known.label), fingerprint)
         } else {
-            mono(NodeWords.format("This link points at box %@. Only continue if you just opened Settings → FTW app on this box's page and chose Show pairing code.", fingerprint), fingerprint)
+            mono(NodeWords.format("This link points at box %@. Only continue if you asked for this link: from your assistant, or under Settings → FTW app on this box's page.", fingerprint), fingerprint)
         }
         if let message = model.message { Problem(message) }
     }
@@ -268,7 +268,7 @@ struct PairView: View {
         Card {
             Text(L("Connect your own box")).font(.title3.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            Text(L("On the box's page in your browser (where you set FTW up), open Settings → FTW app and choose Show pairing code. Scan the QR here."))
+            Text(L("Ask your assistant for a phone link and open it on this phone. Or, on the box's page, open Settings → FTW app, choose Show pairing code and scan the QR here."))
                 .font(.callout)
             DisclosureGroup(L("How?")) {
                 VStack(alignment: .leading, spacing: 6) {
