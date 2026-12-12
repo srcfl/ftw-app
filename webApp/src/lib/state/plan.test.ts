@@ -50,6 +50,17 @@ describe('the mode the Plan store offers a way back from', () => {
     return { box, site, store }
   }
 
+  it('does not claim that a simulated battery reserve took effect', async () => {
+    const { site } = await connected()
+    try {
+      const result = await site.command('battery.reserve.set', { kind: 'hours', value: 4 })
+      expect(result.state).toBe('rejected')
+      expect(result.error?.code).toBe('E_UNAVAILABLE')
+    } finally {
+      site.destroy()
+    }
+  })
+
   it('treats a planner mode as the plan, and hides planner keys from the manual list', async () => {
     const { store } = await connected()
     expect(store.inManual).toBe(false)

@@ -143,6 +143,8 @@ public enum AccessWords {
 
     static let opWords: [String: String] = [
         "site.mode.set": "Change how the home is run",
+        "battery.goal.set": "Change the battery charge goal",
+        "battery.reserve.set": "Change the backup reserve",
         "planner.prefs.set": "Change the plan's settings",
         "loadpoint.hold": "Charge the car now",
         "loadpoint.soc.set": "Correct the car's level",
@@ -177,6 +179,7 @@ public enum AccessWords {
             if let min = def.min, d < min { return false }
             if let max = def.max, d > max { return false }
             if def.name == "ready_by_min" || def.name == "days" { return whole(d) != nil }
+            if def.name == "by_ms" { return d.rounded() == d && d < 1e13 }
             return abs(d) < 1e12
         }
     }
@@ -189,7 +192,7 @@ public enum AccessWords {
         var out = [(label: String, value: String)]()
         for def in defs {
             guard let v = given.first(where: { $0.key.string == def.name })?.value else { continue }
-            out.append((text(def.label), value(v, def, modes: modes)))
+            out.append((text(def.name == "by_ms" ? "Deadline" : def.label), value(v, def, modes: modes)))
         }
         for e in given where !defs.contains(where: { $0.name == e.key.string }) {
             out.append((clean(e.key.string ?? "?"), raw(e.value)))
@@ -198,6 +201,9 @@ public enum AccessWords {
     }
 
     static func value(_ v: CBOR, _ def: Contract.AgentArg, modes: [ModeInfo]) -> String {
+        if def.name == "by_ms", fits(v, def), let ms = v.double {
+            return Date(timeIntervalSince1970: ms / 1000).formatted(date: .abbreviated, time: .standard)
+        }
         // A number from outside that is no number here is shown as sent.
         if let d = v.double, !d.isFinite || abs(d) >= 1e12 { return raw(v) }
         switch def.kind {
@@ -636,6 +642,16 @@ public enum AccessWords {
         "One phase": "En fas",
         "Three phases": "Tre faser",
         "Change how the home is run": "Ändra hur hemmet körs",
+        "Change the battery charge goal": "Ändra batteriets laddmål",
+        "Change the backup reserve": "Ändra batterireserven",
+        "Charge level to reach": "Laddmål",
+        "Deadline": "Klart senast",
+        "Clear the goal": "Ta bort målet",
+        "Reserve unit": "Enhet för reserv",
+        "Percent or hours to keep": "Procent eller timmar att spara",
+        "percent": "procent",
+        "hours": "timmar",
+        "off": "av",
         "Change the plan's settings": "Ändra planens inställningar",
         "Charge the car now": "Ladda bilen nu",
         "Correct the car's level": "Rätta bilens nivå",

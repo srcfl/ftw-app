@@ -43,6 +43,8 @@ import {
   OP_PLANNER_PREFS_SET,
   OP_SITE_TIME_ZONE_PROPOSE,
   OP_SET_MODE,
+  OP_BATTERY_GOAL_SET,
+  OP_BATTERY_RESERVE_SET,
   OP_BATTERY_HOLD,
   OP_LOADPOINT_HOLD,
   OP_LOADPOINT_BOOST,
@@ -261,6 +263,8 @@ const OP_SCOPES: Record<string, string> = {
   [OP_SET_MODE]: 'ftw.mode.write',
   [OP_PLANNER_PREFS_SET]: 'ftw.mode.write',
   [OP_SITE_TIME_ZONE_PROPOSE]: 'ftw.setup.write',
+  [OP_BATTERY_GOAL_SET]: 'ftw.dispatch.write',
+  [OP_BATTERY_RESERVE_SET]: 'ftw.dispatch.write',
   [OP_BATTERY_HOLD]: 'ftw.dispatch.write',
   [OP_LOADPOINT_HOLD]: 'ftw.dispatch.write',
   [OP_LOADPOINT_BOOST]: 'ftw.dispatch.write',
@@ -859,6 +863,13 @@ export class SimBox {
     // was when the user pressed the button.
     if (this.faults.failPreconditions || !this.#guardsHold(cmd)) {
       this.#cmdResult(cmd.cmdId, 'rejected', { code: 'E_PRECONDITION' })
+      return
+    }
+
+    // This demo has no storage planner. Never acknowledge a reserve or
+    // charge target as applied just because it passed the scope check.
+    if (cmd.op === OP_BATTERY_GOAL_SET || cmd.op === OP_BATTERY_RESERVE_SET) {
+      this.#cmdResult(cmd.cmdId, 'rejected', { code: 'E_UNAVAILABLE', args: { op: cmd.op } })
       return
     }
 

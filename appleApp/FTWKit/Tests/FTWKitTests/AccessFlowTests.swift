@@ -608,6 +608,11 @@ import FTWDemo
         #expect(!AccessWords.approvable(request("planner.prefs.set", .map([("battery_export", .text("sometimes"))]))))
         #expect(!AccessWords.approvable(request("car.goal.set", .map([("ready_by_min", .double(.infinity))]))))
         #expect(!AccessWords.approvable(request("car.goal.set", .map([("ready_by_min", .double(1e300))]))))
+        let goal = request("battery.goal.set", .map([("soc", .double(0.8)), ("by_ms", .unsigned(1_810_000_000_000))]))
+        #expect(AccessWords.approvable(goal))
+        #expect(AccessWords.arguments(goal).last?.value != "1810000000000")
+        #expect(AccessWords.approvable(request("battery.reserve.set", .map([("kind", .text("hours")), ("value", .unsigned(4))]))))
+        #expect(!AccessWords.approvable(request("battery.goal.set", .map([("by_ms", .double(1e300))]))))
         // Never a crash on a number too large to mean anything.
         let huge = request("car.goal.set", .map([("ready_by_min", .double(1e300)), ("days", .double(-.infinity)), ("target", .double(.nan))]))
         #expect(AccessWords.arguments(huge).count == 3)
