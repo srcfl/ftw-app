@@ -602,6 +602,7 @@ public enum NodeWords {
         "The box joined the network but got no address. Check the router and try again.": "Boxen anslöt till nätverket men fick ingen adress. Kontrollera routern och försök igen.",
         "The box could not join that network. Try again.": "Boxen kunde inte ansluta till nätverket. Försök igen.",
         "The box is not online yet. Check the network and try again.": "Boxen är inte online än. Kontrollera nätverket och försök igen.",
+        "The box did not get the network. Share it again, or choose a network and type its password.": "Boxen fick inte nätverket. Dela det igen, eller välj ett nätverk och skriv in lösenordet.",
         "Wi-Fi was not shared. Share it, or choose a network and type its password.": "Wi-Fi delades inte. Dela det, eller välj ett nätverk och skriv in lösenordet.",
         "This iPhone can't share its Wi-Fi here. Choose a network and type its password.": "Den här iPhonen kan inte dela sitt Wi-Fi här. Välj ett nätverk och skriv in lösenordet.",
         "Type the network's name.": "Skriv nätverkets namn.",

@@ -52,6 +52,8 @@ public enum NetworkTrouble: Error, HelpfulError, Equatable, Sendable {
     case failed
     /// The box did not come online in time.
     case slow
+    /// iOS said the Wi-Fi was shared, but the box never heard of a network.
+    case notReceived
     /// The box did not come online through a cable in time.
     case noCable
     /// The owner did not share the iPhone's Wi-Fi.
@@ -78,6 +80,7 @@ public enum NetworkTrouble: Error, HelpfulError, Equatable, Sendable {
         case .address: "The box joined the network but got no address. Check the router and try again."
         case .failed: "The box could not join that network. Try again."
         case .slow: "The box is not online yet. Check the network and try again."
+        case .notReceived: "The box did not get the network. Share it again, or choose a network and type its password."
         case .noCable: "The box is not online through the cable yet. Check that the cable goes to the router, then try again."
         case .declined: "Wi-Fi was not shared. Share it, or choose a network and type its password."
         case .unavailable: "This iPhone can't share its Wi-Fi here. Choose a network and type its password."
@@ -181,8 +184,14 @@ public final class NearbyFinder {
     /// network: a minute in all, longer than NetworkManager tries.
     public static let joinLook: Duration = .milliseconds(1500)
     static let joinLooks = 40
+    /// A shared network reaches the box within seconds; a box that has not
+    /// started to join after this many looks (about 20 s) never got it.
+    static let firstWordLooks = 14
+    /// However slowly the box answers, waiting for Wi-Fi ends after this.
+    static let joinWait: Duration = .seconds(75)
     /// A cable may take the owner a while to find: three minutes.
     static let cableLooks = 120
+    static let cableWait: Duration = .seconds(180)
 
     @ObservationIgnored private let radio: (any NearbyRadio)?
     /// Returns when a look has gone on long enough. A test ends it by hand.
@@ -386,9 +395,14 @@ public final class NearbyFinder {
         guard let radio else { return false }
         phase = .joining(box)
         var joining = given
-        for _ in 0..<(cable ? Self.cableLooks : Self.joinLooks) {
+        // Each read may take its full patience on a weak link, so the looks
+        // alone do not bound the wait: the clock does too.
+        let clock = ContinuousClock()
+        let end = clock.now + (cable ? Self.cableWait : Self.joinWait)
+        for look in 1...(cable ? Self.cableLooks : Self.joinLooks) {
             await joinLook()
             guard !Task.isCancelled, phase == .joining(box) else { return false }
+            if clock.now >= end { break }
             guard let info = try? await radio.info(box) else { continue }
             if info.isOnline {
                 phase = .found(box)
@@ -398,6 +412,11 @@ public final class NearbyFinder {
             if info.wifi == "joining" { joining = true }
             if joining, let why = NetworkTrouble(box: info.wifi) {
                 networkTrouble = why
+                phase = .network(box)
+                return false
+            }
+            if !joining, look >= Self.firstWordLooks {
+                networkTrouble = .notReceived
                 phase = .network(box)
                 return false
             }

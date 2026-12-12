@@ -173,6 +173,19 @@ import Testing
         #expect(finder.phase == .network(Self.box))
     }
 
+    @Test func aSharedNetworkThatNeverReachesTheBoxSaysSo() async throws {
+        // iOS said shared, but the box never starts to join: the network
+        // went nowhere, and the owner can share again or type it.
+        let radio = ScriptedRadio()
+        radio.says(Self.offline())
+        let finder = try await found(radio)
+        _ = try await finder.ready()
+        #expect(await finder.share() == false)
+        #expect(finder.networkTrouble == .notReceived)
+        #expect(finder.phase == .network(Self.box))
+        #expect(radio.reads <= NearbyFinder.firstWordLooks + 1)
+    }
+
     @Test func aCableIsWaitedForAndNoWiFiWordStopsIt() async throws {
         let radio = ScriptedRadio()
         radio.says(Self.offline("password"), Self.offline("password"), Self.offline("password"), Self.online)
@@ -361,6 +374,7 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     private var given: [Data] = []
     private var shares: [WifiShare] = []
     private var shared = 0
+    private var read = 0
 
     init(link: String? = nil, reply: Data? = nil, failure: NearbyTrouble? = nil) {
         self.link = link
@@ -374,10 +388,12 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     func shares(_ answers: WifiShare...) { lock.withLock { shares = answers } }
     var networks: [Data] { lock.withLock { given } }
     var sharesAsked: Int { lock.withLock { shared } }
+    var reads: Int { lock.withLock { read } }
 
     /// A box told nothing says it is new and online.
     func info(_ box: NearbyBox) async throws -> NearbyWire.Info {
         lock.withLock {
+            read += 1
             guard let first = infos.first else { return NearbyWire.Info(name: box.name, state: "new", online: true) }
             if infos.count > 1 { infos.removeFirst() }
             return first
