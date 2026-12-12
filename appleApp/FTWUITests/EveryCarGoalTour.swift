@@ -81,14 +81,33 @@ final class EveryCarGoalTour: XCTestCase {
         pick(app, "Zoe")
         let pill = app.buttons["car.pick"]
         XCTAssertTrue(pill.waitForExistence(timeout: 5))
-        XCTAssertTrue(pill.label.hasPrefix("Zoe"), "the pill says \(pill.label)")
-        XCTAssertTrue(pill.label.contains("Not plugged in"), "the pill does not say Zoe is away: \(pill.label)")
-        // Zoe has no goal: the suggested one, in one tap.
-        let use = text(app, "Use 80")
-        XCTAssertTrue(use.waitForExistence(timeout: 5), "no way to Zoe's goal")
-        use.tap()
+        // The pill names a car on the charger, and otherwise says that
+        // none is (c827e6f): Zoe is away.
+        XCTAssertEqual(pill.label, "Not plugged in", "the pill does not say Zoe is away")
+        // Zoe has no goal: one button opens it (71b89f6), the goals per day
+        // on a box with `car.goals`, as the demo is, or the one goal's
+        // editor on a box without, and saving keeps it.
+        let create = text(app, "Create charging goal")
+        XCTAssertTrue(create.waitForExistence(timeout: 5), "no way to Zoe's goal")
+        create.tap()
+        let week = app.descendants(matching: .any)["goals.sheet"]
+        let one = app.descendants(matching: .any)["goal.editor"]
+        let end = Date().addingTimeInterval(5)
+        while !week.exists, !one.exists, Date() < end { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertTrue(week.exists || one.exists, "Zoe's goal did not open")
+        if week.exists {
+            // A goal for next time: the sheet's suggested hour and level.
+            app.buttons["Only next time"].tap()
+            let on = app.switches["goals.on"]
+            XCTAssertTrue(on.waitForExistence(timeout: 5))
+            if on.value as? String != "1" { on.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
+            XCTAssertEqual(on.value as? String, "1", "the goal for next time is not on")
+            app.buttons["goals.done"].tap()
+        } else {
+            app.buttons["Save"].tap()
+        }
         XCTAssertTrue(app.descendants(matching: .any)["car.goal"].waitForExistence(timeout: 10), "Zoe's goal never saved")
-        XCTAssertTrue(text(app, "Goal saved").exists)
+        XCTAssertTrue(text(app, "Goal saved").waitForExistence(timeout: 5))
     }
 
     /// Settings › Cars › Zoe opens Zoe's goal.
