@@ -108,6 +108,7 @@ public object NodeWords {
         // box's page is in English: its labels stay, and Swedish sets its
         // button names in ” ”.
         "No FTW yet?" to "Ingen FTW än?",
+        "Update on Google Play" to "Uppdatera på Google Play",
         "FTW runs on a computer at home: Home Assistant, a Raspberry Pi or another Linux computer." to
             "FTW körs på en dator hemma: Home Assistant, en Raspberry Pi eller en annan Linuxdator.",
         "See how to start" to "Se hur du kommer igång",

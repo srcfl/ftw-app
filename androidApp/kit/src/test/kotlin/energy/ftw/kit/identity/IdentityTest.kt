@@ -15,6 +15,7 @@ import energy.ftw.wire.support.randomBytes
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -153,8 +154,10 @@ class EnrollmentTest {
             assertTrue(v1.help.contains("box needs a software update"))
             // How, on a box of its own and inside Home Assistant.
             assertTrue(v1.help.contains("On the box's page open More → Version and choose Update FTW, or in Home Assistant open Settings → Updates."))
+            assertFalse(v1.updatesApp)
             val v4 = error(url.replace("#v2.", "#v4."))
             assertTrue(v4.help.contains("newer version of the app"))
+            assertTrue(v4.updatesApp)
         }
         // The sentences in the app's language.
         AppWords.withLanguage(Language.SV) {

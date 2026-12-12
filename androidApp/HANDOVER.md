@@ -202,7 +202,7 @@ Settings, box update and FTW Cloud terms.
 - **A9, widgets and system surfaces.** It brings the plan widget's record,
   the car's widget entry (`CarShare`), `PriceBarsStill`, and the tests that
   wait for them.
-- **A10, Play.**
+- **A10, Play.** Done: on Google Play, December 2026.
 - **On a phone first:** a passkey with PRF, the camera on a real QR, frame
   times, haptics, `:devicecheck` on real hardware, large text, TalkBack on
   the dial, the strip and the charts. The release build's first live value.
