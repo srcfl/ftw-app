@@ -676,7 +676,7 @@ import FTWDemo
             #expect(AccessWords.sv[AccessWords.opWords[op] ?? ""] != nil, "\(op)")
         }
         for args in Contract.agentArgs.values {
-            for a in args { #expect(AccessWords.sv[a.label] != nil, "\(a.label)") }
+            for a in args { #expect(AccessWords.sv[AccessWords.label(a)] != nil, "\(a.label)") }
         }
         for (_, en) in AccessWords.auditWords { #expect(AccessWords.sv[en] != nil, "\(en)") }
         for (_, en) in AccessWords.enumWords { #expect(AccessWords.sv[en] != nil, "\(en)") }
