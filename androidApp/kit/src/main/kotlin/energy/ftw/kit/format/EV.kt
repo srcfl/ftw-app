@@ -11,6 +11,7 @@ import energy.ftw.kit.support.optLong
 import energy.ftw.kit.support.optObject
 import energy.ftw.kit.support.optString
 import energy.ftw.kit.support.texts
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.PowerFormat
 import energy.ftw.shared.ReceiptLog
 import energy.ftw.wire.protocol.ChargerCar
@@ -1058,7 +1059,18 @@ public object EVText {
     ) {
         public enum class Mark { DONE, ACTIVE, WAITING, FAILED }
 
-        public enum class Tone { WORKING, DONE, WARNING, FAILED }
+        public enum class Tone {
+            WORKING, DONE, WARNING, FAILED;
+
+            /** The one haptic the box's answer plays: none while it works. */
+            public val haptic: Haptic?
+                get() = when (this) {
+                    WORKING -> null
+                    DONE -> Haptic.SUCCESS
+                    WARNING -> Haptic.WARNING
+                    FAILED -> Haptic.ERROR
+                }
+        }
     }
 
     public fun outcome(step: Step, lp: Loadpoint?): Outcome {

@@ -1,11 +1,13 @@
 package energy.ftw.shared.charts
 
+import energy.ftw.shared.Haptic
+
 /**
  * The rules for a finger on a chart, kept apart from the view so they can
  * be tested. Work happens only when the finger crosses into another slot.
- * A crossing ticks (selection), at most one tick per 40 ms; a landmark
- * (now, the cheapest window's edges, the day's high and low, the car's
- * goal, the ends of a span) gives a light impact every time. The view
+ * A crossing ticks ([Haptic.SELECTION]), at most one tick per 40 ms; a
+ * landmark (now, the cheapest window's edges, the day's high and low, the
+ * car's goal, the ends of a span) snaps ([Haptic.SNAP]) every time. The view
  * bumps its haptic triggers from [ticks] and [bumps] in the same update as
  * the index.
  *
@@ -20,16 +22,14 @@ public data class ScrubStep(
     val bumps: Long = 0,
     private val lastHapticMs: Double? = null,
 ) {
-    public enum class Haptic { NONE, SELECTION, IMPACT }
-
-    /** A move's next step and what to play. */
-    public data class Moved(val step: ScrubStep, val haptic: Haptic)
+    /** A move's next step and what to play, if anything. */
+    public data class Moved(val step: ScrubStep, val haptic: Haptic?)
 
     /** The finger is over slot [next]. Says what to play, if anything. */
     public fun move(next: Int, landmark: Boolean, atMs: Double = monotonicMs()): Moved {
-        if (next == index) return Moved(this, Haptic.NONE)
-        if (landmark) return Moved(copy(index = next, bumps = bumps + 1, lastHapticMs = atMs), Haptic.IMPACT)
-        if (lastHapticMs != null && atMs - lastHapticMs < FLOOR_MS) return Moved(copy(index = next), Haptic.NONE)
+        if (next == index) return Moved(this, null)
+        if (landmark) return Moved(copy(index = next, bumps = bumps + 1, lastHapticMs = atMs), Haptic.SNAP)
+        if (lastHapticMs != null && atMs - lastHapticMs < FLOOR_MS) return Moved(copy(index = next), null)
         return Moved(copy(index = next, ticks = ticks + 1, lastHapticMs = atMs), Haptic.SELECTION)
     }
 

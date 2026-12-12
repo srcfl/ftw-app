@@ -113,6 +113,7 @@ private struct SavingsPage: View, Equatable {
                 ForEach(Savings.Period.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
+            .haptic(.selection, trigger: period)
             .accessibilityIdentifier("savings.period")
             .padding(.horizontal, 20)
             .padding(.top, 12)

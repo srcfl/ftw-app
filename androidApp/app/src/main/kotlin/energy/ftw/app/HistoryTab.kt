@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import energy.ftw.app.now.HomeBar
 import energy.ftw.app.now.NodeSymbols
 import energy.ftw.app.platform.PreferencesDefaults
+import energy.ftw.charts.HapticOn
 import energy.ftw.charts.Theme
 import energy.ftw.charts.TraceLook
 import energy.ftw.kit.format.HistorySpan
@@ -78,6 +79,7 @@ import energy.ftw.kit.state.NowFlow
 import energy.ftw.kit.state.PeriodEnergyModel
 import energy.ftw.kit.state.PeriodRow
 import energy.ftw.app.now.NodeLook
+import energy.ftw.shared.Haptic
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.max
@@ -161,6 +163,7 @@ private const val SPAN_KEY = "ftw.history.span"
 /** Today · Week · Month, in the thumb's reach over everything it changes. */
 @Composable
 private fun SpanPicker(periods: PeriodEnergyModel, choose: (HistorySpan) -> Unit) {
+    HapticOn(periods.span, Haptic.SELECTION)
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("history.span")) {
         for ((i, span) in HistorySpan.entries.withIndex()) {
             SegmentedButton(

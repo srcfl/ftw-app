@@ -41,6 +41,15 @@ public final class LoadpointsModel: Activatable {
         case saved
         case removed
         case failed(String)
+
+        /// A goal saved or removed plays success; one refused, an error.
+        public var haptic: Haptic? {
+            switch self {
+            case .saving: nil
+            case .saved, .removed: .success
+            case .failed: .error
+            }
+        }
     }
 
     /// The chargers as the box last described them, and when and how that

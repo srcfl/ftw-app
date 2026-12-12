@@ -53,7 +53,7 @@ struct SurplusSwitch: View {
             .accessibilityIdentifier("car.surplus")
             ReceiptSlot(hint: "", receipt: receipt, outcome: outcome)
         }
-        .sensoryFeedback(trigger: outcome?.tone) { _, tone in CommandReceipt.feedback(tone) }
+        .haptic(trigger: outcome?.tone) { _, tone in tone?.haptic }
     }
 }
 
@@ -105,7 +105,7 @@ struct SpeedBlock: View {
             .accessibilityValue(ChargeText.speed(lp, amps: amps))
             .accessibilityIdentifier("car.speed")
         }
-        .sensoryFeedback(.selection, trigger: amps)
+        .haptic(.selection, trigger: amps)
     }
 
     private func send(_ value: Double) {
@@ -201,7 +201,7 @@ struct BatteryBlock: View {
                 .accessibilityIdentifier("car.battery.slot")
         }
         .animation(Theme.spring, value: on)
-        .sensoryFeedback(trigger: model.outcome(boost: lp)?.tone) { _, tone in CommandReceipt.feedback(tone) }
+        .haptic(trigger: model.outcome(boost: lp)?.tone) { _, tone in tone?.haptic }
     }
 
     /// A label and its value or control, the same height either way; at

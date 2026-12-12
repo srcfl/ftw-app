@@ -15,6 +15,7 @@ import energy.ftw.kit.protocol.PlanCharger
 import energy.ftw.kit.protocol.ReadOrder
 import energy.ftw.kit.rounded
 import energy.ftw.kit.support.Cancellable
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.ReceiptLog
 import energy.ftw.shared.SessionPhase
 import energy.ftw.wire.protocol.ApiMethod
@@ -79,6 +80,14 @@ public class CarsModel(
             public data object Unconfirmed : Result
 
             public data class Refused(val reason: String) : Result
+
+            /** The box's answer to "Which car?", felt as any command's is. */
+            public val haptic: Haptic
+                get() = when (this) {
+                    Applied -> Haptic.SUCCESS
+                    Unconfirmed -> Haptic.WARNING
+                    is Refused -> Haptic.ERROR
+                }
         }
 
         val settled: Boolean get() = result != null

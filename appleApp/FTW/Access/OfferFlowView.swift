@@ -22,7 +22,7 @@ struct OfferFlowView: View {
             .background(Theme.surface)
             .navigationBarTitleDisplayMode(.inline)
             .task { await flow.start(home: app.cloudHome) }
-            .sensoryFeedback(trigger: flow.step) { _, step in
+            .haptic(trigger: flow.step) { _, step in
                 switch step {
                 case .done: return .success
                 case .refused: return .error

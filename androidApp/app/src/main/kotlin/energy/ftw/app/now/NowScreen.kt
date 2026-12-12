@@ -13,8 +13,10 @@ import energy.ftw.app.HomeRoute
 import energy.ftw.app.WithStripShape
 import energy.ftw.app.PlanStripView
 import energy.ftw.app.StripFade
+import energy.ftw.charts.HapticOn
 import energy.ftw.kit.state.EnergyNode
 import energy.ftw.kit.state.StripPlace
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.PlanGlance
 import energy.ftw.shared.PriceShown
 import energy.ftw.shared.PriceStrip
@@ -30,7 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import energy.ftw.app.OutcomeHaptic
 import energy.ftw.app.ResearchCard
 import energy.ftw.shared.SessionPhase
 import androidx.compose.runtime.LaunchedEffect
@@ -184,9 +185,9 @@ internal fun NowScreen(app: AppModel, home: HomeModels, open: (HomeRoute) -> Uni
     // asked at most every five minutes, corrects it. The answer plays once.
     val streaming = site.session.phase == SessionPhase.STREAMING
     LaunchedEffect(home, streaming) { home.research.load(maxAgeMs = 300_000.0) }
-    OutcomeHaptic(if (home.research.answered) EVText.Outcome.Tone.DONE else null)
+    HapticOn(home.research.answered) { _, answered -> if (answered) Haptic.SUCCESS else null }
     // The ring's car plays the outcome of a command from its menu, once.
-    OutcomeHaptic((loadpoints.points.firstOrNull { it.pluggedIn } ?: loadpoints.points.firstOrNull())?.let { loadpoints.holdOutcome(it)?.tone })
+    HapticOn((loadpoints.points.firstOrNull { it.pluggedIn } ?: loadpoints.points.firstOrNull())?.let { loadpoints.holdOutcome(it)?.tone }) { _, tone -> tone?.haptic }
 }
 
 /** The charger with a car in it, else the first, and what a long press on the car may do with it. */

@@ -44,6 +44,7 @@ import energy.ftw.charts.ChartDrawing
 import energy.ftw.charts.ChartFrame
 import energy.ftw.charts.ChartSurface
 import energy.ftw.charts.ChartText
+import energy.ftw.charts.HapticOn
 import energy.ftw.charts.LabelAnchor
 import energy.ftw.charts.ScrubModel
 import energy.ftw.charts.ScrubOverlay
@@ -54,6 +55,7 @@ import energy.ftw.kit.format.Savings
 import energy.ftw.kit.format.SavingsChart
 import energy.ftw.kit.format.SavingsGlance
 import energy.ftw.kit.state.HomeModels
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.charts.CGRect
 import energy.ftw.shared.charts.YMap
 import androidx.compose.ui.geometry.CornerRadius
@@ -108,6 +110,7 @@ internal fun SavingsView(home: HomeModels) {
             ) {
                 SavingsBarsChart(glance.chart, scrub, Modifier.fillMaxSize().redacted(hidden))
             }
+            HapticOn(period, Haptic.SELECTION)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp).testTag("savings.period")) {
                 for ((i, p) in Savings.Period.entries.withIndex()) {
                     SegmentedButton(

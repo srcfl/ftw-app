@@ -45,11 +45,10 @@ import energy.ftw.app.Hint
 import energy.ftw.app.Kicker
 import energy.ftw.app.L
 import energy.ftw.app.LevelRing
-import energy.ftw.app.OutcomeHaptic
-import energy.ftw.app.SelectionHaptic
 import energy.ftw.app.Symbol
 import energy.ftw.app.Type
 import energy.ftw.app.now.TextCap
+import energy.ftw.charts.HapticOn
 import energy.ftw.charts.Theme
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.CarText
@@ -60,6 +59,7 @@ import energy.ftw.kit.format.shownName
 import energy.ftw.kit.state.CarsModel
 import energy.ftw.kit.state.LoadpointsModel
 import energy.ftw.kit.state.SiteModel
+import energy.ftw.shared.Haptic
 import energy.ftw.wire.protocol.Car
 import energy.ftw.wire.protocol.CarSocSource
 import kotlinx.coroutines.launch
@@ -251,14 +251,7 @@ internal fun WhichCar(lp: Loadpoint, cars: CarsModel, canChoose: Boolean, modifi
             CommandReceipt(cars.choiceReceipt(step), said.text, said.tone)
         }
     }
-    OutcomeHaptic(
-        when (step?.result) {
-            CarsModel.Choice.Result.Applied -> EVText.Outcome.Tone.DONE
-            CarsModel.Choice.Result.Unconfirmed -> EVText.Outcome.Tone.WARNING
-            is CarsModel.Choice.Result.Refused -> EVText.Outcome.Tone.FAILED
-            null -> null
-        },
-    )
+    HapticOn(step?.result) { _, result -> result?.haptic }
 }
 
 @Composable
@@ -306,8 +299,8 @@ internal fun CarLevelBlock(car: Car, cars: CarsModel, canControl: Boolean, modif
             if (receipt != null && outcome != null) CommandReceipt(receipt, outcome.text, outcome.tone)
         }
     }
-    SelectionHaptic(cars.chosenLevel(car))
-    OutcomeHaptic(outcome?.tone)
+    HapticOn(cars.chosenLevel(car), Haptic.SELECTION)
+    HapticOn(outcome?.tone) { _, tone -> tone?.haptic }
 }
 
 /**
@@ -358,7 +351,7 @@ internal fun CarGoalBlock(car: Car, cars: CarsModel, site: SiteModel, editGoal: 
         }
         if (save != null && !editing) Hint(LoadpointsModel.goalText(save), tone = if (save is LoadpointsModel.GoalSave.Failed) Theme.alarm else Theme.ink2)
     }
-    GoalHaptic(save)
+    HapticOn(save) { _, s -> s?.haptic }
 }
 
 /** A plug-in the box cannot name and no longer asks about: a visitor's. */

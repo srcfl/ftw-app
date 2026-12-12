@@ -47,6 +47,15 @@ public final class CarsModel: Activatable {
             case applied
             case unconfirmed
             case refused(String)
+
+            /// The box's answer to "Which car?", felt as any command's is.
+            public var haptic: Haptic {
+                switch self {
+                case .applied: .success
+                case .unconfirmed: .warning
+                case .refused: .error
+                }
+            }
         }
 
         /// The car tapped; empty for "None of these".

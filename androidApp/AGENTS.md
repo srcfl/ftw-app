@@ -158,10 +158,14 @@ and a race would be one more factory around two others.
 - `Modifier.chartPinchGuard()` in `:app`: with a second finger down, a
   scrolling page holds still.
 
-Haptics go through the view. Selection plays `SEGMENT_FREQUENT_TICK` and
-a landmark `SEGMENT_TICK` on Android 14 and newer; Android 13 plays
-`CLOCK_TICK` and `CONTEXT_CLICK`. A selection tick comes at most every
-40 ms.
+Haptics go through `Haptics` (`:charts`) by meaning (`Haptic` in
+`:shared`), as the iPhone's go through its twin, and through
+`performHapticFeedback` alone, so the phone's touch feedback setting
+holds. Selection plays `SEGMENT_FREQUENT_TICK` and a snap `SEGMENT_TICK`
+on Android 14 and newer; Android 13 plays `CLOCK_TICK` and
+`CONTEXT_CLICK`. A selection tick comes at most every 40 ms. Material's
+switch and pull to refresh play nothing, so `Haptics` plays what the
+iPhone's system controls play.
 
 ## Crypto on Android
 

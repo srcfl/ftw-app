@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import energy.ftw.app.now.HomeBar
 import energy.ftw.app.platform.PreferencesDefaults
+import energy.ftw.charts.HapticOn
 import energy.ftw.charts.PlanStripLayout
 import energy.ftw.charts.Theme
 import energy.ftw.kit.format.AppWords
@@ -78,6 +79,7 @@ import energy.ftw.kit.state.NodeWords
 import energy.ftw.kit.state.NowFlow
 import energy.ftw.kit.state.StripPlace
 import energy.ftw.kit.state.drawn
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.PlanEntry
 import energy.ftw.shared.PlanGlance
 import energy.ftw.shared.PriceShown
@@ -132,7 +134,7 @@ internal fun PlanView(
     }
     // A command answers once, when the box says what it did: here, so it
     // plays with the mode sheet open or closed, and only here.
-    OutcomeHaptic(models.mode.outcome?.tone)
+    HapticOn(models.mode.outcome?.tone) { _, tone -> tone?.haptic }
     Column(Modifier.fillMaxSize().background(Theme.ground)) {
         HomeBar(app, home, PlanGlance.title, back = back, actions = {
             StylePicker(style) { next ->
@@ -197,6 +199,7 @@ internal enum class PlanStyle(val raw: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StylePicker(style: PlanStyle, pick: (PlanStyle) -> Unit) {
+    HapticOn(style, Haptic.SELECTION)
     SingleChoiceSegmentedButtonRow(Modifier.padding(end = 8.dp).semantics { contentDescription = NodeWords.text("Show the plan as") }.testTag("plan.style")) {
         PlanStyle.entries.forEachIndexed { i, s ->
             SegmentedButton(

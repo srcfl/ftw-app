@@ -75,7 +75,7 @@ struct RequestView: View {
             .padding(16)
             .background(Theme.surface)
         }
-        .sensoryFeedback(trigger: answered) { _, now in now == true ? .success : nil }
+        .haptic(trigger: answered) { _, now in now == true ? .success : nil }
     }
 
     private func answer(_ approve: Bool) {

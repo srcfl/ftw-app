@@ -1095,7 +1095,19 @@ public enum EVText {
     /// The receipt under a control: three marks and one sentence.
     public struct Outcome: Equatable, Sendable {
         public enum Mark: Equatable, Sendable { case done, active, waiting, failed }
-        public enum Tone: Equatable, Sendable { case working, done, warning, failed }
+        public enum Tone: Equatable, Sendable {
+            case working, done, warning, failed
+
+            /// The one haptic the box's answer plays: none while it works.
+            public var haptic: Haptic? {
+                switch self {
+                case .working: nil
+                case .done: .success
+                case .warning: .warning
+                case .failed: .error
+                }
+            }
+        }
 
         public var sent: Mark
         public var received: Mark
