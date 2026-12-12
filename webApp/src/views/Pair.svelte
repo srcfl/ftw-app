@@ -383,8 +383,8 @@
         Connecting it replaces {known.label} as the home this app shows and
         controls. Your key for {known.label} stays on this phone.
       {:else}
-        Only continue if you just opened Settings → FTW app and chose Show
-        pairing code in this box's local dashboard.
+        Only continue if you asked for this link: from your assistant, or under
+        Settings → FTW app on this box's page.
       {/if}
     </p>
 
