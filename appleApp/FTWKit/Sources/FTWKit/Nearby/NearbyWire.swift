@@ -32,14 +32,23 @@ public enum NearbyWire {
         public let name: String
         /// `new` while the box has no owner. Only a new box pairs this way.
         public let state: String
+        /// The box has a way out to the internet, which a phone pairs
+        /// through. A box too old to say is taken as online.
+        public let online: Bool?
+        /// How the last network a phone gave went: `joining`, `joined`,
+        /// `password`, `notfound`, `address` or `failed`.
+        public let wifi: String?
 
-        public init(v: Int = Int(NearbyWire.version), name: String, state: String) {
+        public init(v: Int = Int(NearbyWire.version), name: String, state: String, online: Bool? = nil, wifi: String? = nil) {
             self.v = v
             self.name = name
             self.state = state
+            self.online = online
+            self.wifi = wifi
         }
 
         public var isNew: Bool { v == Int(NearbyWire.version) && state == "new" }
+        public var isOnline: Bool { online ?? true }
     }
 
     public static func info(_ data: Data) throws -> Info {

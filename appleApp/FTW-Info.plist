@@ -4,6 +4,14 @@
 <dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>FTW uses Bluetooth to find a new box near you.</string>
+	<key>NSAccessorySetupKitSupports</key>
+	<array>
+		<string>Bluetooth</string>
+	</array>
+	<key>NSAccessorySetupBluetoothServices</key>
+	<array>
+		<string>7B1F0001-6C5E-4F2A-9D3B-F7A2E5C40B17</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>FTW connects to your box on your home network to exchange the pairing code.</string>
 	<key>NSAppTransportSecurity</key>

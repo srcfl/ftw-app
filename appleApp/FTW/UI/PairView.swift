@@ -1,10 +1,11 @@
 import FTWKit
 import SwiftUI
 
-/// Pairing, the first thing anyone sees. A box is paired one way here: the
-/// phone finds a new box beside it over Bluetooth, and one tap connects it.
-/// The screen holds the search, the box once found, and nothing about any
-/// other way in.
+/// Pairing, the first thing anyone sees. A box is paired one way here: iOS's
+/// card finds a new box beside the phone and pairs with it over Bluetooth,
+/// and one tap connects it. A box with no network gets one first: the
+/// iPhone's Wi-Fi, one typed, or a cable. The screen holds the search, the
+/// box once found, and nothing about any other way in.
 ///
 /// The one prominent action is pinned at the foot, so it is in reach on
 /// every iPhone whatever the text size. The page fits one screen and
@@ -12,6 +13,12 @@ import SwiftUI
 struct PairView: View {
     let app: AppModel
     @State private var model: PairModel
+    @FocusState private var typing: NetworkField?
+    /// The Wi-Fi password shows as typed, so a slip is seen before the box
+    /// tries it; the eye hides it.
+    @State private var hidePassword = false
+
+    private enum NetworkField { case name, password }
 
     init(app: AppModel) {
         self.app = app
@@ -24,7 +31,7 @@ struct PairView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         if model.noBoxYet {
-                            search.padding(.top, Self.headroom(geo.size.height))
+                            search.padding(.top, typingNetwork ? 8 : Self.headroom(geo.size.height))
                         } else {
                             known
                         }
@@ -54,6 +61,7 @@ struct PairView: View {
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .animation(Theme.spring, value: model.stage)
                     .animation(Theme.spring, value: model.nearby.phase)
+                    .animation(Theme.spring, value: model.typingNetwork)
             }
             .task {
                 // Bluetooth is the one way in: a pairing link from outside
@@ -71,11 +79,38 @@ struct PairView: View {
         max(24, min(height * 0.16, height - 500))
     }
 
-    /// The box found beside the phone is handing over its link, or the link
-    /// is pairing.
+    /// The box found beside the phone is handing over its link, the link is
+    /// pairing, or the box is joining a network.
     private var connecting: Bool {
-        if case .connecting = model.nearby.phase { return true }
-        return model.stage == .pairing
+        switch model.nearby.phase {
+        case .connecting, .joining: return true
+        default: return model.stage == .pairing
+        }
+    }
+
+    /// The box needs a network first, and the owner is choosing how.
+    private var needsNetwork: Bool {
+        if case .network = model.nearby.phase { return true }
+        return false
+    }
+
+    /// The owner types a network: the form needs the room.
+    private var typingNetwork: Bool { needsNetwork && (model.typingNetwork || !model.nearby.canShare) }
+
+    private var joining: Bool {
+        if case .joining = model.nearby.phase { return true }
+        return false
+    }
+
+    /// The line under the box's name while it needs a network.
+    private var note: String? {
+        if joining {
+            return model.nearby.byCable ? L("Plug a network cable into the box. It connects by itself.") : L("Joining Wi-Fi…")
+        }
+        guard needsNetwork else { return nil }
+        return model.nearby.canShare && !model.typingNetwork
+            ? L("This box needs Wi-Fi to connect. Share this iPhone's Wi-Fi with it.")
+            : L("This box needs Wi-Fi to connect. Choose its network.")
     }
 
     /// A screen reached from a home says what this phone cannot do.
@@ -94,13 +129,93 @@ struct PairView: View {
                 box: model.nearby.box,
                 looking: model.nearby.phase != .nothing,
                 connecting: connecting,
-                trouble: model.nearby.trouble
+                trouble: model.nearby.trouble,
+                note: note,
+                compact: typingNetwork
             )
+            // What went wrong sits under the box's words, above the choices.
             if let message = model.message {
                 Problem(message).multilineTextAlignment(.center)
             }
+            if needsNetwork {
+                network
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
             appStore
         }
+    }
+
+    /// The ways to give the box a network besides the one at the foot: the
+    /// form for a typed network, and the other choices.
+    @ViewBuilder private var network: some View {
+        VStack(spacing: 14) {
+            if typingNetwork {
+                VStack(spacing: 0) {
+                    TextField(L("Network name"), text: $model.wifiName)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textContentType(.none)
+                        .submitLabel(.next)
+                        .focused($typing, equals: .name)
+                        .onSubmit { typing = .password }
+                        .padding(14)
+                        .accessibilityIdentifier("pair.wifiName")
+                    Divider().overlay(Theme.line)
+                    HStack(spacing: 8) {
+                        // A plain field: a network's password is not a
+                        // login, and iOS would offer to save it as one.
+                        Group {
+                            if hidePassword {
+                                SecureField(L("Wi-Fi password"), text: $model.wifiPassword)
+                            } else {
+                                TextField(L("Wi-Fi password"), text: $model.wifiPassword)
+                            }
+                        }
+                        .textContentType(.none)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .privacySensitive()
+                        .submitLabel(.join)
+                        .focused($typing, equals: .password)
+                        .onSubmit { joinTyped() }
+                        .accessibilityIdentifier("pair.wifiPassword")
+                        Button {
+                            hidePassword.toggle()
+                        } label: {
+                            Image(systemName: hidePassword ? "eye" : "eye.slash")
+                                .foregroundStyle(Theme.fgDim)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(hidePassword ? L("Show password") : L("Hide password"))
+                    }
+                    .padding(14)
+                }
+                .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: Theme.radius))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
+                .onAppear { if model.wifiName.isEmpty { typing = .name } }
+            }
+            HStack(spacing: 20) {
+                if typingNetwork {
+                    if model.nearby.canShare {
+                        Button(L("Share this iPhone's Wi-Fi")) { Task { await model.shareWifi() } }
+                            .accessibilityIdentifier("pair.shareInstead")
+                    }
+                } else {
+                    Button(L("Choose a network")) { model.typingNetwork = true }
+                        .accessibilityIdentifier("pair.typeWifi")
+                }
+                Button(L("Use a cable")) { Task { await model.useCable() } }
+                    .accessibilityIdentifier("pair.cable")
+            }
+            .buttonStyle(.quiet)
+            .font(.callout)
+        }
+    }
+
+    private func joinTyped() {
+        guard !model.wifiName.isEmpty else { return }
+        typing = nil
+        Task { await model.joinTypedNetwork() }
     }
 
     /// A phone that holds a home: what it cannot do, or that nothing needs
@@ -151,6 +266,20 @@ struct PairView: View {
             Button(L("Cancel")) { model.cancel() }
                 .buttonStyle(.glass)
                 .controlSize(.large)
+        } else if joining {
+            Button(L("Cancel")) { model.stopWaiting() }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+                .accessibilityIdentifier("pair.stopWaiting")
+        } else if needsNetwork {
+            if model.typingNetwork || !model.nearby.canShare {
+                prominent(L("Join this network")) { joinTyped() }
+                    .disabled(model.wifiName.isEmpty)
+                    .accessibilityIdentifier("pair.joinWifi")
+            } else {
+                prominent(L("Share Wi-Fi")) { Task { await model.shareWifi() } }
+                    .accessibilityIdentifier("pair.shareWifi")
+            }
         } else if let box = model.nearby.box {
             prominent(L("Connect this box")) { Task { await model.connectNearby() } }
                 .disabled(connecting)

@@ -1,4 +1,5 @@
 import Foundation
+import FTWShared
 import Testing
 @testable import FTWKit
 
@@ -61,11 +62,162 @@ import Testing
         #expect(!NearbyWire.Info(v: 2, name: "FTW-7K2P", state: "new").isNew)
         #expect(throws: NearbyWire.Fault.malformed) { try NearbyWire.info(Data("{}".utf8)) }
         #expect(throws: NearbyWire.Fault.malformed) { try NearbyWire.info(Data(#"{"v":1,"name":"","state":"new"}"#.utf8)) }
+        // A box too old to say whether it is online is taken as online.
+        #expect(info.isOnline)
+        let offline = try NearbyWire.info(Data(#"{"v":1,"name":"FTW-7K2P","state":"new","online":false,"wifi":"password"}"#.utf8))
+        #expect(!offline.isOnline)
+        #expect(offline.wifi == "password")
+    }
+
+    /// The app and its Wi-Fi extension write to the service this file names.
+    @Test func theNetworkGoesToTheSameService() {
+        #expect(NearbyNetwork.service == NearbyWire.service)
     }
 }
 
 @Suite @MainActor struct NearbyFinderTests {
     static let box = NearbyBox(id: "radio-1", name: "FTW-7K2P")
+    static let online = NearbyWire.Info(name: "FTW-7K2P", state: "new", online: true)
+    static func offline(_ wifi: String? = nil) -> NearbyWire.Info {
+        NearbyWire.Info(name: "FTW-7K2P", state: "new", online: false, wifi: wifi)
+    }
+
+    /// A finder that reads the box at once while it joins.
+    private func finder(_ radio: ScriptedRadio) -> NearbyFinder {
+        NearbyFinder(radio: radio, patience: Patience().wait, joinLook: {})
+    }
+
+    /// The box on show, found.
+    private func found(_ radio: ScriptedRadio) async throws -> NearbyFinder {
+        let finder = finder(radio)
+        radio.send(.box(Self.box))
+        finder.look()
+        try await settle { finder.phase == .found(Self.box) }
+        return finder
+    }
+
+    @Test func aBoxThatIsOnlineIsReadyToPair() async throws {
+        let radio = ScriptedRadio()
+        radio.says(Self.online)
+        let finder = try await found(radio)
+        #expect(try await finder.ready())
+        #expect(finder.phase == .found(Self.box))
+    }
+
+    @Test func aBoxWithNoWayOutAsksForANetworkAndTheIPhoneSharesIts() async throws {
+        let radio = ScriptedRadio()
+        radio.says(Self.offline(), Self.offline(), Self.offline("joining"), Self.online)
+        let finder = try await found(radio)
+        #expect(try await finder.ready() == false)
+        #expect(finder.phase == .network(Self.box))
+        #expect(await finder.share())
+        #expect(radio.sharesAsked == 1)
+        #expect(finder.phase == .found(Self.box))
+        #expect(finder.networkTrouble == nil)
+    }
+
+    @Test func anOldWordFromAnEarlierTryIsNotTakenForThisOne() async throws {
+        let radio = ScriptedRadio()
+        // The box still says the last try's password was wrong until the
+        // network iOS shares arrives.
+        radio.says(Self.offline("password"), Self.offline("password"), Self.offline("joining"), Self.offline("password"))
+        let finder = try await found(radio)
+        #expect(try await finder.ready() == false)
+        #expect(await finder.share() == false)
+        #expect(finder.networkTrouble == .password)
+        #expect(finder.phase == .network(Self.box))
+        // It took the word only after the box said it was joining.
+        #expect(try await radio.info(Self.box).wifi == "password")
+    }
+
+    @Test func aShareTheOwnerTurnsDownOrIOSCannotMakeLeavesTyping() async throws {
+        let radio = ScriptedRadio()
+        radio.says(Self.offline())
+        radio.shares(.declined, .unavailable)
+        let finder = try await found(radio)
+        _ = try await finder.ready()
+        #expect(await finder.share() == false)
+        #expect(finder.networkTrouble == .declined)
+        #expect(finder.canShare)
+        #expect(await finder.share() == false)
+        #expect(finder.networkTrouble == .unavailable)
+        #expect(!finder.canShare)
+        #expect(finder.phase == .network(Self.box))
+    }
+
+    @Test func aTypedNetworkGoesToTheBoxAndAWrongPasswordSaysSo() async throws {
+        let radio = ScriptedRadio()
+        radio.says(Self.offline(), Self.offline("joining"), Self.offline("password"))
+        let finder = try await found(radio)
+        _ = try await finder.ready()
+        #expect(try await finder.give(name: "Orion", password: "a wrong one") == false)
+        #expect(radio.networks == [try NearbyNetwork.bytes(name: "Orion", password: "a wrong one")])
+        #expect(finder.networkTrouble == .password)
+        #expect(finder.phase == .network(Self.box))
+        // A password Wi-Fi could not have never leaves the phone.
+        await #expect(throws: NearbyNetwork.Trouble.password) { try await finder.give(name: "Orion", password: "short") }
+        #expect(radio.networks.count == 1)
+
+        radio.says(Self.offline("joining"), Self.online)
+        #expect(try await finder.give(name: "Orion", password: "correct horse"))
+        #expect(finder.phase == .found(Self.box))
+    }
+
+    @Test func aBoxThatNeverComesOnlineIsSlow() async throws {
+        let radio = ScriptedRadio()
+        radio.says(Self.offline(), Self.offline("joining"))
+        let finder = try await found(radio)
+        _ = try await finder.ready()
+        #expect(await finder.share() == false)
+        #expect(finder.networkTrouble == .slow)
+        #expect(finder.phase == .network(Self.box))
+    }
+
+    @Test func aCableIsWaitedForAndNoWiFiWordStopsIt() async throws {
+        let radio = ScriptedRadio()
+        radio.says(Self.offline("password"), Self.offline("password"), Self.offline("password"), Self.online)
+        let finder = try await found(radio)
+        _ = try await finder.ready()
+        #expect(await finder.cable())
+        #expect(finder.phase == .found(Self.box))
+        #expect(!finder.byCable)
+
+        radio.says(Self.offline())
+        _ = try await finder.ready()
+        #expect(await finder.cable() == false)
+        #expect(finder.networkTrouble == .noCable)
+    }
+
+    @Test func theOwnerStopsWaitingAndChoosesAgain() async throws {
+        let radio = ScriptedRadio()
+        radio.says(Self.offline())
+        let finder = NearbyFinder(radio: radio, patience: Patience().wait, joinLook: { try? await Task.sleep(for: .milliseconds(20)) })
+        radio.send(.box(Self.box))
+        finder.look()
+        try await settle { finder.phase == .found(Self.box) }
+        _ = try await finder.ready()
+        let waiting = Task { await finder.cable() }
+        try await settle { finder.phase == .joining(Self.box) }
+        finder.stopWaiting()
+        #expect(await waiting.value == false)
+        #expect(finder.phase == .network(Self.box))
+        #expect(finder.networkTrouble == nil)
+    }
+
+    @Test func aBoxWithAnOwnerIsNotReady() async throws {
+        let radio = ScriptedRadio()
+        radio.says(NearbyWire.Info(name: "FTW-7K2P", state: "owned", online: true))
+        let finder = try await found(radio)
+        await #expect(throws: NearbyTrouble.owned) { try await finder.ready() }
+    }
+
+    @Test func aClosedCardIsNoBoxFound() async throws {
+        let radio = ScriptedRadio()
+        let finder = finder(radio)
+        finder.look()
+        radio.send(.dismissed)
+        try await settle { finder.phase == .nothing }
+    }
 
     @Test func showsTheFirstBoxAndHandsItsLinkOn() async throws {
         let radio = ScriptedRadio(link: EnrollmentTests.v3)
@@ -98,7 +250,8 @@ import Testing
     }
 
     @Test func saysWhyABoxGaveNoLink() async throws {
-        for (reply, trouble) in [(NearbyWire.refusal("owned"), NearbyTrouble.owned), (NearbyWire.refusal("busy"), .failed), (Data([9, 9]), .failed)] {
+        for (reply, trouble) in [(NearbyWire.refusal("owned"), NearbyTrouble.owned), (NearbyWire.refusal("offline"), .offline),
+                                (NearbyWire.refusal("busy"), .failed), (Data([9, 9]), .failed)] {
             let radio = ScriptedRadio(reply: reply)
             let finder = NearbyFinder(radio: radio)
             finder.look()
@@ -202,11 +355,44 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     private let link: String?
     private let reply: Data?
     private let failure: NearbyTrouble?
+    /// What the box says of itself, read after read: the last one stays.
+    /// None said: new and online.
+    private var infos: [NearbyWire.Info] = []
+    private var given: [Data] = []
+    private var shares: [WifiShare] = []
+    private var shared = 0
 
     init(link: String? = nil, reply: Data? = nil, failure: NearbyTrouble? = nil) {
         self.link = link
         self.reply = reply
         self.failure = failure
+    }
+
+    /// The box says these, one a read.
+    func says(_ infos: NearbyWire.Info...) { lock.withLock { self.infos = infos } }
+    /// iOS answers these, one a share.
+    func shares(_ answers: WifiShare...) { lock.withLock { shares = answers } }
+    var networks: [Data] { lock.withLock { given } }
+    var sharesAsked: Int { lock.withLock { shared } }
+
+    /// A box told nothing says it is new and online.
+    func info(_ box: NearbyBox) async throws -> NearbyWire.Info {
+        lock.withLock {
+            guard let first = infos.first else { return NearbyWire.Info(name: box.name, state: "new", online: true) }
+            if infos.count > 1 { infos.removeFirst() }
+            return first
+        }
+    }
+
+    func give(_ box: NearbyBox, network: Data) async throws {
+        lock.withLock { given.append(network) }
+    }
+
+    func shareWifi(_ box: NearbyBox) async -> WifiShare {
+        lock.withLock {
+            shared += 1
+            return shares.isEmpty ? .shared : shares.removeFirst()
+        }
     }
 
     var asked: [String] { lock.withLock { askedIDs } }

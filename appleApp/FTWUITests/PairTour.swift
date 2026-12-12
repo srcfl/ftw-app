@@ -1,8 +1,9 @@
 import XCTest
 
 /// The pairing screen from a cold open, for a screen recording: a look that
-/// finds the box, and one that finds none until the owner looks again. Each
-/// ends as the box starts to hand over its link. A pretend box stands in
+/// finds the box, one that finds none until the owner looks again, and a box
+/// with no network that gets the iPhone's Wi-Fi, or a typed one after a
+/// wrong password. Each ends as the box starts to hand over its link. A pretend box stands in
 /// for Bluetooth (`-FTWNearby`). `FTW_LANG` is `sv` or `en`. Skipped unless
 /// asked for:
 ///
@@ -22,6 +23,41 @@ final class PairTour: XCTestCase {
         Thread.sleep(forTimeInterval: 2.5)
         again.tap()
         connect(app)
+    }
+
+    @MainActor
+    func testABoxWithNoNetworkGetsTheIPhonesWiFi() throws {
+        let app = try open(nearby: "offline")
+        connect(app)
+        let share = app.buttons["pair.shareWifi"]
+        XCTAssertTrue(share.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 2.5)
+        share.tap()
+        XCTAssertTrue(app.buttons["pair.primary"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 3)
+    }
+
+    @MainActor
+    func testATypedNetworkAfterAWrongPassword() throws {
+        let app = try open(nearby: "offline")
+        connect(app)
+        let type = app.buttons["pair.typeWifi"]
+        XCTAssertTrue(type.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 2)
+        type.tap()
+        let name = app.textFields["pair.wifiName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.typeText("Orion")
+        let password = app.textFields["pair.wifiPassword"]
+        password.tap()
+        password.typeText("wrong password")
+        app.buttons["pair.joinWifi"].tap()
+        Thread.sleep(forTimeInterval: 4)
+        password.tap()
+        password.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "correct horse")
+        app.buttons["pair.joinWifi"].tap()
+        XCTAssertTrue(app.buttons["pair.primary"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 3)
     }
 
     @MainActor

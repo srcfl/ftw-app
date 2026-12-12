@@ -18,6 +18,12 @@ struct NearbyStage: View {
     let connecting: Bool
     /// Why Bluetooth cannot look, when it cannot.
     let trouble: NearbyTrouble?
+    /// What the box needs now, in place of "ready to connect": a network,
+    /// or a moment while it joins one.
+    var note: String? = nil
+    /// Room is short, as while the owner types a network: the mark draws
+    /// smaller and the words stay.
+    var compact = false
 
     @Environment(\.accessibilityReduceMotion) private var still
     /// When the box came on show. The mark draws from this moment; the
@@ -34,7 +40,7 @@ struct NearbyStage: View {
     private var searching: Bool { looking && trouble == nil }
 
     var body: some View {
-        VStack(spacing: 26) {
+        VStack(spacing: compact ? 14 : 26) {
             NearbyMark(
                 born: born,
                 // Between the box coming on show and its first frame the
@@ -42,7 +48,8 @@ struct NearbyStage: View {
                 looking: box == nil ? searching : born == nil && wasSearching,
                 handsOver: wasSearching, connecting: connecting, still: still
             )
-            .frame(width: 244, height: 244)
+            .frame(width: compact ? 132 : 244, height: compact ? 132 : 244)
+            .animation(still ? nil : Theme.spring, value: compact)
             ZStack(alignment: .top) {
                 found
                 if box == nil {
@@ -80,7 +87,7 @@ struct NearbyStage: View {
                 .foregroundStyle(Theme.fgMuted)
                 .opacity(worded ? 1 : 0)
                 .animation(still ? nil : .easeOut(duration: 0.7).delay(0.35), value: worded)
-            Text(connecting ? L("Connecting…") : L("Right beside you and ready to connect."))
+            Text(note ?? (connecting ? L("Connecting…") : L("Right beside you and ready to connect.")))
                 .font(.callout)
                 .foregroundStyle(Theme.fgDim)
                 .multilineTextAlignment(.center)

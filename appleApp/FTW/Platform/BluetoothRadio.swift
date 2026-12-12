@@ -1,30 +1,59 @@
+@preconcurrency import AccessorySetupKit
 @preconcurrency import CoreBluetooth
 import Foundation
 import FTWKit
+import SwiftUI
+// AccessorySetupKit's card takes its picture as a UIImage.
+import UIKit
+#if canImport(WiFiInfrastructure)
+@preconcurrency import WiFiInfrastructure
+#endif
 
-/// Bluetooth for `NearbyFinder`: it scans for a box's setup service, reads
-/// what the box says of itself, and carries one ask to it.
+/// Bluetooth for `NearbyFinder`, through iOS's own card for a new box
+/// (AccessorySetupKit). The card finds the box and pairs the phone with it
+/// (LE Secure Connections); the app then reads what the box says of itself,
+/// carries one ask to it, and gives it a network: the one iOS shares
+/// (`FTWBoxWifi` carries that) or one the owner types.
 ///
-/// Every stored property is touched on `queue` alone, the queue Core
-/// Bluetooth also calls back on.
+/// An app that uses the card sees over Bluetooth only the boxes the owner
+/// chose in it: no scan of its own, and no Bluetooth permission to ask for.
+///
+/// Every stored property is touched on `queue` alone, the queue
+/// AccessorySetupKit and Core Bluetooth also call back on.
 final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
     private static let service = CBUUID(string: NearbyWire.service)
     private static let info = CBUUID(string: NearbyWire.info)
     private static let pair = CBUUID(string: NearbyWire.pair)
+    private static let network = CBUUID(string: NearbyNetwork.characteristic)
     /// One ask, from the write to the last piece of the reply.
     private static let patience: TimeInterval = 15
+    /// One read of what the box says, or one network given.
+    private static let readPatience: TimeInterval = 6
 
     private let queue = DispatchQueue(label: "energy.ftw.nearby")
+    /// The picture on iOS's card.
+    private let card: UIImage
+    private let accessories = ASAccessorySession()
+    private var activated = false
     private var central: CBCentralManager?
     private var out: AsyncStream<NearbySighting>.Continuation?
-    /// Boxes heard, kept so Core Bluetooth does not let go of them.
-    private var heard: [UUID: CBPeripheral] = [:]
-    /// Boxes that said they are new, with the characteristic an ask goes to.
-    private var ready: [UUID: CBCharacteristic] = [:]
-    /// Boxes that said they are not new: not asked again while this looks.
-    private var passed: Set<UUID> = []
+    /// Which look `out` belongs to: a look that ends late never quiets the
+    /// next one.
+    private var looks = 0
+    /// The box iOS set up for this app.
+    private var accessory: ASAccessory?
+    private var picking = false
+    /// The last look showed the box iOS set up: the next starts with it
+    /// again. One that did not starts over with iOS's card.
+    private var reached = true
+    private var peripheral: CBPeripheral?
+    private var characteristics: [CBUUID: CBCharacteristic] = [:]
+    /// The box on show, once it said it is new.
+    private var shown: NearbyBox?
     private var asking: Asking?
     private var asks = 0
+    private var reads: [CheckedContinuation<NearbyWire.Info, any Error>] = []
+    private var giving: CheckedContinuation<Void, any Error>?
 
     private struct Asking {
         let number: Int
@@ -34,23 +63,150 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
         var assembler = NearbyWire.Assembler()
     }
 
+    init(card: UIImage) {
+        self.card = card
+        super.init()
+    }
+
     func sightings() -> AsyncStream<NearbySighting> {
         AsyncStream { continuation in
-            continuation.onTermination = { [weak self] _ in
-                guard let self else { return }
-                self.queue.async { self.quiet() }
-            }
             queue.async {
+                self.looks += 1
+                let look = self.looks
+                continuation.onTermination = { [weak self] _ in
+                    guard let self else { return }
+                    self.queue.async { if self.looks == look { self.quiet() } }
+                }
                 self.out = continuation
-                // The first manager asks the owner for Bluetooth, once.
-                if let central = self.central {
-                    self.centralManagerDidUpdateState(central)
+                if self.activated {
+                    self.begin()
                 } else {
-                    self.central = CBCentralManager(delegate: self, queue: self.queue)
+                    self.activated = true
+                    self.accessories.activate(on: self.queue) { [weak self] event in self?.handle(event) }
                 }
             }
         }
     }
+
+    // MARK: iOS's card
+
+    private func handle(_ event: ASAccessoryEvent) {
+        switch event.eventType {
+        case .activated:
+            begin()
+        case .accessoryAdded, .accessoryChanged:
+            if let added = event.accessory, Self.ours(added) { accessory = added }
+        case .accessoryRemoved:
+            if event.accessory?.bluetoothIdentifier == accessory?.bluetoothIdentifier { drop() }
+        case .pickerDidDismiss:
+            picking = false
+            if accessory != nil, out != nil {
+                reach()
+            } else if shown == nil {
+                out?.yield(.dismissed)
+            }
+        default:
+            break
+        }
+    }
+
+    private static func ours(_ accessory: ASAccessory) -> Bool {
+        accessory.descriptor.bluetoothServiceUUID == service && accessory.bluetoothIdentifier != nil
+    }
+
+    /// A look starts with the box iOS set up for this app before, when the
+    /// last look reached it; otherwise iOS's card finds one.
+    private func begin() {
+        guard out != nil else { return }
+        let known = accessories.accessories.first(where: Self.ours)
+        guard let known else { return pick() }
+        guard reached else { return forget(known) }
+        reached = false
+        accessory = known
+        reach()
+    }
+
+    private func pick() {
+        guard !picking, out != nil else { return }
+        picking = true
+        let descriptor = ASDiscoveryDescriptor()
+        descriptor.bluetoothServiceUUID = Self.service
+        descriptor.supportedOptions = [.bluetoothPairingLE]
+        let item = ASPickerDisplayItem(name: L("FTW box"), productImage: card, descriptor: descriptor)
+        let session = accessories
+        DispatchQueue.main.async {
+            session.showPicker(for: [item]) { [weak self] error in
+                guard let self, error != nil else { return }
+                self.queue.async {
+                    self.picking = false
+                    if self.shown == nil, self.accessory == nil { self.out?.yield(.dismissed) }
+                }
+            }
+        }
+    }
+
+    /// Lets go of a box iOS set up that is not this phone's to pair now,
+    /// then looks for another on iOS's card.
+    private func forget(_ box: ASAccessory) {
+        drop()
+        accessories.removeAccessory(box) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async {
+                self.reached = true
+                self.pick()
+            }
+        }
+    }
+
+    // MARK: the link to the box
+
+    private func reach() {
+        guard let id = accessory?.bluetoothIdentifier else { return }
+        guard let central else {
+            central = CBCentralManager(delegate: self, queue: queue)
+            return
+        }
+        guard central.state == .poweredOn else { return }
+        if let peripheral, peripheral.identifier == id {
+            if peripheral.state == .disconnected { central.connect(peripheral) }
+            return
+        }
+        guard let found = central.retrievePeripherals(withIdentifiers: [id]).first else { return }
+        peripheral = found
+        found.delegate = self
+        central.connect(found)
+    }
+
+    private func drop() {
+        if let peripheral { central?.cancelPeripheralConnection(peripheral) }
+        peripheral = nil
+        characteristics = [:]
+        accessory = nil
+        unshow()
+    }
+
+    private func unshow() {
+        if let shown { out?.yield(.gone(shown.id)) }
+        shown = nil
+        finish(.failure(NearbyTrouble.unreachable))
+        fail(reads: NearbyTrouble.unreachable)
+        giving?.resume(throwing: NearbyTrouble.unreachable)
+        giving = nil
+    }
+
+    private func quiet() {
+        out = nil
+        if let peripheral { central?.cancelPeripheralConnection(peripheral) }
+        peripheral = nil
+        characteristics = [:]
+        shown = nil
+        finish(.failure(NearbyTrouble.unreachable))
+        fail(reads: NearbyTrouble.unreachable)
+        giving?.resume(throwing: NearbyTrouble.unreachable)
+        giving = nil
+    }
+
+    // MARK: asks
 
     func ask(_ box: NearbyBox, request: Data) async throws -> Data {
         try await withCheckedThrowingContinuation { done in
@@ -59,13 +215,13 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
     }
 
     private func begin(_ id: String, _ request: Data, _ done: CheckedContinuation<Data, any Error>) {
-        guard asking == nil, let box = UUID(uuidString: id), let peripheral = heard[box], let pair = ready[box],
-              peripheral.state == .connected else {
+        guard asking == nil, let peripheral, peripheral.identifier.uuidString == id, peripheral.state == .connected,
+              let pair = characteristics[Self.pair] else {
             return done.resume(throwing: NearbyTrouble.unreachable)
         }
         asks += 1
         let number = asks
-        asking = Asking(number: number, box: box, request: request, done: done)
+        asking = Asking(number: number, box: peripheral.identifier, request: request, done: done)
         if pair.isNotifying {
             peripheral.writeValue(request, for: pair, type: .withResponse)
         } else {
@@ -85,43 +241,76 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
         asking.done.resume(with: result)
     }
 
-    private func quiet() {
-        out = nil
-        central?.stopScan()
-        for peripheral in heard.values { central?.cancelPeripheralConnection(peripheral) }
-        heard = [:]
-        ready = [:]
-        passed = []
-        finish(.failure(NearbyTrouble.unreachable))
+    func info(_ box: NearbyBox) async throws -> NearbyWire.Info {
+        try await withCheckedThrowingContinuation { done in
+            queue.async {
+                guard let peripheral = self.peripheral, peripheral.identifier.uuidString == box.id,
+                      peripheral.state == .connected, let info = self.characteristics[Self.info] else {
+                    return done.resume(throwing: NearbyTrouble.unreachable)
+                }
+                self.reads.append(done)
+                if self.reads.count == 1 { peripheral.readValue(for: info) }
+                self.queue.asyncAfter(deadline: .now() + Self.readPatience) { [weak self] in
+                    self?.fail(reads: NearbyTrouble.unreachable)
+                }
+            }
+        }
     }
 
-    private func scan() {
-        guard let central, central.state == .poweredOn, out != nil else { return }
-        central.stopScan()
-        central.scanForPeripherals(withServices: [Self.service])
+    private func fail(reads error: any Error) {
+        let waiting = reads
+        reads = []
+        waiting.forEach { $0.resume(throwing: error) }
     }
 
-    private func lost(_ why: NearbyTrouble) {
-        for id in ready.keys { out?.yield(.gone(id.uuidString)) }
-        heard = [:]
-        ready = [:]
-        finish(.failure(NearbyTrouble.unreachable))
-        out?.yield(.unavailable(why))
+    func give(_ box: NearbyBox, network: Data) async throws {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+            queue.async {
+                guard self.giving == nil, let peripheral = self.peripheral, peripheral.identifier.uuidString == box.id,
+                      peripheral.state == .connected, let characteristic = self.characteristics[Self.network] else {
+                    return done.resume(throwing: NearbyTrouble.unreachable)
+                }
+                self.giving = done
+                peripheral.writeValue(network, for: characteristic, type: .withResponse)
+                self.queue.asyncAfter(deadline: .now() + Self.readPatience) { [weak self] in
+                    self?.giving?.resume(throwing: NearbyTrouble.unreachable)
+                    self?.giving = nil
+                }
+            }
+        }
     }
 
-    private func forget(_ peripheral: CBPeripheral) {
-        let id = peripheral.identifier
-        if asking?.box == id { finish(.failure(NearbyTrouble.unreachable)) }
-        heard[id] = nil
-        if ready.removeValue(forKey: id) != nil { out?.yield(.gone(id.uuidString)) }
-        // A scan names a box once: start over, so one that returns is heard.
-        scan()
-    }
-
-    /// A box that is not new, or does not speak this protocol.
-    private func pass(_ peripheral: CBPeripheral) {
-        passed.insert(peripheral.identifier)
-        central?.cancelPeripheralConnection(peripheral)
+    /// Asks iOS for the owner's yes to share this iPhone's Wi-Fi with the
+    /// box. With it, iOS hands the network to `FTWBoxWifi`, which gives it
+    /// to the box.
+    func shareWifi(_ box: NearbyBox) async -> WifiShare {
+        #if canImport(WiFiInfrastructure)
+        // Wi-Fi Infrastructure, and the extension that carries the network,
+        // came with iOS 26.2.
+        guard #available(iOS 26.2, *) else { return .unavailable }
+        let accessory: ASAccessory? = await withCheckedContinuation { done in
+            queue.async { done.resume(returning: self.accessory) }
+        }
+        guard let accessory else { return .unavailable }
+        do {
+            let sharing = try await WINetworkSharingController(for: accessory)
+            switch try await sharing.requestAuthorization() {
+            case .automatic:
+                return .shared
+            case .askToShare:
+                return try await sharing.askToShare() == .approved ? .shared : .declined
+            case .denied, .undetermined:
+                return .declined
+            @unknown default:
+                return .unavailable
+            }
+        } catch {
+            return .unavailable
+        }
+        #else
+        // A simulator has no Wi-Fi Infrastructure.
+        return .unavailable
+        #endif
     }
 }
 
@@ -130,24 +319,20 @@ extension BluetoothRadio: CBCentralManagerDelegate {
         switch central.state {
         case .poweredOn:
             out?.yield(.available)
-            scan()
-        case .poweredOff: lost(.off)
-        case .unauthorized: lost(.notAllowed)
-        case .unsupported: lost(.unsupported)
-        // Resetting or not yet known: another call follows.
-        default: break
+            reach()
+        // Before the owner chose a box iOS shows the app no Bluetooth at
+        // all; only a box already set up can be out of reach.
+        case .poweredOff where accessory != nil:
+            unshow()
+            out?.yield(.unavailable(.off))
+        case .unauthorized where accessory != nil:
+            unshow()
+            out?.yield(.unavailable(.notAllowed))
+        case .unsupported:
+            out?.yield(.unavailable(.unsupported))
+        default:
+            break
         }
-    }
-
-    func centralManager(
-        _ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
-        advertisementData: [String: Any], rssi RSSI: NSNumber
-    ) {
-        let id = peripheral.identifier
-        guard heard[id] == nil, !passed.contains(id) else { return }
-        heard[id] = peripheral
-        peripheral.delegate = self
-        central.connect(peripheral)
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
@@ -155,31 +340,32 @@ extension BluetoothRadio: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?) {
-        forget(peripheral)
+        if peripheral == self.peripheral, out != nil { central.connect(peripheral) }
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?) {
-        forget(peripheral)
+        guard peripheral == self.peripheral else { return }
+        characteristics = [:]
+        unshow()
+        // A box that comes back in range comes back on show.
+        if out != nil { central.connect(peripheral) }
     }
 }
 
 extension BluetoothRadio: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
-        guard let service = peripheral.services?.first(where: { $0.uuid == Self.service }) else { return pass(peripheral) }
-        peripheral.discoverCharacteristics([Self.info, Self.pair], for: service)
+        guard let service = peripheral.services?.first(where: { $0.uuid == Self.service }) else { return }
+        peripheral.discoverCharacteristics([Self.info, Self.pair, Self.network], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: (any Error)?) {
-        let found = service.characteristics ?? []
-        guard let info = found.first(where: { $0.uuid == Self.info }), found.contains(where: { $0.uuid == Self.pair }) else {
-            return pass(peripheral)
-        }
-        peripheral.readValue(for: info)
+        for characteristic in service.characteristics ?? [] { characteristics[characteristic.uuid] = characteristic }
+        if let info = characteristics[Self.info] { peripheral.readValue(for: info) }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: (any Error)?) {
         if characteristic.uuid == Self.info {
-            said(peripheral, characteristic)
+            said(peripheral, characteristic.value, failed: error != nil)
         } else if characteristic.uuid == Self.pair {
             piece(peripheral, characteristic.value, failed: error != nil)
         }
@@ -194,20 +380,37 @@ extension BluetoothRadio: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: (any Error)?) {
+        if characteristic.uuid == Self.network {
+            if let error { giving?.resume(throwing: error) } else { giving?.resume() }
+            giving = nil
+            return
+        }
         guard error != nil, asking?.box == peripheral.identifier else { return }
         finish(.failure(NearbyTrouble.unreachable))
     }
 
-    /// The box's own words: a new one goes on show.
-    private func said(_ peripheral: CBPeripheral, _ characteristic: CBCharacteristic) {
-        let id = peripheral.identifier
-        guard ready[id] == nil else { return }
-        guard let data = characteristic.value, let info = try? NearbyWire.info(data), info.isNew,
-              let pair = characteristic.service?.characteristics?.first(where: { $0.uuid == Self.pair }) else {
-            return pass(peripheral)
+    /// What the box says of itself: the answer to a read under way, or, the
+    /// first time, a new box comes on show. A box with an owner is not this
+    /// phone's to pair: iOS lets go of it and its card looks for another.
+    private func said(_ peripheral: CBPeripheral, _ value: Data?, failed: Bool) {
+        let info = value.flatMap { try? NearbyWire.info($0) }
+        if !reads.isEmpty {
+            let waiting = reads
+            reads = []
+            for read in waiting {
+                if let info { read.resume(returning: info) } else { read.resume(throwing: NearbyTrouble.unreachable) }
+            }
+            return
         }
-        ready[id] = pair
-        out?.yield(.box(NearbyBox(id: id.uuidString, name: info.name)))
+        guard shown == nil, let info else { return }
+        guard info.isNew else {
+            if let accessory { forget(accessory) }
+            return
+        }
+        reached = true
+        let box = NearbyBox(id: peripheral.identifier.uuidString, name: info.name)
+        shown = box
+        out?.yield(.box(box))
     }
 
     /// One piece of the box's reply.
@@ -222,38 +425,74 @@ extension BluetoothRadio: CBPeripheralDelegate {
     }
 }
 
+/// The picture on iOS's card for a box: the mark the search draws once a
+/// box is found, at rest.
+private struct BoxCard: View {
+    var body: some View {
+        ZStack {
+            Circle().fill(Theme.solar.opacity(0.18)).frame(width: 200, height: 200).blur(radius: 18)
+            Circle().stroke(Theme.solar.opacity(0.92), lineWidth: 3).frame(width: 150, height: 150)
+            Circle()
+                .fill(LinearGradient(colors: [Color(white: 0.16), Color(white: 0.06)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: 106, height: 106)
+            Image(systemName: "bolt.fill")
+                .font(.system(size: 50, weight: .semibold))
+                .foregroundStyle(Color(white: 0.97))
+        }
+        .frame(width: 240, height: 240)
+    }
+
+    @MainActor static func image() -> UIImage {
+        let renderer = ImageRenderer(content: BoxCard())
+        renderer.scale = 3
+        return renderer.uiImage ?? UIImage()
+    }
+}
+
 #if DEBUG
 /// A pretend box for the simulator, which has no Bluetooth. `-FTWNearby`
 /// says how the look goes: `found` shows the box a moment in, `none` never
-/// does, and `again` shows it only once the owner looks again.
-/// `-FTWNearbyLink <link>` is what the box hands over.
+/// does, `again` shows it only once the owner looks again, and `offline`
+/// shows a box with no network, which joins the one the iPhone shares or
+/// one typed (`wrong password` is refused). `-FTWNearbyShare declined` or
+/// `unavailable` is what iOS answers a share. `-FTWNearbyLink <link>` is
+/// what the box hands over.
 struct PretendRadio: NearbyRadio {
     enum Script: String {
-        case found, none, again
+        case found, none, again, offline
     }
 
     let script: Script
     let link: String?
-    private let looks = Looks()
+    let share: WifiShare
+    private let state = State()
 
     static func fromLaunch() -> PretendRadio? {
         guard let script = UserDefaults.standard.string(forKey: "FTWNearby").flatMap(Script.init) else { return nil }
-        return PretendRadio(script: script, link: UserDefaults.standard.string(forKey: "FTWNearbyLink"))
+        let share: WifiShare = switch UserDefaults.standard.string(forKey: "FTWNearbyShare") {
+        case "declined": .declined
+        case "unavailable": .unavailable
+        default: .shared
+        }
+        return PretendRadio(script: script, link: UserDefaults.standard.string(forKey: "FTWNearbyLink"), share: share)
     }
 
+    private static let name = "FTW-7K2P"
+
     func sightings() -> AsyncStream<NearbySighting> {
-        let look = looks.next()
+        let look = state.look()
         let shows = switch script {
-        case .found: true
+        case .found, .offline: true
         case .none: false
         case .again: look > 1
         }
+        if script == .offline { state.setOnline(false) }
         return AsyncStream { continuation in
             let wait = Task {
                 continuation.yield(.available)
                 guard shows else { return }
                 try? await Task.sleep(for: .seconds(1.2))
-                continuation.yield(.box(NearbyBox(id: "pretend", name: "FTW-7K2P")))
+                continuation.yield(.box(NearbyBox(id: "pretend", name: Self.name)))
             }
             continuation.onTermination = { _ in wait.cancel() }
         }
@@ -265,15 +504,52 @@ struct PretendRadio: NearbyRadio {
         return try NearbyWire.answer(to: request, link: link)
     }
 
-    /// How many times the radio was asked to look.
-    private final class Looks: @unchecked Sendable {
-        private let lock = NSLock()
-        private var count = 0
+    func info(_ box: NearbyBox) async throws -> NearbyWire.Info {
+        let (online, wifi) = state.read()
+        return NearbyWire.Info(name: Self.name, state: "new", online: online, wifi: wifi)
+    }
 
-        func next() -> Int {
+    func give(_ box: NearbyBox, network: Data) async throws {
+        // The password is everything after the version, flags, length and name.
+        let password = network.count > 3 ? String(decoding: network.dropFirst(3 + Int(network[2])), as: UTF8.self) : ""
+        state.join(password == "wrong password" ? "password" : nil)
+    }
+
+    func shareWifi(_ box: NearbyBox) async -> WifiShare {
+        try? await Task.sleep(for: .seconds(0.6))
+        if share == .shared { state.join(nil) }
+        return share
+    }
+
+    /// The pretend box: how many looks, whether it is online, and how its
+    /// join goes, which takes a moment as a real one does.
+    private final class State: @unchecked Sendable {
+        private let lock = NSLock()
+        private var looks = 0
+        private var online = true
+        private var wifi: String?
+        private var settles: Date?
+        private var outcome: String?
+
+        func look() -> Int { lock.withLock { looks += 1; return looks } }
+        func setOnline(_ now: Bool) { lock.withLock { online = now; wifi = nil } }
+
+        func join(_ failure: String?) {
             lock.withLock {
-                count += 1
-                return count
+                wifi = "joining"
+                settles = Date().addingTimeInterval(1.6)
+                outcome = failure
+            }
+        }
+
+        func read() -> (Bool, String?) {
+            lock.withLock {
+                if let settles, Date() >= settles {
+                    self.settles = nil
+                    wifi = outcome ?? "joined"
+                    online = outcome == nil
+                }
+                return (online, wifi)
             }
         }
     }
@@ -281,12 +557,12 @@ struct PretendRadio: NearbyRadio {
 #endif
 
 extension NearbyFinder {
-    /// The finder this build looks with: Bluetooth, or in a debug build the
-    /// pretend box a launch asked for.
+    /// The finder this build looks with: iOS's card for a box, or in a debug
+    /// build the pretend box a launch asked for.
     @MainActor static func forThisPhone() -> NearbyFinder {
         #if DEBUG
         if let pretend = PretendRadio.fromLaunch() { return NearbyFinder(radio: pretend) }
         #endif
-        return NearbyFinder(radio: BluetoothRadio())
+        return NearbyFinder(radio: BluetoothRadio(card: BoxCard.image()))
     }
 }

@@ -23,6 +23,12 @@ public final class PairModel {
     /// missing, not a stranger arriving.
     public private(set) var known: StoredSite?
     public var boxAddress = "ftw.local:8080"
+    /// A network the owner types for a box with none, when the iPhone does
+    /// not share its own.
+    public var wifiName = ""
+    public var wifiPassword = ""
+    /// The owner chose to type a network rather than share the iPhone's.
+    public var typingNetwork = false
     public var code = ""
     public var password = ""
     public private(set) var needsPassword = false
@@ -133,12 +139,66 @@ public final class PairModel {
     }
 
     /// The box found beside the phone hands over its pairing link, which
-    /// then pairs as a scanned one does.
+    /// then pairs as a scanned one does. A box with no way to the internet
+    /// asks for a network first, and the screen offers one.
     public func connectNearby() async {
         say(nil)
         do {
+            guard try await nearby.ready() else {
+                typingNetwork = typingNetwork || !nearby.canShare
+                return
+            }
             let link = try await nearby.link()
             await pair(link, retry: NodeWords.text("That didn't work. Try again."))
+        } catch let e as HelpfulError {
+            say(e.help)
+        } catch {
+            say(NodeWords.text("That didn't work. Try again."))
+        }
+    }
+
+    /// Shares this iPhone's Wi-Fi with the box; once the box is online it
+    /// pairs, as Connect does.
+    public func shareWifi() async {
+        say(nil)
+        typingNetwork = false
+        guard await nearby.share() else {
+            say(nearby.networkTrouble?.help)
+            if !nearby.canShare { typingNetwork = true }
+            return
+        }
+        await connectNearby()
+    }
+
+    /// Waits for the box to come online through a cable; once it is, it
+    /// pairs.
+    public func useCable() async {
+        say(nil)
+        typingNetwork = false
+        guard await nearby.cable() else {
+            say(nearby.networkTrouble?.help)
+            return
+        }
+        await connectNearby()
+    }
+
+    /// The owner stops waiting for the box and picks another way.
+    public func stopWaiting() {
+        say(nil)
+        nearby.stopWaiting()
+    }
+
+    /// Gives the box the network the owner typed; once the box is online it
+    /// pairs.
+    public func joinTypedNetwork() async {
+        say(nil)
+        do {
+            guard try await nearby.give(name: wifiName, password: wifiPassword) else {
+                say(nearby.networkTrouble?.help)
+                return
+            }
+            wifiPassword = ""
+            await connectNearby()
         } catch let e as HelpfulError {
             say(e.help)
         } catch {
@@ -208,6 +268,7 @@ public final class PairModel {
         codeAttempt += 1
         codeBusy = false
         password = ""
+        wifiPassword = ""
         stage = .intro
         say(nil)
     }
