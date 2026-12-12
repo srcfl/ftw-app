@@ -184,6 +184,12 @@ public enum AccessWords {
         }
     }
 
+    /// The word an owner reads for an argument: its registry label, but a
+    /// deadline shows as a date, so its label drops the unit.
+    static func label(_ def: Contract.AgentArg) -> String {
+        def.name == "by_ms" ? "Deadline" : def.label
+    }
+
     /// A request's arguments, each by its registry label, in the registry's
     /// order, then anything the registry does not name.
     public static func arguments(_ request: AgentRequest, modes: [ModeInfo] = []) -> [(label: String, value: String)] {
@@ -192,7 +198,7 @@ public enum AccessWords {
         var out = [(label: String, value: String)]()
         for def in defs {
             guard let v = given.first(where: { $0.key.string == def.name })?.value else { continue }
-            out.append((text(def.name == "by_ms" ? "Deadline" : def.label), value(v, def, modes: modes)))
+            out.append((text(label(def)), value(v, def, modes: modes)))
         }
         for e in given where !defs.contains(where: { $0.name == e.key.string }) {
             out.append((clean(e.key.string ?? "?"), raw(e.value)))
