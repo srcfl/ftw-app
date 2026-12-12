@@ -94,13 +94,10 @@ final class PairTour: XCTestCase {
         return app
     }
 
-    /// Waits for the box, lets its mark settle, then taps Connect.
+    /// Waits for the box, which goes on by itself, and lets its mark settle.
     @MainActor
     private func connect(_ app: XCUIApplication) {
-        let connect = app.buttons["pair.primary"]
-        XCTAssertTrue(connect.waitForExistence(timeout: 15))
-        Thread.sleep(forTimeInterval: 6)
-        connect.tap()
-        Thread.sleep(forTimeInterval: 1.2)
+        XCTAssertTrue(app.descendants(matching: .any)["pair.nearby"].firstMatch.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 3)
     }
 }

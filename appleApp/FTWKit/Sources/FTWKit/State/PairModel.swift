@@ -33,6 +33,12 @@ public final class PairModel {
     public var password = ""
     public private(set) var needsPassword = false
     public private(set) var codeBusy = false
+    /// The box found beside the phone is being readied, linked or paired.
+    public private(set) var connectingNearby = false
+    /// Boxes this phone has gone on with by itself: iOS's card is where the
+    /// owner says yes, so the box it hands over connects at once. A box
+    /// tried once waits for the owner's Connect.
+    private var triedNearby: Set<String> = []
 
     /// Looks for a new box beside the phone, over Bluetooth.
     public let nearby: NearbyFinder
@@ -142,7 +148,10 @@ public final class PairModel {
     /// then pairs as a scanned one does. A box with no way to the internet
     /// asks for a network first, and the screen offers one.
     public func connectNearby() async {
+        guard !connectingNearby else { return }
         say(nil)
+        connectingNearby = true
+        defer { connectingNearby = false }
         do {
             guard try await nearby.ready() else {
                 typingNetwork = typingNetwork || !nearby.canShare
@@ -155,6 +164,21 @@ public final class PairModel {
         } catch {
             say(NodeWords.text("That didn't work. Try again."))
         }
+    }
+
+    /// The box iOS's card handed over connects without another tap: the
+    /// card's Set Up was the owner's yes. Each box goes on by itself once;
+    /// after a failure it waits for Connect.
+    public func connectFoundBox() async {
+        guard noBoxYet, offeredFingerprint == nil, !connectingNearby,
+              case .found(let box) = nearby.phase,
+              triedNearby.insert(box.id).inserted else { return }
+        await connectNearby()
+    }
+
+    /// The found box went on by itself and stopped: Connect tries again.
+    public func waitsForConnect(_ box: NearbyBox) -> Bool {
+        !connectingNearby && triedNearby.contains(box.id)
     }
 
     /// Shares this iPhone's Wi-Fi with the box; once the box is online it

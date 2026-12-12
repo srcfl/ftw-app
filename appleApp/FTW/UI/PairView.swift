@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Pairing, the first thing anyone sees. A box is paired one way here: iOS's
 /// card finds a new box beside the phone and pairs with it over Bluetooth,
-/// and one tap connects it. A box with no network gets one first: the
+/// and the box it hands over connects without another tap; the card's Set
+/// Up was the owner's yes. A box with no network gets one first: the
 /// iPhone's Wi-Fi, one typed, or a cable. The screen holds the search, the
 /// box once found, and nothing about any other way in.
 ///
@@ -69,6 +70,9 @@ struct PairView: View {
                 model.declineOffer()
                 model.lookNearby()
             }
+            .onChange(of: model.nearby.box?.id) { _, found in
+                if found != nil { Task { await model.connectFoundBox() } }
+            }
             .onDisappear { model.nearby.stop() }
         }
     }
@@ -84,7 +88,7 @@ struct PairView: View {
     private var connecting: Bool {
         switch model.nearby.phase {
         case .connecting, .joining: return true
-        default: return model.stage == .pairing
+        default: return model.connectingNearby || model.stage == .pairing
         }
     }
 
@@ -280,11 +284,15 @@ struct PairView: View {
                 prominent(L("Share Wi-Fi")) { Task { await model.shareWifi() } }
                     .accessibilityIdentifier("pair.shareWifi")
             }
+            termsNote
         } else if let box = model.nearby.box {
-            prominent(L("Connect this box")) { Task { await model.connectNearby() } }
-                .disabled(connecting)
-                .id(box.id)
-                .accessibilityIdentifier("pair.primary")
+            // The box goes on by itself; Connect is there once that stopped.
+            if model.waitsForConnect(box) {
+                prominent(L("Connect this box")) { Task { await model.connectNearby() } }
+                    .disabled(connecting)
+                    .id(box.id)
+                    .accessibilityIdentifier("pair.primary")
+            }
             termsNote
         } else if model.nearby.phase == .nothing, model.nearby.trouble == nil {
             prominent(L("Look again")) { model.lookAgain() }

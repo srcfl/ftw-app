@@ -36,10 +36,9 @@ final class AccessE2E: XCTestCase {
         // Pair with the box. Where the simulator offers a passkey, add it;
         // the rig's script matches the Face ID that follows. Without one the
         // phone keeps its key on the device, as a phone without one does.
-        let pairButton = app.buttons["pair.primary"]
-        XCTAssertTrue(pairButton.waitForExistence(timeout: 20))
-        pairButton.tap()
+        // The box beside the phone connects by itself.
         let box = app.descendants(matching: .any)["pair.nearby"].firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 20))
         if box.waitForExistence(timeout: 5), box.label.contains("Connecting") {
             let add = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Add Passkey"]
             if add.waitForExistence(timeout: 8) {

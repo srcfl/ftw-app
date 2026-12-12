@@ -201,6 +201,32 @@ import FTWDemo
         #expect(pair.nearby.phase == .off)
     }
 
+    /// The box iOS's card hands over goes on by itself once; after a
+    /// failure it waits for the owner's Connect, and a Connect tries again.
+    @Test func aFoundBoxConnectsByItselfOnceThenWaitsForConnect() async throws {
+        let world = World()
+        let app = world.app()
+        app.launch()
+        let radio = ScriptedRadio(failure: .unreachable)
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio))
+        pair.lookNearby()
+        radio.send(.box(NearbyFinderTests.box))
+        for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(!pair.waitsForConnect(NearbyFinderTests.box))
+        await pair.connectFoundBox()
+        #expect(pair.message != nil)
+        #expect(!pair.connectingNearby)
+        #expect(pair.waitsForConnect(NearbyFinderTests.box))
+        #expect(pair.nearby.phase == .found(NearbyFinderTests.box))
+        // Found again, it does not go on by itself a second time.
+        let asked = radio.asked.count
+        await pair.connectFoundBox()
+        #expect(radio.asked.count == asked)
+        // Connect does.
+        await pair.connectNearby()
+        #expect(radio.asked.count == asked + 1)
+    }
+
     /// A new box paired beside the phone goes on to its devices; a home
     /// paired another way opens as it is.
     @Test func aBoxPairedBesideThePhoneGoesOnToItsDevices() async throws {
@@ -212,7 +238,8 @@ import FTWDemo
         pair.lookNearby()
         radio.send(.box(NearbyFinderTests.box))
         for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
-        let connecting = Task { await pair.connectNearby() }
+        // The card's Set Up was the yes: the box connects without a tap.
+        let connecting = Task { await pair.connectFoundBox() }
         await world.run(500)
         await connecting.value
         #expect(app.site?.session.phase == .streaming)

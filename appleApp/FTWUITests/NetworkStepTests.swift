@@ -106,11 +106,12 @@ final class NetworkStepTests: XCTestCase {
 
     // MARK: -
 
+    /// The box iOS's card hands over goes on by itself, to the network
+    /// step: no Connect to tap.
     @MainActor
     private func connect(_ app: XCUIApplication) throws {
-        let connect = app.buttons["pair.primary"]
-        guard connect.waitForExistence(timeout: 10) else { throw XCTSkip("This simulator already holds a paired home.") }
-        connect.tap()
+        guard nearby(app).waitForExistence(timeout: 10) else { throw XCTSkip("This simulator already holds a paired home.") }
+        XCTAssertFalse(app.buttons["pair.primary"].exists, "Connect offered for a box that goes on by itself")
     }
 
     @MainActor

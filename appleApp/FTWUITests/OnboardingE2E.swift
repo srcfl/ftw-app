@@ -19,10 +19,10 @@ final class OnboardingE2E: XCTestCase {
                                "-AppleLanguages", "(sv)", "-AppleLocale", "sv_SE", "-appearance", "dark"]
         app.launch()
 
-        let connect = app.buttons["pair.primary"]
-        guard connect.waitForExistence(timeout: 15) else { throw XCTSkip("This simulator already holds a paired home.") }
+        // The box iOS's card hands over connects by itself.
+        let box = app.descendants(matching: .any)["pair.nearby"].firstMatch
+        guard box.waitForExistence(timeout: 15) else { throw XCTSkip("This simulator already holds a paired home.") }
         shoot(app, "e2e-found")
-        connect.tap()
 
         // Paired through FTW Cloud, the app goes on to the devices.
         let looking = app.descendants(matching: .any)["devices.looking"].firstMatch
