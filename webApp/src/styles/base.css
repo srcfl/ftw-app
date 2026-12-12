@@ -1,0 +1,123 @@
+/* FTW — base layer. Reset, document shell, and the primitives every view
+ * relies on. Component-specific styling lives with its component. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+html {
+  /* The app is a standalone window; rubber-band scrolling on the document
+     itself reads as a bug there. Views scroll, the shell does not. */
+  overscroll-behavior-y: none;
+  -webkit-text-size-adjust: 100%;
+
+  /* The backstop colour behind everything. Without it html is transparent
+     and an installed PWA shows WebKit's black wherever body does not reach
+     to the pixel — at a safe-area edge, between viewport units, or during a
+     rotation. That black reads as dead space around the app. Painting html
+     the surface colour means any such gap is the app's own background, not
+     a hole in it. */
+  background: var(--surface);
+}
+
+body {
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+
+  /* The safe-area insets live on the fixed shell (.app in App.svelte), not
+     here: <body> only backstops the colour behind it. A fixed shell ignores
+     body padding anyway, and pinning the insets to the shell is what lets it
+     fill the real screen on an installed iOS PWA. */
+}
+
+/* No text selection on chrome and controls — it reads as native. Content
+   that a user might want to copy opts back in with .selectable. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  /* iOS Safari's long-press card is a browser affordance on an app shell.
+     .selectable opts back in with the selection it belongs to. */
+  -webkit-touch-callout: none;
+}
+
+.selectable {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* Tap targets answer at tap speed: manipulation drops iOS's double-tap-zoom
+   wait without touching pinch zoom. */
+button,
+a,
+[role='button'],
+label[for],
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* One quiet press response for every tappable control, so no component has
+   to style its own :active to avoid feeling dead. */
+button:active:not(:disabled),
+[role='button']:active {
+  opacity: 0.6;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  /* 44px is the smallest reliably hittable target on a phone held one-handed. */
+  min-height: 44px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+/* Numbers in a live stream: fixed-width digits so a value changing from
+   1.9 to 12.4 kW does not shift everything beside it. */
+.num {
+  font-family: var(--num);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* No class a component might pick for itself is styled here. A global
+   .label and .card once restyled every component that named something
+   label or card; each now lives with the component that draws it. */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

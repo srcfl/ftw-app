@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <!-- interactive-widget=resizes-content: Android Chrome paints the keyboard
+         over fixed bottom sheets unless the layout viewport shrinks instead. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+
+    <title>FTW</title>
+    <meta name="description" content="Your home's energy, from wherever you are." />
+
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+
+    <!-- Standalone display on iOS. Keep the status bar opaque: WebKit's
+         black-translucent mode can move the standalone render edge up by
+         the top safe-area inset and clip the tab bar at the bottom. Black
+         matches FTW's launch surface without triggering that viewport bug. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="FTW" />
+    <meta name="theme-color" content="#05080f" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)" />
+
+    <!-- Two things happen before the bundle is fetched, and both are here
+         rather than in module code because module code is already too late.
+
+         1. Resolve the theme. A flash of the wrong theme on every cold start
+            is the most visible way to look like a web page, not an app.
+         2. Start reading the cached snapshot. IndexedDB is asynchronous, so
+            the round trip overlaps bundle download, parse and evaluation
+            instead of following them. By the time Svelte mounts, the data is
+            usually already in hand — which is what lets the first frame show
+            real readings rather than a spinner.
+
+         Kept small and dependency-free on purpose: everything here is on the
+         critical path of every single launch. -->
+    <script>
+      ;(() => {
+        try {
+          // Dark unless someone picked light or the device's own setting
+          // (Settings › Appearance; src/lib/ui/appearance.ts holds the rule).
+          const stored = localStorage.getItem('ftw.theme')
+          const theme =
+            stored === 'light' ||
+            (stored === 'system' && matchMedia('(prefers-color-scheme: light)').matches)
+              ? 'light'
+              : 'dark'
+          document.documentElement.dataset.theme = theme
+        } catch {
+          /* Private mode or blocked storage: the dark default already applies. */
+        }
+
+        // Which site to show. Plaintext because it is only an identifier, and
+        // because a decrypt here would defeat the point of starting early.
+        const siteId = (() => {
+          try {
+            return localStorage.getItem('ftw.site')
+          } catch {
+            return null
+          }
+        })()
+        if (!siteId) return
+
+        window.__ftwBoot = new Promise((resolve) => {
+          let settled = false
+          const done = (v) => {
+            if (!settled) {
+              settled = true
+              resolve(v)
+            }
+          }
+
+          // Never let a blocked or upgrading database hold up the launch.
+          setTimeout(() => done(null), 400)
+
+          try {
+            // Omit the version so this opens whatever schema the installed
+            // app already owns. Pinning this probe to v1 made every healthy
+            // v2 database throw VersionError, which disabled the warm-launch
+            // path on every current install.
+            const req = indexedDB.open('ftw')
+            req.onerror = () => done(null)
+            // An upgrade here means the database does not exist yet — and
+            // opening it CREATED it, at version 1, with no object stores. The
+            // app's own open() uses the same version, so its upgrade would
+            // never run and the stores would never appear: every read and
+            // write broken for the life of the install, which the user meets
+            // as a pairing screen for a house they already paired.
+            //
+            // Aborting undoes the creation, so the app's open is the one that
+            // builds the schema. There is nothing to read either way.
+            req.onupgradeneeded = () => {
+              try {
+                req.transaction.abort()
+              } catch {
+                /* nothing to undo */
+              }
+              done(null)
+            }
+            req.onsuccess = () => {
+              try {
+                const database = req.result
+                if (!database.objectStoreNames.contains('snapshot')) return done(null)
+                const get = database.transaction('snapshot', 'readonly').objectStore('snapshot').get(siteId)
+                get.onsuccess = () => done(get.result ?? null)
+                get.onerror = () => done(null)
+              } catch {
+                done(null)
+              }
+            }
+          } catch {
+            done(null)
+          }
+        })
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
