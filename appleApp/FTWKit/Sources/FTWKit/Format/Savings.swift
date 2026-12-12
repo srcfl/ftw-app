@@ -614,7 +614,7 @@ public struct SavingsGlance: Equatable, Sendable {
             return waiting(.month, problem: problem, currency: currency)
         }
         let withTotals = answers.compactMap { a in a.value.totals.map { ($0, Double(a.value.days.count)) } }
-        let footer = answers.last.map { footer($0, nowMs: nowMs, zone: EVText.householdZone(boxTZ: $0.value.tz)) } ?? " "
+        let footer = answers.last.map { Self.footer($0, nowMs: nowMs, zone: EVText.householdZone(boxTZ: $0.value.tz)) } ?? " "
         guard !withTotals.isEmpty else {
             let reading = Reading(figure: "—", unit: money.unit, word: NodeWords.format("Saved in %@", String(year)), kicker: nil, known: false,
                                   lines: [AppWords.text("Your box counts savings once it knows your price area.")])
