@@ -46,7 +46,17 @@ final class PlanDialTests: XCTestCase {
         let app = launch(["-FTWPlanStyle", "dial"])
         let dial = dial(app)
         XCTAssertTrue(dial.waitForExistence(timeout: 15))
-        let frame = dial.frame
+        // The demo's plan and prices arrive a moment after the view and set
+        // the page out; the drag is measured against the page once it rests.
+        let priced = NSPredicate(format: "value CONTAINS 'öre' AND value CONTAINS 'Battery'")
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: priced, evaluatedWith: dial)], timeout: 15), .completed, "the dial never read the plan")
+        var frame = dial.frame
+        for _ in 0..<20 {
+            Thread.sleep(forTimeInterval: 0.3)
+            let now = dial.frame
+            if now == frame { break }
+            frame = now
+        }
         // Two points on the ring, 60° apart, so the straight drag stays on it.
         func ring(_ degrees: Double) -> XCUICoordinate {
             let a = degrees * .pi / 180

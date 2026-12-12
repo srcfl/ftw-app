@@ -73,7 +73,11 @@ final class EveryCarGoalTour: XCTestCase {
     func testTheTitlePicksTheCarThatIsAwayAndItsGoal() throws {
         let app = launch(["-FTWTab", "car"])
         // The pill says the car and what it does: "Model Y · Plugged in".
-        XCTAssertTrue(names(app).label.hasPrefix("Model Y"), "the pill says \(names(app).label)")
+        // The demo's cars arrive a moment after the view, which says Not
+        // plugged in until they do.
+        let first = names(app)
+        let plugged = expectation(for: NSPredicate(format: "label BEGINSWITH 'Model Y'"), evaluatedWith: first)
+        XCTAssertEqual(XCTWaiter().wait(for: [plugged], timeout: 15), .completed, "the pill says \(first.label)")
         pick(app, "Zoe")
         let pill = app.buttons["car.pick"]
         XCTAssertTrue(pill.waitForExistence(timeout: 5))
