@@ -150,7 +150,7 @@ public final class OfferFlow {
         step = .approving(offer)
         // The box's word on how long it takes, if the page has not read it.
         if !access.keysKnown { await access.refresh() }
-        if let row = await access.approve(offer, grant: grant(offer, boxMs: access.boxLongestMs(offer.role))) {
+        if let row = await access.approve(offer, grant: grant(offer, boxMs: access.boxLongestMs(offer.role), boxOps: access.boxOps)) {
             step = .done(row)
             onDone?(row)
         } else {
@@ -159,8 +159,8 @@ public final class OfferFlow {
     }
 
     /// What the owner has chosen so far, within what the box takes.
-    public func grant(_ offer: GrantOffer, boxMs: Int64? = nil) -> Grant {
-        Grant.from(offer, control: control, lengthMs: lengthMs, boxMs: boxMs, setup: setup)
+    public func grant(_ offer: GrantOffer, boxMs: Int64? = nil, boxOps: [String] = Contract.agentOpsUnlisted) -> Grant {
+        Grant.from(offer, control: control, lengthMs: lengthMs, boxMs: boxMs, setup: setup, boxOps: boxOps)
     }
 
     /// The lengths to pick from, within the offer and what the box takes.

@@ -144,7 +144,7 @@ struct NewInvitationView: View {
                     }
                     Toggle(AccessWords.text("Also let it control"), isOn: $control)
                     if control {
-                        ForEach(Approval.sorted(Contract.agentOps.keys), id: \.self) { op in
+                        ForEach(access.boxOps, id: \.self) { op in
                             Text(AccessWords.op(op)).font(.footnote)
                         }
                         LabeledContent(AccessWords.text("Power limit (W)")) {
@@ -237,7 +237,7 @@ struct NewInvitationView: View {
         if setup { allowed.insert(AccessWire.scopeSetup) }
         if control { allowed.formUnion(AccessWire.controlScopes) }
         let ops = Approval.sorted(
-            Contract.agentOps.keys.filter { allowed.contains(Contract.agentOps[$0] ?? "") })
+            access.boxOps.filter { allowed.contains(Contract.agentOps[$0] ?? "") })
         let caps = Caps(holdS: control ? UInt64(hold) : 0, maxW: control ? UInt64(power) : 0, perMin: 6)
         let grant = Grant(scopes: Array(allowed), ops: ops, caps: caps, lengthMs: lengthMs)
         var name = label.trimmingCharacters(in: .whitespacesAndNewlines)

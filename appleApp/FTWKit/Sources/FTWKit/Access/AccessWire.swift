@@ -221,11 +221,15 @@ public struct AgentRequest: Equatable, Sendable, Identifiable {
     public var expiresAtMs: Int64
     /// pending, approved, declined or expired.
     public var state: String
+    /// What the box calls each arg that is an id or a driver's value: a car
+    /// by its name, a battery by its driver's. The box's own words, beside
+    /// the args and never part of what approving signs.
+    public var names: [String: String]
 
     public var id: String { reqId }
     public var pending: Bool { state == "pending" }
 
-    public init(reqId: String, agent: String, op: String, args: CBOR, why: String, atMs: Int64, expiresAtMs: Int64, state: String) {
+    public init(reqId: String, agent: String, op: String, args: CBOR, why: String, atMs: Int64, expiresAtMs: Int64, state: String, names: [String: String] = [:]) {
         self.reqId = reqId
         self.agent = agent
         self.op = op
@@ -234,12 +238,17 @@ public struct AgentRequest: Equatable, Sendable, Identifiable {
         self.atMs = atMs
         self.expiresAtMs = expiresAtMs
         self.state = state
+        self.names = names
     }
 
     init?(_ c: CBOR) {
         guard let reqId = c["reqId"]?.string, let agent = c["agent"]?.string, let op = c["op"]?.string else { return nil }
+        var names = [String: String]()
+        for e in c["names"]?.entries ?? [] {
+            if let arg = e.key.string, let name = e.value.string { names[arg] = name }
+        }
         self.init(reqId: reqId, agent: agent, op: op, args: c["args"] ?? .emptyMap, why: c["why"]?.string ?? "",
-                  atMs: c["atMs"]?.int64 ?? 0, expiresAtMs: c["expiresAtMs"]?.int64 ?? 0, state: c["state"]?.string ?? "")
+                  atMs: c["atMs"]?.int64 ?? 0, expiresAtMs: c["expiresAtMs"]?.int64 ?? 0, state: c["state"]?.string ?? "", names: names)
     }
 }
 
@@ -268,12 +277,16 @@ public struct AgentList: Equatable, Sendable {
     /// The longest grant the box takes for each role, in ms. Empty from a
     /// box before `longestMs`.
     public var longestMs: [String: Int64]
+    /// The ops a grant may name on this box. Nil from a box before `ops`,
+    /// which takes `Contract.agentOpsUnlisted`.
+    public var ops: [String]?
 
-    public init(agents: [AgentRow] = [], requests: [AgentRequest] = [], keys: [ApprovalKeyInfo] = [], longestMs: [String: Int64] = [:]) {
+    public init(agents: [AgentRow] = [], requests: [AgentRequest] = [], keys: [ApprovalKeyInfo] = [], longestMs: [String: Int64] = [:], ops: [String]? = nil) {
         self.agents = agents
         self.requests = requests
         self.keys = keys
         self.longestMs = longestMs
+        self.ops = ops
     }
 
     init(_ c: CBOR) {
@@ -285,6 +298,7 @@ public struct AgentList: Equatable, Sendable {
             if let role = e.key.string, let ms = e.value.int64, ms > 0 { longest[role] = ms }
         }
         longestMs = longest
+        ops = c["ops"]?.stringArray
     }
 }
 

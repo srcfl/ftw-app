@@ -106,6 +106,7 @@ class ContractTests {
             if (at >= 0) agentOps[name] = line.substring(at + "agent: ".length).takeWhile { it != ',' }
         }
         assertEquals(Contract.AGENT_OPS, agentOps)
+        assertTrue(yaml.contains("\nagent_ops_unlisted: [${Contract.AGENT_OPS_UNLISTED.joinToString(", ")}]\n"))
         // agent_args: an op's name on its own line, then one line per argument.
         val args = LinkedHashMap<String, MutableList<Contract.AgentArg>>()
         var op = ""
@@ -134,7 +135,7 @@ class ContractTests {
                     rest = rest.substring(end + 1)
                 } else {
                     val end = rest.indexOf(',').let { if (it < 0) rest.length else it }
-                    fields[key] = rest.substring(0, end)
+                    fields[key] = rest.substring(0, end).trim('\'')
                     rest = rest.substring(end)
                 }
             }

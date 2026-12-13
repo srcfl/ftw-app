@@ -624,6 +624,92 @@ import FTWDemo
         #expect(w.keyring.unlocks == 0)
     }
 
+    /// The box's names for what a request touches come before its ids, and
+    /// never hide one the box did not name.
+    @Test func aRequestSaysWhichDeviceByName() async throws {
+        let w = await world()
+        w.box.access.seedHeatRequest()
+        await w.during { await w.access.refresh() }
+        let heat = try #require(w.access.pending.first { $0.op == Contract.opDriverControl })
+        #expect(AccessWords.approvable(heat))
+        AppWords.$language.withValue(.en) {
+            #expect(AccessWords.arguments(heat).map(\.value) == ["NIBE S1255", "Heat curve offset", "+2", "8\u{00A0}h"])
+            var bare = heat
+            bare.names = ["id": " \u{202E} "]
+            #expect(AccessWords.arguments(bare).map(\.value) == ["s4", "set_heat_curve_offset", "2", "8\u{00A0}h"])
+        }
+        // Approving signs the args as sent, whatever the names say.
+        #expect(await w.during { await w.access.answer(heat, approve: true) })
+        #expect(w.box.access.requests.last?.state == "approved")
+    }
+
+    @Test func theLimitsReadAsPower() {
+        func lines(_ args: CBOR, op: String = Contract.opSiteLimitsSet) -> [String] {
+            AccessWords.arguments(AgentRequest(reqId: "r", agent: "a", op: op, args: args, why: "", atMs: 0, expiresAtMs: 0, state: "pending")).map(\.value)
+        }
+        AppWords.$language.withValue(.en) {
+            #expect(lines(.map([("import_ceiling_w", .int(0)), ("peak_limit_w", .int(5000)), ("grid_target_w", .int(-50))]))
+                == ["off", AppWords.power(5000), "\(AppWords.power(50)) to the grid"])
+            #expect(lines(.map([("grid_target_w", .int(200))])) == ["\(AppWords.power(200)) from the grid"])
+            #expect(lines(.map([("min_battery_soc_pct", .int(40))]), op: Contract.opLoadpointBoost) == [AppWords.percent(40)])
+        }
+    }
+
+    // MARK: Which ops a box takes
+
+    /// An offer names every op FTW Cloud has a tool for. The grant names
+    /// only those this box takes, so an older box still lets it in.
+    @Test func anOlderBoxIsGrantedOnlyWhatItTakes() async throws {
+        for (says, has) in [(nil, false), (Approval.sorted(Contract.agentOps.keys), true)] as [([String]?, Bool)] {
+            let w = await world()
+            w.box.access.ops = says
+            await w.during { await w.access.refresh() }
+            let offer = try w.offer()
+            let grant = Grant.from(offer, control: true, lengthMs: 86_400_000, boxOps: w.access.boxOps)
+            #expect(grant.ops.contains(Contract.opBatteryHold) == has)
+            #expect(grant.ops.contains(Contract.opLoadpointHold))
+            let row = try #require(await w.during { await w.access.approve(offer, grant: grant) })
+            #expect(row.ops == grant.ops)
+        }
+        // The box refuses the whole grant for one op it does not know.
+        let w = await world()
+        w.box.access.ops = nil
+        let offer = try w.offer()
+        let all = Grant.from(offer, control: true, lengthMs: 86_400_000, boxOps: Approval.sorted(Contract.agentOps.keys))
+        #expect(await w.during { await w.access.approve(offer, grant: all) } == nil)
+    }
+
+    /// An assistant approved before its box took the newer ops gets them
+    /// when the owner turns them on, and loses a right with its last op.
+    @Test func anOwnerTurnsOneOpOnOrOff() async throws {
+        let w = await world()
+        w.box.access.ops = nil
+        await w.during { await w.access.refresh() }
+        let offer = try w.offer()
+        let first = Grant.from(offer, control: true, lengthMs: 86_400_000, boxOps: w.access.boxOps)
+        let old = try #require(await w.during { await w.access.approve(offer, grant: first) })
+        #expect(!w.access.choices(old).contains(Contract.opBatteryHold))
+        // The box is updated.
+        w.box.access.ops = Approval.sorted(Contract.agentOps.keys)
+        await w.during { await w.access.refresh() }
+        #expect(w.access.choices(old) == Approval.sorted(Contract.agentOps.keys))
+        let reads = Set(old.scopes).subtracting(AccessWire.controlScopes)
+        let more = Grant.changing(old, asked: w.access.asked(old), reads: reads, setup: false, ops: Set(old.ops + [Contract.opBatteryHold]), lengthMs: 0)
+        #expect(more.caps == old.caps)
+        #expect(await w.during { await w.access.widen(old, to: more) })
+        let now = try #require(w.access.row(old.id))
+        #expect(now.ops.contains(Contract.opBatteryHold))
+        #expect(now.expiresAtMs == old.expiresAtMs)
+        let less = Grant.changing(now, asked: w.access.asked(now), reads: reads, setup: false, ops: [Contract.opSetMode], lengthMs: 0)
+        #expect(less.scopes.contains(AccessWire.scopeRequest) && !less.scopes.contains(AccessWire.scopeHold))
+        #expect(less.caps.holdS == 0 && less.caps.maxW == 0)
+        #expect(await w.during { await w.access.widen(now, to: less) })
+        // A row that only asks is not offered what would act at once.
+        let claude = try #require(w.access.row("q7Xn2vKd"))
+        #expect(!w.access.choices(claude).contains(Contract.opBatteryHold))
+        #expect(w.access.choices(claude).contains(Contract.opSiteLimitsSet))
+    }
+
     /// An assistant may not call itself Sourceful or FTW; every name is its
     /// own word, quoted, with no hidden characters.
     @Test func noAssistantPassesForSourceful() {

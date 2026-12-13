@@ -10,6 +10,7 @@ struct GrantView: View {
     let id: String
     @State private var scopes: Set<String> = []
     @State private var control = false
+    @State private var ops: Set<String> = []
     @State private var setup = false
     @State private var lengthMs: Int64 = 0
     @State private var loaded = false
@@ -29,6 +30,7 @@ struct GrantView: View {
     private func load(_ row: AgentRow) {
         scopes = Set(row.scopes).subtracting(AccessWire.controlScopes).subtracting([AccessWire.scopeSetup])
         control = row.hasControl
+        ops = Set(row.ops)
         setup = row.scopes.contains(AccessWire.scopeSetup)
         lengthMs = 0
         loaded = true
@@ -88,7 +90,12 @@ struct GrantView: View {
             if row.role != Contract.roleRelease {
                 let canTurnOn = row.hasControl || !(access.asked(row)?.askedOps.isEmpty ?? true)
                 Section {
-                    Toggle(AccessWords.text("Control"), isOn: $control)
+                    Toggle(AccessWords.text("Control"), isOn: Binding(get: { control }, set: { on in
+                        control = on
+                        // Turned on again, it gets what it had or what its
+                        // client asked for, within what the box takes.
+                        if on { ops = row.hasControl ? Set(row.ops) : Set(access.asked(row)?.askedOps ?? []).intersection(access.choices(row)) }
+                    }))
                         .tint(Theme.live)
                         .disabled(!canTurnOn)
                 } footer: {
@@ -101,8 +108,14 @@ struct GrantView: View {
                 }
                 if control {
                     Section(AccessWords.text("With control it may")) {
-                        ForEach(grant(row).ops, id: \.self) { op in
-                            Label(AccessWords.op(op), systemImage: Contract.agentOps[op] == AccessWire.scopeHold ? "bolt" : "hand.raised")
+                        ForEach(access.choices(row), id: \.self) { op in
+                            Toggle(isOn: Binding(
+                                get: { ops.contains(op) },
+                                set: { on in if on { ops.insert(op) } else { ops.remove(op) } }
+                            )) {
+                                Label(AccessWords.op(op), systemImage: Contract.agentOps[op] == AccessWire.scopeHold ? "bolt" : "hand.raised")
+                            }
+                            .tint(Theme.live)
                         }
                     }
                 }
@@ -154,34 +167,11 @@ struct GrantView: View {
         .animation(Theme.spring, value: changed(row))
     }
 
-    /// The whole new grant. Control kept keeps the row's own ops and caps;
-    /// control turned on again asks for what the client asked for when this
-    /// phone approved it, never more; control off drops both.
     private func grant(_ row: AgentRow) -> Grant {
-        var all = scopes
-        if setup { all.insert(AccessWire.scopeSetup) }
-        var ops = row.ops
-        var caps = row.caps
-        if control, row.hasControl {
-            all.formUnion(Set(row.scopes).intersection(AccessWire.controlScopes))
-        } else if control, let asked = access.asked(row) {
-            ops = asked.askedOps.filter { Contract.agentOps[$0] != nil }
-            let needed = Set(ops.compactMap { Contract.agentOps[$0] })
-            all.formUnion(needed)
-            caps = Caps(perMin: min(asked.askedCaps.perMin, 60))
-            if needed.contains(AccessWire.scopeHold) {
-                caps.holdS = min(asked.askedCaps.holdS, AccessWire.holdSRange.upperBound)
-                caps.maxW = min(asked.askedCaps.maxW, AccessWire.maxWRange.upperBound)
-            }
-        } else {
-            ops = []
-            caps = Caps(perMin: row.caps.perMin)
-        }
-        // Unrenewed, the end is sent exactly as the box has it.
-        return Grant(scopes: Array(all), ops: ops, caps: caps, lengthMs: lengthMs, expiresAtMs: lengthMs == 0 ? row.expiresAtMs : nil)
+        Grant.changing(row, asked: access.asked(row), reads: scopes, setup: setup, ops: control ? ops : [], lengthMs: lengthMs)
     }
 
     private func changed(_ row: AgentRow) -> Bool {
-        scopes != Set(row.scopes).subtracting(AccessWire.controlScopes).subtracting([AccessWire.scopeSetup]) || setup != row.scopes.contains(AccessWire.scopeSetup) || control != row.hasControl || lengthMs != 0
+        scopes != Set(row.scopes).subtracting(AccessWire.controlScopes).subtracting([AccessWire.scopeSetup]) || setup != row.scopes.contains(AccessWire.scopeSetup) || control != row.hasControl || control && ops != Set(row.ops) || lengthMs != 0
     }
 }
