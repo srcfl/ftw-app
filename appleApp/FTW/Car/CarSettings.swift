@@ -77,13 +77,14 @@ extension CarsModel.Edit {
 
 /// One car: its goal, its name, its battery, the sources that report its
 /// level, and removing it. The goal opens the same editor as the car view,
-/// for a car that is away too. Name and battery go together with Save; a
-/// source goes at once.
+/// for a car that is away too. Name, battery and charging power go together
+/// with Save; a source goes at once.
 struct CarSettingsView: View {
     let cars: CarsModel
     let id: String
     @State private var name = ""
     @State private var kWh: Double = 60
+    @State private var charge = CarCharge.unset
     @State private var started = false
     @State private var confirmingRemove = false
     @State private var editingGoal = false
@@ -109,6 +110,7 @@ struct CarSettingsView: View {
             started = true
             name = car.name
             kWh = car.capacityWh / 1000
+            charge = CarCharge(car)
         }
     }
 
@@ -130,6 +132,7 @@ struct CarSettingsView: View {
         // battery size.
         let newName = trimmed != car.name ? trimmed : nil
         let newWh = (kWh * 1000).rounded() != car.capacityWh.rounded() ? (kWh * 1000).rounded() : nil
+        let newCharge = charge != CarCharge(car) ? charge : nil
         let valid = !trimmed.isEmpty && (newWh.map { CarSize.range.contains($0 / 1000) } ?? true)
         return Form {
             Section(L("Goal")) {
@@ -180,12 +183,17 @@ struct CarSettingsView: View {
                     .disabled(!canEdit)
             }
             .listRowBackground(Theme.raised)
+            Section {
+                CarChargePicker(charge: $charge, current: CarCharge(car))
+                    .disabled(!canEdit)
+            }
+            .listRowBackground(Theme.raised)
             if canEdit {
                 Section {
                     Button(L("Save")) {
-                        Task { await cars.update(car, name: newName, capacityWh: newWh) }
+                        Task { await cars.update(car, name: newName, capacityWh: newWh, charge: newCharge) }
                     }
-                    .disabled((newName == nil && newWh == nil) || !valid || cars.edit[car.id] == .saving)
+                    .disabled((newName == nil && newWh == nil && newCharge == nil) || !valid || cars.edit[car.id] == .saving)
                     .accessibilityIdentifier("car.settings.save")
                     if let edit = cars.edit[car.id] {
                         Text(CarsModel.editText(edit))
@@ -247,12 +255,13 @@ struct CarSettingsView: View {
     }
 }
 
-/// A new car: a name and its battery. The phone mints its id, the same on
+/// A new car: a name, its battery and its charging power. The phone mints its id, the same on
 /// every box its owner has.
 struct AddCarView: View {
     let cars: CarsModel
     @State private var name = ""
     @State private var kWh: Double = 60
+    @State private var charge = CarCharge.unset
     @State private var saving = false
     @Environment(\.dismiss) private var dismiss
 
@@ -267,6 +276,10 @@ struct AddCarView: View {
                 .listRowBackground(Theme.raised)
                 Section(C("Battery size")) {
                     CarSize(kWh: $kWh)
+                }
+                .listRowBackground(Theme.raised)
+                Section {
+                    CarChargePicker(charge: $charge)
                 }
                 .listRowBackground(Theme.raised)
                 if case .failed(let why)? = cars.edit[CarsModel.newCarKey], !saving {
@@ -291,7 +304,7 @@ struct AddCarView: View {
                         Button(C("Add")) {
                             Task {
                                 saving = true
-                                await cars.add(name: name, capacityWh: (kWh * 1000).rounded())
+                                await cars.add(name: name, capacityWh: (kWh * 1000).rounded(), charge: charge)
                                 saving = false
                                 if cars.edit[CarsModel.newCarKey] == .saved { dismiss() }
                             }
@@ -302,6 +315,22 @@ struct AddCarView: View {
                 }
             }
         }
+    }
+}
+
+/// The most the car's own charger takes. `current` is what the box holds,
+/// which stays a choice when it is none of the usual ones.
+struct CarChargePicker: View {
+    @Binding var charge: CarCharge
+    var current: CarCharge = .unset
+
+    var body: some View {
+        Picker(C("Charges at most"), selection: $charge) {
+            ForEach(CarCharge.choices(current), id: \.self) { Text($0.label).tag($0) }
+        }
+        .pickerStyle(.menu)
+        .tint(Theme.ink2)
+        .accessibilityIdentifier("car.settings.charge")
     }
 }
 

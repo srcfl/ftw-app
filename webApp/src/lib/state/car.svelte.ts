@@ -30,6 +30,7 @@ import {
   type Step,
 } from '$lib/format/car-command'
 import { NEW_CAR, askingChargers, carOn, chargerOf, listRefusal, mintCarId, orderedCars, visitorChargers, type Choice, type Edit } from '$lib/format/cars'
+import { CHARGE_UNSET, type CarCharge } from '$lib/format/car-charge'
 import { CAP_DER_CAR, SCOPE_CARS_WRITE } from '$lib/protocol/contract'
 import {
   OP_CAR_ADD,
@@ -448,19 +449,21 @@ export class CarStore {
   // ---------- the owner's list ----------
 
   /** Add a car with the id this phone mints. A try after one the box did not confirm keeps the id. */
-  async add(name: string, capacityWh: number): Promise<void> {
+  async add(name: string, capacityWh: number, charge: CarCharge = CHARGE_UNSET): Promise<void> {
     const id = this.#addingId ?? mintCarId()
     this.#addingId = id
     const args: Record<string, unknown> = { id, name: name.trim() }
     if (capacityWh > 0) args['capacity_wh'] = Math.round(capacityWh)
+    if (charge.maxW > 0 || charge.phases > 0) Object.assign(args, { max_w: charge.maxW, phases: charge.phases })
     await this.#listOp(NEW_CAR, OP_CAR_ADD, args, false)
   }
 
   /** Change what the box knows about a car: what is left out stays. */
-  async update(car: Car, change: { name?: string; capacityWh?: number; sources?: string[] }): Promise<void> {
+  async update(car: Car, change: { name?: string; capacityWh?: number; charge?: CarCharge; sources?: string[] }): Promise<void> {
     const args: Record<string, unknown> = { id: car.id }
     if (change.name !== undefined) args['name'] = change.name.trim()
     if (change.capacityWh !== undefined) args['capacity_wh'] = Math.round(Math.max(0, change.capacityWh))
+    if (change.charge !== undefined) Object.assign(args, { max_w: change.charge.maxW, phases: change.charge.phases })
     if (change.sources !== undefined) args['sources'] = change.sources
     if (Object.keys(args).length === 1) return
     await this.#listOp(car.id, OP_CAR_UPDATE, args, false)

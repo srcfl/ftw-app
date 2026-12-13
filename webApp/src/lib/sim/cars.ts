@@ -26,6 +26,9 @@ export interface SimCar {
   name: string
   make: string
   capacityWh: number
+  /** Left out until the owner sets it, as on a real box. */
+  maxW?: number
+  phases?: number
   socPermille: number | null
   /** vehicle, manual or assumed. */
   socSource: string
@@ -56,6 +59,12 @@ export interface SimCarResult {
 export const SIM_MODEL_Y = '6f1d2a3b4c5d6e7f8091a2b3c4d5e6f7'
 export const SIM_ZOE = '0a1b2c3d4e5f60718293a4b5c6d7e8f9'
 
+/** The power a car charges at most and its phases, as far as a command names them. */
+function chargeArgs(args: Record<string, unknown>): { maxW?: number; phases?: number } {
+  const { max_w: maxW, phases } = args
+  return { ...(typeof maxW === 'number' ? { maxW } : {}), ...(typeof phases === 'number' ? { phases } : {}) }
+}
+
 /** The only charger the simulated house has. */
 const CHARGER = 'carport'
 /** A car with a source of its own reports its level this often while plugged in. */
@@ -69,13 +78,13 @@ const REPORT_MS = 10 * 60_000
 export function twoCars(nowMs: number): SimCar[] {
   return [
     {
-      id: SIM_MODEL_Y, name: 'Model Y', make: 'Tesla', capacityWh: 76_000,
+      id: SIM_MODEL_Y, name: 'Model Y', make: 'Tesla', capacityWh: 76_000, maxW: 11_040, phases: 3,
       socPermille: 720, socSource: 'vehicle', readAtMs: nowMs - 67 * 60_000, chargeLimitPermille: 800,
       goal: { targetPermille: 800, readyByMin: 7 * 60, days: 0x7f, finishAtLimit: false },
       surplusOnly: false, sources: ['tesla-ha'],
     },
     {
-      id: SIM_ZOE, name: 'Zoe', make: 'Renault', capacityWh: 52_000,
+      id: SIM_ZOE, name: 'Zoe', make: 'Renault', capacityWh: 52_000, maxW: 22_080, phases: 3,
       socPermille: 450, socSource: 'manual', readAtMs: nowMs - 3 * 3_600_000, chargeLimitPermille: null,
       goal: null, surplusOnly: false, sources: [],
     },
@@ -172,6 +181,8 @@ export class SimCars {
         w['make'] = c.make
         w['capacity_wh'] = c.capacityWh
         w['sources'] = c.sources
+        if (c.maxW) w['max_w'] = c.maxW
+        if (c.phases) w['phases'] = c.phases
       }
       if (c.socPermille !== null) w['soc_permille'] = c.socPermille
       if (c.socSource) w['soc_source'] = c.socSource
@@ -268,7 +279,7 @@ export class SimCars {
         }
         if (this.list.length >= 32) return refuse('E_CAP_EXCEEDED', 'cars')
         const capacity = typeof args['capacity_wh'] === 'number' ? args['capacity_wh'] : 60_000
-        this.list = [...this.list, { id, name, make: '', capacityWh: capacity, socPermille: null, socSource: '', readAtMs: null, chargeLimitPermille: null, goal: null, surplusOnly: false, sources: [] }]
+        this.list = [...this.list, { id, name, make: '', capacityWh: capacity, ...chargeArgs(args), socPermille: null, socSource: '', readAtMs: null, chargeLimitPermille: null, goal: null, surplusOnly: false, sources: [] }]
         this.removed = this.removed.filter((r) => r !== id)
         return { state: 'applied' }
       }
@@ -276,6 +287,7 @@ export class SimCars {
         if (!car) return refuse('E_NOT_FOUND', 'car')
         if (typeof args['name'] === 'string') car.name = args['name']
         if (typeof args['capacity_wh'] === 'number') car.capacityWh = args['capacity_wh']
+        Object.assign(car, chargeArgs(args))
         if (Array.isArray(args['sources'])) car.sources = args['sources'].filter((s): s is string => typeof s === 'string')
         return { state: 'applied' }
       }

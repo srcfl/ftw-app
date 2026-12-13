@@ -10,6 +10,10 @@ public struct SimulatedCar: Sendable, Equatable {
     public var name: String
     public var make: String
     public var capacityWh: Double
+    /// The most its own charger takes, and on how many phases. 0 until the
+    /// owner says.
+    public var maxW: Double
+    public var phases: Int
     public var socFraction: Double?
     /// vehicle, manual or assumed.
     public var socSource: String
@@ -24,12 +28,14 @@ public struct SimulatedCar: Sendable, Equatable {
     public var surplusOnly: Bool
     public var sources: [String]
 
-    public init(id: String, name: String, make: String = "", capacityWh: Double = 64_000, socFraction: Double? = nil, socSource: String = "", readAtMs: Double? = nil,
+    public init(id: String, name: String, make: String = "", capacityWh: Double = 64_000, maxW: Double = 0, phases: Int = 0, socFraction: Double? = nil, socSource: String = "", readAtMs: Double? = nil,
                 energySinceWh: Double = 0, chargeLimit: Double? = nil, goal: Car.Goal? = nil, goals: [Car.Goal] = [], surplusOnly: Bool = false, sources: [String] = []) {
         self.id = id
         self.name = name
         self.make = make
         self.capacityWh = capacityWh
+        self.maxW = maxW
+        self.phases = phases
         self.socFraction = socFraction
         self.socSource = socSource
         self.readAtMs = readAtMs
@@ -72,12 +78,12 @@ public enum DemoCars: String, CaseIterable, Sendable {
 
     @MainActor
     public func apply(to box: SimulatedBox, nowMs: Double) {
-        let tesla = SimulatedCar(id: Self.modelY, name: "Model Y", make: "Tesla", capacityWh: 76_000, chargeLimit: 0.8,
+        let tesla = SimulatedCar(id: Self.modelY, name: "Model Y", make: "Tesla", capacityWh: 76_000, maxW: 11_040, phases: 3, chargeLimit: 0.8,
                                  goal: Car.Goal(targetPermille: 800, readyByMin: 7 * 60, days: 0b0011111, finishAtLimit: false),
                                  goals: [Car.Goal(targetPermille: 800, readyByMin: 7 * 60, days: 0b0011111, finishAtLimit: false),
                                          Car.Goal(targetPermille: 600, readyByMin: 9 * 60 + 30, days: 0b1100000, finishAtLimit: false)],
                                  sources: ["tesla-ha"])
-        let zoe = SimulatedCar(id: Self.zoe, name: "Zoe", make: "Renault", capacityWh: 52_000, socFraction: 0.45, socSource: "manual", readAtMs: nowMs - 3 * 3_600_000)
+        let zoe = SimulatedCar(id: Self.zoe, name: "Zoe", make: "Renault", capacityWh: 52_000, maxW: 22_080, phases: 3, socFraction: 0.45, socSource: "manual", readAtMs: nowMs - 3 * 3_600_000)
         switch self {
         case .old:
             box.cars = nil
@@ -156,7 +162,7 @@ extension SimulatedBox {
 
     /// A car as the box holds it now: the plugged-in car from the house.
     func car(_ c: SimulatedCar) -> Car {
-        var out = Car(id: c.id, name: c.name, make: c.make, capacityWh: c.capacityWh, chargeLimitPermille: c.chargeLimit.map { Int(($0 * 1000).rounded()) },
+        var out = Car(id: c.id, name: c.name, make: c.make, capacityWh: c.capacityWh, maxW: c.maxW, phases: c.phases, chargeLimitPermille: c.chargeLimit.map { Int(($0 * 1000).rounded()) },
                       goal: nextGoal(c), goals: keepsGoals ? c.goals : [], surplusOnly: c.surplusOnly, sources: c.sources)
         let now = scheduler.nowMs
         if c.id == pluggedCarID {
@@ -202,6 +208,8 @@ extension SimulatedBox {
             CarField.energySinceWh.http: .number(c.energySinceWh), CarField.socEstimate.http: .bool(c.socEstimate), CarField.surplusOnly.http: .bool(c.surplusOnly),
         ]
         if !c.make.isEmpty { w = w.setting(CarField.make.http, .string(c.make)) }
+        if c.maxW > 0 { w = w.setting(CarField.maxW.http, .number(c.maxW)) }
+        if c.phases > 0 { w = w.setting(CarField.phases.http, .number(Double(c.phases))) }
         if let p = c.socPermille { w = w.setting(CarField.socPermille.http, .number(Double(p))) }
         if !c.socSource.isEmpty { w = w.setting(CarField.socSource.http, .string(c.socSource)) }
         if let a = c.socAgeS { w = w.setting(CarField.socAgeS.http, .number(a)) }
@@ -400,7 +408,8 @@ extension SimulatedBox {
         case Contract.opCarAdd:
             guard Car.isID(id) else { return refuse("E_PRECONDITION", "invalid") }
             guard list.count < 32 else { return result(cmdId, "rejected", error: ("E_CAP_EXCEEDED", [("op", .text(op)), ("reason", .text("cars"))])) }
-            let c = SimulatedCar(id: id, name: args["name"]?.string ?? "", capacityWh: args["capacity_wh"]?.double ?? 60_000)
+            let c = SimulatedCar(id: id, name: args["name"]?.string ?? "", capacityWh: args["capacity_wh"]?.double ?? 60_000,
+                                 maxW: args["max_w"]?.double ?? 0, phases: args["phases"]?.double.map { Int($0) } ?? 0)
             if let i = list.firstIndex(where: { $0.id == id }) { list[i].name = c.name } else { list.append(c) }
             removed.removeAll { $0 == id }
             cars = list
@@ -412,6 +421,8 @@ extension SimulatedBox {
                 list[i].capacityWh = wh
                 if id == pluggedCarID { house.carCapacityWh = wh }
             }
+            if let w = args["max_w"]?.double { list[i].maxW = w }
+            if let phases = args["phases"]?.double { list[i].phases = Int(phases) }
             if let sources = args["sources"]?.array { list[i].sources = sources.compactMap(\.string) }
             cars = list
             result(cmdId, "applied", extra: [("car", Self.cbor(car(list[i])))])

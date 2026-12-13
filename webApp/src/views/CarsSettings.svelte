@@ -2,7 +2,8 @@
   Settings › Cars, as the iPhone's CarsSettingsView: the owner's cars, each
   with its level and where it is, into its own page, and a way to add one.
   Each car's page opens its goal, also for a car that is away, then its name,
-  its battery's size, the sources that report its level, and removing it.
+  its battery's size, the most it charges at, the sources that report its
+  level, and removing it.
   The box keeps the list; each change is one command (car.add, car.update,
   car.remove), and the list is read again after it. Only the owner changes
   it; anyone else reads it.
@@ -14,12 +15,14 @@
   import { onDestroy, untrack } from 'svelte'
   import Group from '$lib/ui/Group.svelte'
   import Row from '$lib/ui/Row.svelte'
+  import SelectRow from '$lib/ui/SelectRow.svelte'
   import PageBar from '$lib/ui/PageBar.svelte'
   import GoalSheet from './GoalSheet.svelte'
   import { CarStore } from '$lib/state/car.svelte'
   import { askWhenLive } from '$lib/state/ask.svelte'
   import { householdZone } from '$lib/state/status-line'
   import { CAR_KWH_MAX, CAR_KWH_MIN, NO_GOAL, carName, carSchedule, goalLine, type Car } from '$lib/format/car'
+  import { CHARGE_UNSET, chargeChoices, chargeKey, chargeLabel, chargeOf, type CarCharge } from '$lib/format/car-charge'
   import { NEW_CAR, carListLine, editText, sourceChoices } from '$lib/format/cars'
   import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
   import type { SiteStore } from '$lib/state/site.svelte'
@@ -85,6 +88,7 @@
   const car = $derived(open && open !== NEW_CAR ? store.car(open) : null)
   let name = $state('')
   let kwhText = $state('60')
+  let charge = $state(chargeKey(CHARGE_UNSET))
   let seeded: string | null = null
   // Seeded once as a car's page opens, the page's own after that.
   $effect(() => {
@@ -94,6 +98,7 @@
     seeded = key
     name = open === NEW_CAR ? '' : c!.name
     kwhText = open === NEW_CAR ? '60' : c!.capacityWh > 0 ? String(Math.round(c!.capacityWh / 100) / 10) : ''
+    charge = chargeKey(open === NEW_CAR ? CHARGE_UNSET : c!)
     confirming = false
     editing = false
   })
@@ -101,11 +106,12 @@
   const sizeOk = $derived(Number.isFinite(kwh) && kwh >= CAR_KWH_MIN && kwh <= CAR_KWH_MAX)
 
   /** Only what changed goes to the box, so a rename never rewrites the battery's size. */
-  function changes(c: Car): { name?: string; capacityWh?: number } {
-    const out: { name?: string; capacityWh?: number } = {}
+  function changes(c: Car): { name?: string; capacityWh?: number; charge?: CarCharge } {
+    const out: { name?: string; capacityWh?: number; charge?: CarCharge } = {}
     if (name.trim() !== c.name) out.name = name.trim()
     const wh = Math.round(kwh * 1000)
     if (sizeOk && wh !== Math.round(c.capacityWh)) out.capacityWh = wh
+    if (charge !== chargeKey(c)) out.charge = chargeOf(charge)
     return out
   }
 
@@ -115,7 +121,7 @@
 
   async function add(): Promise<void> {
     adding = true
-    await store.add(name, Math.round(kwh * 1000))
+    await store.add(name, Math.round(kwh * 1000), chargeOf(charge))
     adding = false
     if (store.edit[NEW_CAR]?.kind === 'saved') up()
   }
@@ -165,6 +171,12 @@
   </label>
 {/snippet}
 
+{#snippet chargeRow(current: CarCharge, disabled: boolean)}
+  <SelectRow label="Charges at most" value={charge} {disabled} testid="car-settings-charge"
+    options={chargeChoices(current).map((c) => ({ value: chargeKey(c), title: chargeLabel(c) }))}
+    onpick={(key) => (charge = key)} />
+{/snippet}
+
 <div class="cars">
   {#if open === null}
     <PageBar title="Cars" {back} />
@@ -191,6 +203,7 @@
       </label>
     </Group>
     <Group title="Battery size">{@render sizeField(false)}</Group>
+    <Group>{@render chargeRow(CHARGE_UNSET, false)}</Group>
     <Group footer={store.edit[NEW_CAR]?.kind === 'failed' && !adding ? newCarNote : undefined}>
       <Row label={adding ? 'Adding…' : 'Add'} tone="strong" disabled={adding || !name.trim() || !sizeOk || !store.canEdit}
         onclick={() => void add()} testid="car-add-save" />
@@ -220,11 +233,14 @@
     {#if canEdit || car.capacityWh > 0}
       <Group title="Battery size">{@render sizeField(!canEdit)}</Group>
     {/if}
+    {#if canEdit || car.maxW > 0}
+      <Group>{@render chargeRow(car, !canEdit)}</Group>
+    {/if}
 
     {#if canEdit}
       <Group footer={store.edit[car.id] ? carNote : undefined}>
         <Row label="Save" tone="strong" testid="car-settings-save"
-          disabled={(change.name === undefined && change.capacityWh === undefined) || !name.trim() || !sizeOk || store.edit[car.id]?.kind === 'saving'}
+          disabled={Object.keys(change).length === 0 || !name.trim() || !sizeOk || store.edit[car.id]?.kind === 'saving'}
           onclick={() => void store.update(car, change)} />
       </Group>
     {/if}

@@ -231,6 +231,9 @@ export interface Car {
   name: string
   make: string
   capacityWh: number
+  /** The most the car's own charger takes, and on how many phases. 0 when nobody has set it. */
+  maxW: number
+  phases: number
   socPermille: number | null
   /** vehicle, manual or assumed. */
   socSource: string
@@ -261,6 +264,8 @@ export function toCar(w: unknown): Car | null {
     name: str(c['name']),
     make: str(c['make']),
     capacityWh: num(c['capacity_wh']) ?? 0,
+    maxW: Math.max(0, num(c['max_w']) ?? 0),
+    phases: num(c['phases']) ?? 0,
     socPermille: num(c['soc_permille']),
     socSource: str(c['soc_source']),
     socAgeS: num(c['soc_age_s']),

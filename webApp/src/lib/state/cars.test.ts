@@ -174,6 +174,13 @@ describe('a box that keeps several cars', () => {
     expect(store.edit[tesla.id]).toEqual({ kind: 'saved' })
     expect(store.car(tesla.id)).toMatchObject({ name: 'Teslan', capacityWh: 75_000 })
 
+    // The power and the phases go together; a rename leaves them alone.
+    expect(store.car(tesla.id)).toMatchObject({ maxW: 11_040, phases: 3 })
+    await settle(store.update(tesla, { charge: { maxW: 7_360, phases: 2 } }))
+    expect(store.car(tesla.id)).toMatchObject({ name: 'Teslan', maxW: 7_360, phases: 2 })
+    await settle(store.update(tesla, { charge: { maxW: 0, phases: 0 } }))
+    expect(store.car(tesla.id)).toMatchObject({ maxW: 0, phases: 0 })
+
     // The sources this box could bind: the car's, then the box's others.
     const choices = sourceChoices(tesla, store.cars, store.loadpoints.points, site.session.sources.keys())
     expect(choices[0]).toBe('tesla-ha')
@@ -186,6 +193,7 @@ describe('a box that keeps several cars', () => {
     const zoe = store.cars.find((c) => c.name === 'Zoe')!
     expect(isCarId(zoe.id)).toBe(true)
     expect(zoe.capacityWh).toBe(52_000)
+    expect(zoe.maxW).toBe(0)
 
     const sent = vi.spyOn(site, 'command')
     await settle(store.remove(zoe))

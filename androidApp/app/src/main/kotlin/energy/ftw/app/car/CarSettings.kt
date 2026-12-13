@@ -1,6 +1,7 @@
 package energy.ftw.app.car
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +17,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +55,7 @@ import energy.ftw.app.Symbol
 import energy.ftw.app.TextRow
 import energy.ftw.app.Type
 import energy.ftw.charts.Theme
+import energy.ftw.kit.format.CarCharge
 import energy.ftw.kit.format.CarText
 import energy.ftw.kit.format.CarWords
 import energy.ftw.kit.format.EVText
@@ -115,8 +121,8 @@ private fun line(cars: CarsModel, car: Car): String {
 /**
  * One car: its goal, its name, its battery, the sources that report its
  * level, and removing it. The goal opens the same editor as the car view,
- * for a car that is away too. Name and battery go together with Save; a
- * source goes at once.
+ * for a car that is away too. Name, battery and charging power go together
+ * with Save; a source goes at once.
  */
 @Composable
 internal fun CarSettingsView(cars: CarsModel, id: String, back: () -> Unit) {
@@ -129,6 +135,8 @@ internal fun CarSettingsView(cars: CarsModel, id: String, back: () -> Unit) {
     }
     var name by rememberSaveable(id) { mutableStateOf(car.name) }
     var kWh by rememberSaveable(id) { mutableDoubleStateOf(car.capacityWh / 1000) }
+    var maxW by rememberSaveable(id) { mutableIntStateOf(CarCharge(car).maxW) }
+    var phases by rememberSaveable(id) { mutableIntStateOf(CarCharge(car).phases) }
     var confirmingRemove by remember { mutableStateOf(false) }
     var editingGoal by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -139,6 +147,7 @@ internal fun CarSettingsView(cars: CarsModel, id: String, back: () -> Unit) {
     // battery size.
     val newName = if (trimmed != car.name) trimmed else null
     val newWh = (kWh * 1000).roundToLong().toDouble().takeIf { it != Math.round(car.capacityWh).toDouble() }
+    val newCharge = CarCharge(maxW, phases).takeIf { it != CarCharge(car) }
     val valid = trimmed.isNotEmpty() && (newWh?.let { it / 1000 in CAR_SIZE } ?: true)
     val edit = cars.edit[car.id]
     GroupedList {
@@ -167,6 +176,14 @@ internal fun CarSettingsView(cars: CarsModel, id: String, back: () -> Unit) {
         item {
             Group(header = C("Battery size"), rows = listOf<@Composable () -> Unit> { CarSize(kWh, canEdit) { kWh = it } })
         }
+        item {
+            Group(rows = listOf<@Composable () -> Unit> {
+                ChargeRow(CarCharge(maxW, phases), canEdit, CarCharge(car)) {
+                    maxW = it.maxW
+                    phases = it.phases
+                }
+            })
+        }
         if (canEdit) {
             item {
                 Group(
@@ -175,9 +192,9 @@ internal fun CarSettingsView(cars: CarsModel, id: String, back: () -> Unit) {
                             L("Save"),
                             titleColor = Theme.ink,
                             bold = true,
-                            enabled = (newName != null || newWh != null) && valid && edit != CarsModel.Edit.Saving,
+                            enabled = (newName != null || newWh != null || newCharge != null) && valid && edit != CarsModel.Edit.Saving,
                             modifier = Modifier.testTag("car.settings.save"),
-                        ) { scope.launch { cars.update(car, name = newName, capacityWh = newWh) } }
+                        ) { scope.launch { cars.update(car, name = newName, capacityWh = newWh, charge = newCharge) } }
                     },
                     footer = edit?.let { e -> { FooterText(CarsModel.editText(e), color = if (e is CarsModel.Edit.Failed) Theme.alarm else Theme.ink2) } },
                 )
@@ -233,12 +250,14 @@ private fun goalLine(cars: CarsModel, car: Car): String {
     return EVText.goal(s, instant(cars.minuteMs), cars.zone)
 }
 
-/** A new car: a name and its battery. The phone mints its id, the same on every box its owner has. */
+/** A new car: a name, its battery and its charging power. The phone mints its id, the same on every box its owner has. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddCarView(cars: CarsModel, dismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var kWh by rememberSaveable { mutableDoubleStateOf(60.0) }
+    var maxW by rememberSaveable { mutableIntStateOf(0) }
+    var phases by rememberSaveable { mutableIntStateOf(0) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -252,7 +271,7 @@ internal fun AddCarView(cars: CarsModel, dismiss: () -> Unit) {
                 TextButton({
                     scope.launch {
                         saving = true
-                        cars.add(name = name, capacityWh = Math.round(kWh * 1000).toDouble())
+                        cars.add(name = name, capacityWh = Math.round(kWh * 1000).toDouble(), charge = CarCharge(maxW, phases))
                         saving = false
                         if (cars.edit[CarsModel.NEW_CAR_KEY] == CarsModel.Edit.Saved) dismiss()
                     }
@@ -264,6 +283,12 @@ internal fun AddCarView(cars: CarsModel, dismiss: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             Group(header = C("Name"), rows = listOf<@Composable () -> Unit> { NameField(name, true, C("New car")) { name = it } })
             Group(header = C("Battery size"), rows = listOf<@Composable () -> Unit> { CarSize(kWh, true) { kWh = it } })
+            Group(rows = listOf<@Composable () -> Unit> {
+                ChargeRow(CarCharge(maxW, phases), enabled = true) {
+                    maxW = it.maxW
+                    phases = it.phases
+                }
+            })
             val failed = cars.edit[CarsModel.NEW_CAR_KEY] as? CarsModel.Edit.Failed
             if (failed != null && !saving) Group(rows = listOf<@Composable () -> Unit> { TextRow(failed.reason, color = Theme.alarm) })
         }
@@ -286,6 +311,38 @@ private fun NameField(name: String, enabled: Boolean, placeholder: String = C("N
             inner()
         },
     )
+}
+
+/**
+ * The most the car's own charger takes, as a menu. [current] is what the box
+ * holds, which stays a choice when it is none of the usual ones.
+ */
+@Composable
+private fun ChargeRow(charge: CarCharge, enabled: Boolean, current: CarCharge = CarCharge.unset, set: (CarCharge) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    Box {
+        ListRow(
+            C("Charges at most"),
+            value = charge.label,
+            enabled = enabled,
+            trailing = { Icon(Symbol.UP_DOWN.vector, contentDescription = null, tint = Theme.ink3, modifier = Modifier.size(16.dp)) },
+            modifier = Modifier.testTag("car.settings.charge"),
+        ) { picking = true }
+        DropdownMenu(picking, onDismissRequest = { picking = false }, containerColor = Theme.raised) {
+            for (c in CarCharge.choices(current)) {
+                DropdownMenuItem(
+                    text = { Text(c.label, style = Type.body, color = Theme.ink) },
+                    leadingIcon = {
+                        if (c == charge) Icon(Symbol.CHECK.vector, contentDescription = null, tint = Theme.ink, modifier = Modifier.size(18.dp)) else Spacer(Modifier.size(18.dp))
+                    },
+                    onClick = {
+                        picking = false
+                        set(c)
+                    },
+                )
+            }
+        }
+    }
 }
 
 /** A battery's size in kWh with one decimal, as Core takes it: from 1 to 300 kWh. */

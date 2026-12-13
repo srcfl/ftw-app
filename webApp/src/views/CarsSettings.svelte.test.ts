@@ -57,11 +57,16 @@ describe('Settings › Cars', () => {
     name.value = 'ID.4'
     name.dispatchEvent(new Event('input'))
     await vi.advanceTimersByTimeAsync(10)
+    const charge = document.querySelector<HTMLSelectElement>('[data-testid="car-settings-charge"]')!
+    expect(charge.value).toBe('0/0')
+    charge.value = '11040/3'
+    charge.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.advanceTimersByTimeAsync(10)
     const sent = vi.spyOn(site, 'command')
     row(/^\s*Add\s*$/).click()
     await vi.advanceTimersByTimeAsync(1_000)
     expect(sent.mock.calls[0]?.[0]).toBe(OP_CAR_ADD)
-    expect(sent.mock.calls[0]?.[1]).toMatchObject({ name: 'ID.4', capacity_wh: 60_000 })
+    expect(sent.mock.calls[0]?.[1]).toMatchObject({ name: 'ID.4', capacity_wh: 60_000, max_w: 11_040, phases: 3 })
     expect(location.hash).toBe('#/settings/cars')
     expect(words()).toMatch(/ID\.4 Level unknown · Not plugged in/)
     site.destroy()
