@@ -292,7 +292,7 @@ public object Contract {
             AgentArg("clear", "bool", label = "Stop the agent's own hold"),
         ),
         OP_PV_HOLD to listOf(
-            AgentArg("limit_w", "power", unit = "W", min = 0.0, label = "The most solar power"),
+            AgentArg("limit_w", "power", unit = "W", min = 0.0, max = 100_000.0, label = "The most solar power"),
             AgentArg("hold_s", "duration", unit = "s", min = 1.0, cap = "holdS", label = "For how long"),
             AgentArg("id", "source", label = "Inverter"),
             AgentArg("clear", "bool", label = "Stop the agent's own hold"),

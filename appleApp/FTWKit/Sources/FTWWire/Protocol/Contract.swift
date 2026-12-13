@@ -271,7 +271,7 @@ public enum Contract {
             AgentArg("clear", "bool", label: "Stop the agent's own hold"),
         ],
         opPVHold: [
-            AgentArg("limit_w", "power", unit: "W", min: 0, label: "The most solar power"),
+            AgentArg("limit_w", "power", unit: "W", min: 0, max: 100_000, label: "The most solar power"),
             AgentArg("hold_s", "duration", unit: "s", min: 1, cap: "holdS", label: "For how long"),
             AgentArg("id", "source", label: "Inverter"),
             AgentArg("clear", "bool", label: "Stop the agent's own hold"),
