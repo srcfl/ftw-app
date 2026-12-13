@@ -398,6 +398,19 @@ import FTWDemo
         #expect(w.keyring.unlocks == 1)
     }
 
+    /// An owner's yes is not yet a change made: when the box then refuses,
+    /// the page says so.
+    @Test func anApprovedChangeTheBoxRefusesIsSaid() async throws {
+        let w = await world()
+        w.box.access.refuseRunning = "E_UNAVAILABLE"
+        await w.during { await w.access.refresh() }
+        let req = try #require(w.access.pending.first)
+        let ok = await AppWords.$language.withValue(.en) { await w.during { await w.access.answer(req, approve: true) } }
+        #expect(!ok)
+        #expect(w.access.pending.isEmpty)
+        #expect(w.access.help == "You approved it, but your box didn't make the change (E_UNAVAILABLE).")
+    }
+
     @Test func declineIsOneTap() async throws {
         let w = await world()
         await w.during { await w.access.refresh() }

@@ -106,6 +106,8 @@ public final class SimulatedAccess {
     /// For a test: act on the next message but lose its answer, as a
     /// dropped connection would.
     public var loseNextAnswer = false
+    /// For a test: the code the box refuses an approved change with.
+    public var refuseRunning: String?
     /// For a test: rows whose removal the box refuses, as a busy box does.
     public var refuseRemoving: Set<String> = []
     /// How many times the phone read the list.
@@ -249,6 +251,7 @@ public final class SimulatedAccess {
             let msg = Approval.confirmBytes(signedFor, reqId: reqId, atMs: atMs, request: requests[i])
             if let code = check(pub, msg, sig, atMs: atMs, now: now) { return refuse(code.0, code.1) }
             requests[i].state = "approved"
+            requests[i].outcome = refuseRunning.map { RequestOutcome(state: "rejected", code: $0) } ?? RequestOutcome(state: "applied")
             log("app:\(signedFor.deviceID)", what: AccessWire.msgConfirm, target: reqId, result: "approved")
             ok(.map([("reqId", .text(reqId)), ("state", .text("approved")), ("cmdId", .text("req:\(reqId)"))]))
         default:
@@ -353,11 +356,16 @@ public final class SimulatedAccess {
     }
 
     static func cbor(_ r: AgentRequest) -> CBOR {
-        .map([
+        var row: [(String, CBOR)] = [
             ("reqId", .text(r.reqId)), ("agent", .text(r.agent)), ("op", .text(r.op)), ("args", r.args), ("why", .text(r.why)),
             ("atMs", .int(r.atMs)), ("expiresAtMs", .int(r.expiresAtMs)), ("state", .text(r.state)),
             ("names", .map(r.names.keys.sorted().map { CBOR.Entry(.text($0), .text(r.names[$0] ?? "")) })),
-        ])
+        ]
+        if let o = r.outcome {
+            let error: [(String, CBOR)] = o.code.isEmpty ? [] : [("error", .map([("code", .text(o.code)), ("retryable", .bool(false))]))]
+            row.append(("result", .map([("cmdId", .text("req:\(r.reqId)")), ("state", .text(o.state))] + error)))
+        }
+        return .map(row)
     }
 
     static func cbor(_ r: AuditRow) -> CBOR {

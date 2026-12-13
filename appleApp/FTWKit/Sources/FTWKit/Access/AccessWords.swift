@@ -476,6 +476,15 @@ public enum AccessWords {
         }
     }
 
+    /// What an approved change came to, when that is not the change made.
+    static func outcome(_ o: RequestOutcome) -> String? {
+        switch o.state {
+        case "applied": nil
+        case "unconfirmed": text("Your box sent the change but couldn't confirm it.")
+        default: format("You approved it, but your box didn't make the change (%@).", o.code.isEmpty ? o.state : o.code)
+        }
+    }
+
     static func refusal(_ e: ErrorMsg) -> String {
         switch e.code {
         case "E_SCOPE_DENIED": return text("Only an owner of this home can do that.")
@@ -611,6 +620,8 @@ public enum AccessWords {
         "Run checks that change nothing": "Köra kontroller som inte ändrar något",
         "Control for a short while": "Styra en kort stund",
         "Ask you for lasting changes": "Be dig om varaktiga ändringar",
+        "Your box sent the change but couldn't confirm it.": "Boxen skickade ändringen men kunde inte bekräfta den.",
+        "You approved it, but your box didn't make the change (%@).": "Du godkände, men boxen gjorde inte ändringen (%@).",
         "It may act at once for up to %@ at a time, with at most %@.": "Den får styra direkt i högst %@ åt gången, med högst %@.",
         "Lasting changes, such as the mode or a goal, wait for your %@.": "Varaktiga ändringar, som läget eller ett mål, väntar på ditt %@.",
         "Off: it reads and changes nothing.": "Av: den läser och ändrar ingenting.",

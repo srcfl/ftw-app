@@ -548,7 +548,8 @@ public final class AccessModel {
     // MARK: Requests
 
     /// Approve a request behind Face ID, signing exactly what was shown, or
-    /// decline it with one tap.
+    /// decline it with one tap. False when nothing came of it, with `help`
+    /// saying why: an approved change the box then refused, too.
     @discardableResult
     public func answer(_ request: AgentRequest, approve: Bool) async -> Bool {
         guard approve else {
@@ -579,7 +580,12 @@ public final class AccessModel {
             ]).deterministic)
             return true
         }
-        return done ?? false
+        guard done == true else { return false }
+        if let words = list?.requests.first(where: { $0.reqId == request.reqId })?.outcome.flatMap(AccessWords.outcome) {
+            help = words
+            return false
+        }
+        return true
     }
 
     // MARK: The approval key

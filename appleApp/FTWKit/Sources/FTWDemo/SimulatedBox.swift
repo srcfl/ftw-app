@@ -1273,7 +1273,13 @@ extension SimulatedBox {
         // For the removal test: `-FTWDemoAccess grok` adds the four Grok
         // grants a tester was left with, and `-FTWDemoAccessDelayMs 600`
         // answers about agents as late as a box behind FTW Cloud.
-        if UserDefaults.standard.string(forKey: "FTWDemoAccess") == "grok" { box.access.seedGrokTries() }
+        switch UserDefaults.standard.string(forKey: "FTWDemoAccess") {
+        case "grok": box.access.seedGrokTries()
+        // Claude asks for a warmer house; with "refused" the box then says no.
+        case "heat": box.access.seedHeatRequest()
+        case "refused": box.access.seedHeatRequest(); box.access.refuseRunning = "E_UNAVAILABLE"
+        default: break
+        }
         if UserDefaults.standard.object(forKey: "FTWDemoAccessDelayMs") != nil { box.accessDelayMs = UserDefaults.standard.double(forKey: "FTWDemoAccessDelayMs") }
         // For screenshots: `-FTWDemoCar unplugged` and the like.
         if let name = UserDefaults.standard.string(forKey: "FTWDemoCar"), let car = DemoCar(rawValue: name) {

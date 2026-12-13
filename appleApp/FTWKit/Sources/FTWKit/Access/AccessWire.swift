@@ -225,11 +225,15 @@ public struct AgentRequest: Equatable, Sendable, Identifiable {
     /// by its name, a battery by its driver's. The box's own words, beside
     /// the args and never part of what approving signs.
     public var names: [String: String]
+    /// How the box's command ended once an owner approved, from a box that
+    /// says so.
+    public var outcome: RequestOutcome?
 
     public var id: String { reqId }
     public var pending: Bool { state == "pending" }
 
-    public init(reqId: String, agent: String, op: String, args: CBOR, why: String, atMs: Int64, expiresAtMs: Int64, state: String, names: [String: String] = [:]) {
+    public init(reqId: String, agent: String, op: String, args: CBOR, why: String, atMs: Int64, expiresAtMs: Int64, state: String,
+                names: [String: String] = [:], outcome: RequestOutcome? = nil) {
         self.reqId = reqId
         self.agent = agent
         self.op = op
@@ -239,6 +243,7 @@ public struct AgentRequest: Equatable, Sendable, Identifiable {
         self.expiresAtMs = expiresAtMs
         self.state = state
         self.names = names
+        self.outcome = outcome
     }
 
     init?(_ c: CBOR) {
@@ -248,7 +253,27 @@ public struct AgentRequest: Equatable, Sendable, Identifiable {
             if let arg = e.key.string, let name = e.value.string { names[arg] = name }
         }
         self.init(reqId: reqId, agent: agent, op: op, args: c["args"] ?? .emptyMap, why: c["why"]?.string ?? "",
-                  atMs: c["atMs"]?.int64 ?? 0, expiresAtMs: c["expiresAtMs"]?.int64 ?? 0, state: c["state"]?.string ?? "", names: names)
+                  atMs: c["atMs"]?.int64 ?? 0, expiresAtMs: c["expiresAtMs"]?.int64 ?? 0, state: c["state"]?.string ?? "", names: names,
+                  outcome: c["result"].flatMap(RequestOutcome.init))
+    }
+}
+
+/// How an approved change went at the box: an owner's yes is not yet a
+/// change made.
+public struct RequestOutcome: Equatable, Sendable {
+    /// applied, unconfirmed or rejected.
+    public var state: String
+    /// The box's error code, when it has one.
+    public var code: String
+
+    public init(state: String, code: String = "") {
+        self.state = state
+        self.code = code
+    }
+
+    init?(_ c: CBOR) {
+        guard let state = c["state"]?.string else { return nil }
+        self.init(state: state, code: c["error"]?["code"]?.string ?? "")
     }
 }
 
