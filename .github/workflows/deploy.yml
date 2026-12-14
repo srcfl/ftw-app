@@ -8,7 +8,7 @@ name: Deploy
 #
 # The repository is public; what keeps this safe is that only a person can
 # start it (no push, pull request or schedule triggers it), the access job
-# lets through only srcfl members with write on this repository, and the
+# lets through only srcfl members with admin on this repository, and the
 # platform jobs run in the production environment, which takes main alone.
 
 on:
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Main's head, a platform, and a srcfl member with write
+      - name: Main's head, a platform, and a srcfl admin
         env:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_IOS: ${{ inputs.ios }}

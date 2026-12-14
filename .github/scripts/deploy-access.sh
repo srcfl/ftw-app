@@ -3,7 +3,7 @@
 #
 # Passes only when the run is on main, at main's head, with at least one
 # platform ticked, and everyone who started it (the actor, and whoever
-# re-ran it) has write, maintain or admin on this repository and is a member
+# re-ran it) has admin on this repository and is a member
 # of the srcfl organization. Anything it cannot check fails it.
 #
 # Membership. The job's token cannot see private organization memberships,
@@ -65,7 +65,7 @@ STUB
     shift 3
     out=$(env -i PATH="$tmp/bin:$PATH" HOME="$tmp" GITHUB_ACTIONS= \
       GITHUB_REF=refs/heads/main GITHUB_SHA=abc123 STUB_HEAD=abc123 GITHUB_REPOSITORY=srcfl/ftw-app \
-      GITHUB_ACTOR=alice GH_TOKEN=job-token DEPLOY_IOS=true STUB_ROLE=write STUB_MEMBER=204 \
+      GITHUB_ACTOR=alice GH_TOKEN=job-token DEPLOY_IOS=true STUB_ROLE=admin STUB_MEMBER=204 \
       FTW_DEPLOY_HOME="$tmp/none" "$@" bash "$self" 2>&1) && rc=pass || rc=fail
     if [[ $rc == "$want" && ( -z $text || $out == *"$text"* ) ]]; then
       echo "ok    $name"
@@ -75,9 +75,11 @@ STUB
       failures=$((failures + 1))
     fi
   }
-  check "member with write, no token"            pass "member of srcfl (not an outside collaborator)"
+  check "member admin, no token"                 pass "member of srcfl (not an outside collaborator)"
+  check "write role"                             fail "has 'write'" STUB_ROLE=write
+  check "maintain role"                          fail "has 'maintain'" STUB_ROLE=maintain
   check "admin, others outside"                  pass "" STUB_ROLE=admin STUB_OUTSIDE="bob carol"
-  check "outside collaborator with write"        fail "outside collaborator" STUB_OUTSIDE="bob alice"
+  check "outside collaborator with admin"        fail "outside collaborator" STUB_OUTSIDE="bob alice"
   check "read role"                              fail "has 'read'" STUB_ROLE=read
   check "triage role"                            fail "has 'triage'" STUB_ROLE=triage
   check "re-run by an outside collaborator"      fail "mallory is an outside collaborator" GITHUB_TRIGGERING_ACTOR=mallory STUB_OUTSIDE=mallory
@@ -140,8 +142,8 @@ for who in "${people[@]}"; do
   role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$who/permission" --jq .role_name) ||
     fail "could not read $who's role on $GITHUB_REPOSITORY."
   case $role in
-    write|maintain|admin) ;;
-    *) fail "$who has '$role' on $GITHUB_REPOSITORY; a deploy needs write, maintain or admin." ;;
+    admin) ;;
+    *) fail "$who has '$role' on $GITHUB_REPOSITORY; a deploy needs admin." ;;
   esac
 
   if [[ -n $org_token ]]; then

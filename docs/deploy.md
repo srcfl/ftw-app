@@ -23,7 +23,7 @@ and password lives in that account.
 
 ## Who may run it
 
-A member of the GitHub organization `srcfl` with write, maintain or admin
+A member of the GitHub organization `srcfl` with admin
 on this repository. The first job (`access`,
 [`.github/scripts/deploy-access.sh`](../.github/scripts/deploy-access.sh))
 checks it for whoever started and whoever re-ran the run, and stops the run
