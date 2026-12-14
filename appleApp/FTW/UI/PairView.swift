@@ -79,7 +79,7 @@ struct PairView: View {
             }
             // A look that saw no box, or a card closed, is the start again.
             .onChange(of: model.nearby.phase) { _, now in
-                if now == .nothing { model.nearby.stop() }
+                if now == .nothing { model.lookEnded() }
             }
             .onChange(of: model.nearby.box?.id) { _, found in
                 if found != nil { Task { await model.connectFoundBox() } }

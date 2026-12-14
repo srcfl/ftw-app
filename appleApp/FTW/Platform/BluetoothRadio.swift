@@ -91,6 +91,8 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
     /// The box iOS set up for this app.
     private var accessory: ASAccessory?
     private var picking = false
+    /// iOS's card said it could not set the box up, before it closed.
+    private var setupFailed = false
     /// The last look showed the box iOS set up. When it did not, the next
     /// look also opens iOS's card, for another box, while it keeps trying.
     private var reached = true
@@ -154,13 +156,15 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
             if let added = event.accessory, Self.ours(added) { accessory = added }
         case .accessoryRemoved:
             if event.accessory?.bluetoothIdentifier == accessory?.bluetoothIdentifier { drop() }
+        case .pickerSetupFailed:
+            setupFailed = true
         case .pickerDidDismiss:
             picking = false
             if accessory != nil, out != nil {
                 if shown == nil { out?.yield(.chosen) }
                 reach()
             } else if shown == nil {
-                out?.yield(.dismissed)
+                out?.yield(setupFailed ? .failed : .dismissed)
             }
         default:
             break
@@ -188,6 +192,7 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
         guard !picking, out != nil else { return }
         NearbyTrace.say("card: asking iOS to show it")
         picking = true
+        setupFailed = false
         let descriptor = ASDiscoveryDescriptor()
         descriptor.bluetoothServiceUUID = Self.service
         descriptor.supportedOptions = [.bluetoothPairingLE]
@@ -206,7 +211,7 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
                 guard let self, error != nil else { return }
                 self.queue.async {
                     self.picking = false
-                    if self.shown == nil, self.accessory == nil { self.out?.yield(.dismissed) }
+                    if self.shown == nil, self.accessory == nil { self.out?.yield(self.setupFailed ? .failed : .dismissed) }
                 }
             }
         }
@@ -407,6 +412,7 @@ extension BluetoothRadio: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         NearbyTrace.say("box: connected")
+        peripheral.readRSSI()
         peripheral.discoverServices([Self.service])
     }
 
@@ -421,12 +427,20 @@ extension BluetoothRadio: CBCentralManagerDelegate {
         guard peripheral == self.peripheral else { return }
         characteristics = [:]
         unshow()
-        // A box that comes back in range comes back on show.
-        if out != nil { central.connect(peripheral) }
+        // A box that comes back in range comes back on show; meanwhile the
+        // screen says the box is being reached, not looked for.
+        if out != nil {
+            if accessory != nil { out?.yield(.chosen) }
+            central.connect(peripheral)
+        }
     }
 }
 
 extension BluetoothRadio: CBPeripheralDelegate {
+    func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: (any Error)?) {
+        NearbyTrace.say("box: signal \(error == nil ? "\(RSSI) dBm" : "not read")")
+    }
+
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
         guard let service = peripheral.services?.first(where: { $0.uuid == Self.service }) else { return }
         peripheral.discoverCharacteristics([Self.info, Self.pair, Self.network], for: service)

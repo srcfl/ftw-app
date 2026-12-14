@@ -222,6 +222,52 @@ import Testing
         #expect(!other.reaching)
     }
 
+    @Test func aBoxTheCardCouldNotSetUpIsLostAndOneNeverChosenIsNot() async throws {
+        let radio = ScriptedRadio()
+        let finder = NearbyFinder(radio: radio, patience: Patience().wait)
+        finder.look()
+        radio.send(.picking)
+        radio.send(.failed)
+        try await settle { finder.phase == .nothing }
+        #expect(finder.lost)
+        // A card closed with no box chosen loses nothing.
+        finder.lookAgain()
+        #expect(!finder.lost)
+        // The new look listens a moment after it is asked for.
+        try await Task.sleep(for: .milliseconds(40))
+        radio.send(.picking)
+        radio.send(.dismissed)
+        try await settle { finder.phase == .nothing }
+        #expect(!finder.lost)
+    }
+
+    @Test func bluetoothComingOnDoesNotEndTheReachingAndALinkThatDropsIsReachedAgain() async throws {
+        let radio = ScriptedRadio()
+        let patience = Patience()
+        let finder = NearbyFinder(radio: radio, patience: patience.wait)
+        finder.look()
+        radio.send(.picking)
+        radio.send(.chosen)
+        try await settle { finder.reaching }
+        // Core Bluetooth says it is on a moment after the card closes.
+        radio.send(.available)
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(finder.reaching && finder.phase == .looking)
+        radio.send(.box(Self.box))
+        try await settle { finder.phase == .found(Self.box) }
+        // The link drops: the box is reached again, not looked for.
+        radio.send(.gone(Self.box.id))
+        radio.send(.chosen)
+        try await settle { finder.reaching }
+        #expect(finder.phase == .looking)
+        // It never comes back: after twice the patience it is lost.
+        patience.runOut()
+        patience.runOut()
+        patience.runOut()
+        try await settle { finder.phase == .nothing }
+        #expect(finder.lost)
+    }
+
     @Test func aSharedNetworkThatNeverReachesTheBoxSaysSo() async throws {
         // iOS said shared, but the box never starts to join: the network
         // went nowhere, and the owner can share again or type it.
@@ -424,6 +470,7 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     private var shares: [WifiShare] = []
     private var shared = 0
     private var read = 0
+    private var queued: [Data] = []
 
     init(link: String? = nil, reply: Data? = nil, failure: NearbyTrouble? = nil) {
         self.link = link
@@ -431,6 +478,8 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
         self.failure = failure
     }
 
+    /// The box answers these asks first, one an ask, then as it was made to.
+    func answers(_ replies: Data...) { lock.withLock { queued = replies } }
     /// The box says these, one a read.
     func says(_ infos: NearbyWire.Info...) { lock.withLock { self.infos = infos } }
     /// iOS answers these, one a share.
@@ -483,6 +532,7 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
 
     func ask(_ box: NearbyBox, request: Data) async throws -> Data {
         lock.withLock { askedIDs.append(box.id) }
+        if let next = lock.withLock({ queued.isEmpty ? nil : queued.removeFirst() }) { return next }
         if let failure { throw failure }
         if let reply { return reply }
         return try NearbyWire.answer(to: request, link: link ?? "")

@@ -30,8 +30,11 @@ public enum NearbySighting: Equatable, Sendable {
     /// iOS's card is up and looks for the box itself, for as long as it
     /// takes the owner: the look does not run out behind it.
     case picking
-    /// The owner chose a box on iOS's card; the link to it is being made.
+    /// The owner chose a box on iOS's card; the link to it is being made,
+    /// or made again after it dropped.
     case chosen
+    /// iOS's card could not set the box up: no link to it held.
+    case failed
 }
 
 /// How sharing this iPhone's Wi-Fi with a box went.
@@ -176,6 +179,10 @@ public final class NearbyFinder {
     /// The owner chose a box on iOS's card and the phone is reaching it:
     /// the screen says so, not that it still looks for one.
     public private(set) var reaching = false
+    /// The look ended because a box the owner chose could not be reached:
+    /// iOS's card could not set it up, or its link dropped and did not
+    /// come back. The screen says so; a look with no box at all says nothing.
+    public private(set) var lost = false
     /// Why Bluetooth cannot look, when it cannot.
     public private(set) var trouble: NearbyTrouble?
     /// Why the last network did not get the box online.
@@ -254,6 +261,7 @@ public final class NearbyFinder {
         waiting = nil
         phase = .off
         reaching = false
+        lost = false
         trouble = nil
         networkTrouble = nil
     }
@@ -271,8 +279,15 @@ public final class NearbyFinder {
     }
 
     private func take(_ sighting: NearbySighting) {
-        if sighting != .chosen { reaching = false }
+        // Bluetooth coming on is no news of the box: it is still reached.
+        if sighting != .chosen, sighting != .available { reaching = false }
         switch sighting {
+        case .failed:
+            guard phase == .looking || phase == .nothing else { return }
+            waiting?.cancel()
+            waiting = nil
+            lost = true
+            phase = .nothing
         case .chosen:
             // Reaching a box just set up takes a moment or two; twice a
             // look's patience, then the screen offers to look again.
@@ -285,10 +300,12 @@ public final class NearbyFinder {
                 await patience()
                 guard let self, !Task.isCancelled, self.phase == .looking, self.trouble == nil else { return }
                 self.reaching = false
+                self.lost = true
                 self.phase = .nothing
             }
         case .box(let box):
             trouble = nil
+            lost = false
             // The first box stays on show; a second one waits its turn.
             guard phase == .looking || phase == .nothing else { return }
             waiting?.cancel()
@@ -313,6 +330,7 @@ public final class NearbyFinder {
             phase = .looking
         case .available:
             trouble = nil
+            if reaching { return }
             if phase == .looking || phase == .nothing { lookOn() }
         case .unavailable(let why):
             trouble = why

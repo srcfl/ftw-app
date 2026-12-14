@@ -200,6 +200,44 @@ import FTWDemo
         #expect(pair.nearby.phase == .off)
     }
 
+    /// A box that has just got its network cannot reach FTW Cloud for a
+    /// moment yet. It is asked again, quietly, and no word of it is said.
+    @Test func aBoxJustOnlineIsWaitedForAndNothingIsSaid() async throws {
+        let world = World()
+        let app = world.app()
+        app.launch()
+        let radio = ScriptedRadio(link: world.pairingURL)
+        radio.answers(NearbyWire.refusal("offline"), NearbyWire.refusal("offline"))
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio), cloudPause: {})
+        pair.lookNearby()
+        radio.send(.box(NearbyFinderTests.box))
+        for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
+        let connecting = Task { await pair.connectFoundBox() }
+        await world.run(500)
+        await connecting.value
+        #expect(radio.asked.count == 3)
+        #expect(pair.message == nil)
+        #expect(app.site?.session.phase == .streaming)
+    }
+
+    /// A box that still cannot reach FTW Cloud when the patience is out is
+    /// said to be offline, and Connect asks again.
+    @Test func aBoxThatStaysOfflineIsSaidSoAfterTheWait() async throws {
+        let world = World()
+        let app = world.app()
+        app.launch()
+        let radio = ScriptedRadio(reply: NearbyWire.refusal("offline"))
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio), cloudPatience: .milliseconds(60),
+                             cloudPause: { try? await Task.sleep(for: .milliseconds(20)) })
+        pair.lookNearby()
+        radio.send(.box(NearbyFinderTests.box))
+        for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
+        await pair.connectFoundBox()
+        #expect(radio.asked.count >= 2)
+        #expect(pair.message == NearbyTrouble.offline.help)
+        #expect(pair.waitsForConnect(NearbyFinderTests.box))
+    }
+
     /// The box iOS's card hands over goes on by itself once; after a
     /// failure it waits for the owner's Connect, and a Connect tries again.
     @Test func aFoundBoxConnectsByItselfOnceThenWaitsForConnect() async throws {
@@ -217,13 +255,21 @@ import FTWDemo
         #expect(!pair.connectingNearby)
         #expect(pair.waitsForConnect(NearbyFinderTests.box))
         #expect(pair.nearby.phase == .found(NearbyFinderTests.box))
-        // Found again, it does not go on by itself a second time.
-        let asked = radio.asked.count
+        // A box whose link dropped and came back goes on by itself again,
+        // three times in all; after that only Connect does.
+        var asked = radio.asked.count
+        await pair.connectFoundBox()
+        await pair.connectFoundBox()
+        #expect(radio.asked.count == asked + 2)
+        asked = radio.asked.count
         await pair.connectFoundBox()
         #expect(radio.asked.count == asked)
-        // Connect does.
         await pair.connectNearby()
         #expect(radio.asked.count == asked + 1)
+
+        // A look that lost a box it had says so; the next look starts clean.
+        pair.lookEnded()
+        #expect(pair.nearby.phase == .off)
     }
 
     /// A new box paired beside the phone goes on to its devices; a home

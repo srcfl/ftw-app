@@ -37,18 +37,31 @@ public final class PairModel {
     public private(set) var connectingNearby = false
     /// Boxes this phone has gone on with by itself: iOS's card is where the
     /// owner says yes, so the box it hands over connects at once. A box
-    /// tried once waits for the owner's Connect.
-    private var triedNearby: Set<String> = []
+    /// tried waits for the owner's Connect; one whose link dropped and came
+    /// back goes on by itself again, a few times.
+    private var triedNearby: [String: Int] = [:]
+    private static let ownTries = 3
 
     /// Looks for a new box beside the phone, over Bluetooth.
     public let nearby: NearbyFinder
 
     @ObservationIgnored private unowned let app: AppModel
     @ObservationIgnored private var codeAttempt = 0
+    /// How long a box that says it cannot reach FTW Cloud is asked again
+    /// before that is said, and the pause between two asks. A box that has
+    /// just got its network needs a moment before FTW Cloud hears it.
+    @ObservationIgnored private let cloudPatience: Duration
+    @ObservationIgnored private let cloudPause: @Sendable () async -> Void
 
-    public init(app: AppModel, nearby: NearbyFinder = NearbyFinder(radio: nil)) {
+    public init(
+        app: AppModel, nearby: NearbyFinder = NearbyFinder(radio: nil),
+        cloudPatience: Duration = .seconds(75),
+        cloudPause: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .seconds(3)) }
+    ) {
         self.app = app
         self.nearby = nearby
+        self.cloudPatience = cloudPatience
+        self.cloudPause = cloudPause
         if (try? app.vault.isEnrolled) == true { known = app.sites.all().first }
         if let link = app.offeredLink {
             do {
@@ -136,8 +149,15 @@ public final class PairModel {
     public func lookNearby() {
         guard noBoxYet, offeredFingerprint == nil else { return }
         say(nil)
-        triedNearby = []
+        triedNearby = [:]
         nearby.lookAgain()
+    }
+
+    /// A look ended with no box. One that lost a box the owner had chosen
+    /// says so; one that found none is the start again, with nothing said.
+    public func lookEnded() {
+        if nearby.lost { say(NearbyTrouble.unreachable.help) }
+        nearby.stop()
     }
 
     /// The box found beside the phone hands over its pairing link, which
@@ -153,12 +173,29 @@ public final class PairModel {
                 typingNetwork = typingNetwork || !nearby.canShare
                 return
             }
-            let link = try await nearby.link()
+            let link = try await linkOnceTheBoxReachesCloud()
             await pair(link, retry: NodeWords.text("That didn't work. Try again."), newBox: true)
         } catch let e as HelpfulError {
             say(e.help)
         } catch {
             say(NodeWords.text("That didn't work. Try again."))
+        }
+    }
+
+    /// The found box's pairing link. A box that has just got its network
+    /// says it cannot reach FTW Cloud for a moment yet, and that is nothing
+    /// for its owner to do anything about: the box is asked again, quietly,
+    /// while the screen says Connecting. Only a box that still cannot after
+    /// `cloudPatience` is said to be offline.
+    private func linkOnceTheBoxReachesCloud() async throws -> String {
+        let clock = ContinuousClock()
+        let end = clock.now + cloudPatience
+        while true {
+            do {
+                return try await nearby.link()
+            } catch NearbyTrouble.offline where clock.now < end && !Task.isCancelled {
+                await cloudPause()
+            }
         }
     }
 
@@ -168,13 +205,14 @@ public final class PairModel {
     public func connectFoundBox() async {
         guard noBoxYet, offeredFingerprint == nil, !connectingNearby,
               case .found(let box) = nearby.phase,
-              triedNearby.insert(box.id).inserted else { return }
+              triedNearby[box.id, default: 0] < Self.ownTries else { return }
+        triedNearby[box.id, default: 0] += 1
         await connectNearby()
     }
 
     /// The found box went on by itself and stopped: Connect tries again.
     public func waitsForConnect(_ box: NearbyBox) -> Bool {
-        !connectingNearby && triedNearby.contains(box.id)
+        !connectingNearby && triedNearby[box.id, default: 0] > 0
     }
 
     /// Shares this iPhone's Wi-Fi with the box; once the box is online it
