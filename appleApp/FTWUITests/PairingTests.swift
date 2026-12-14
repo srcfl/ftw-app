@@ -1,8 +1,11 @@
 import XCTest
 
-/// The pairing screen. A phone with no home looks for a new box beside it
-/// over Bluetooth, and offers nothing else. The box iOS's card hands over
-/// connects without another tap; Connect is there only once that stopped.
+/// The pairing screen. A phone with no home opens on a start screen with
+/// one button, Discover FTW box, and nothing looks before it is tapped. Then
+/// it looks for a new box beside it over Bluetooth, and offers nothing else;
+/// a look that sees no box ends at the start screen again. The box iOS's
+/// card hands over connects without another tap; Connect is there only once
+/// that stopped.
 /// The simulator has no Bluetooth, so a pretend box stands in
 /// (`-FTWNearby found`, `none` or `again`); it hands over no pairing link,
 /// so its connecting stops at "did not answer", with Connect to try again.
@@ -22,35 +25,55 @@ final class PairingTests: XCTestCase {
         try checkFound(appearance: "Dark", text: "UICTContentSizeCategoryAccessibilityXXXL")
     }
 
-    /// A look that sees no box says so and offers one thing: to look again.
-    /// The second look finds the box.
+    /// The start screen: one button, and nothing looks until it is tapped,
+    /// though the pretend box is in range from the start.
     @MainActor
-    func testNoBoxThenLookingAgainFindsIt() throws {
+    func testTheStartScreenWaitsForDiscover() throws {
+        let app = launch(nearby: "found", appearance: "Dark", text: "UICTContentSizeCategoryL")
+        let discover = app.buttons["pair.discover"]
+        guard discover.waitForExistence(timeout: 10) else { throw XCTSkip("This simulator already holds a paired home.") }
+        XCTAssertEqual(discover.label, "Hitta FTW-box")
+        XCTAssertTrue(discover.isHittable)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(discover.frame))
+        let start = app.descendants(matching: .any)["pair.welcome"].firstMatch
+        XCTAssertTrue(start.exists)
+        XCTAssertTrue(start.label.contains("Kom igång med din FTW-box"), start.label)
+        Thread.sleep(forTimeInterval: 4)
+        XCTAssertFalse(app.descendants(matching: .any)["pair.nearby"].firstMatch.exists, "a box came on show before Discover")
+        XCTAssertFalse(app.descendants(matching: .any)["pair.looking"].firstMatch.exists, "the app looked before Discover")
+        XCTAssertTrue(discover.exists)
+        checkNothingElseIsOffered(app)
+        shoot(app, "pair-start")
+    }
+
+    /// A look that sees no box ends at the start screen again, with no word
+    /// of failure. The second look finds the box.
+    @MainActor
+    func testALookThatSeesNoBoxComesBackToTheStart() throws {
         let app = launch(nearby: "again", appearance: "Dark", text: "UICTContentSizeCategoryL")
+        let discover = app.buttons["pair.discover"]
+        guard discover.waitForExistence(timeout: 10) else { throw XCTSkip("This simulator already holds a paired home.") }
+        discover.tap()
         let looking = app.descendants(matching: .any)["pair.looking"].firstMatch
-        guard looking.waitForExistence(timeout: 10) else { throw XCTSkip("This simulator already holds a paired home.") }
+        XCTAssertTrue(looking.waitForExistence(timeout: 5))
         XCTAssertEqual(looking.label, "Letar efter en ny box nära dig")
-        XCTAssertFalse(app.buttons["pair.again"].exists, "asked to look again while the first look was under way")
+        XCTAssertFalse(discover.exists, "Discover offered while a look is under way")
         shoot(app, "pair-looking")
 
-        // The look runs out after eight seconds.
-        let again = app.buttons["pair.again"]
-        XCTAssertTrue(again.waitForExistence(timeout: 15))
-        XCTAssertEqual(again.label, "Leta igen")
-        XCTAssertTrue(again.isHittable)
-        XCTAssertTrue(app.windows.firstMatch.frame.contains(again.frame))
-        XCTAssertEqual(app.descendants(matching: .any)["pair.nothing"].firstMatch.label, "Ingen box hittad")
+        // The look runs out after eight seconds: the start screen again.
+        XCTAssertTrue(discover.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any)["pair.welcome"].firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["Ingen box hittad"].exists)
         XCTAssertFalse(app.buttons["pair.primary"].exists)
         checkNothingElseIsOffered(app)
-        shoot(app, "pair-nothing")
 
         // The pretend box turns up a moment into the second look, and goes
         // on by itself.
-        again.tap()
+        discover.tap()
         let box = app.descendants(matching: .any)["pair.nearby"].firstMatch
         let found = NSPredicate(format: "label CONTAINS %@", "FTW-box hittad")
         XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: found, evaluatedWith: box)], timeout: 10), .completed, box.label)
-        XCTAssertFalse(app.buttons["pair.again"].exists)
+        XCTAssertFalse(discover.exists)
         XCTAssertTrue(app.buttons["pair.primary"].waitForExistence(timeout: 10))
     }
 
@@ -60,15 +83,18 @@ final class PairingTests: XCTestCase {
         XCUIDevice.shared.appearance = appearance == "Dark" ? .dark : .light
         defer { XCUIDevice.shared.appearance = originalAppearance }
         let app = launch(nearby: "found", appearance: appearance, text: text)
+        let discover = app.buttons["pair.discover"]
+        guard discover.waitForExistence(timeout: 10) else { throw XCTSkip("This simulator already holds a paired home.") }
+        discover.tap()
         // The box is found and connects by itself, with no tap. The pretend
         // box hands over no link, so that ends in "did not answer", and
         // Connect, the one prominent action, tries again.
         let box = app.descendants(matching: .any)["pair.nearby"].firstMatch
-        guard box.waitForExistence(timeout: 10) else { throw XCTSkip("This simulator already holds a paired home.") }
+        XCTAssertTrue(box.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Boxen svarade inte. Håll dig nära den och försök igen."].waitForExistence(timeout: 10))
         XCTAssertTrue(box.label.contains("FTW-box hittad"), box.label)
         XCTAssertTrue(box.label.contains("FTW-7K2P"), box.label)
-        XCTAssertFalse(app.buttons["pair.again"].exists)
+        XCTAssertFalse(discover.exists)
         checkNothingElseIsOffered(app)
         let connect = app.buttons["pair.primary"]
         XCTAssertTrue(connect.waitForExistence(timeout: 10))

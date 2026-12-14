@@ -18,7 +18,7 @@ final class PairTour: XCTestCase {
     @MainActor
     func testNoBoxThenLookAgain() throws {
         let app = try open(nearby: "again")
-        let again = app.buttons["pair.again"]
+        let again = app.buttons["pair.discover"]
         XCTAssertTrue(again.waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 2.5)
         again.tap()
@@ -91,6 +91,11 @@ final class PairTour: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-FTWNearby", nearby, "-AppleLanguages", "(\(lang))", "-AppleLocale", lang == "sv" ? "sv_SE" : "en_US"]
         app.launch()
+        // The start screen, a moment to see it, then Discover.
+        let discover = app.buttons["pair.discover"]
+        XCTAssertTrue(discover.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 2)
+        discover.tap()
         return app
     }
 

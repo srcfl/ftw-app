@@ -191,13 +191,12 @@ import FTWDemo
         patience.runOut()
         for _ in 0..<200 where pair.nearby.phase != .nothing { try await Task.sleep(for: .milliseconds(5)) }
         #expect(pair.nearby.phase == .nothing)
-        pair.lookAgain()
+        pair.lookNearby()
         #expect(pair.nearby.phase == .looking)
 
         pair.nearby.stop()
         app.recovering = true
         pair.lookNearby()
-        pair.lookAgain()
         #expect(pair.nearby.phase == .off)
     }
 

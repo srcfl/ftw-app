@@ -522,16 +522,17 @@ final class NowFitsTests: XCTestCase {
             "-UIPreferredContentSizeCategoryName", Self.standard,
         ]
         app.launch()
-        let connect = app.buttons["pair.primary"]
-        guard connect.waitForExistence(timeout: 10) else {
+        let discover = app.buttons["pair.discover"]
+        guard discover.waitForExistence(timeout: 10) else {
             // A phone that holds a home opens it instead; nothing to see here.
             throw XCTSkip("this simulator holds a paired home")
         }
         shoot(app, "pair")
-        XCTAssertEqual(connect.label, "Anslut den här boxen")
-        XCTAssertTrue(connect.isHittable)
-        XCTAssertTrue(app.windows.firstMatch.frame.contains(connect.frame))
-        XCTAssertEqual(app.buttons.matching(identifier: "pair.primary").count, 1, "more than one prominent action")
+        XCTAssertEqual(discover.label, "Hitta FTW-box")
+        XCTAssertTrue(discover.isHittable)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(discover.frame))
+        XCTAssertEqual(app.buttons.matching(identifier: "pair.discover").count, 1, "more than one prominent action")
+        XCTAssertFalse(app.buttons["pair.primary"].exists, "more than one prominent action")
     }
 
     /// How the home is run, in full: the mode sheet, from Plan, the one

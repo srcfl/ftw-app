@@ -130,17 +130,13 @@ public final class PairModel {
         await pair(link)
     }
 
-    /// A phone with no home looks for a new box beside it. A phone that has
-    /// one, or a link in hand, has nothing to look for.
+    /// The owner asked to discover a box: a phone with no home looks for a
+    /// new box beside it, afresh each time. A phone that has a home, or a
+    /// link in hand, has nothing to look for. Nothing looks before this.
     public func lookNearby() {
         guard noBoxYet, offeredFingerprint == nil else { return }
-        nearby.look()
-    }
-
-    /// The look saw no box and the owner asks for another.
-    public func lookAgain() {
-        guard noBoxYet, offeredFingerprint == nil else { return }
         say(nil)
+        triedNearby = []
         nearby.lookAgain()
     }
 

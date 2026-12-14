@@ -540,6 +540,9 @@ public enum NodeWords {
         "That didn't work. Try scanning again.": "Det gick inte. Försök skanna igen.",
         // A new box found over Bluetooth, beside the phone.
         "Looking for a new box near you": "Letar efter en ny box nära dig",
+        "Discover FTW box": "Hitta FTW-box",
+        "Set up your FTW box": "Kom igång med din FTW-box",
+        "Plug in the box and keep this iPhone beside it.": "Koppla in boxen och håll iPhonen intill den.",
         "Connecting to your box…": "Ansluter till din box…",
         "FTW box found": "FTW-box hittad",
         "Right beside you and ready to connect.": "Alldeles intill dig och redo att anslutas.",
@@ -552,8 +555,6 @@ public enum NodeWords {
         "This box already has an owner.": "Den här boxen har redan en ägare.",
         "The box could not pair right now. Try again.": "Boxen kunde inte parkopplas just nu. Försök igen.",
         "The box can't reach FTW Cloud. Check that it is online, then try again.": "Boxen når inte FTW Cloud. Kontrollera att den är online och försök igen.",
-        "No box found": "Ingen box hittad",
-        "Look again": "Leta igen",
         // A new box with no network gets one from the phone.
         "This box needs Wi-Fi to connect. Share this iPhone's Wi-Fi with it.": "Boxen behöver Wi-Fi för att ansluta. Dela iPhonens Wi-Fi med den.",
         "This box needs Wi-Fi to connect. Choose its network.": "Boxen behöver Wi-Fi för att ansluta. Välj dess nätverk.",

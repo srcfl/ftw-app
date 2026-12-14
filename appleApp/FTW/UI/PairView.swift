@@ -1,10 +1,12 @@
 import FTWKit
 import SwiftUI
 
-/// Pairing, the first thing anyone sees. A box is paired one way here: iOS's
-/// card finds a new box beside the phone and pairs with it over Bluetooth,
-/// and the box it hands over connects without another tap; the card's Set
-/// Up was the owner's yes. A box with no network gets one first: the
+/// Pairing, the first thing anyone sees. It opens as a start screen with one
+/// button, Discover FTW box; nothing looks before the owner taps it. Then
+/// iOS's card finds a new box beside the phone and pairs with it over
+/// Bluetooth, and the box it hands over connects without another tap; the
+/// card's Set Up was the owner's yes. A look that ends with no box comes
+/// back to the start screen. A box with no network gets one first: the
 /// iPhone's Wi-Fi, one typed, or a cable. The screen holds the search, the
 /// box once found, and nothing about any other way in.
 ///
@@ -66,9 +68,13 @@ struct PairView: View {
             }
             .task {
                 // Bluetooth is the one way in: a pairing link from outside
-                // is let go, not offered.
+                // is let go, not offered. The look waits for Discover.
                 model.declineOffer()
-                model.lookNearby()
+                NearbyTrace.say("pair: start screen, waiting for Discover (phase \(model.nearby.phase))")
+            }
+            // A look that saw no box, or a card closed, is the start again.
+            .onChange(of: model.nearby.phase) { _, now in
+                if now == .nothing { model.nearby.stop() }
             }
             .onChange(of: model.nearby.box?.id) { _, found in
                 if found != nil { Task { await model.connectFoundBox() } }
@@ -97,6 +103,9 @@ struct PairView: View {
         if case .network = model.nearby.phase { return true }
         return false
     }
+
+    /// Nothing looks: before the owner asked, or after a look with no box.
+    private var start: Bool { model.nearby.phase == .off || model.nearby.phase == .nothing }
 
     /// The owner types a network: the form needs the room.
     private var typingNetwork: Bool { needsNetwork && (model.typingNetwork || !model.nearby.canShare) }
@@ -131,7 +140,7 @@ struct PairView: View {
         VStack(spacing: 16) {
             NearbyStage(
                 box: model.nearby.box,
-                looking: model.nearby.phase != .nothing,
+                looking: model.nearby.phase == .looking,
                 reaching: model.nearby.reaching,
                 connecting: connecting,
                 trouble: model.nearby.trouble,
@@ -295,9 +304,12 @@ struct PairView: View {
                     .accessibilityIdentifier("pair.primary")
             }
             termsNote
-        } else if model.nearby.phase == .nothing, model.nearby.trouble == nil {
-            prominent(L("Look again")) { model.lookAgain() }
-                .accessibilityIdentifier("pair.again")
+        } else if start {
+            prominent(L("Discover FTW box")) {
+                NearbyTrace.say("pair: Discover tapped")
+                model.lookNearby()
+            }
+            .accessibilityIdentifier("pair.discover")
         }
     }
 

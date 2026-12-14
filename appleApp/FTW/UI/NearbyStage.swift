@@ -12,7 +12,8 @@ import SwiftUI
 struct NearbyStage: View {
     /// The box on show, when one is.
     let box: NearbyBox?
-    /// The phone is looking; false once it has looked a while and seen none.
+    /// The phone is looking. Before the owner asked it to, and after a look
+    /// that saw no box, it is not: the stage is the start.
     let looking: Bool
     /// The owner chose a box on iOS's card and the phone is reaching it.
     var reaching = false
@@ -102,14 +103,15 @@ struct NearbyStage: View {
         .accessibilityHidden(box == nil)
     }
 
-    /// What the screen says while there is no box: one line, of three.
+    /// What the screen says while there is no box: the start, a look
+    /// under way, or why Bluetooth cannot look.
     private enum Wait: Hashable {
-        case looking, nothing, trouble(NearbyTrouble)
+        case looking, start, trouble(NearbyTrouble)
     }
 
     private var wait: Wait {
         if let trouble { return .trouble(trouble) }
-        return looking ? .looking : .nothing
+        return looking ? .looking : .start
     }
 
     @ViewBuilder private var quiet: some View {
@@ -119,14 +121,22 @@ struct NearbyStage: View {
         case .looking:
             line(reaching ? L("Connecting to your box…") : L("Looking for a new box near you"))
                 .accessibilityIdentifier("pair.looking")
-        case .nothing:
-            Text(L("No box found"))
-                .font(.title.weight(.semibold))
-                .tracking(0.2)
-                .foregroundStyle(Theme.fg)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("pair.nothing")
+        case .start:
+            VStack(spacing: 10) {
+                Text(L("Set up your FTW box"))
+                    .font(.title.weight(.semibold))
+                    .tracking(0.2)
+                    .foregroundStyle(Theme.fg)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Text(L("Plug in the box and keep this iPhone beside it."))
+                    .font(.callout)
+                    .foregroundStyle(Theme.fgDim)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("pair.welcome")
         }
     }
 

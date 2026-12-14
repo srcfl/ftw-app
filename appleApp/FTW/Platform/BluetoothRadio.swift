@@ -9,6 +9,54 @@ import UIKit
 @preconcurrency import WiFiInfrastructure
 #endif
 
+/// What Bluetooth and iOS's card did, for a phone nobody reads the system
+/// log of: a debug build keeps it in Library/Caches/nearby-trace.log and
+/// says it on stderr. It never holds a pairing link or a network's password.
+/// A release build keeps nothing.
+enum NearbyTrace {
+    static func say(_ words: @autoclosure () -> String) {
+        #if DEBUG
+        Keeper.shared.write(words())
+        #endif
+    }
+
+    #if DEBUG
+    private final class Keeper: @unchecked Sendable {
+        static let shared = Keeper()
+        private let lock = NSLock()
+        private let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("nearby-trace.log")
+        private let clock: DateFormatter = {
+            let format = DateFormatter()
+            format.dateFormat = "HH:mm:ss.SSS"
+            return format
+        }()
+        private var begun = false
+
+        func write(_ words: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            var text = ""
+            if !begun {
+                begun = true
+                let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+                if size > 200_000 { try? FileManager.default.removeItem(at: url) }
+                text += "---- launch \(Date())\n"
+            }
+            text += "\(clock.string(from: Date())) \(words)\n"
+            FileHandle.standardError.write(Data(text.utf8))
+            if let handle = try? FileHandle(forWritingTo: url) {
+                defer { try? handle.close() }
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: Data(text.utf8))
+            } else {
+                try? Data(text.utf8).write(to: url)
+            }
+        }
+    }
+    #endif
+}
+
 /// Bluetooth for `NearbyFinder`, through iOS's own card for a new box
 /// (AccessorySetupKit). The card finds the box and pairs the phone with it
 /// (LE Secure Connections); the app then reads what the box says of itself,
@@ -90,7 +138,15 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
 
     // MARK: iOS's card
 
+    private static let eventNames: [UInt: String] = [
+        10: "activated", 11: "invalidated", 30: "accessoryAdded", 31: "accessoryRemoved", 32: "accessoryChanged",
+        33: "accessoryDiscovered", 40: "pickerDidPresent", 50: "pickerDidDismiss", 60: "pickerSetupBridging",
+        70: "pickerSetupFailed", 80: "pickerSetupPairing", 90: "pickerSetupRename",
+    ]
+
     private func handle(_ event: ASAccessoryEvent) {
+        let raw = UInt(event.eventType.rawValue)
+        NearbyTrace.say("card: \(Self.eventNames[raw] ?? "event \(raw)")\(event.error.map { " error \(($0 as NSError).domain) \(($0 as NSError).code)" } ?? "") (accessories \(accessories.accessories.count))")
         switch event.eventType {
         case .activated:
             begin()
@@ -130,6 +186,7 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
 
     private func pick() {
         guard !picking, out != nil else { return }
+        NearbyTrace.say("card: asking iOS to show it")
         picking = true
         let descriptor = ASDiscoveryDescriptor()
         descriptor.bluetoothServiceUUID = Self.service
@@ -145,6 +202,7 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
         out?.yield(.picking)
         DispatchQueue.main.async {
             session.showPicker(for: [item]) { [weak self] error in
+                NearbyTrace.say("card: showPicker answered \(error.map { "\(($0 as NSError).domain) \(($0 as NSError).code)" } ?? "ok")")
                 guard let self, error != nil else { return }
                 self.queue.async {
                     self.picking = false
@@ -348,14 +406,17 @@ extension BluetoothRadio: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        NearbyTrace.say("box: connected")
         peripheral.discoverServices([Self.service])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?) {
+        NearbyTrace.say("box: did not connect \(error.map { "\(($0 as NSError).domain) \(($0 as NSError).code)" } ?? "")")
         if peripheral == self.peripheral, out != nil { central.connect(peripheral) }
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?) {
+        NearbyTrace.say("box: disconnected \(error.map { "\(($0 as NSError).domain) \(($0 as NSError).code)" } ?? "")")
         // A box let go of for another is not tried again.
         guard peripheral == self.peripheral else { return }
         characteristics = [:]
@@ -407,6 +468,7 @@ extension BluetoothRadio: CBPeripheralDelegate {
     /// phone's to pair: iOS lets go of it and its card looks for another.
     private func said(_ peripheral: CBPeripheral, _ value: Data?, failed: Bool) {
         let info = value.flatMap { try? NearbyWire.info($0) }
+        NearbyTrace.say("box: says \(info.map { "\($0.name) state \($0.state) online \($0.isOnline) wifi \($0.wifi ?? "-")" } ?? "nothing readable")")
         if !reads.isEmpty {
             let waiting = reads
             reads = []

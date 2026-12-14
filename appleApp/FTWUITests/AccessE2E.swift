@@ -36,7 +36,11 @@ final class AccessE2E: XCTestCase {
         // Pair with the box. Where the simulator offers a passkey, add it;
         // the rig's script matches the Face ID that follows. Without one the
         // phone keeps its key on the device, as a phone without one does.
-        // The box beside the phone connects by itself.
+        // Discover starts the look; the box beside the phone connects by
+        // itself.
+        let discover = app.buttons["pair.discover"]
+        XCTAssertTrue(discover.waitForExistence(timeout: 20))
+        discover.tap()
         let box = app.descendants(matching: .any)["pair.nearby"].firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 20))
         if box.waitForExistence(timeout: 5), box.label.contains("Connecting") {
