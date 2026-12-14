@@ -1,0 +1,23 @@
+name: probe
+on:
+  pull_request:
+    paths: ['.github/workflows/probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: [self-hosted, macOS, mac-mini]
+    timeout-minutes: 5
+    steps:
+      - name: who
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          echo "runner: $(whoami) $(hostname) name=$RUNNER_NAME"
+          echo "actor=$GITHUB_ACTOR"
+          echo "--- permission"; gh api repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission --jq .role_name 2>&1 | head -2
+          echo "--- outside collaborators"; gh api "repos/$GITHUB_REPOSITORY/collaborators?affiliation=outside" --jq 'length' 2>&1 | head -2
+          echo "--- org member"; gh api -i orgs/srcfl/members/$GITHUB_ACTOR 2>&1 | head -1
+          echo "--- public member"; gh api -i orgs/srcfl/public_members/$GITHUB_ACTOR 2>&1 | head -1
+          echo "--- team membership"; gh api orgs/srcfl/teams/developer/memberships/$GITHUB_ACTOR --jq .state 2>&1 | head -2
