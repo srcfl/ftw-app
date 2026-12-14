@@ -1,8 +1,9 @@
 import FTWKit
 import SwiftUI
 
-/// Pairing, the first thing anyone sees. It opens as a start screen with one
-/// button, Discover FTW box; nothing looks before the owner taps it. Then
+/// Pairing, the first thing anyone sees. It opens as a start screen: the
+/// mark, alive, and one button under it, Discover FTW box, in the middle of
+/// the screen; nothing looks before the owner taps it. Then
 /// iOS's card finds a new box beside the phone and pairs with it over
 /// Bluetooth, and the box it hands over connects without another tap; the
 /// card's Set Up was the owner's yes. A look that ends with no box comes
@@ -34,7 +35,11 @@ struct PairView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         if model.noBoxYet {
-                            search.padding(.top, typingNetwork ? 8 : Self.headroom(geo.size.height))
+                            search
+                                .padding(.top, typingNetwork ? 8 : start ? Self.centred(geo) : Self.headroom(geo.size.height))
+                                // The mark glides up as iOS's card rises,
+                                // and back to the middle when it closes.
+                                .animation(Theme.spring, value: start)
                         } else {
                             known
                         }
@@ -81,6 +86,16 @@ struct PairView: View {
             }
             .onDisappear { model.nearby.stop() }
         }
+    }
+
+    /// The room above the start: the mark and its button stand in the
+    /// middle of the screen, the bars above and below counted in.
+    private static func centred(_ geo: GeometryProxy) -> CGFloat {
+        let insets = geo.safeAreaInsets
+        let middle = (geo.size.height + insets.top + insets.bottom) / 2 - insets.top
+        // What the eye sees is the ring (127 points across, 58 below the
+        // mark's top), the gap under it and the button: 232 points in all.
+        return max(24, middle - 174)
     }
 
     /// The room above the search: a sixth of the page, less on a short
@@ -145,7 +160,11 @@ struct PairView: View {
                 connecting: connecting,
                 trouble: model.nearby.trouble,
                 note: note,
-                compact: typingNetwork
+                compact: typingNetwork,
+                discover: {
+                    NearbyTrace.say("pair: Discover tapped")
+                    model.lookNearby()
+                }
             )
             // What went wrong sits under the box's words, above the choices.
             if let message = model.message {
@@ -304,12 +323,6 @@ struct PairView: View {
                     .accessibilityIdentifier("pair.primary")
             }
             termsNote
-        } else if start {
-            prominent(L("Discover FTW box")) {
-                NearbyTrace.say("pair: Discover tapped")
-                model.lookNearby()
-            }
-            .accessibilityIdentifier("pair.discover")
         }
     }
 

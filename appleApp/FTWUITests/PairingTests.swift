@@ -35,9 +35,12 @@ final class PairingTests: XCTestCase {
         XCTAssertEqual(discover.label, "Hitta FTW-box")
         XCTAssertTrue(discover.isHittable)
         XCTAssertTrue(app.windows.firstMatch.frame.contains(discover.frame))
-        let start = app.descendants(matching: .any)["pair.welcome"].firstMatch
-        XCTAssertTrue(start.exists)
-        XCTAssertTrue(start.label.contains("Kom igång med din FTW-box"), start.label)
+        // The ring and the button under it stand in the middle of the
+        // screen: 127 points of ring, a gap of 54, then the button.
+        let window = app.windows.firstMatch.frame
+        let block = (discover.frame.minY - 181 + discover.frame.maxY) / 2
+        XCTAssertEqual(block, window.midY, accuracy: 30, "the start is not in the middle of the screen")
+        XCTAssertEqual(discover.frame.midX, window.midX, accuracy: 2)
         Thread.sleep(forTimeInterval: 4)
         XCTAssertFalse(app.descendants(matching: .any)["pair.nearby"].firstMatch.exists, "a box came on show before Discover")
         XCTAssertFalse(app.descendants(matching: .any)["pair.looking"].firstMatch.exists, "the app looked before Discover")
@@ -62,7 +65,6 @@ final class PairingTests: XCTestCase {
 
         // The look runs out after eight seconds: the start screen again.
         XCTAssertTrue(discover.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.descendants(matching: .any)["pair.welcome"].firstMatch.exists)
         XCTAssertFalse(app.staticTexts["Ingen box hittad"].exists)
         XCTAssertFalse(app.buttons["pair.primary"].exists)
         checkNothingElseIsOffered(app)

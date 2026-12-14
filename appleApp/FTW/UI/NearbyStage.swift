@@ -27,6 +27,8 @@ struct NearbyStage: View {
     /// Room is short, as while the owner types a network: the mark draws
     /// smaller and the words stay.
     var compact = false
+    /// The start's one action, under the mark: the owner asks for a look.
+    var discover: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var still
     /// When the box came on show. The mark draws from this moment; the
@@ -41,14 +43,19 @@ struct NearbyStage: View {
 
     /// The point of light goes round: a look is under way and can see.
     private var searching: Bool { looking && trouble == nil }
+    /// The start: no box, no look and nothing wrong. The mark waits, alive.
+    private var waiting: Bool { box == nil && !looking && trouble == nil }
 
     var body: some View {
-        VStack(spacing: compact ? 14 : 26) {
+        // At the start the button stands close under the ring; the light
+        // around the ring takes the room between them.
+        VStack(spacing: compact ? 14 : waiting ? -4 : 26) {
             NearbyMark(
                 born: born,
                 // Between the box coming on show and its first frame the
                 // point stays where it was.
                 looking: box == nil ? searching : born == nil && wasSearching,
+                idle: waiting,
                 handsOver: wasSearching, connecting: connecting, still: still
             )
             .frame(width: compact ? 132 : 244, height: compact ? 132 : 244)
@@ -122,21 +129,18 @@ struct NearbyStage: View {
             line(reaching ? L("Connecting to your box…") : L("Looking for a new box near you"))
                 .accessibilityIdentifier("pair.looking")
         case .start:
-            VStack(spacing: 10) {
-                Text(L("Set up your FTW box"))
-                    .font(.title.weight(.semibold))
-                    .tracking(0.2)
-                    .foregroundStyle(Theme.fg)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                Text(L("Plug in the box and keep this iPhone beside it."))
-                    .font(.callout)
-                    .foregroundStyle(Theme.fgDim)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+            if let discover {
+                Button(action: discover) {
+                    Text(L("Discover FTW box"))
+                        .font(.body.weight(.semibold))
+                        .padding(.horizontal, 22)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+                .tint(Theme.accentFill)
+                .foregroundStyle(Theme.onAccent)
+                .accessibilityIdentifier("pair.discover")
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("pair.welcome")
         }
     }
 
@@ -175,8 +179,9 @@ struct NearbyStage: View {
     }
 }
 
-/// The mark. With no box it is the ring alone, faint, and while the phone
-/// looks a point of light goes round it. A box draws it by its age in
+/// The mark. At the start it waits: a soft light breathes behind the ring
+/// and the bolt rests in it. While the phone looks it is the ring alone,
+/// faint, and a point of light goes round it. A box draws it by its age in
 /// seconds:
 ///
 ///     0.0  light gathers behind it
@@ -191,20 +196,25 @@ private struct NearbyMark: View {
     /// When the box came on show; nil while there is none.
     let born: Date?
     let looking: Bool
+    /// The start, before any look: the mark waits, breathing, the bolt in it.
+    let idle: Bool
     /// The looking point fades as the box's own drawing starts.
     let handsOver: Bool
     let connecting: Bool
     let still: Bool
+    /// When the start ended: what it drew fades as the look begins.
+    @State private var left: Date?
 
     var body: some View {
-        // With no box and no look under way nothing moves, so nothing is
-        // drawn again.
-        let resting = born == nil && !looking
+        // With no box, no look under way and nothing waiting nothing
+        // moves, so nothing is drawn again.
+        let resting = born == nil && !looking && !idle
         TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: still || resting)) { tick in
             Canvas { context, size in
                 let drawing = MarkDrawing(connecting: connecting, handsOver: handsOver, still: still)
                 let clock = tick.date.timeIntervalSinceReferenceDate
-                guard let born else { return drawing.search(&context, size, looking: looking, clock: clock) }
+                let rest = idle ? 1 : left.map { max(0, 1 - tick.date.timeIntervalSince($0) / 0.5) } ?? 0
+                guard let born else { return drawing.search(&context, size, looking: looking, rest: rest, clock: clock) }
                 var age = still ? 60 : tick.date.timeIntervalSince(born)
                 #if DEBUG
                 // `-FTWNearbyFrame 0.9` holds the mark at one age, for a
@@ -216,6 +226,9 @@ private struct NearbyMark: View {
             }
         }
         .accessibilityHidden(true)
+        .onChange(of: idle) { was, now in
+            left = was && !now ? Date() : nil
+        }
     }
 }
 
@@ -245,11 +258,33 @@ private struct MarkDrawing: Sendable {
 
     /// No box yet: the ring the mark will draw on, and while the phone
     /// looks a point of light going round it with a short tail.
-    func search(_ context: inout GraphicsContext, _ size: CGSize, looking: Bool, clock: Double) {
+    func search(_ context: inout GraphicsContext, _ size: CGSize, looking: Bool, rest: Double, clock: Double) {
         let centre = CGPoint(x: size.width / 2, y: size.height / 2)
-        let radius = min(size.width, size.height) / 2 * 0.52
+        let reach = min(size.width, size.height) / 2
+        let radius = reach * 0.52
+        if rest > 0 { waiting(&context, centre, reach, radius, shown: rest, clock: clock) }
         track(&context, centre, radius)
         if looking, !still { traveller(&context, centre, radius, turn: Self.searchTurn(clock), lit: 1) }
+    }
+
+    /// Before a look: the mark waits, alive. A soft light breathes behind
+    /// the ring, the ring glows with it, and the bolt rests inside, dim.
+    private func waiting(
+        _ context: inout GraphicsContext, _ centre: CGPoint, _ reach: CGFloat, _ radius: CGFloat, shown: Double, clock: Double
+    ) {
+        let breath = still ? 0.5 : (sin(clock * 2 * .pi / 4.6) + 1) / 2
+        let glow = Gradient(stops: [
+            .init(color: Theme.solar.opacity((0.10 + 0.10 * breath) * shown), location: 0),
+            .init(color: Theme.solar.opacity((0.04 + 0.03 * breath) * shown), location: 0.5),
+            .init(color: Theme.solar.opacity(0), location: 1),
+        ])
+        context.fill(circle(centre, reach), with: .radialGradient(glow, center: centre, startRadius: 0, endRadius: reach))
+        context.stroke(circle(centre, radius), with: .color(Theme.solar.opacity((0.26 + 0.32 * breath) * shown)), lineWidth: 1.25)
+        var bolt = context.resolve(Image(systemName: "bolt.fill"))
+        bolt.shading = .color(Theme.fg.opacity((0.55 + 0.25 * breath) * shown))
+        let height = radius * 0.56
+        let width = height * bolt.size.width / max(bolt.size.height, 1)
+        context.draw(bolt, in: CGRect(x: centre.x - width / 2, y: centre.y - height / 2, width: width, height: height))
     }
 
     /// How long the looking point takes to fade once a box is found.

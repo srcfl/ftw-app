@@ -541,8 +541,6 @@ public enum NodeWords {
         // A new box found over Bluetooth, beside the phone.
         "Looking for a new box near you": "Letar efter en ny box nära dig",
         "Discover FTW box": "Hitta FTW-box",
-        "Set up your FTW box": "Kom igång med din FTW-box",
-        "Plug in the box and keep this iPhone beside it.": "Koppla in boxen och håll iPhonen intill den.",
         "Connecting to your box…": "Ansluter till din box…",
         "FTW box found": "FTW-box hittad",
         "Right beside you and ready to connect.": "Alldeles intill dig och redo att anslutas.",
