@@ -11,7 +11,8 @@ and password lives in that account.
 `ios`, `android`, `webapp`. Nothing else starts it. Before you run it:
 
 - Set `MARKETING_VERSION` in `appleApp/FTW.xcconfig` when the version
-  changes. Both apps ship it.
+  changes. Both apps ship it as their version name. Google Play stands at
+  0.5.0 today; the next Android release from here is 1.2, like the iPhone.
 - Write `store/whats-new/<locale>.txt`, the store's What's New, in the same
   pull request. One text per language serves both stores, so it names no
   platform ("Face ID", "iPhone", "Android"…) and holds at most 500
@@ -26,14 +27,20 @@ A member of the GitHub organization `srcfl` with write, maintain or admin
 on this repository. The first job (`access`,
 [`.github/scripts/deploy-access.sh`](../.github/scripts/deploy-access.sh))
 checks it for whoever started and whoever re-ran the run, and stops the run
-unless it is on `main`, at main's head, with a platform ticked. The platform
+unless it is on `main`, at main's head, with a platform ticked. The job's
+token reads the role; membership follows from not being one of the
+repository's outside collaborators (anyone else with write on a srcfl
+repository is a member). With the optional org token on the Mac mini it
+asks srcfl directly. Any API error stops the run.
+`DEPLOY_ACCESS_SELFTEST=1 .github/scripts/deploy-access.sh` tests the
+rules offline. The platform
 jobs run in the `production` environment, which accepts `main` alone.
 
 ## What each platform does
 
 | Tick | Steps |
 |---|---|
-| `ios` | `appleApp/scripts/release.sh`: `swift test`, archive, sign, upload, then the build to TestFlight's `Pilot` group ([RELEASING.md](../appleApp/RELEASING.md)). Then `appleApp/scripts/appstore-submit.py`: waits for processing, finds or makes the App Store version for `MARKETING_VERSION` (it must be editable), attaches the build, sets it to release once approved, writes What's New in every language the version has, and submits it for App Review. |
+| `ios` | `appleApp/scripts/release.sh` with `FTW_SIGNING=distribution`: `swift test`, archive and export signed by hand with the Apple Distribution certificate and the `ftw-appstore-*` profiles (no Apple Development certificate, no `-allowProvisioningUpdates`), upload, then the build to TestFlight's `Pilot` group ([RELEASING.md](../appleApp/RELEASING.md)). Then `appleApp/scripts/appstore-submit.py`: waits for processing, finds or makes the App Store version for `MARKETING_VERSION` (it must be editable), attaches the build, sets it to release once approved, writes What's New in every language the version has, and submits it for App Review. |
 | `android` | `androidApp/scripts/play-release.sh`: `./gradlew verify`, then `:app:bundleRelease`, an AAB signed with the upload key, `versionName` = `MARKETING_VERSION`, `versionCode` from the UTC time (as `release.sh`). It refuses a bundle not signed by the upload key and prints its SHA-256. Then `androidApp/scripts/play-upload.py`: one Play edit that uploads the bundle and releases it on `production` to everyone (`completed`) with What's New in every listing language. A Play app that allows only drafts stops it. |
 | `webapp` | In `webApp/`: `npm ci`, `npm run verify`, `npx wrangler deploy` (worker `ftw-webapp`, [`webApp/wrangler.jsonc`](../webApp/wrangler.jsonc)). Stats and research are not deployed ([web-deployment.md](web-deployment.md)). |
 
@@ -48,10 +55,11 @@ it. `FTW_DEPLOY_HOME` defaults to `~/.ftw/deploy`.
 
 | Path or item | What | Used by |
 |---|---|---|
-| `~/.ftw/deploy/github-org-read.token` (private) | Fine-grained GitHub token, owner `srcfl`, organization permission **Members: read** and nothing else | access |
+| `~/.ftw/deploy/github-org-read.token` (private), **optional** | Fine-grained GitHub token, owner `srcfl`, organization permission **Members: read** and nothing else. Without it the outside-collaborator rule applies | access |
 | `~/.appstoreconnect/ftw.env` | `ASC_KEY_ID=RZ6SNUNYBN` and `ASC_ISSUER_ID=…` | ios |
 | `~/.appstoreconnect/private_keys/AuthKey_RZ6SNUNYBN.p8` (private) | App Store Connect API key, Admin | ios |
-| `~/Library/Keychains/mini-signing.keychain-db` | The team's Apple Development certificate and key (team `L66M368PZ6`) | ios |
+| `~/Library/Keychains/mini-signing.keychain-db` | `Apple Distribution: Sourceful Labs AB (L66M368PZ6)` with its private key | ios |
+| `~/Library/Developer/Xcode/UserData/Provisioning Profiles/` | Five App Store profiles named `ftw-appstore-<bundle id>`: `energy.ftw.app`, `.widgets`, `.notify`, `.watchkitapp`, `.watchkitapp.widgets` | ios |
 | `~/mini-signing/kc.pass` (private) | That keychain's password | ios |
 | Xcode in `/Applications`, `uv` in `/opt/homebrew/bin` | The newest Xcode is used | ios, android |
 | `~/.ftw/android/ftw-android-upload.p12` (`FTW_ANDROID_UPLOAD_KEYSTORE`) | Play upload key, PKCS12, alias `ftw-upload` | android |
@@ -64,4 +72,8 @@ The iOS job adds `mini-signing.keychain-db` to the keychain search list and
 unlocks it for the job alone, then puts the list and its lock settings back
 and locks it, even when the job fails
 ([`signing-keychain.sh`](../.github/scripts/signing-keychain.sh)). It never
-makes a certificate.
+makes a certificate. To check the signing without uploading, run on the Mac
+mini, in a clean checkout of main with the keychain open:
+`FTW_SIGNING=distribution FTW_EXPORT_ONLY=1 appleApp/scripts/release.sh`. It
+prints the .ipa's path, each bundle's signer and profile, and the app's
+`aps-environment`, which must be `production`.
