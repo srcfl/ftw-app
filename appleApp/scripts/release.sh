@@ -12,6 +12,12 @@
 #   FTW_ARCHIVE=build/release/<v>-<b>/FTW.xcarchive …
 #                                          export and upload an archive this script
 #                                          made, without building again
+#   FTW_SIGNING=distribution …             sign with the team's Apple Distribution
+#                                          certificate and the ftw-appstore-* profiles
+#                                          on this Mac (the Mac mini's deploy)
+#   FTW_EXPORT_ONLY=1 …                    with FTW_SIGNING=distribution: export the
+#                                          .ipa and show its signature; no upload,
+#                                          no public beta
 #
 # Run it on a clean checkout of origin/main: a store build is always main's
 # head, and the app records its commit.
@@ -26,6 +32,23 @@
 # App Store with a distribution certificate Apple keeps (cloud-managed);
 # Xcode renews that one when it expires, and makes no development
 # certificate.
+#
+# FTW_SIGNING=distribution, for a Mac with no Apple Development certificate
+# (the office Mac mini). The certificate "Apple Distribution: Sourceful Labs
+# AB (L66M368PZ6)" must be in a keychain on the search list, with its private
+# key, and the five App Store profiles must be in Xcode's profiles folder,
+# named ftw-appstore-<bundle id>. The archive and the export are both signed
+# by hand with these (CODE_SIGN_STYLE=Manual), and neither runs with
+# -allowProvisioningUpdates, so Xcode can neither make a certificate nor
+# fetch a profile. The export writes its own options (method
+# app-store-connect, the profile per bundle id) to a temporary file.
+# FTW.entitlements says aps-environment development, for Xcode's debug
+# builds; the export re-signs every bundle with its distribution profile,
+# which carries production, and the signed app says production.
+#
+# Whatever the mode: this script never creates a certificate, and nothing it
+# runs may (no -allowProvisioningUpdates on the archive, nor on a manual
+# export).
 #
 # The key. ASC_KEY_ID and ASC_ISSUER_ID come from the environment or else
 # ~/.appstoreconnect/ftw.env (lines KEY=value), and the .p8 from ASC_KEY_PATH
@@ -63,6 +86,8 @@ if [[ -n ${ASC_KEY_ID:-} && -n ${ASC_ISSUER_ID:-} && -f $key ]]; then
   reach="App Store Connect key $ASC_KEY_ID"
 elif [[ -n ${FTW_XCODE_ACCOUNT:-} ]]; then
   reach="the account signed in to Xcode"
+elif [[ -n ${FTW_EXPORT_ONLY:-} ]]; then
+  reach="nothing (FTW_EXPORT_ONLY: export only)"
 else
   fail "no App Store Connect key on this Mac (RELEASING.md, The App Store Connect key on this Mac). To upload through Xcode's signed-in account instead, run with FTW_XCODE_ACCOUNT=1."
 fi
@@ -94,19 +119,48 @@ else
   archive=$out/FTW.xcarchive
 fi
 say "FTW $version ($build) from ${sha:0:8}, uploaded with $reach"
+signing=${FTW_SIGNING:-automatic}
+[[ $signing == automatic || $signing == distribution ]] || fail "FTW_SIGNING is '$signing'; it is distribution or unset."
+[[ -z ${FTW_EXPORT_ONLY:-} || $signing == distribution ]] || fail "FTW_EXPORT_ONLY needs FTW_SIGNING=distribution."
 
 # --- The signing this Mac already has ---------------------------------------
 
 team=L66M368PZ6
 identity=
-while IFS= read -r name; do
-  if security find-certificate -c "$name" -p | openssl x509 -noout -subject | grep -q "OU *= *$team"; then
-    identity=$name
-    break
-  fi
-done < <(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p')
-[[ -n $identity ]] ||
-  fail "no Apple Development certificate for team $team in the keychain search list (security list-keychains). Do not let Xcode make one per release: restore the team's certificate (RELEASING.md, Signing on this Mac)."
+sign=()
+if [[ $signing == automatic ]]; then
+  while IFS= read -r name; do
+    if security find-certificate -c "$name" -p | openssl x509 -noout -subject | grep -q "OU *= *$team"; then
+      identity=$name
+      break
+    fi
+  done < <(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p')
+  [[ -n $identity ]] ||
+    fail "no Apple Development certificate for team $team in the keychain search list (security list-keychains). Do not let Xcode make one per release: restore the team's certificate (RELEASING.md, Signing on this Mac)."
+else
+  identity="Apple Distribution: Sourceful Labs AB ($team)"
+  security find-identity -v -p codesigning | grep -F "\"$identity\"" >/dev/null ||
+    fail "no valid '$identity' with its private key in the keychain search list (security list-keychains). Restore it from the backup; never make a new one here (docs/deploy.md)."
+  bundles=(energy.ftw.app energy.ftw.app.widgets energy.ftw.app.notify energy.ftw.app.watchkitapp energy.ftw.app.watchkitapp.widgets)
+  profiles_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+  now_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  have=
+  for f in "$profiles_dir"/*.mobileprovision "$profiles_dir"/*.provisionprofile; do
+    [[ -f $f ]] || continue
+    plist=$(security cms -D -i "$f" 2>/dev/null) || continue
+    name=$(plutil -extract Name raw -o - - <<<"$plist" 2>/dev/null) || continue
+    expires=$(plutil -extract ExpirationDate raw -o - - <<<"$plist" 2>/dev/null) || continue
+    if [[ $expires > "$now_utc" ]]; then have+="$name"$'\n'; fi
+  done
+  for b in "${bundles[@]}"; do
+    grep -qxF "ftw-appstore-$b" <<<"$have" ||
+      fail "no unexpired profile named ftw-appstore-$b in $profiles_dir (docs/deploy.md)."
+  done
+  echo "Profiles: ${bundles[*]/#/ftw-appstore-}"
+  # Single quotes: Xcode fills in each target's own bundle id.
+  sign=(CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=$identity" DEVELOPMENT_TEAM=$team
+    'PROVISIONING_PROFILE_SPECIFIER=ftw-appstore-$(PRODUCT_BUNDLE_IDENTIFIER)')
+fi
 echo "Archive signed by $identity"
 
 # --- Test and archive -------------------------------------------------------
@@ -122,7 +176,8 @@ if [[ -z ${FTW_ARCHIVE:-} ]]; then
   xcodebuild archive -quiet -project FTW.xcodeproj -scheme FTW \
     -configuration Release -destination 'generic/platform=iOS' \
     -archivePath "$archive" -derivedDataPath build/release/derived -jobs 4 \
-    MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" FTW_SOURCE_REVISION="$sha"
+    MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" FTW_SOURCE_REVISION="$sha" \
+    ${sign[@]+"${sign[@]}"}
   echo "$sha" > "$out/source-revision"
 fi
 
@@ -137,10 +192,69 @@ done
 
 # --- Upload -----------------------------------------------------------------
 
-say "Sign for the App Store and upload"
+options=ExportOptions.plist
+provisioning=(-allowProvisioningUpdates)
+if [[ $signing == distribution ]]; then
+  provisioning=()
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  options=$tmp/ExportOptions.plist
+  destination=upload
+  [[ -z ${FTW_EXPORT_ONLY:-} ]] || destination=export
+  {
+    cat <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>method</key><string>app-store-connect</string>
+	<key>destination</key><string>$destination</string>
+	<key>teamID</key><string>$team</string>
+	<key>signingStyle</key><string>manual</string>
+	<key>signingCertificate</key><string>Apple Distribution</string>
+	<key>manageAppVersionAndBuildNumber</key><false/>
+	<key>uploadSymbols</key><true/>
+	<key>provisioningProfiles</key>
+	<dict>
+PLIST
+    for b in "${bundles[@]}"; do printf '\t\t<key>%s</key><string>ftw-appstore-%s</string>\n' "$b" "$b"; done
+    printf '\t</dict>\n</dict>\n</plist>\n'
+  } >"$options"
+  plutil -lint -s "$options" || fail "the export options did not come out as a plist"
+fi
+
+if [[ -n ${FTW_EXPORT_ONLY:-} ]]; then
+  say "Sign for the App Store (export only, no upload)"
+else
+  say "Sign for the App Store and upload"
+fi
+rm -rf "$out/export"
 xcodebuild -exportArchive -archivePath "$archive" \
-  -exportOptionsPlist ExportOptions.plist -exportPath "$out/export" \
-  -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}
+  -exportOptionsPlist "$options" -exportPath "$out/export" \
+  ${provisioning[@]+"${provisioning[@]}"} ${auth[@]+"${auth[@]}"}
+
+if [[ -n ${FTW_EXPORT_ONLY:-} ]]; then
+  ipa=$(find "$out/export" -maxdepth 1 -name '*.ipa' | head -n 1)
+  [[ -n $ipa ]] || fail "the export made no .ipa in $out/export"
+  say "Signature"
+  mkdir "$tmp/ipa"
+  ditto -x -k "$ipa" "$tmp/ipa"
+  app=$tmp/ipa/Payload/FTW.app
+  for bundle in "$app" "$app"/PlugIns/*.appex "$app"/Watch/*.app "$app"/Watch/*.app/PlugIns/*.appex; do
+    [[ -d $bundle ]] || fail "missing ${bundle#"$tmp/ipa/"}"
+    echo "${bundle#"$tmp/ipa/Payload/"}"
+    codesign -dvv "$bundle" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier|Timestamp)=' | sed 's/^/  /'
+    profile=$(security cms -D -i "$bundle/embedded.mobileprovision" 2>/dev/null | plutil -extract Name raw -o - - 2>/dev/null || echo none)
+    echo "  Profile=$profile"
+  done
+  codesign --verify --deep --strict "$app" || fail "codesign does not verify FTW.app"
+  aps=$(codesign -d --entitlements :- "$app" 2>/dev/null | plutil -extract aps-environment raw -o - - 2>/dev/null || echo missing)
+  echo "aps-environment: $aps"
+  [[ $aps == production ]] || fail "the signed app has aps-environment $aps, not production"
+  say "Exported, not uploaded"
+  echo "$ipa"
+  exit 0
+fi
 echo "Uploaded FTW $version ($build). Apple processes it before TestFlight shows it."
 
 # --- The public beta --------------------------------------------------------

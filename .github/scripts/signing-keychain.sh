@@ -4,8 +4,9 @@
 #   .github/scripts/signing-keychain.sh open     unlock it, put it in the search list
 #   .github/scripts/signing-keychain.sh close    put everything back, lock it
 #
-# The team's Apple Development certificate lives in the runner account's
-# ~/Library/Keychains/mini-signing.keychain-db, not in its login keychain.
+# The team's Apple Distribution certificate, with its private key, lives in
+# the runner account's ~/Library/Keychains/mini-signing.keychain-db, not in
+# its login keychain; release.sh signs with it under FTW_SIGNING=distribution.
 # codesign, Xcode and release.sh's certificate check all look through the
 # user's keychain search list, so `open` adds the keychain to the front of
 # that list and turns off its auto-lock (an archive outlasts the five-minute

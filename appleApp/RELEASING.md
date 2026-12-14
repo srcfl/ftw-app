@@ -60,10 +60,16 @@ the maximum number of certificates"). That workflow is gone, and the
 certificates it made ("Created via API") have been revoked. No Apple build,
 test or release runs on GitHub (Fredrik, 10 November 2026).
 
-On the office Mac mini the certificate sits in
-`~/Library/Keychains/mini-signing.keychain-db`, which the Deploy workflow
-unlocks and puts in the search list for its job alone; `release.sh` finds
-the certificate in any keychain on that list.
+The office Mac mini has no Apple Development certificate. There the Deploy
+workflow runs `release.sh` with `FTW_SIGNING=distribution`: archive and
+export are signed by hand with `Apple Distribution: Sourceful Labs AB
+(L66M368PZ6)`, from `~/Library/Keychains/mini-signing.keychain-db` (which
+the workflow unlocks and puts in the search list for its job alone), and
+the five App Store profiles `ftw-appstore-<bundle id>`, without
+`-allowProvisioningUpdates`. The export re-signs with the profiles'
+`aps-environment` production; `FTW.entitlements` keeps development for
+debug builds. `FTW_EXPORT_ONLY=1` exports and shows the signature without
+uploading ([docs/deploy.md](../docs/deploy.md)).
 
 If the certificate above is ever lost, restore it from a backup of the
 login keychain, or make one new certificate in Xcode once and keep it;

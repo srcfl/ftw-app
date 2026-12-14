@@ -72,6 +72,8 @@ jobs:
           persist-credentials: false
       - name: Tools on the PATH
         run: if [[ -d /opt/homebrew/bin ]]; then echo /opt/homebrew/bin >> "$GITHUB_PATH"; fi
+      - name: Open the signing keychain for this job
+        run: .github/scripts/signing-keychain.sh open
       - name: What the Mac mini must hold
         run: .github/scripts/deploy-preflight.sh ios
       # The machine is shared, so the job never runs xcode-select.
@@ -92,11 +94,12 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "FTW $version ($build)"
-      - name: Open the signing keychain for this job
-        run: .github/scripts/signing-keychain.sh open
+      # Signed by hand with the Apple Distribution certificate and the
+      # ftw-appstore-* profiles; never a new certificate (release.sh).
       - name: Test, archive, upload, and give it to Pilot
         env:
           FTW_BUILD: ${{ steps.v.outputs.build }}
+          FTW_SIGNING: distribution
         run: appleApp/scripts/release.sh
       - name: Submit it for App Review
         env:
