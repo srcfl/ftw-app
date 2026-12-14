@@ -1,0 +1,1 @@
+Nu kan du ange hur fort varje bil laddar: 3,7, 7,4, 11 eller 22 kW, med de faser bilen använder, under Inställningar, Bilar. Planen håller sig då till bilen även när laddaren kan ge mer. 7,4 kW på två faser kräver FTW 0.190 på boxen.

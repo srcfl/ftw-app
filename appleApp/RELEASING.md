@@ -8,6 +8,9 @@ first the shortest way onto your own iPhone, then what external testers
 and the App Store need. Checked against Apple's pages on 12 October 2026;
 Apple moves menus, so trust the screen if it differs.
 
+The Deploy workflow runs this script on the office Mac mini and then
+submits the build for App Review ([docs/deploy.md](../docs/deploy.md)).
+
 | What | Value |
 |---|---|
 | Seller | Sourceful Labs AB (reg. no. 559382-0458), Kalmar, Sweden |
@@ -56,6 +59,11 @@ team reached Apple's limit on 28 October 2026 ("Your account has reached
 the maximum number of certificates"). That workflow is gone, and the
 certificates it made ("Created via API") have been revoked. No Apple build,
 test or release runs on GitHub (Fredrik, 10 November 2026).
+
+On the office Mac mini the certificate sits in
+`~/Library/Keychains/mini-signing.keychain-db`, which the Deploy workflow
+unlocks and puts in the search list for its job alone; `release.sh` finds
+the certificate in any keychain on that list.
 
 If the certificate above is ever lost, restore it from a backup of the
 login keychain, or make one new certificate in Xcode once and keep it;

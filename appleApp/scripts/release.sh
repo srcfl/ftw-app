@@ -16,8 +16,11 @@
 # Run it on a clean checkout of origin/main: a store build is always main's
 # head, and the app records its commit.
 #
-# Signing. The team's Apple Development certificate in the login keychain
-# signs the archive, with the profiles Xcode already holds. The archive runs
+# Signing. The team's Apple Development certificate signs the archive, with
+# the profiles Xcode already holds. It is found in any keychain in the user's
+# search list: the login keychain on a person's Mac; on the Mac mini, the
+# deploy workflow puts mini-signing.keychain-db there for the job alone
+# (.github/scripts/signing-keychain.sh, docs/deploy.md). The archive runs
 # without -allowProvisioningUpdates, so it can never create a certificate; a
 # missing profile stops it with Xcode's own message. The export signs for the
 # App Store with a distribution certificate Apple keeps (cloud-managed);
@@ -103,7 +106,7 @@ while IFS= read -r name; do
   fi
 done < <(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p')
 [[ -n $identity ]] ||
-  fail "no Apple Development certificate for team $team in the login keychain. Do not let Xcode make one per release: restore the team's certificate (RELEASING.md, Signing on this Mac)."
+  fail "no Apple Development certificate for team $team in the keychain search list (security list-keychains). Do not let Xcode make one per release: restore the team's certificate (RELEASING.md, Signing on this Mac)."
 echo "Archive signed by $identity"
 
 # --- Test and archive -------------------------------------------------------
