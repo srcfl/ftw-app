@@ -73,6 +73,12 @@ struct FTWApp: App {
         if UserDefaults.standard.bool(forKey: "FTWDemoNoDesk") { demoDesk = NoSupportDesk() }
         #endif
         model.demoAccess = (SimulatedKeyring(), demoOffers, demoDesk, SimulatedAccess.lookup)
+        #if DEBUG
+        // For trying first setup again and again: `-FTWStartOver YES` starts
+        // from nothing, as Remove this phone does. The key and homes of an
+        // earlier try live in the keychain, which an uninstall leaves.
+        if UserDefaults.standard.bool(forKey: "FTWStartOver") { model.leave() }
+        #endif
         // A paired phone paints its cached home before anything else runs.
         model.launch()
         #if DEBUG
