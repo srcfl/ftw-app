@@ -1,0 +1,73 @@
+name: Android
+
+# On Sourceful's office Mac mini (org runner `mac-mini-m4`), never on
+# GitHub's machines (Fredrik, 10 and 11 November 2026: every build on the
+# Mac mini; 28 October 2026: build and test on our own Macs). Builds and
+# tests run on Fredrik's Mac first; this is the check on every push to main
+# and every pull request while the repository is private.
+#
+# The Android tests read protocol/ and these files under appleApp/ in
+# place, never a copy, so a change to any of them runs this job too.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'androidApp/**'
+      - 'protocol/**'
+      - 'appleApp/FTWKit/Tests/FTWKitTests/Resources/**'
+      - 'appleApp/FTWKit/Tests/FTWSharedTests/Resources/**'
+      - 'appleApp/FTWKit/Sources/FTWShared/Resources/**'
+      - 'appleApp/FTWKit/Sources/FTWKit/Identity/AboutWords.swift'
+      - 'appleApp/FTWCharts/Theme.xcassets/**'
+      - 'appleApp/FTW/AppIcon.icon/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'androidApp/**'
+      - 'protocol/**'
+      - 'appleApp/FTWKit/Tests/FTWKitTests/Resources/**'
+      - 'appleApp/FTWKit/Tests/FTWSharedTests/Resources/**'
+      - 'appleApp/FTWKit/Sources/FTWShared/Resources/**'
+      - 'appleApp/FTWKit/Sources/FTWKit/Identity/AboutWords.swift'
+      - 'appleApp/FTWCharts/Theme.xcassets/**'
+      - 'appleApp/FTW/AppIcon.icon/**'
+      - '.github/workflows/android.yml'
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: The Android app
+    # Only while the repository is private. A public repository's pull
+    # requests come from forks, and a fork's code must never run on the
+    # office machine; then builds and tests run on our own Macs alone.
+    if: github.event.repository.private
+    runs-on: [self-hosted, macOS, mac-mini]
+    timeout-minutes: 45
+    # The machine is shared, so this job changes no global state: it names
+    # its JDK and SDK for its own steps alone. Gradle keeps its caches in
+    # the runner user's own ~/.gradle.
+    env:
+      JAVA_HOME: /Users/builder/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home
+      ANDROID_HOME: /Users/builder/Library/Android/sdk
+      ANDROID_SDK_ROOT: /Users/builder/Library/Android/sdk
+    steps:
+      - name: Show the JDK and the Android SDK
+        run: |
+          "$JAVA_HOME/bin/java" -version
+          echo "Platforms:"; ls "$ANDROID_HOME/platforms"
+          echo "Build tools:"; ls "$ANDROID_HOME/build-tools"
+      - uses: actions/checkout@v4
+      # Every JVM test (the release build's included), lint with warnings
+      # as errors, the debug build and the device tests' APKs. Nothing is
+      # signed and no release is packaged.
+      - name: Verify
+        working-directory: androidApp
+        # No Gradle daemon and Kotlin compiles inside the build, so no
+        # daemon of this job stays behind on the shared machine.
+        run: >-
+          ./gradlew verify --no-daemon --stacktrace
+          -Pkotlin.compiler.execution.strategy=in-process
