@@ -144,8 +144,9 @@ lists them.
   Compose, `:app` and `:benchmark`.
 - An empty app, "FTW", that opens dark on the ground `#05080F`, edge to
   edge, with no splash delay and no dynamic colour.
-- The release build runs R8 and shrinks resources. It is signed with the
-  debug key until the release step (A10).
+- The release build runs R8 and shrinks resources. It was signed with the
+  debug key until the release step (A10); since then it is never signed
+  with it.
 - `:benchmark` measures cold start (`StartupTimingMetric`) and writes the
   Baseline Profile and the Startup Profile that the release build carries.
 
@@ -505,8 +506,12 @@ iPhone the same arguments exist in a Debug build alone.
 phone, connect it and accept the key prompt. `adb devices` should list it.
 Then press Run in Android Studio, or run `./gradlew :app:installDebug`.
 The release build is closer to what users get: `./gradlew :app:installRelease`.
-Built by hand it is signed with this Mac's debug key, so it cannot make
-passkeys or open the app's links (a debug build takes
+It is never signed with the debug key: it needs `FTW_ANDROID_KEYSTORE`,
+`FTW_ANDROID_KEYSTORE_PASSWORD` and `FTW_ANDROID_KEY_ALIAS`, which
+`androidApp/scripts/release.sh` sets, and fails without them
+(`-Pftw.allowUnsignedRelease=true` builds it unsigned). A debug build is
+signed with this Mac's debug key, so it cannot make passkeys or open the
+app's links (a debug build takes
 `-Pftw.fakePasskey=true` to pair on an emulator; `-Pftw.releaseLike=true`
 makes it non-debuggable and minified to measure frames); only a build signed with the test key
 can, the key `https://app.ftw.energy/.well-known/assetlinks.json` names.

@@ -192,6 +192,12 @@ intent extra. Tests opt in freely.
   and opens the app's links; a build from any other key, a debug build
   included, does neither. A build from Google Play carries Play's app
   signing key, which `assetlinks.json` names too (srcfl/ftw-webapp#170).
+  A release build is never signed with the debug key: packaging it needs
+  `FTW_ANDROID_KEYSTORE`, `FTW_ANDROID_KEYSTORE_PASSWORD` and
+  `FTW_ANDROID_KEY_ALIAS` and fails without them (`checkReleaseSigning`).
+  `-Pftw.allowUnsignedRelease=true` builds an unsigned release. Debug
+  builds, tests, lint and `:benchmark` need no key; the benchmark variants
+  are signed with the debug key and never shipped.
 - **Launch extras** (`adb shell am start --es name value`) open the demo,
   a tab, a sheet or a state for screenshots and benchmarks. They are read
   once per process and listed in `LaunchOptions.kt`. None points the app at
