@@ -130,6 +130,21 @@ import Testing
         #expect(try await radio.info(Self.box).wifi == "password")
     }
 
+    @Test func theScreenSaysJoiningFromTheTapWhileIOSStillAnswers() async throws {
+        let radio = ScriptedRadio()
+        radio.says(Self.offline(), Self.offline("joining"), Self.online)
+        radio.sharesAfter(.milliseconds(200))
+        let finder = try await found(radio)
+        _ = try await finder.ready()
+        #expect(finder.phase == .network(Self.box))
+        let sharing = Task { await finder.share() }
+        // iOS has not answered yet, and the Share button is already gone.
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(finder.phase == .joining(Self.box))
+        #expect(await sharing.value)
+        #expect(finder.phase == .found(Self.box))
+    }
+
     @Test func aShareTheOwnerTurnsDownOrIOSCannotMakeLeavesTyping() async throws {
         let radio = ScriptedRadio()
         radio.says(Self.offline())
@@ -471,6 +486,7 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     private var shared = 0
     private var read = 0
     private var queued: [Data] = []
+    private var shareWait: Duration?
 
     init(link: String? = nil, reply: Data? = nil, failure: NearbyTrouble? = nil) {
         self.link = link
@@ -482,6 +498,8 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     func answers(_ replies: Data...) { lock.withLock { queued = replies } }
     /// The box says these, one a read.
     func says(_ infos: NearbyWire.Info...) { lock.withLock { self.infos = infos } }
+    /// iOS takes this long to answer a share, as it does after the owner's yes.
+    func sharesAfter(_ wait: Duration) { lock.withLock { shareWait = wait } }
     /// iOS answers these, one a share.
     func shares(_ answers: WifiShare...) { lock.withLock { shares = answers } }
     var networks: [Data] { lock.withLock { given } }
@@ -503,7 +521,8 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     }
 
     func shareWifi(_ box: NearbyBox) async -> WifiShare {
-        lock.withLock {
+        if let wait = lock.withLock({ shareWait }) { try? await Task.sleep(for: wait) }
+        return lock.withLock {
             shared += 1
             return shares.isEmpty ? .shared : shares.removeFirst()
         }

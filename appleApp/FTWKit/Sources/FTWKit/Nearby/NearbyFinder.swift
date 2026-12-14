@@ -388,15 +388,21 @@ public final class NearbyFinder {
     public func share() async -> Bool {
         guard let radio, case .network(let box) = phase else { return false }
         networkTrouble = nil
+        // The screen says the box is joining from the tap on. iOS takes two
+        // or three seconds after the owner's yes to say the network is
+        // shared, and the Share button must not come back for that moment.
+        phase = .joining(box)
         switch await radio.shareWifi(box) {
         case .shared:
             return await joined(box, given: false)
         case .declined:
             networkTrouble = .declined
+            if phase == .joining(box) { phase = .network(box) }
             return false
         case .unavailable:
             canShare = false
             networkTrouble = .unavailable
+            if phase == .joining(box) { phase = .network(box) }
             return false
         }
     }
