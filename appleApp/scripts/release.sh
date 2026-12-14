@@ -157,9 +157,13 @@ else
       fail "no unexpired profile named ftw-appstore-$b in $profiles_dir (docs/deploy.md)."
   done
   echo "Profiles: ${bundles[*]/#/ftw-appstore-}"
-  # Single quotes: Xcode fills in each target's own bundle id.
+  # Single quotes: Xcode fills in each target's own bundle id. The profile
+  # goes through FTW.xcconfig's FTW_PROFILE_SPECIFIER, which only the
+  # project's targets read: PROVISIONING_PROFILE_SPECIFIER set here would
+  # also reach FTWKit's resource bundles, which take no profile and stop
+  # the archive.
   sign=(CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=$identity" DEVELOPMENT_TEAM=$team
-    'PROVISIONING_PROFILE_SPECIFIER=ftw-appstore-$(PRODUCT_BUNDLE_IDENTIFIER)')
+    'FTW_PROFILE_SPECIFIER=ftw-appstore-$(PRODUCT_BUNDLE_IDENTIFIER)')
 fi
 echo "Archive signed by $identity"
 
