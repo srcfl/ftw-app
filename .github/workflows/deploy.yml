@@ -58,9 +58,21 @@ jobs:
       - name: What's New fits both stores
         run: scripts/check-whats-new.sh
 
+  # Device tests on this exact commit, before any platform uploads. The
+  # called workflow runs the iPhone UI tests in an iOS Simulator and the
+  # Android instrumented tests in an emulator, both created and deleted by
+  # the run. A platform job starts only when both pass. The Android job
+  # passes with a warning when the Mac mini cannot host an emulator.
+  device_tests:
+    name: Device tests on this commit
+    needs: access
+    uses: ./.github/workflows/device-tests.yml
+    permissions:
+      contents: read
+
   ios:
     name: iPhone app to the App Store
-    needs: access
+    needs: [access, device_tests]
     if: inputs.ios
     runs-on: [self-hosted, macOS, mac-mini]
     environment: production
@@ -117,7 +129,7 @@ jobs:
 
   android:
     name: Android app to Google Play
-    needs: access
+    needs: [access, device_tests]
     if: inputs.android
     runs-on: [self-hosted, macOS, mac-mini]
     environment: production
@@ -146,7 +158,7 @@ jobs:
 
   webapp:
     name: Web app to Cloudflare
-    needs: access
+    needs: [access, device_tests]
     if: inputs.webapp
     runs-on: [self-hosted, macOS, mac-mini]
     environment: production

@@ -1,0 +1,105 @@
+name: Device tests
+
+# iOS Simulator UI tests and Android emulator tests, on Sourceful's office
+# Mac mini (runs as builder), never on a developer's machine and never on
+# GitHub's machines. Runs on every pull request and every push to main, and
+# is called by Deploy (.github/workflows/deploy.yml), which uploads nothing
+# unless these jobs pass on the commit it deploys.
+#
+# The repository is public, so a pull request from a fork never runs on the
+# office machine: the jobs run only for pull requests from this repository,
+# pushes, and Deploy.
+#
+# Each job checks free disk first, creates its own simulator or emulator,
+# and deletes it again, with its build output, in an if: always() step.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: device-tests-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -eo pipefail {0}
+
+jobs:
+  ios-simulator:
+    name: iPhone UI tests in the iOS Simulator
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, macOS, mac-mini]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Tools on the PATH
+        run: if [[ -d /opt/homebrew/bin ]]; then echo /opt/homebrew/bin >> "$GITHUB_PATH"; fi
+      - name: Disk space
+        run: .github/scripts/disk-precheck.sh "${FTW_MIN_FREE_GIB:-12}" "the iOS Simulator tests"
+      - name: swift test and FTWUITests in a new simulator
+        run: .github/scripts/ios-simulator-tests.sh
+      - name: Delete the simulator and build output
+        if: always()
+        run: |
+          # The script deletes its own simulator and DerivedData on exit;
+          # this catches anything left if the step was killed.
+          name="ftw-ci-ios-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          export DEVELOPER_DIR="$latest/Contents/Developer"
+          xcrun simctl list devices -j | python3 -c '
+          import json, sys
+          for devs in json.load(sys.stdin)["devices"].values():
+              for d in devs:
+                  if d["name"] == sys.argv[1]:
+                      print(d["udid"])' "$name" | while read -r u; do
+            xcrun simctl shutdown "$u" >/dev/null 2>&1 || true
+            xcrun simctl delete "$u" && echo "deleted leftover simulator $u"
+          done
+          rm -rf "${RUNNER_TEMP:-/tmp}/ftw-device-tests-ios-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          df -h "$HOME" | tail -1
+
+  android-emulator:
+    name: Android emulator tests
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, macOS, mac-mini]
+    timeout-minutes: 60
+    env:
+      JAVA_HOME: /Users/builder/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home
+      ANDROID_HOME: /Users/builder/Library/Android/sdk
+      ANDROID_SDK_ROOT: /Users/builder/Library/Android/sdk
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Tools on the PATH
+        run: if [[ -d /opt/homebrew/bin ]]; then echo /opt/homebrew/bin >> "$GITHUB_PATH"; fi
+      - name: Disk space
+        run: .github/scripts/disk-precheck.sh "${FTW_MIN_FREE_GIB_ANDROID:-10}" "the Android emulator tests"
+      - name: Instrumented tests in a new emulator
+        run: .github/scripts/android-emulator-tests.sh
+      - name: Delete the emulator, its AVD and build output
+        if: always()
+        run: |
+          # The script cleans up on exit; this catches anything left if the
+          # step was killed. Only this run's AVD is touched.
+          avd="ftw_ci_android_${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          sdk=${ANDROID_HOME}
+          "$sdk/platform-tools/adb" devices 2>/dev/null | awk '/^emulator-/ {print $1}' | while read -r s; do
+            n=$("$sdk/platform-tools/adb" -s "$s" emu avd name 2>/dev/null | head -1 | tr -d '\r')
+            if [[ $n == "$avd" ]]; then "$sdk/platform-tools/adb" -s "$s" emu kill || true; fi
+          done
+          rm -rf "$HOME/.android/avd/$avd.avd" "$HOME/.android/avd/$avd.ini"
+          rm -rf "${RUNNER_TEMP:-/tmp}/ftw-device-tests-android-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          df -h "$HOME" | tail -1
