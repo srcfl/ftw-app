@@ -101,6 +101,7 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
         case .pickerDidDismiss:
             picking = false
             if accessory != nil, out != nil {
+                if shown == nil { out?.yield(.chosen) }
                 reach()
             } else if shown == nil {
                 out?.yield(.dismissed)
@@ -135,6 +136,13 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
         descriptor.supportedOptions = [.bluetoothPairingLE]
         let item = ASPickerDisplayItem(name: L("FTW box"), productImage: card, descriptor: descriptor)
         let session = accessories
+        // The card looks for about five minutes, not iOS's thirty seconds,
+        // so a phone put down a moment still finds the box; the screen
+        // behind it keeps looking as long.
+        let settings = ASPickerDisplaySettings.default
+        settings.discoveryTimeout = .long
+        session.pickerDisplaySettings = settings
+        out?.yield(.picking)
         DispatchQueue.main.async {
             session.showPicker(for: [item]) { [weak self] error in
                 guard let self, error != nil else { return }
@@ -542,7 +550,7 @@ struct PretendRadio: NearbyRadio {
         func join(_ failure: String?) {
             lock.withLock {
                 wifi = "joining"
-                settles = Date().addingTimeInterval(1.6)
+                settles = Date().addingTimeInterval(4)
                 outcome = failure
             }
         }

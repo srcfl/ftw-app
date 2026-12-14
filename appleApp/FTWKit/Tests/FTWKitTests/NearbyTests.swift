@@ -173,6 +173,55 @@ import Testing
         #expect(finder.phase == .network(Self.box))
     }
 
+    @Test func iOSsCardLooksAsLongAsItIsUpAndNoBoxFoundComesWhenItCloses() async throws {
+        let radio = ScriptedRadio()
+        let patience = Patience()
+        let finder = NearbyFinder(radio: radio, patience: patience.wait)
+        finder.look()
+        radio.send(.picking)
+        try await settle { finder.phase == .looking }
+        // The finder's own patience runs out behind the card: still looking.
+        patience.runOut()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(finder.phase == .looking)
+        // The card closes with no box chosen: no box found.
+        radio.send(.dismissed)
+        try await settle { finder.phase == .nothing }
+        // A box chosen on a card opened again still shows.
+        radio.send(.picking)
+        try await settle { finder.phase == .looking }
+        radio.send(.box(Self.box))
+        try await settle { finder.phase == .found(Self.box) }
+    }
+
+    @Test func aBoxChosenOnTheCardIsBeingReachedUntilItShowsOrTimeRunsOut() async throws {
+        let radio = ScriptedRadio()
+        let patience = Patience()
+        let finder = NearbyFinder(radio: radio, patience: patience.wait)
+        finder.look()
+        radio.send(.picking)
+        radio.send(.chosen)
+        try await settle { finder.reaching }
+        #expect(finder.phase == .looking)
+        radio.send(.box(Self.box))
+        try await settle { finder.phase == .found(Self.box) }
+        #expect(!finder.reaching)
+
+        // One that never answers: after twice the patience, look again.
+        let silent = ScriptedRadio()
+        let second = Patience()
+        let other = NearbyFinder(radio: silent, patience: second.wait)
+        other.look()
+        silent.send(.chosen)
+        try await settle { other.reaching }
+        second.runOut()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(other.reaching && other.phase == .looking)
+        second.runOut()
+        try await settle { other.phase == .nothing }
+        #expect(!other.reaching)
+    }
+
     @Test func aSharedNetworkThatNeverReachesTheBoxSaysSo() async throws {
         // iOS said shared, but the box never starts to join: the network
         // went nowhere, and the owner can share again or type it.

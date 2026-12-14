@@ -132,6 +132,7 @@ struct PairView: View {
             NearbyStage(
                 box: model.nearby.box,
                 looking: model.nearby.phase != .nothing,
+                reaching: model.nearby.reaching,
                 connecting: connecting,
                 trouble: model.nearby.trouble,
                 note: note,

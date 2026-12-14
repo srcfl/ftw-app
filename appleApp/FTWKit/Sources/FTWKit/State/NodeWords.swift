@@ -540,6 +540,7 @@ public enum NodeWords {
         "That didn't work. Try scanning again.": "Det gick inte. Försök skanna igen.",
         // A new box found over Bluetooth, beside the phone.
         "Looking for a new box near you": "Letar efter en ny box nära dig",
+        "Connecting to your box…": "Ansluter till din box…",
         "FTW box found": "FTW-box hittad",
         "Right beside you and ready to connect.": "Alldeles intill dig och redo att anslutas.",
         "Connecting…": "Ansluter…",

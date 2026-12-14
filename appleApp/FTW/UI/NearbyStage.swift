@@ -14,6 +14,8 @@ struct NearbyStage: View {
     let box: NearbyBox?
     /// The phone is looking; false once it has looked a while and seen none.
     let looking: Bool
+    /// The owner chose a box on iOS's card and the phone is reaching it.
+    var reaching = false
     /// The box on show is handing over its link.
     let connecting: Bool
     /// Why Bluetooth cannot look, when it cannot.
@@ -115,7 +117,8 @@ struct NearbyStage: View {
         case .trouble(let trouble):
             line(trouble.help).accessibilityIdentifier("pair.trouble")
         case .looking:
-            line(L("Looking for a new box near you")).accessibilityIdentifier("pair.looking")
+            line(reaching ? L("Connecting to your box…") : L("Looking for a new box near you"))
+                .accessibilityIdentifier("pair.looking")
         case .nothing:
             Text(L("No box found"))
                 .font(.title.weight(.semibold))
