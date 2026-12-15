@@ -2,6 +2,7 @@
 
 package energy.ftw.app
 
+import energy.ftw.kit.state.DeviceSetupBox
 import energy.ftw.kit.nearby.NearbyRadio
 import androidx.compose.runtime.Composable
 import energy.ftw.app.gallery.ChartGallery
@@ -37,6 +38,9 @@ internal object BuildOverrides {
      * Bluetooth to find a real one with.
      */
     fun pretendRadio(options: LaunchOptions): NearbyRadio? = PretendRadio.of(options.nearby, options.nearbyLink)
+
+    /** A pretend box for the device setup alone, for a launch with `--es deviceSetup pretend`. */
+    fun pretendDevices(options: LaunchOptions): DeviceSetupBox? = if (options.deviceSetup == "pretend") PretendSetupBox() else null
 
     /** The chart gallery, for a launch with `--es chartGallery on|slot|span|auto`. */
     val chartGallery: (@Composable (String) -> Unit)? = { mode -> ChartGallery(mode) }

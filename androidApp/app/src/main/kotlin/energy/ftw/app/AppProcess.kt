@@ -1,5 +1,11 @@
 package energy.ftw.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import energy.ftw.kit.state.DeviceSetupModel
+import energy.ftw.kit.state.HomeModels
+import kotlinx.coroutines.delay
 import energy.ftw.app.platform.BluetoothRadio
 import energy.ftw.app.platform.PreferencesDefaults
 import energy.ftw.kit.nearby.NearbyFinder
@@ -87,6 +93,36 @@ internal object AppProcess {
     fun firstSetupEnded() {
         firstSetup?.nearby?.stop()
         firstSetup = null
+    }
+
+    /** The devices step of a home just paired, kept across a rotation with what it found and added. */
+    private var devices: Pair<HomeModels, DeviceSetupModel>? = null
+
+    fun deviceSetup(home: HomeModels): DeviceSetupModel =
+        devices?.takeIf { it.first === home }?.second ?: DeviceSetupModel(home.site).also { devices = home to it }
+
+    fun deviceSetupEnded() {
+        devices = null
+    }
+
+    /**
+     * A debug build's device setup alone, on a pretend box, for a launch
+     * that asked for it; null once the owner is done with it.
+     */
+    private var pretendDevices: DeviceSetupModel? = null
+    private var pretendDevicesDone by mutableStateOf(false)
+
+    fun pretendDeviceSetup(): DeviceSetupModel? {
+        if (pretendDevicesDone) return null
+        pretendDevices?.let { return it }
+        val scope = scope ?: return null
+        val box = BuildOverrides.pretendDevices(launched) ?: return null
+        return DeviceSetupModel(box, scope) { delay(DeviceSetupModel.LOOK_TICK_MS.toLong()) }.also { pretendDevices = it }
+    }
+
+    fun pretendDeviceSetupEnded() {
+        pretendDevices = null
+        pretendDevicesDone = true
     }
     private val screens = Screens()
 

@@ -69,6 +69,11 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun RootView(app: AppModel, launch: Launch) {
+    // A debug build's device setup alone, on a pretend box.
+    AppProcess.pretendDeviceSetup()?.let { pretend ->
+        DeviceSetupView(pretend) { AppProcess.pretendDeviceSetupEnded() }
+        return
+    }
     CloudGate(app) {
         val home = app.home
         if (app.needsPairing) {
@@ -87,8 +92,16 @@ internal fun RootView(app: AppModel, launch: Launch) {
             // A new home is a new set of tabs: no route, tab or model count
             // carries over from the last one.
             androidx.compose.runtime.key(home) {
-                val start = remember { launch.takeStart() }
-                HomeView(app, home, start, launch::takeOpenVersion)
+                if (app.settingUpDevices) {
+                    // A new box's first minute ends with its devices.
+                    DeviceSetupView(AppProcess.deviceSetup(home)) {
+                        app.doneSettingUpDevices()
+                        AppProcess.deviceSetupEnded()
+                    }
+                } else {
+                    val start = remember { launch.takeStart() }
+                    HomeView(app, home, start, launch::takeOpenVersion)
+                }
             }
         }
     }

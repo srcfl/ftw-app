@@ -39,7 +39,6 @@ public object NodeWords {
     internal val sv: Map<String, String> = mapOf(
         // A new box's first setup over Bluetooth (NearbyFinder, PairModel, NearbyPairView, NearbyStage)
         "Discover FTW box" to "Hitta FTW-box",
-        "That didn't work. Try again." to "Det gick inte. Försök igen.",
         "Looking for your box. Keep this phone close to it." to "Letar efter din box. Håll telefonen nära den.",
         "Connecting to your box…" to "Ansluter till din box…",
         "FTW box found" to "FTW-box hittad",

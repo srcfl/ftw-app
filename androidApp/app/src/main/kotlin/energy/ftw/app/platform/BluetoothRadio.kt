@@ -411,6 +411,7 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
         val gatt = linked(box)
         val wifi = characteristics[WIFI] ?: throw unreachable()
         bond(gatt.device)
+        NearbyTrace.say { "box: giving it a network" }
         withTimeoutOrNull(READ_PATIENCE_MS) { write(linked(box), wifi, network) } ?: throw unreachable()
     }
 
@@ -433,7 +434,7 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
         val done = CompletableDeferred<Boolean>()
         bonding = done
         NearbyTrace.say { "box: bonding" }
-        if (device.bondState != BluetoothDevice.BOND_BONDING && !device.createBond()) {
+        if (device.bondState != BluetoothDevice.BOND_BONDING && !bondOverLe(device)) {
             bonding = null
             throw unreachable()
         }
@@ -442,6 +443,20 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
         if (!bonded) throw unreachable()
         // The link turns encrypted a moment after the bond is made.
         delay(BOND_SETTLE_MS)
+    }
+
+    /**
+     * Starts the bond on the link the phone already has to the box. A box
+     * has classic Bluetooth too, and left to choose, Android may try to
+     * pair over that, where the box's setup does not answer. The public
+     * call takes no transport, so the one that does is tried first.
+     */
+    private fun bondOverLe(device: BluetoothDevice): Boolean {
+        val overLe = runCatching {
+            device.javaClass.getMethod("createBond", Int::class.javaPrimitiveType).invoke(device, BluetoothDevice.TRANSPORT_LE) as? Boolean
+        }.getOrNull()
+        NearbyTrace.say { "box: bond over LE ${if (overLe == null) "cannot be asked for, the plain bond is" else if (overLe) "started" else "refused"}" }
+        return overLe ?: device.createBond()
     }
 
     /**
