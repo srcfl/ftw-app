@@ -809,6 +809,16 @@ class ScriptedRadio(
         readsThen += reads
     }
 
+    /** Android's own: what the owner answers when the phone asks to pair, once it is let through. */
+    var pairs: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
+    var securesAsked = 0
+        private set
+
+    override suspend fun secure(box: NearbyBox): Boolean {
+        securesAsked += 1
+        return pairs?.await() ?: true
+    }
+
     override suspend fun shareWifi(box: NearbyBox): WifiShare {
         shareWaitMs?.let { delay(it) }
         sharesAsked += 1

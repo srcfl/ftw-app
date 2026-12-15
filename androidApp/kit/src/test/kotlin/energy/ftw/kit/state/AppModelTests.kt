@@ -1405,6 +1405,57 @@ class ShellTests {
         assertTrue(app.settingUpDevices)
     }
 
+    /**
+     * Android's own: the phone pairs with a box that needs a network before
+     * the network's form comes, so Android's question and the form do not
+     * come at once. A no leaves the form too: the network's write asks again.
+     */
+    @Test
+    fun theNetworksFormWaitsForThePairing() = runTest {
+        val world = World(this)
+        val app = world.app()
+        app.launch()
+        val radio = ScriptedRadio(sharesWifi = false)
+        radio.says(NearbyFinderTests.offline())
+        radio.pairs = CompletableDeferred()
+        val pair = nearbyPair(world, app, radio)
+        show(pair, radio)
+        val going = task { pair.connectFoundBox() }
+        runCurrent()
+        assertEquals(1, radio.securesAsked)
+        assertEquals(PairModel.Chapter.Pairing, pair.chapter)
+        assertFalse(pair.typingNetwork)
+        // Nothing leads back while Android asks.
+        assertNull(pair.back)
+        radio.pairs?.complete(true)
+        runCurrent()
+        going.value
+        assertEquals(PairModel.Chapter.Network, pair.chapter)
+        assertTrue(pair.typingNetwork)
+        assertNull(pair.message)
+
+        // The owner says no: the form comes all the same, with nothing said.
+        pair.goBack()
+        radio.pairs = CompletableDeferred(false)
+        pair.lookNearby()
+        runCurrent()
+        radio.send(NearbySighting.Box(NearbyFinderTests.box))
+        runCurrent()
+        pair.connectFoundBox()
+        assertEquals(2, radio.securesAsked)
+        assertEquals(PairModel.Chapter.Network, pair.chapter)
+        assertNull(pair.message)
+
+        // A box that is online needs no network, and no pairing for one.
+        val online = ScriptedRadio(link = world.pairingURL, sharesWifi = false)
+        val other = nearbyPair(world, app, online)
+        show(other, online)
+        val connecting = task { other.connectFoundBox() }
+        world.run(500.0)
+        connecting.value
+        assertEquals(0, online.securesAsked)
+    }
+
     /** Android's own: Back leaves the box found and what was typed, and Discover looks afresh. */
     @Test
     fun backFromATypedNetworkWithNoChoicesIsTheStart() = runTest {

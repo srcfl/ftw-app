@@ -77,6 +77,12 @@ internal class PretendRadio(private val script: Script, private val link: String
 
     override suspend fun shareWifi(box: NearbyBox): WifiShare = WifiShare.UNAVAILABLE
 
+    /** The owner takes a moment to answer Android's question. */
+    override suspend fun secure(box: NearbyBox): Boolean {
+        delay(2_200)
+        return true
+    }
+
     companion object {
         private const val NAME = "FTW-7K2P"
 

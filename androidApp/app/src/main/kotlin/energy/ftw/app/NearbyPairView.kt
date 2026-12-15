@@ -197,7 +197,7 @@ internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
                     box = model.nearby.box,
                     looking = model.nearby.phase == energy.ftw.kit.nearby.NearbyFinder.Phase.Looking,
                     reaching = model.nearby.reaching,
-                    connecting = chapter == Chapter.Asking || chapter is Chapter.Joining || chapter == Chapter.Securing,
+                    connecting = chapter == Chapter.Pairing || chapter == Chapter.Asking || chapter is Chapter.Joining || chapter == Chapter.Securing,
                     trouble = model.nearby.trouble,
                     title = headline(chapter),
                     note = note(chapter, model.message, model.reachingCloud),
@@ -253,6 +253,7 @@ private fun centred(room: Dp): Dp = maxOf(24.dp, room / 2 - 197.dp)
 
 /** The headline over the box's name: each chapter has its own. */
 private fun headline(chapter: Chapter): String = when (chapter) {
+    Chapter.Pairing -> L("Pair with your box")
     Chapter.Network, Chapter.Asking -> L("Connect your box to Wi-Fi")
     is Chapter.Joining -> if (chapter.cable) L("Plug in a network cable") else L("Joining Wi-Fi…")
     is Chapter.Online -> if (chapter.how == CameOnline.CABLE) L("Connected by cable") else L("Connected to Wi-Fi")
@@ -264,6 +265,8 @@ private fun headline(chapter: Chapter): String = when (chapter) {
 /** The line under the box's name: what happens now. */
 private fun note(chapter: Chapter, message: String?, reachingCloud: Boolean): String? = when (chapter) {
     Chapter.Found -> L("Right beside you and ready to connect.")
+    // Android's own question stands over this screen.
+    Chapter.Pairing -> L("Allow pairing when your phone asks.")
     Chapter.Network, Chapter.Asking -> L("Type the network's name and its password.")
     is Chapter.Joining -> if (chapter.cable) L("The box connects by itself.") else L("This takes a few seconds.")
     // A box that cannot reach FTW Cloud yet is waited for, and said so.

@@ -187,6 +187,14 @@ public class PairModel(
     private var attempt = 0
 
     /**
+     * Android's own: the phone is pairing with the box over Bluetooth, and
+     * Android is asking the owner whether to. The network's form waits for
+     * the answer, so the question and the form do not come at once.
+     */
+    public var pairingLink: Boolean by mutableStateOf(false)
+        private set
+
+    /**
      * Where the first setup is, one thing at a time. Each has its own
      * headline on the screen, so no two steps read alike.
      */
@@ -199,6 +207,9 @@ public class PairModel(
 
         /** The box came on show. */
         public data object Found : Chapter
+
+        /** Android's own: the phone pairs with the box, and the system asks the owner. */
+        public data object Pairing : Chapter
 
         /** The box has no network and the owner chooses how it gets one. */
         public data object Network : Chapter
@@ -225,6 +236,7 @@ public class PairModel(
             if (justPaired) return Chapter.Connected
             if (stage == Stage.PAIRING || securing) return Chapter.Securing
             cameOnline?.let { return Chapter.Online(it) }
+            if (pairingLink) return Chapter.Pairing
             return when (nearby.phase) {
                 NearbyFinder.Phase.Off, NearbyFinder.Phase.Nothing -> Chapter.Start
                 NearbyFinder.Phase.Looking -> Chapter.Looking
@@ -399,6 +411,18 @@ public class PairModel(
                 if (nearby.canShare && !askedToShare) {
                     askedToShare = true
                     return true
+                }
+                // Android's own: the link is made fit for a network first,
+                // and the form comes once Android's question is answered.
+                // A no leaves the form too; the network's write asks again.
+                if (!nearby.canShare) {
+                    pairingLink = true
+                    try {
+                        nearby.secure()
+                    } finally {
+                        pairingLink = false
+                    }
+                    if (mine != attempt) return false
                 }
                 typingNetwork = typingNetwork || !nearby.canShare
                 return false
@@ -609,6 +633,7 @@ public class PairModel(
         connectingNearby = false
         securing = false
         reachingCloud = false
+        pairingLink = false
         nearby.stop()
     }
 

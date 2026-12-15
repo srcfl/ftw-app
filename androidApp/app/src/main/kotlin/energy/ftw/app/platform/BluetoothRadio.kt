@@ -34,11 +34,6 @@ import energy.ftw.kit.nearby.NearbyWire
 import energy.ftw.kit.nearby.WifiShare
 import energy.ftw.shared.nearby.NearbyNetwork
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -98,10 +93,6 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
     private var describing: CompletableDeferred<Unit>? = null
     private var bonding: CompletableDeferred<Boolean>? = null
     private var asking: Asking? = null
-
-    /** The radio's own short work, on the main thread: the bond asked for early. */
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var early: Job? = null
 
     private class Asking(val done: CompletableDeferred<ByteArray>) {
         val assembler = NearbyWire.Assembler()
@@ -279,28 +270,6 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
         val box = NearbyBox(id = device.address, name = info.name)
         shown = box
         say(NearbySighting.Box(box))
-        // A box with no network gets one over an encrypted link. Android
-        // asks the owner whether to pair now, as the box is found, so the
-        // question is answered before a network is typed and not in the
-        // middle of joining it.
-        if (!info.isOnline) bondEarly(device)
-    }
-
-    /** Starts the bond without waiting for it; [bond] waits when the network is given. */
-    private fun bondEarly(device: BluetoothDevice) {
-        early?.cancel()
-        early = scope.launch {
-            // A bond just let go of is gone a moment later.
-            for (look in 1..10) {
-                if (device.bondState == BluetoothDevice.BOND_NONE) break
-                delay(200)
-            }
-            if (gatt == null || device.address != this@BluetoothRadio.device?.address) return@launch
-            if (device.bondState == BluetoothDevice.BOND_NONE) {
-                NearbyTrace.say { "box: bonding as it is found" }
-                bondOverLe(device)
-            }
-        }
     }
 
     /** One piece of the box's reply. */
@@ -357,8 +326,6 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
     }
 
     private fun quiet() {
-        early?.cancel()
-        early = null
         stopScan()
         close()
         device = null
@@ -445,6 +412,18 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
         }
     }
 
+    /**
+     * The phone bonds with the box, and Android asks the owner whether to.
+     * Asked for before the network's form, so the question is answered
+     * before anything is typed.
+     */
+    override suspend fun secure(box: NearbyBox): Boolean = try {
+        bond(linked(box).device)
+        true
+    } catch (_: NearbyException) {
+        false
+    }
+
     override suspend fun give(box: NearbyBox, network: ByteArray) {
         val gatt = linked(box)
         val wifi = characteristics[WIFI] ?: throw unreachable()
@@ -471,8 +450,7 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
         if (device.bondState == BluetoothDevice.BOND_BONDED) return
         val done = CompletableDeferred<Boolean>()
         bonding = done
-        // Asked for as the box was found, it may be under way or waiting
-        // for the owner's answer already.
+        // It may be under way already, waiting for the owner's answer.
         if (device.bondState != BluetoothDevice.BOND_BONDING) {
             NearbyTrace.say { "box: bonding" }
             if (!bondOverLe(device)) {

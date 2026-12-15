@@ -150,6 +150,15 @@ public interface NearbyRadio {
      * the typed network at once; the iPhone learns it from the first ask.
      */
     public val sharesWifi: Boolean get() = true
+
+    /**
+     * Android's own: makes the link to the box fit to carry a network. A
+     * network goes over an encrypted link, so an Android phone bonds with
+     * the box first, and Android asks the owner whether to. True once the
+     * link is fit; false when the owner said no or did not answer. The
+     * iPhone's link is made fit by iOS's card before the app sees the box.
+     */
+    public suspend fun secure(box: NearbyBox): Boolean = true
 }
 
 /**
@@ -473,6 +482,24 @@ public class NearbyFinder(
         if (!info.isNew) throw NearbyException(NearbyTrouble.OWNED)
         phase = if (info.isOnline) Phase.Found(box) else Phase.Network(box)
         return info.isOnline
+    }
+
+    /**
+     * Android's own: makes the link to a box that needs a network fit to
+     * carry one, before the owner is asked to type it ([NearbyRadio.secure]).
+     * False when the owner turned the pairing down; the network's own
+     * write asks again.
+     */
+    public suspend fun secure(): Boolean {
+        val radio = radio ?: return true
+        val box = (phase as? Phase.Network)?.box ?: return true
+        return try {
+            radio.secure(box)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** Shares this phone's Wi-Fi with the box; true once the box is online. */
