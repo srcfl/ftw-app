@@ -41,28 +41,22 @@ final class OnboardingWalk: XCTestCase {
         tap(discover, "Discover FTW box")
         shoot("looking")
 
-        let share = app.buttons["pair.shareWifi"]
-        XCTAssertTrue(share.waitForExistence(timeout: 15))
-        shoot("needs-wifi-as-it-comes")
-        Thread.sleep(forTimeInterval: 2.5)
-        shoot("needs-wifi")
-        tap(share, "Share Wi-Fi")
+        wait(app, says: "Paired with this iPhone.", for: 15)
+        shoot("found")
+        // iOS is asked to share the Wi-Fi by itself; on a phone its sheet
+        // is up here and takes one tap.
+        wait(app, says: "Joining Wi-Fi…", for: 15)
         shoot("joining")
-        wait(app, says: "Connected to Wi-Fi.", for: 15)
+        wait(app, says: "Connected to Wi-Fi", for: 15)
         shoot("wifi-connected")
-        wait(app, says: "Connecting…", for: 10)
-        shoot("connecting")
+        wait(app, says: "Secure your box", for: 10)
+        shoot("securing")
+        wait(app, says: "Your box is connected", for: 60)
+        shoot("paired")
 
         // Paired through FTW Cloud, the app goes on to the devices.
         let looking = app.descendants(matching: .any)["devices.looking"].firstMatch
-        let end = Date().addingTimeInterval(90)
-        var between = 0
-        while !looking.exists, Date() < end {
-            Thread.sleep(forTimeInterval: 1.5)
-            between += 1
-            if between == 2 || between == 6 { shoot("pairing-\(between)") }
-        }
-        XCTAssertTrue(looking.exists, "no device step after pairing")
+        XCTAssertTrue(looking.waitForExistence(timeout: 30), "no device step after pairing")
         shoot("devices-looking")
 
         let add = app.buttons["devices.add"]
@@ -128,37 +122,30 @@ final class OnboardingWalk: XCTestCase {
 
     @MainActor
     func testWhatGoesWrong() throws {
-        // The owner turns the share down.
+        // The owner turns the share down: the app's own Wi-Fi step.
         prefix = "f1"
         var app = launch(["-FTWNearby", "offline", "-FTWNearbyShare", "declined"])
         discover(app)
-        var share = app.buttons["pair.shareWifi"]
-        XCTAssertTrue(share.waitForExistence(timeout: 15))
-        Thread.sleep(forTimeInterval: 2)
-        tap(share, "Share Wi-Fi")
-        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(app.buttons["pair.shareWifi"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1.5)
         shoot("share-declined")
 
         // This iPhone cannot share: the form.
         prefix = "f2"
         app = launch(["-FTWNearby", "offline", "-FTWNearbyShare", "unavailable"])
         discover(app)
-        share = app.buttons["pair.shareWifi"]
-        XCTAssertTrue(share.waitForExistence(timeout: 15))
-        Thread.sleep(forTimeInterval: 2)
-        tap(share, "Share Wi-Fi")
-        XCTAssertTrue(app.textFields["pair.wifiName"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.textFields["pair.wifiName"].waitForExistence(timeout: 15))
         Thread.sleep(forTimeInterval: 1)
         shoot("cannot-share")
 
         // A typed network, and a wrong password.
         prefix = "f3"
-        app = launch(["-FTWNearby", "offline"])
+        app = launch(["-FTWNearby", "offline", "-FTWNearbyShare", "declined"])
         discover(app)
         let type = app.buttons["pair.typeWifi"]
         XCTAssertTrue(type.waitForExistence(timeout: 15))
         Thread.sleep(forTimeInterval: 2)
-        tap(type, "Choose a network")
+        tap(type, "Type a network")
         let name = app.textFields["pair.wifiName"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.typeText("Orion")
@@ -173,7 +160,7 @@ final class OnboardingWalk: XCTestCase {
 
         // A cable instead.
         prefix = "f4"
-        app = launch(["-FTWNearby", "offline"])
+        app = launch(["-FTWNearby", "offline", "-FTWNearbyShare", "declined"])
         discover(app)
         let cable = app.buttons["pair.cable"]
         XCTAssertTrue(cable.waitForExistence(timeout: 15))
@@ -246,6 +233,9 @@ final class OnboardingWalk: XCTestCase {
 
     @MainActor
     private func shoot(_ name: String) {
+        // A line hands over to the next in half a second: the picture is
+        // of the state, not of the change.
+        Thread.sleep(forTimeInterval: 0.55)
         shots += 1
         let file = String(format: "%@%02d-%@.png", prefix, shots, name)
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(file))

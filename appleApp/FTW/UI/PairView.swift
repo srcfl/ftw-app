@@ -44,7 +44,9 @@ struct PairView: View {
                             known
                         }
                         Spacer(minLength: 0)
-                        AboutLink(app: app)
+                        // With the keyboard up the page is short, and this
+                        // row would lie under the action above the keys.
+                        if !typingNetwork { AboutLink(app: app) }
                     }
                     .padding(.horizontal, 20)
                     .padding(.bottom, 8)
@@ -94,8 +96,9 @@ struct PairView: View {
         let insets = geo.safeAreaInsets
         let middle = (geo.size.height + insets.top + insets.bottom) / 2 - insets.top
         // What the eye sees is the ring (127 points across, 58 below the
-        // mark's top), the gap under it and the button: 232 points in all.
-        return max(24, middle - 174)
+        // mark's top), the gap under it, the button and the terms under
+        // that: 258 points in all.
+        return max(24, middle - 187)
     }
 
     /// The room above the search: a sixth of the page, less on a short
@@ -104,44 +107,51 @@ struct PairView: View {
         max(24, min(height * 0.16, height - 500))
     }
 
-    /// The box found beside the phone is handing over its link, the link is
-    /// pairing, or the box is joining a network.
+    /// Where the setup is: each chapter has its own headline and line.
+    private var chapter: PairModel.Chapter { model.chapter }
+
+    /// Something is under way that the owner waits for: the mark's point
+    /// travels its ring.
     private var connecting: Bool {
-        switch model.nearby.phase {
-        case .connecting, .joining: return true
-        default: return model.connectingNearby || model.stage == .pairing
+        switch chapter {
+        case .asking, .joining, .securing: true
+        default: false
         }
     }
 
     /// The box needs a network first, and the owner is choosing how.
-    private var needsNetwork: Bool {
-        if case .network = model.nearby.phase { return true }
-        return false
-    }
+    private var needsNetwork: Bool { chapter == .network }
 
     /// Nothing looks: before the owner asked, or after a look with no box.
-    private var start: Bool { model.nearby.phase == .off || model.nearby.phase == .nothing }
+    private var start: Bool { chapter == .start }
 
     /// The owner types a network: the form needs the room.
     private var typingNetwork: Bool { needsNetwork && (model.typingNetwork || !model.nearby.canShare) }
 
-    private var joining: Bool {
-        if case .joining = model.nearby.phase { return true }
-        return false
+    /// The headline over the box's name.
+    private var headline: String {
+        switch chapter {
+        case .network, .asking: L("Connect your box to Wi-Fi")
+        case .joining(let cable): cable ? L("Plug in a network cable") : L("Joining Wi-Fi…")
+        case .online(let how): how == .cable ? L("Connected by cable") : L("Connected to Wi-Fi")
+        case .securing: L("Secure your box")
+        case .connected: L("Your box is connected")
+        case .start, .looking, .found, .waiting: L("FTW box found")
+        }
     }
 
-    /// The line under the box's name while it needs a network.
+    /// The line under the box's name: what happens now.
     private var note: String? {
-        if let online = model.cameOnline {
-            return online == .cable ? L("Connected by cable.") : L("Connected to Wi-Fi.")
+        switch chapter {
+        case .found: L("Paired with this iPhone.")
+        case .network: typingNetwork ? L("Type the network's name and its password.") : L("Share this iPhone's Wi-Fi with it.")
+        case .asking: L("Share this iPhone's Wi-Fi with it.")
+        case .joining(let cable): cable ? L("The box connects by itself.") : L("This takes a few seconds.")
+        case .securing: L("A passkey lets only this iPhone in.")
+        // A box that stopped says why in the sentence under it.
+        case .waiting: model.message == nil ? L("Ready to connect.") : nil
+        case .start, .looking, .online, .connected: nil
         }
-        if joining {
-            return model.nearby.byCable ? L("Plug a network cable into the box. It connects by itself.") : L("Joining Wi-Fi…")
-        }
-        guard needsNetwork else { return nil }
-        return model.nearby.canShare && !model.typingNetwork
-            ? L("This box needs Wi-Fi to connect. Share this iPhone's Wi-Fi with it.")
-            : L("This box needs Wi-Fi to connect. Choose its network.")
     }
 
     /// A screen reached from a home says what this phone cannot do.
@@ -167,7 +177,10 @@ struct PairView: View {
                 discover: {
                     NearbyTrace.say("pair: Discover tapped")
                     model.lookNearby()
-                }
+                },
+                title: headline,
+                // The first tap is where the terms are accepted.
+                terms: (CloudWords.text(CloudConsent.pairingNote), Origin.termsURL())
             )
             // What went wrong sits under the box's words, above the choices.
             if let message = model.message {
@@ -237,7 +250,7 @@ struct PairView: View {
                             .accessibilityIdentifier("pair.shareInstead")
                     }
                 } else {
-                    Button(L("Choose a network")) { model.typingNetwork = true }
+                    Button(L("Type a network")) { model.typingNetwork = true }
                         .accessibilityIdentifier("pair.typeWifi")
                 }
                 Button(L("Use a cable")) { Task { await model.useCable() } }
@@ -285,7 +298,6 @@ struct PairView: View {
         if model.noBoxYet {
             VStack(spacing: 8) {
                 prominent(L("Connect this box")) {}
-                termsNote
             }
             .hidden()
             .accessibilityHidden(true)
@@ -298,17 +310,18 @@ struct PairView: View {
     }
 
     @ViewBuilder private var searchActions: some View {
-        if model.stage == .pairing {
+        switch chapter {
+        case .securing where model.stage == .pairing:
             Button(L("Cancel")) { model.cancel() }
                 .buttonStyle(.glass)
                 .controlSize(.large)
-        } else if joining {
+        case .joining:
             Button(L("Cancel")) { model.stopWaiting() }
                 .buttonStyle(.glass)
                 .controlSize(.large)
                 .accessibilityIdentifier("pair.stopWaiting")
-        } else if needsNetwork {
-            if model.typingNetwork || !model.nearby.canShare {
+        case .network:
+            if typingNetwork {
                 prominent(L("Join this network")) { joinTyped() }
                     .disabled(model.wifiName.isEmpty)
                     .accessibilityIdentifier("pair.joinWifi")
@@ -316,16 +329,15 @@ struct PairView: View {
                 prominent(L("Share Wi-Fi")) { Task { await model.shareWifi() } }
                     .accessibilityIdentifier("pair.shareWifi")
             }
-            termsNote
-        } else if let box = model.nearby.box {
-            // The box goes on by itself; Connect is there once that stopped.
-            if model.waitsForConnect(box) {
+        case .waiting:
+            // The box went on by itself and stopped: Connect tries again.
+            if let box = model.nearby.box {
                 prominent(L("Connect this box")) { Task { await model.connectNearby() } }
-                    .disabled(connecting)
                     .id(box.id)
                     .accessibilityIdentifier("pair.primary")
             }
-            termsNote
+        default:
+            EmptyView()
         }
     }
 
@@ -336,14 +348,6 @@ struct PairView: View {
         } else if app.recovering {
             Button(L("Not now")) { model.dismiss() }.buttonStyle(.quiet)
         }
-    }
-
-    /// Pairing accepts the FTW Cloud terms; a tap opens them.
-    private var termsNote: some View {
-        Link(CloudWords.text(CloudConsent.pairingNote), destination: Origin.termsURL())
-            .font(.footnote)
-            .foregroundStyle(Theme.fgDim)
-            .multilineTextAlignment(.center)
     }
 
     private func prominent(_ label: String, _ action: @escaping () -> Void) -> some View {

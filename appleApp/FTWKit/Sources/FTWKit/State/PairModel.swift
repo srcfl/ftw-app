@@ -39,6 +39,55 @@ public final class PairModel {
     /// the passkey is asked for, so the owner sees the network step end.
     public enum CameOnline: Equatable, Sendable { case wifi, cable }
     public private(set) var cameOnline: CameOnline?
+    /// The box just came on show: the screen says it was found, for a
+    /// moment of its own, before it goes on.
+    public private(set) var showingFound = false
+    /// The box is online and its link is being fetched, the step the
+    /// passkey follows.
+    public private(set) var securing = false
+    /// The phone is paired: the screen says so for a moment before the
+    /// devices.
+    public private(set) var justPaired = false
+    /// iOS was asked once, by itself, to share this iPhone's Wi-Fi with a
+    /// box that has no network; after a no it is the owner's to ask again.
+    private var askedToShare = false
+
+    /// Where the first setup is, one thing at a time. Each has its own
+    /// headline on the screen, so no two steps read alike.
+    public enum Chapter: Equatable, Sendable {
+        /// Nothing looks: before Discover, or after a look with no box.
+        case start
+        /// A look is under way, or a chosen box is being reached.
+        case looking
+        /// The box came on show.
+        case found
+        /// The box has no network and the owner chooses how it gets one.
+        case network
+        /// iOS asks whether to share this iPhone's Wi-Fi.
+        case asking
+        case joining(cable: Bool)
+        case online(CameOnline)
+        /// The link is fetched and the passkey made.
+        case securing
+        /// Paired.
+        case connected
+        /// It stopped: Connect tries again.
+        case waiting
+    }
+
+    public var chapter: Chapter {
+        if justPaired { return .connected }
+        if stage == .pairing || securing { return .securing }
+        if let cameOnline { return .online(cameOnline) }
+        switch nearby.phase {
+        case .off, .nothing: return .start
+        case .looking: return .looking
+        case .network: return .network
+        case .joining: return nearby.asking ? .asking : .joining(cable: nearby.byCable)
+        case .connecting: return .securing
+        case .found: return showingFound || connectingNearby ? .found : .waiting
+        }
+    }
     /// Boxes this phone has gone on with by itself: iOS's card is where the
     /// owner says yes, so the box it hands over connects at once. A box
     /// tried waits for the owner's Connect; one whose link dropped and came
@@ -56,20 +105,28 @@ public final class PairModel {
     /// just got its network needs a moment before FTW Cloud hears it.
     @ObservationIgnored private let cloudPatience: Duration
     @ObservationIgnored private let cloudPause: @Sendable () async -> Void
-    /// How long the screen says the box came online before it goes on.
+    /// How long the screen says the box was found, came online, and is
+    /// paired, before it goes on: a success is seen, not passed by.
+    @ObservationIgnored private let foundMoment: @Sendable () async -> Void
     @ObservationIgnored private let onlineMoment: @Sendable () async -> Void
+    @ObservationIgnored private let pairedMoment: @Sendable () async -> Void
 
     public init(
         app: AppModel, nearby: NearbyFinder = NearbyFinder(radio: nil),
         cloudPatience: Duration = .seconds(75),
         cloudPause: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .seconds(3)) },
-        onlineMoment: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .milliseconds(1800)) }
+        // The mark draws itself for a second before the words come.
+        foundMoment: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .milliseconds(2600)) },
+        onlineMoment: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .milliseconds(1200)) },
+        pairedMoment: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .milliseconds(1400)) }
     ) {
         self.app = app
         self.nearby = nearby
         self.cloudPatience = cloudPatience
         self.cloudPause = cloudPause
+        self.foundMoment = foundMoment
         self.onlineMoment = onlineMoment
+        self.pairedMoment = pairedMoment
         if (try? app.vault.isEnrolled) == true { known = app.sites.all().first }
         if let link = app.offeredLink {
             do {
@@ -104,6 +161,10 @@ public final class PairModel {
             let site = try await app.pairing.pair(scanned: raw)
             // The pairing screen says pairing accepts the FTW Cloud terms.
             CloudConsent.acceptByPairing(site.siteId)
+            if newBox {
+                justPaired = true
+                await pairedMoment()
+            }
             app.paired(site.siteId, newBox: newBox)
         } catch is PasskeyCancelled {
             // A dismissed sheet is not a fault and gets no error voice.
@@ -158,6 +219,7 @@ public final class PairModel {
         guard noBoxYet, offeredFingerprint == nil else { return }
         say(nil)
         triedNearby = [:]
+        askedToShare = false
         nearby.lookAgain()
     }
 
@@ -174,13 +236,28 @@ public final class PairModel {
     public func connectNearby() async {
         guard !connectingNearby else { return }
         say(nil)
+        if await pairOrNeedsNetwork() { await shareWifi() }
+    }
+
+    /// Readies the box and pairs with it. True for a box with no network
+    /// that iOS can be asked to share this iPhone's Wi-Fi with: iOS asks at
+    /// once, the first time, with no tap of ours before its own.
+    private func pairOrNeedsNetwork() async -> Bool {
         connectingNearby = true
-        defer { connectingNearby = false }
+        defer {
+            connectingNearby = false
+            securing = false
+        }
         do {
             guard try await nearby.ready() else {
+                if nearby.canShare, !askedToShare {
+                    askedToShare = true
+                    return true
+                }
                 typingNetwork = typingNetwork || !nearby.canShare
-                return
+                return false
             }
+            securing = true
             let link = try await linkOnceTheBoxReachesCloud()
             await pair(link, retry: NodeWords.text("That didn't work. Try again."), newBox: true)
         } catch let e as HelpfulError {
@@ -188,6 +265,7 @@ public final class PairModel {
         } catch {
             say(NodeWords.text("That didn't work. Try again."))
         }
+        return false
     }
 
     /// The found box's pairing link. A box that has just got its network
@@ -211,16 +289,23 @@ public final class PairModel {
     /// card's Set Up was the owner's yes. Each box goes on by itself once;
     /// after a failure it waits for Connect.
     public func connectFoundBox() async {
-        guard noBoxYet, offeredFingerprint == nil, !connectingNearby,
+        guard noBoxYet, offeredFingerprint == nil, !connectingNearby, !showingFound,
               case .found(let box) = nearby.phase,
               triedNearby[box.id, default: 0] < Self.ownTries else { return }
         triedNearby[box.id, default: 0] += 1
+        if triedNearby[box.id] == 1 {
+            // Found: said for a moment of its own.
+            showingFound = true
+            await foundMoment()
+            showingFound = false
+            guard nearby.phase == .found(box) else { return }
+        }
         await connectNearby()
     }
 
     /// The found box went on by itself and stopped: Connect tries again.
     public func waitsForConnect(_ box: NearbyBox) -> Bool {
-        !connectingNearby && cameOnline == nil && triedNearby[box.id, default: 0] > 0
+        !connectingNearby && !showingFound && !justPaired && cameOnline == nil && triedNearby[box.id, default: 0] > 0
     }
 
     /// Shares this iPhone's Wi-Fi with the box; once the box is online it
@@ -229,7 +314,10 @@ public final class PairModel {
         say(nil)
         typingNetwork = false
         guard await nearby.share() else {
-            say(nearby.networkTrouble?.help)
+            // A share the owner turned down, or one this iPhone cannot
+            // make, is no fault: the other ways are on the screen, and
+            // nothing is said in an error's voice.
+            if let trouble = nearby.networkTrouble, trouble != .declined, trouble != .unavailable { say(trouble.help) }
             if !nearby.canShare { typingNetwork = true }
             return
         }

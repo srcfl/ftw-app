@@ -251,7 +251,8 @@ public final class AppModel {
     }
 
     func stepUp() async -> StepUpOutcome {
-        await vault.stepUp(passkeys)
+        if let pairedAtMs, scheduler.nowMs - pairedAtMs < Self.pairingCountsMs { return .done }
+        return await vault.stepUp(passkeys)
     }
 
     /// Build the carrier stack silently. Reading your own house is not a
@@ -401,9 +402,15 @@ public final class AppModel {
     public func paired(_ siteId: String, newBox: Bool = false) {
         offeredLink = nil
         recovering = false
+        pairedAtMs = scheduler.nowMs
         open(siteId)
         settingUpDevices = newBox
     }
+
+    /// When this phone paired, this run: making the passkey was Face ID,
+    /// and it counts as the step-up for the devices that follow (proposed).
+    private var pairedAtMs: Double?
+    static let pairingCountsMs: Double = 5 * 60_000
 
     /// The last step of a new box's first minute is under way: the devices
     /// on the home's network (`DeviceSetupModel`).

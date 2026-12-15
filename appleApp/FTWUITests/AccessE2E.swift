@@ -43,7 +43,7 @@ final class AccessE2E: XCTestCase {
         discover.tap()
         let box = app.descendants(matching: .any)["pair.nearby"].firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 20))
-        if box.waitForExistence(timeout: 5), box.label.contains("Connecting") {
+        if box.waitForExistence(timeout: 5), box.label.contains("Secure your box") {
             let add = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Add Passkey"]
             if add.waitForExistence(timeout: 8) {
                 add.tap()

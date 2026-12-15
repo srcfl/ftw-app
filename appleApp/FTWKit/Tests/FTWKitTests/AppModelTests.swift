@@ -202,29 +202,66 @@ import FTWDemo
 
     /// A box that got the iPhone's Wi-Fi is said to be connected for a
     /// moment, with no Connect button, before it goes on to its link.
-    @Test func aBoxThatJoinedWiFiIsSaidSoBeforeItGoesOn() async throws {
+    @Test func aBoxWithNoNetworkIsSharedWiFiWithoutATapAndSaidConnectedBeforeItGoesOn() async throws {
         let world = World()
         let app = world.app()
         app.launch()
         let radio = ScriptedRadio(failure: .unreachable)
         radio.says(NearbyFinderTests.offline(), NearbyFinderTests.offline("joining"), NearbyFinderTests.online)
-        let moment = Patience()
-        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio, joinLook: {}), onlineMoment: moment.wait)
+        let found = Patience()
+        let online = Patience()
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio, joinLook: {}),
+                             foundMoment: found.wait, onlineMoment: online.wait, pairedMoment: {})
+        #expect(pair.chapter == .start)
+        pair.lookNearby()
+        #expect(pair.chapter == .looking)
+        radio.send(.box(NearbyFinderTests.box))
+        for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
+        let going = Task { await pair.connectFoundBox() }
+        // Found, for a moment of its own, with nothing asked of the box yet.
+        for _ in 0..<400 where !pair.showingFound { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(pair.chapter == .found)
+        #expect(radio.reads == 0)
+        found.runOut()
+        // No network: iOS is asked to share at once, with no tap of ours.
+        for _ in 0..<400 where pair.cameOnline == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(radio.sharesAsked == 1)
+        #expect(pair.chapter == .online(.wifi))
+        #expect(!pair.waitsForConnect(NearbyFinderTests.box))
+        #expect(radio.asked.isEmpty)
+        // The moment over, it asks the box for its link.
+        online.runOut()
+        await going.value
+        #expect(pair.cameOnline == nil)
+        #expect(radio.asked.count == 1)
+        // The box did not answer: it waits for Connect, with the reason said.
+        #expect(pair.chapter == .waiting)
+        #expect(pair.message != nil)
+    }
+
+    /// A share the owner turns down is no fault: nothing is said in an
+    /// error's voice, the other ways are offered, and iOS is not asked
+    /// again by itself.
+    @Test func aShareTurnedDownSaysNothingAndIsNotAskedAgainByItself() async throws {
+        let world = World()
+        let app = world.app()
+        app.launch()
+        let radio = ScriptedRadio()
+        radio.says(NearbyFinderTests.offline())
+        radio.shares(.declined, .declined)
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio, joinLook: {}),
+                             foundMoment: {}, onlineMoment: {}, pairedMoment: {})
         pair.lookNearby()
         radio.send(.box(NearbyFinderTests.box))
         for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
         await pair.connectFoundBox()
-        #expect(pair.nearby.phase == .network(NearbyFinderTests.box))
-        let sharing = Task { await pair.shareWifi() }
-        for _ in 0..<400 where pair.cameOnline == nil { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(pair.cameOnline == .wifi)
-        #expect(!pair.waitsForConnect(NearbyFinderTests.box))
-        #expect(radio.asked.isEmpty)
-        // The moment over, it asks the box for its link.
-        moment.runOut()
-        await sharing.value
-        #expect(pair.cameOnline == nil)
-        #expect(radio.asked.count == 1)
+        #expect(radio.sharesAsked == 1)
+        #expect(pair.chapter == .network)
+        #expect(pair.message == nil)
+        // The owner's own tap asks again.
+        await pair.shareWifi()
+        #expect(radio.sharesAsked == 2)
+        #expect(pair.message == nil)
     }
 
     /// A box that has just got its network cannot reach FTW Cloud for a
@@ -235,7 +272,8 @@ import FTWDemo
         app.launch()
         let radio = ScriptedRadio(link: world.pairingURL)
         radio.answers(NearbyWire.refusal("offline"), NearbyWire.refusal("offline"))
-        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio), cloudPause: {})
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio), cloudPause: {},
+                             foundMoment: {}, onlineMoment: {}, pairedMoment: {})
         pair.lookNearby()
         radio.send(.box(NearbyFinderTests.box))
         for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
@@ -255,7 +293,8 @@ import FTWDemo
         app.launch()
         let radio = ScriptedRadio(reply: NearbyWire.refusal("offline"))
         let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio), cloudPatience: .milliseconds(60),
-                             cloudPause: { try? await Task.sleep(for: .milliseconds(20)) })
+                             cloudPause: { try? await Task.sleep(for: .milliseconds(20)) },
+                             foundMoment: {}, onlineMoment: {}, pairedMoment: {})
         pair.lookNearby()
         radio.send(.box(NearbyFinderTests.box))
         for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
@@ -272,7 +311,7 @@ import FTWDemo
         let app = world.app()
         app.launch()
         let radio = ScriptedRadio(failure: .unreachable)
-        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio))
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio), foundMoment: {}, onlineMoment: {}, pairedMoment: {})
         pair.lookNearby()
         radio.send(.box(NearbyFinderTests.box))
         for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
@@ -306,7 +345,7 @@ import FTWDemo
         let app = world.app()
         app.launch()
         let radio = ScriptedRadio(link: world.pairingURL)
-        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio))
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio), foundMoment: {}, onlineMoment: {}, pairedMoment: {})
         pair.lookNearby()
         radio.send(.box(NearbyFinderTests.box))
         for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
@@ -316,6 +355,12 @@ import FTWDemo
         await connecting.value
         #expect(app.site?.session.phase == .streaming)
         #expect(app.settingUpDevices)
+        #expect(pair.chapter == .connected)
+        // Making the passkey was Face ID a moment ago: the devices that
+        // follow do not ask for it again.
+        let asked = world.passkeys.assertions.count
+        #expect(await app.stepUp() == .done)
+        #expect(world.passkeys.assertions.count == asked)
         app.doneSettingUpDevices()
         #expect(!app.settingUpDevices)
 

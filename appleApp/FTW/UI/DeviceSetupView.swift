@@ -96,7 +96,7 @@ struct DeviceSetupView: View {
                 Text(L("Looking for devices on your network…"))
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Theme.fg)
-                Text(L("This takes about a minute."))
+                Text(L("This takes about 20 seconds."))
                     .font(.callout)
                     .foregroundStyle(Theme.fgDim)
             }
@@ -193,7 +193,7 @@ struct DeviceSetupView: View {
             .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
             .opacity(model.offers.isEmpty && model.alreadySetUp.isEmpty ? 0 : 1)
             if model.unrecognised > 0 {
-                Text(NodeWords.format("%@ more answered on Modbus, but no driver knew them. You can set them up on the box's page.", "\(model.unrecognised)"))
+                Text(NodeWords.format("%@ more answered that FTW does not know yet.", "\(model.unrecognised)"))
                     .font(.footnote)
                     .foregroundStyle(Theme.fgDim)
             }

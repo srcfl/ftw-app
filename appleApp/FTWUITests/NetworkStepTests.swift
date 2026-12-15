@@ -1,45 +1,54 @@
 import XCTest
 
 /// A new box with no network gets one before it pairs: the iPhone's Wi-Fi,
-/// one typed, or a cable. The pretend box (`-FTWNearby offline`) has no
-/// network until it is given one; it refuses the password `wrong password`.
-/// It hands over no pairing link, so once online the next step stops at
-/// the box's answer, which is where the passkey would follow.
+/// one typed, or a cable. iOS is asked to share at once, with no tap of the
+/// app's before its own; the app's own step shows when that is turned down
+/// or cannot be. The pretend box (`-FTWNearby offline`) has no network until
+/// it is given one; it refuses the password `wrong password`. It hands over
+/// no pairing link, so once online the next step stops at the box's answer,
+/// which is where the passkey would follow.
 final class NetworkStepTests: XCTestCase {
     @MainActor
-    func testABoxWithNoNetworkGetsTheIPhonesWiFiThenConnects() throws {
+    func testABoxWithNoNetworkGetsTheIPhonesWiFiWithoutATap() throws {
         let app = launch()
         try connect(app)
 
-        // The box says what it needs, and one prominent action shares the
-        // iPhone's Wi-Fi; typing a network and a cable are the quiet ways.
-        let share = app.buttons["pair.shareWifi"]
-        XCTAssertTrue(share.waitForExistence(timeout: 10))
-        XCTAssertEqual(share.label, "Dela Wi-Fi")
-        XCTAssertTrue(share.isHittable)
-        XCTAssertEqual(app.buttons["pair.typeWifi"].label, "Välj ett nätverk")
-        XCTAssertEqual(app.buttons["pair.cable"].label, "Använd kabel")
-        XCTAssertFalse(app.buttons["pair.primary"].exists, "Connect stays while the box has no network")
-        XCTAssertTrue(nearby(app).label.contains("Boxen behöver Wi-Fi för att ansluta. Dela iPhonens Wi-Fi med den."), nearby(app).label)
-        shoot(app, "network-share")
-
-        share.tap()
-        XCTAssertTrue(app.buttons["pair.stopWaiting"].waitForExistence(timeout: 5))
-        XCTAssertTrue(nearby(app).label.contains("Ansluter till Wi-Fi…"), nearby(app).label)
+        // Found, then iOS shares the Wi-Fi by itself and the box joins:
+        // each said under its own headline, with no button of the app's.
+        wait(app, says: "Ansluter till Wi-Fi…")
+        XCTAssertTrue(nearby(app).label.contains("Det tar några sekunder."), nearby(app).label)
+        XCTAssertTrue(app.buttons["pair.stopWaiting"].exists)
+        XCTAssertFalse(app.buttons["pair.shareWifi"].exists, "Share Wi-Fi offered though iOS was asked already")
         shoot(app, "network-joining")
+        wait(app, says: "Ansluten till Wi-Fi")
+        XCTAssertFalse(app.buttons["pair.primary"].exists, "Connect offered while the screen says the box is online")
+        shoot(app, "network-joined")
+        wait(app, says: "Säkra din box")
+        XCTAssertTrue(nearby(app).label.contains("En passkey släpper bara in den här iPhonen."), nearby(app).label)
 
-        // Online, it goes on to pair by itself: the box is asked for its link.
+        // The pretend box hands over no link: the reason, and Connect.
         XCTAssertTrue(app.staticTexts["Boxen svarade inte. Håll dig nära den och försök igen."].waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["pair.shareWifi"].exists)
         XCTAssertTrue(app.buttons["pair.primary"].exists)
+        XCTAssertFalse(nearby(app).label.contains("Redo att ansluta"), "ready to connect beside a reason why not")
     }
 
     @MainActor
     func testATypedNetworkWithAWrongPasswordSaysSoThenJoins() throws {
-        let app = launch()
+        // The owner said no to sharing: the step is the app's own, with
+        // nothing said in an error's voice.
+        let app = launch(share: "declined")
         try connect(app)
+        let share = app.buttons["pair.shareWifi"]
+        XCTAssertTrue(share.waitForExistence(timeout: 10))
+        XCTAssertEqual(share.label, "Dela Wi-Fi")
+        XCTAssertTrue(nearby(app).label.contains("Anslut boxen till Wi-Fi"), nearby(app).label)
+        XCTAssertTrue(nearby(app).label.contains("Dela iPhonens Wi-Fi med den."), nearby(app).label)
+        XCTAssertFalse(app.staticTexts["Wi-Fi delades inte. Dela det, eller välj ett nätverk och skriv in lösenordet."].exists)
+        XCTAssertEqual(app.buttons["pair.cable"].label, "Använd kabel")
+        shoot(app, "network-share")
         let type = app.buttons["pair.typeWifi"]
-        XCTAssertTrue(type.waitForExistence(timeout: 10))
+        XCTAssertEqual(type.label, "Skriv ett nätverk")
         type.tap()
 
         let name = app.textFields["pair.wifiName"]
@@ -74,16 +83,14 @@ final class NetworkStepTests: XCTestCase {
     }
 
     /// iOS that cannot share (as here, a simulator, or outside the EU)
-    /// leaves the form, said once.
+    /// leaves the form, by itself and with no reason to read.
     @MainActor
     func testAnIPhoneThatCannotShareOffersTheForm() throws {
         let app = launch(share: "unavailable")
         try connect(app)
-        let share = app.buttons["pair.shareWifi"]
-        XCTAssertTrue(share.waitForExistence(timeout: 10))
-        share.tap()
-        XCTAssertTrue(app.staticTexts["Den här iPhonen kan inte dela sitt Wi-Fi här. Välj ett nätverk och skriv in lösenordet."].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.textFields["pair.wifiName"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["pair.wifiName"].waitForExistence(timeout: 10))
+        XCTAssertTrue(nearby(app).label.contains("Skriv nätverkets namn och lösenord."), nearby(app).label)
+        XCTAssertFalse(app.staticTexts["Den här iPhonen kan inte dela sitt Wi-Fi här. Välj ett nätverk och skriv in lösenordet."].exists)
         XCTAssertFalse(app.buttons["pair.shareInstead"].exists, "offers a share that cannot work")
         XCTAssertTrue(app.buttons["pair.joinWifi"].exists)
     }
@@ -91,14 +98,15 @@ final class NetworkStepTests: XCTestCase {
     /// A cable is waited for; the owner can stop waiting and choose again.
     @MainActor
     func testWaitingForACableCanBeStopped() throws {
-        let app = launch()
+        let app = launch(share: "declined")
         try connect(app)
         let cable = app.buttons["pair.cable"]
         XCTAssertTrue(cable.waitForExistence(timeout: 10))
         cable.tap()
         let stop = app.buttons["pair.stopWaiting"]
         XCTAssertTrue(stop.waitForExistence(timeout: 5))
-        XCTAssertTrue(nearby(app).label.contains("Sätt en nätverkskabel i boxen. Den ansluter av sig själv."), nearby(app).label)
+        XCTAssertTrue(nearby(app).label.contains("Sätt i en nätverkskabel"), nearby(app).label)
+        XCTAssertTrue(nearby(app).label.contains("Boxen ansluter av sig själv."), nearby(app).label)
         shoot(app, "network-cable")
         stop.tap()
         XCTAssertTrue(app.buttons["pair.shareWifi"].waitForExistence(timeout: 5))
@@ -114,7 +122,21 @@ final class NetworkStepTests: XCTestCase {
         guard discover.waitForExistence(timeout: 10) else { throw XCTSkip("This simulator already holds a paired home.") }
         discover.tap()
         XCTAssertTrue(nearby(app).waitForExistence(timeout: 10))
+        // The words come as the mark has drawn itself.
+        wait(app, says: "FTW-box hittad")
         XCTAssertFalse(app.buttons["pair.primary"].exists, "Connect offered for a box that goes on by itself")
+    }
+
+    /// Waits until the words under the mark hold `words`.
+    @MainActor
+    private func wait(_ app: XCUIApplication, says words: String, file: StaticString = #filePath, line: UInt = #line) {
+        let box = nearby(app)
+        let end = Date().addingTimeInterval(15)
+        while Date() < end {
+            if box.exists, box.label.contains(words) { return }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        XCTFail("never said \(words): \(box.exists ? box.label : "no box")", file: file, line: line)
     }
 
     @MainActor

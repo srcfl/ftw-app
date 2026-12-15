@@ -27,19 +27,16 @@ final class PairTour: XCTestCase {
 
     @MainActor
     func testABoxWithNoNetworkGetsTheIPhonesWiFi() throws {
+        // iOS shares the Wi-Fi by itself; the pretend one says yes.
         let app = try open(nearby: "offline")
         connect(app)
-        let share = app.buttons["pair.shareWifi"]
-        XCTAssertTrue(share.waitForExistence(timeout: 10))
-        Thread.sleep(forTimeInterval: 2.5)
-        share.tap()
-        XCTAssertTrue(app.buttons["pair.primary"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["pair.primary"].waitForExistence(timeout: 25))
         Thread.sleep(forTimeInterval: 3)
     }
 
     @MainActor
     func testATypedNetworkAfterAWrongPassword() throws {
-        let app = try open(nearby: "offline")
+        let app = try open(nearby: "offline", share: "declined")
         connect(app)
         let type = app.buttons["pair.typeWifi"]
         XCTAssertTrue(type.waitForExistence(timeout: 10))
@@ -84,12 +81,13 @@ final class PairTour: XCTestCase {
     }
 
     @MainActor
-    private func open(nearby: String) throws -> XCUIApplication {
+    private func open(nearby: String, share: String = "shared") throws -> XCUIApplication {
         let env = ProcessInfo.processInfo.environment
         try XCTSkipUnless(env["FTW_PAIR_TOUR"] == "1", "Set TEST_RUNNER_FTW_PAIR_TOUR=1 to tour the pairing screen.")
         let lang = env["FTW_LANG"] ?? "sv"
         let app = XCUIApplication()
-        app.launchArguments = ["-FTWNearby", nearby, "-AppleLanguages", "(\(lang))", "-AppleLocale", lang == "sv" ? "sv_SE" : "en_US"]
+        app.launchArguments = ["-FTWNearby", nearby, "-FTWNearbyShare", share,
+                               "-AppleLanguages", "(\(lang))", "-AppleLocale", lang == "sv" ? "sv_SE" : "en_US"]
         app.launch()
         // The start screen, a moment to see it, then Discover.
         let discover = app.buttons["pair.discover"]

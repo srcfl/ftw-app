@@ -55,7 +55,7 @@ final class DeviceStepTests: XCTestCase {
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Tillagd")).count, 2)
         XCTAssertTrue(app.staticTexts["Hoppade över"].exists)
         XCTAssertTrue(app.staticTexts["Sol 3,4 kW"].exists, "the hybrid's reading")
-        XCTAssertTrue(app.staticTexts["1 till svarade på Modbus men ingen drivrutin kände igen dem. Du kan lägga till dem på boxens sida."].exists)
+        XCTAssertTrue(app.staticTexts["1 till svarade som FTW inte känner till än."].exists)
         shoot(app, "devices-done")
         done.tap()
         XCTAssertTrue(app.descendants(matching: .any)["devices.summary"].waitForNonExistence(timeout: 5))

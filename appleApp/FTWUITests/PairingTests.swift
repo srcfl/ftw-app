@@ -41,6 +41,8 @@ final class PairingTests: XCTestCase {
         let block = (discover.frame.minY - 181 + discover.frame.maxY) / 2
         XCTAssertEqual(block, window.midY, accuracy: 30, "the start is not in the middle of the screen")
         XCTAssertEqual(discover.frame.midX, window.midX, accuracy: 2)
+        // The terms are accepted at this first tap, and read from here.
+        XCTAssertTrue(app.descendants(matching: .any)["pair.terms"].firstMatch.exists, "no terms under Discover")
         Thread.sleep(forTimeInterval: 4)
         XCTAssertFalse(app.descendants(matching: .any)["pair.nearby"].firstMatch.exists, "a box came on show before Discover")
         XCTAssertFalse(app.descendants(matching: .any)["pair.looking"].firstMatch.exists, "the app looked before Discover")
@@ -59,7 +61,7 @@ final class PairingTests: XCTestCase {
         discover.tap()
         let looking = app.descendants(matching: .any)["pair.looking"].firstMatch
         XCTAssertTrue(looking.waitForExistence(timeout: 5))
-        XCTAssertEqual(looking.label, "Letar efter en ny box nära dig")
+        XCTAssertEqual(looking.label, "Letar efter din box. Håll iPhonen nära den.")
         XCTAssertFalse(discover.exists, "Discover offered while a look is under way")
         shoot(app, "pair-looking")
 

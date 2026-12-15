@@ -102,6 +102,7 @@ struct FTWApp: App {
         // would, where the simulator has no universal link to the app yet.
         if let link = UserDefaults.standard.string(forKey: "FTWAccessLink") { model.offer(link) }
         #endif
+        Notifications.settingUp = { [weak model] in model?.settingUpDevices ?? false }
         _app = State(initialValue: model)
         network = NetworkWatch { [weak model] in model?.networkOnline() }
     }

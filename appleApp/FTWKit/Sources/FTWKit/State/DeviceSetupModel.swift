@@ -175,7 +175,7 @@ public final class DeviceSetupModel {
                 id: "\(ip):\(Int(device["port"]?.number ?? 0))",
                 name: suggestion["name"]?.string ?? NodeWords.text("A device"),
                 maker: suggestion["manufacturer"]?.string,
-                model: suggestion["model"]?.string,
+                model: Self.modelName(suggestion["model"]?.string),
                 address: ip,
                 reads: suggestion["capabilities"]?.array?.compactMap(\.string) ?? [],
                 configured: suggestion["configured"]?.string,
@@ -274,5 +274,14 @@ public final class DeviceSetupModel {
             return "\(what) \(amount) kW"
         }
         return nil
+    }
+
+    /// A model's name as its maker prints it. A driver that read only a type
+    /// code hands over "0x0E0E": a register's value, not a name, and not
+    /// for an owner to read.
+    static func modelName(_ raw: String?) -> String? {
+        guard let raw, !raw.isEmpty else { return nil }
+        if raw.range(of: "^0[xX][0-9A-Fa-f]+$", options: .regularExpression) != nil { return nil }
+        return raw
     }
 }

@@ -29,6 +29,10 @@ struct NearbyStage: View {
     var compact = false
     /// The start's one action, under the mark: the owner asks for a look.
     var discover: (() -> Void)? = nil
+    /// The headline over the box's name: where the setup is now.
+    var title = ""
+    /// What the start's action accepts, under it, with where to read it.
+    var terms: (words: String, page: URL)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var still
     /// When the box came on show. The mark draws from this moment; the
@@ -70,6 +74,8 @@ struct NearbyStage: View {
             }
             .animation(still ? nil : .easeOut(duration: 0.45), value: wait)
             .animation(still ? nil : .easeOut(duration: 0.45), value: box)
+            .animation(still ? nil : .easeOut(duration: 0.3), value: title)
+            .animation(still ? nil : .easeOut(duration: 0.3), value: note)
         }
         .frame(maxWidth: .infinity)
         // One soft touch, as the ring closes.
@@ -80,11 +86,22 @@ struct NearbyStage: View {
         .task(id: box) { await arrive() }
     }
 
+    /// How one line hands over to the next: out quickly, then in.
+    private static let handOver = AnyTransition.asymmetric(
+        insertion: .opacity.animation(.easeOut(duration: 0.28).delay(0.14)),
+        removal: .opacity.animation(.easeIn(duration: 0.12))
+    )
+
     /// The box, in the room its words hold from the start.
     private var found: some View {
         VStack(spacing: 10) {
-            Text(L("FTW box found"))
+            Text(title.isEmpty ? L("FTW box found") : title)
                 .font(.title.weight(.semibold))
+                .multilineTextAlignment(.center)
+                // One headline at a time: the last is gone before the
+                // next comes, so two never read over each other.
+                .id(title)
+                .transition(Self.handOver)
                 .tracking(worded ? 0.2 : 2.4)
                 .foregroundStyle(Theme.fg)
                 .blur(radius: worded ? 0 : 7)
@@ -97,7 +114,9 @@ struct NearbyStage: View {
                 .foregroundStyle(Theme.fgMuted)
                 .opacity(worded ? 1 : 0)
                 .animation(still ? nil : .easeOut(duration: 0.7).delay(0.35), value: worded)
-            Text(note ?? (connecting ? L("Connecting…") : L("Right beside you and ready to connect.")))
+            Text(note ?? " ")
+                .id(note ?? "")
+                .transition(Self.handOver)
                 .font(.callout)
                 .foregroundStyle(Theme.fgDim)
                 .multilineTextAlignment(.center)
@@ -126,10 +145,11 @@ struct NearbyStage: View {
         case .trouble(let trouble):
             line(trouble.help).accessibilityIdentifier("pair.trouble")
         case .looking:
-            line(reaching ? L("Connecting to your box…") : L("Looking for a new box near you"))
+            line(reaching ? L("Connecting to your box…") : L("Looking for your box. Keep this iPhone close to it."))
                 .accessibilityIdentifier("pair.looking")
         case .start:
             if let discover {
+              VStack(spacing: 0) {
                 Button(action: discover) {
                     Text(L("Discover FTW box"))
                         .font(.body.weight(.semibold))
@@ -140,6 +160,15 @@ struct NearbyStage: View {
                 .tint(Theme.accentFill)
                 .foregroundStyle(Theme.onAccent)
                 .accessibilityIdentifier("pair.discover")
+                if let terms {
+                    Link(terms.words, destination: terms.page)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.fgDim)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 14)
+                        .accessibilityIdentifier("pair.terms")
+                }
+              }
             }
         }
     }

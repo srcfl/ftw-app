@@ -69,7 +69,27 @@ enum Notifications {
         }
     }
 
+    /// The first setup is under way. The question about notifications
+    /// waits for its end: among the devices it has nothing to do with what
+    /// is on the screen, and it costs a tap there.
+    @MainActor static var settingUp: () -> Bool = { false }
+    @MainActor private static var owed = false
+
+    /// The first setup ended: the question is asked now, if something
+    /// wanted pushes meanwhile.
+    @MainActor static func setupEnded() {
+        guard owed else { return }
+        owed = false
+        Task { await askAndRegister() }
+    }
+
     static func askAndRegister() async {
+        let waits = await MainActor.run { () -> Bool in
+            guard settingUp() else { return false }
+            owed = true
+            return true
+        }
+        if waits { return }
         do {
             let allowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             log.info("push: notifications \(allowed ? "allowed" : "not allowed", privacy: .public)")

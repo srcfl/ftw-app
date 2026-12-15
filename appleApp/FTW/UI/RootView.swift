@@ -43,7 +43,10 @@ struct RootView: View {
             } else if let home = app.home {
                 if app.settingUpDevices {
                     // A new box's first minute ends with its devices.
-                    DeviceSetupView(model: DeviceSetupModel(box: home.site)) { app.doneSettingUpDevices() }
+                    DeviceSetupView(model: DeviceSetupModel(box: home.site)) {
+                        app.doneSettingUpDevices()
+                        Notifications.setupEnded()
+                    }
                         .id(ObjectIdentifier(home))
                         .transition(.opacity)
                 } else {

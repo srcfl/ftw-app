@@ -179,6 +179,9 @@ public final class NearbyFinder {
     /// The owner chose a box on iOS's card and the phone is reaching it:
     /// the screen says so, not that it still looks for one.
     public private(set) var reaching = false
+    /// iOS is asking the owner whether to share this iPhone's Wi-Fi: the
+    /// box is not joining anything yet.
+    public private(set) var asking = false
     /// The look ended because a box the owner chose could not be reached:
     /// iOS's card could not set it up, or its link dropped and did not
     /// come back. The screen says so; a look with no box at all says nothing.
@@ -197,15 +200,15 @@ public final class NearbyFinder {
     public static let patience: Duration = .seconds(8)
     /// How often, and how many times, the box is read while it joins a
     /// network: a minute in all, longer than NetworkManager tries.
-    public static let joinLook: Duration = .milliseconds(1500)
-    static let joinLooks = 40
+    public static let joinLook: Duration = .milliseconds(700)
+    static let joinLooks = 110
     /// A shared network reaches the box within seconds; a box that has not
     /// started to join after this many looks (about 20 s) never got it.
-    static let firstWordLooks = 14
+    static let firstWordLooks = 28
     /// However slowly the box answers, waiting for Wi-Fi ends after this.
     static let joinWait: Duration = .seconds(75)
     /// A cable may take the owner a while to find: three minutes.
-    static let cableLooks = 120
+    static let cableLooks = 260
     static let cableWait: Duration = .seconds(180)
 
     @ObservationIgnored private let radio: (any NearbyRadio)?
@@ -261,6 +264,7 @@ public final class NearbyFinder {
         waiting = nil
         phase = .off
         reaching = false
+        asking = false
         lost = false
         trouble = nil
         networkTrouble = nil
@@ -392,7 +396,10 @@ public final class NearbyFinder {
         // or three seconds after the owner's yes to say the network is
         // shared, and the Share button must not come back for that moment.
         phase = .joining(box)
-        switch await radio.shareWifi(box) {
+        asking = true
+        let answer = await radio.shareWifi(box)
+        asking = false
+        switch answer {
         case .shared:
             return await joined(box, given: false)
         case .declined:

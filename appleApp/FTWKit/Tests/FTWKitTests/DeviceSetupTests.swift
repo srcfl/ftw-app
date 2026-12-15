@@ -100,6 +100,15 @@ final class ScriptedSetupBox: DeviceSetupBox {
         #expect(setup.outcomes["192.168.1.20:502"] == .skipped)
     }
 
+    @Test func aTypeCodeIsNotAModelName() {
+        #expect(DeviceSetupModel.modelName("SH10RT") == "SH10RT")
+        #expect(DeviceSetupModel.modelName("0x0E0E") == nil)
+        #expect(DeviceSetupModel.modelName("0X1f") == nil)
+        #expect(DeviceSetupModel.modelName("") == nil)
+        #expect(DeviceSetupModel.modelName(nil) == nil)
+        #expect(DeviceSetupModel.modelName("0x") == "0x")
+    }
+
     @Test func aDeviceThatDoesNotAnswerIsNotAdded() async {
         let box = ScriptedSetupBox(looks: [Self.found], tests: [Self.tried(false), Self.tried(true, type: "pv", watts: 2400)])
         let setup = DeviceSetupModel(box: box, tick: {})
