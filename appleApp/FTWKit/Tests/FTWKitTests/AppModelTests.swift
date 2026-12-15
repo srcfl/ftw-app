@@ -200,6 +200,33 @@ import FTWDemo
         #expect(pair.nearby.phase == .off)
     }
 
+    /// A box that got the iPhone's Wi-Fi is said to be connected for a
+    /// moment, with no Connect button, before it goes on to its link.
+    @Test func aBoxThatJoinedWiFiIsSaidSoBeforeItGoesOn() async throws {
+        let world = World()
+        let app = world.app()
+        app.launch()
+        let radio = ScriptedRadio(failure: .unreachable)
+        radio.says(NearbyFinderTests.offline(), NearbyFinderTests.offline("joining"), NearbyFinderTests.online)
+        let moment = Patience()
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio, joinLook: {}), onlineMoment: moment.wait)
+        pair.lookNearby()
+        radio.send(.box(NearbyFinderTests.box))
+        for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
+        await pair.connectFoundBox()
+        #expect(pair.nearby.phase == .network(NearbyFinderTests.box))
+        let sharing = Task { await pair.shareWifi() }
+        for _ in 0..<400 where pair.cameOnline == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(pair.cameOnline == .wifi)
+        #expect(!pair.waitsForConnect(NearbyFinderTests.box))
+        #expect(radio.asked.isEmpty)
+        // The moment over, it asks the box for its link.
+        moment.runOut()
+        await sharing.value
+        #expect(pair.cameOnline == nil)
+        #expect(radio.asked.count == 1)
+    }
+
     /// A box that has just got its network cannot reach FTW Cloud for a
     /// moment yet. It is asked again, quietly, and no word of it is said.
     @Test func aBoxJustOnlineIsWaitedForAndNothingIsSaid() async throws {

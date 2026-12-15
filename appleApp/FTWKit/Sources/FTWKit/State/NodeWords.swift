@@ -542,6 +542,8 @@ public enum NodeWords {
         "Looking for a new box near you": "Letar efter en ny box nära dig",
         "Discover FTW box": "Hitta FTW-box",
         "Connecting to your box…": "Ansluter till din box…",
+        "Connected to Wi-Fi.": "Ansluten till Wi-Fi.",
+        "Connected by cable.": "Ansluten med kabel.",
         "FTW box found": "FTW-box hittad",
         "Right beside you and ready to connect.": "Alldeles intill dig och redo att anslutas.",
         "Connecting…": "Ansluter…",

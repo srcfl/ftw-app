@@ -17,27 +17,38 @@ struct DeviceSetupView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text(L("Your devices"))
-                        .font(.largeTitle.weight(.bold))
-                        .foregroundStyle(Theme.fg)
-                        .accessibilityAddTraits(.isHeader)
-                    content
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        // What a tried device read, and a sentence, come in
-                        // softly; the parts hand over by their transitions.
-                        .animation(.easeOut(duration: 0.25), value: model.reading)
-                    if let message = model.message {
-                        Problem(message).accessibilityIdentifier("devices.problem")
+            GeometryReader { geo in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        Text(L("Your devices"))
+                            .font(.largeTitle.weight(.bold))
+                            .foregroundStyle(Theme.fg)
+                            .accessibilityAddTraits(.isHeader)
+                        // The search stands in the middle of the page; what
+                        // it finds is read from the top.
+                        if searching { Spacer(minLength: 0) }
+                        content
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            // What a tried device read, and a sentence, come in
+                            // softly; the parts hand over by their transitions.
+                            .animation(.easeOut(duration: 0.25), value: model.reading)
+                        if let message = model.message {
+                            Problem(message).accessibilityIdentifier("devices.problem")
+                        }
+                        if searching {
+                            Spacer(minLength: 0)
+                            // The headline's height again, so the middle is
+                            // the page's and not what is left under it.
+                            Color.clear.frame(height: 64)
+                        }
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 24)
+                    .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 24)
-                .frame(maxWidth: 520)
-                .frame(maxWidth: .infinity)
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .scrollBounceBehavior(.basedOnSize)
             .background(Theme.surface)
             .safeAreaBar(edge: .bottom) {
                 // The actions swap at once: two sets never cross on the bar.
@@ -73,12 +84,14 @@ struct DeviceSetupView: View {
         removal: .opacity.animation(.easeIn(duration: 0.12))
     )
 
+    /// The box is looking for devices: nothing to read yet.
+    private var searching: Bool { model.phase == .starting || model.phase == .looking }
+
     private var looking: some View {
         VStack(spacing: 22) {
             SearchRing()
                 .frame(width: 120, height: 120)
                 .frame(maxWidth: .infinity)
-                .padding(.top, 36)
             VStack(spacing: 6) {
                 Text(L("Looking for devices on your network…"))
                     .font(.title3.weight(.semibold))

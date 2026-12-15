@@ -35,6 +35,10 @@ public final class PairModel {
     public private(set) var codeBusy = false
     /// The box found beside the phone is being readied, linked or paired.
     public private(set) var connectingNearby = false
+    /// How the box just came online. The screen says so for a moment before
+    /// the passkey is asked for, so the owner sees the network step end.
+    public enum CameOnline: Equatable, Sendable { case wifi, cable }
+    public private(set) var cameOnline: CameOnline?
     /// Boxes this phone has gone on with by itself: iOS's card is where the
     /// owner says yes, so the box it hands over connects at once. A box
     /// tried waits for the owner's Connect; one whose link dropped and came
@@ -52,16 +56,20 @@ public final class PairModel {
     /// just got its network needs a moment before FTW Cloud hears it.
     @ObservationIgnored private let cloudPatience: Duration
     @ObservationIgnored private let cloudPause: @Sendable () async -> Void
+    /// How long the screen says the box came online before it goes on.
+    @ObservationIgnored private let onlineMoment: @Sendable () async -> Void
 
     public init(
         app: AppModel, nearby: NearbyFinder = NearbyFinder(radio: nil),
         cloudPatience: Duration = .seconds(75),
-        cloudPause: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .seconds(3)) }
+        cloudPause: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .seconds(3)) },
+        onlineMoment: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .milliseconds(1800)) }
     ) {
         self.app = app
         self.nearby = nearby
         self.cloudPatience = cloudPatience
         self.cloudPause = cloudPause
+        self.onlineMoment = onlineMoment
         if (try? app.vault.isEnrolled) == true { known = app.sites.all().first }
         if let link = app.offeredLink {
             do {
@@ -212,7 +220,7 @@ public final class PairModel {
 
     /// The found box went on by itself and stopped: Connect tries again.
     public func waitsForConnect(_ box: NearbyBox) -> Bool {
-        !connectingNearby && triedNearby[box.id, default: 0] > 0
+        !connectingNearby && cameOnline == nil && triedNearby[box.id, default: 0] > 0
     }
 
     /// Shares this iPhone's Wi-Fi with the box; once the box is online it
@@ -225,7 +233,7 @@ public final class PairModel {
             if !nearby.canShare { typingNetwork = true }
             return
         }
-        await connectNearby()
+        await onlineThenConnect(.wifi)
     }
 
     /// Waits for the box to come online through a cable; once it is, it
@@ -237,6 +245,15 @@ public final class PairModel {
             say(nearby.networkTrouble?.help)
             return
         }
+        await onlineThenConnect(.cable)
+    }
+
+    /// The box came online: the screen says so for a moment, then the box
+    /// connects, which is where the passkey is asked for.
+    private func onlineThenConnect(_ how: CameOnline) async {
+        cameOnline = how
+        await onlineMoment()
+        cameOnline = nil
         await connectNearby()
     }
 
@@ -256,7 +273,7 @@ public final class PairModel {
                 return
             }
             wifiPassword = ""
-            await connectNearby()
+            await onlineThenConnect(.wifi)
         } catch let e as HelpfulError {
             say(e.help)
         } catch {

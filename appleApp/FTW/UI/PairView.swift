@@ -132,6 +132,9 @@ struct PairView: View {
 
     /// The line under the box's name while it needs a network.
     private var note: String? {
+        if let online = model.cameOnline {
+            return online == .cable ? L("Connected by cable.") : L("Connected to Wi-Fi.")
+        }
         if joining {
             return model.nearby.byCable ? L("Plug a network cable into the box. It connects by itself.") : L("Joining Wi-Fi…")
         }
