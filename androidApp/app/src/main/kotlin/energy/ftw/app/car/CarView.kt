@@ -82,6 +82,7 @@ import energy.ftw.demo.SimulatedBox
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.CarText
 import energy.ftw.kit.format.CarWords
+import energy.ftw.kit.format.ChargeText
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Flow
 import energy.ftw.kit.format.Loadpoint
@@ -117,8 +118,8 @@ import kotlin.math.floor
  * with the receipt log under them: SENT ▸ ACCEPTED ▸ MEASURED ▸ CONFIRMED,
  * each slot lit on its own evidence. The screen shows intent at once and a
  * result only once the box has confirmed it. On an owner's phone "Only
- * spare solar" stands with the goal, and the page ends, just over the bar,
- * with Charge now's speed and the home battery's help ([ChargeControls]).
+ * spare solar" stands with the goal, and Charge now opens its own sheet
+ * ([ChargeNowSheet]): speed, time and the home battery's help before Start.
  *
  * The car's day sits between the goal and the level ([CarPlan]), with
  * the plan in one sentence under it.
@@ -130,6 +131,7 @@ internal fun CarView(app: AppModel, home: HomeModels, id: String?) {
     val cars = home.cars
     val site = home.site
     var editingGoal by rememberSaveable { mutableStateOf(false) }
+    var chargingNow by rememberSaveable { mutableStateOf(false) }
     // A car picked by its name over the ring, also one that is away, so
     // every car's goal is a tap away.
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
@@ -181,7 +183,15 @@ internal fun CarView(app: AppModel, home: HomeModels, id: String?) {
             }
         }
         if (lp != null && lp.pluggedIn && site.canConfigure) {
-            ControlBar(lp, model, editGoal, enabled = site.heardFromBox)
+            ControlBar(lp, model, editGoal, chargeNow = { chargingNow = true }, enabled = site.heardFromBox)
+        }
+    }
+
+    if (chargingNow) {
+        if (lp != null && site.canConfigure) {
+            ChargeNowSheet(lp, model, car?.let(cars::surplusOnly) ?: model.surplusOnly(lp), site.socPercent != null, site.minuteMs, site.heardFromBox) { chargingNow = false }
+        } else {
+            chargingNow = false
         }
     }
 
@@ -246,9 +256,6 @@ private fun ColumnScope.Page(
         CarGoalBlock(car, cars, site, editGoal, editing, side.padding(top = 28.dp))
         if (lp != null) CarPlan(home, lp, scrub, text, Modifier.padding(top = 28.dp))
         CarLevelBlock(car, cars, cars.canControl, side.padding(top = 28.dp))
-        if (lp != null && lp.pluggedIn && site.canConfigure) {
-            ChargeControls(lp, model, cars.surplusOnly(car), site.socPercent != null, site.minuteMs, site.heardFromBox, side.padding(top = 28.dp))
-        }
         val demo = lp ?: model.points.firstOrNull()
         if (app.isDemo && demo != null) DemoBlock(demo, model, side.padding(top = 28.dp))
     } else if (lp != null) {
@@ -263,9 +270,6 @@ private fun ColumnScope.Page(
         GoalBlock(lp, model, site, site.canConfigure, editGoal, editing, site.heardFromBox, side.padding(top = 28.dp))
         CarPlan(home, lp, scrub, text, Modifier.padding(top = 28.dp))
         LevelBlock(lp, model, site.canConfigure, site.heardFromBox, side.padding(top = 28.dp))
-        if (lp.pluggedIn && site.canConfigure) {
-            ChargeControls(lp, model, model.surplusOnly(lp), site.socPercent != null, site.minuteMs, site.heardFromBox, side.padding(top = 28.dp))
-        }
         if (app.isDemo) DemoBlock(lp, model, side.padding(top = 28.dp))
     } else if (model.loaded) {
         Text(L("This box has no charger."), style = Type.body, color = Theme.ink2, modifier = Modifier.padding(20.dp))
@@ -510,12 +514,12 @@ internal fun Readiness(readiness: EVText.Readiness, text: String) {
  * the box reports is chosen, and none while it waits for the owner to
  * choose; the one asked for turns while it travels. A tap on Plan while
  * the car is on its plan opens the goal the plan works to. A tap on Charge
- * now while the car draws nothing asks again (`EVText.tapSends`). Under
- * them the receipt log has room of its own, reserved, so nothing moves
- * when it arrives.
+ * now opens its sheet, where Start stands; while it runs the sheet changes
+ * it. Under them the receipt log has room of its own, reserved, so nothing
+ * moves when it arrives.
  */
 @Composable
-internal fun ControlBar(lp: Loadpoint, model: LoadpointsModel, editGoal: (() -> Unit)?, enabled: Boolean) {
+internal fun ControlBar(lp: Loadpoint, model: LoadpointsModel, editGoal: (() -> Unit)?, chargeNow: () -> Unit, enabled: Boolean) {
     val current = EVText.holdChoice(lp)
     val step = model.holdStep[lp.id]
     // The choice on its way to the box.
@@ -529,8 +533,11 @@ internal fun ControlBar(lp: Loadpoint, model: LoadpointsModel, editGoal: (() -> 
     } else {
         null
     }
-    val receipt = model.holdReceipt(lp)
-    val outcome = model.holdOutcome(lp)
+    // A battery that would not help says why here, since the sheet that
+    // asked has closed.
+    val refused = !model.holdSending(lp) && model.boostOutcome(lp)?.tone == EVText.Outcome.Tone.FAILED
+    val receipt = if (refused) model.boostReceipt(lp) else model.holdReceipt(lp)
+    val outcome = if (refused) model.boostOutcome(lp) else model.holdOutcome(lp)
     val shown = receipt != null && outcome != null
     val scope = rememberCoroutineScope()
     // Side by side; at the largest sizes one under the other, so no name is
@@ -549,14 +556,14 @@ internal fun ControlBar(lp: Loadpoint, model: LoadpointsModel, editGoal: (() -> 
                         val waiting = asked == c
                         BarButton(c, chosen, waiting, oneLine = stacked || low, enabled = enabled, modifier = m) {
                             if (chosen && c == EVText.HoldChoice.PLAN) editGoal?.invoke()
+                            if (c == EVText.HoldChoice.CHARGE_NOW) {
+                                chargeNow()
+                                return@BarButton
+                            }
                             if (!EVText.tapSends(c, lp) || model.holdSending(lp)) return@BarButton
                             TapToSent.tapped()
                             scope.launch {
-                                when (c) {
-                                    EVText.HoldChoice.PLAN -> model.backToPlan(lp)
-                                    EVText.HoldChoice.CHARGE_NOW -> model.chargeNow(lp)
-                                    EVText.HoldChoice.PAUSE -> model.pause(lp)
-                                }
+                                if (c == EVText.HoldChoice.PLAN) model.backToPlan(lp) else model.pause(lp)
                             }
                         }
                     }
@@ -570,8 +577,9 @@ internal fun ControlBar(lp: Loadpoint, model: LoadpointsModel, editGoal: (() -> 
                 // four times in a few seconds never leaves a half-removed hint.
                 Box(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp)) {
                     ReceiptSpace()
+                    // What ends by itself, and when.
                     Text(
-                        L("Runs until you go back to the plan or unplug."),
+                        ChargeText.endsNote(lp, model.zone) ?: if (EVText.isHolding(lp)) L("Runs until you go back to the plan or unplug.") else "",
                         style = Type.footnote,
                         color = Theme.ink2,
                         modifier = Modifier.alpha(if (shown) 0f else 1f),

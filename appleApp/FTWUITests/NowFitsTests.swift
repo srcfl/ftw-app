@@ -59,7 +59,12 @@ final class NowFitsTests: XCTestCase {
             shoot(app, "car-before")
             let frames = ["plan", "chargeNow", "pause"].map { app.buttons["car.control.\($0)"].frame }
             XCTAssertTrue(app.buttons["car.control.plan"].isSelected)
+            // Charge now opens its sheet; Start there sends it.
             charge.tap()
+            let start = app.buttons["charge.start"]
+            XCTAssertTrue(start.waitForExistence(timeout: 5), "no Start in Charge now's sheet")
+            XCTAssertTrue(start.isHittable, "Start is off screen")
+            start.tap()
             Thread.sleep(forTimeInterval: 0.3)
             shoot(app, "car-sending")
             let chargedChosen = NSPredicate(format: "isSelected == true")

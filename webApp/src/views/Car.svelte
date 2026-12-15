@@ -5,9 +5,10 @@
   the car's colour only while live and in ink when FTW assumes it, with the
   goal marked across it. Then what the charger does and whether the plan
   makes the goal, the goal itself, the car on the one timeline (six hours
-  back, eighteen ahead), how full the car is, and while it is plugged in the
-  speed Charge now runs at and the home battery's help. Plan · Charge now ·
-  Pause stay at the foot, with the receipt log in room of its own.
+  back, eighteen ahead) and how full the car is. While it is plugged in,
+  Plan · Charge now · Pause stay at the foot, with the receipt log in room of
+  its own; Charge now opens the one sheet with its speed, its time and the
+  home battery's help.
 
   On a box that lists der.car the car is its own: its name, level and goal
   come from GET /api/cars and change with car.soc.set and car.goal.set. A
@@ -42,28 +43,19 @@
     unpluggedLine,
   } from '$lib/format/car'
   import {
-    DURATIONS,
-    DURATION_START,
     HOLD_CHOICES,
-    RESERVE_MAX,
-    RESERVE_MIN,
-    RESERVE_START,
-    batteryHint,
+    RUNS_ON,
     choiceOf,
-    durationText,
+    endsNote,
     holdChoice,
-    reserveStep,
-    speedRange,
-    speedText,
     stepReceipt,
     stepText,
     stepTone,
     tapSends,
-    timeLeft,
     type HoldChoice,
     type Step,
   } from '$lib/format/car-command'
-  import { chargeCurrent, type Loadpoint } from '$lib/format/ev'
+  import type { Loadpoint } from '$lib/format/ev'
   import { FID } from '$lib/format/explanation'
   import { chargerLine, choiceReceipt, choiceText, identified, unnamed } from '$lib/format/cars'
   import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
@@ -72,6 +64,7 @@
   import Row from '$lib/ui/Row.svelte'
   import { portal } from '$lib/ui/portal'
   import CarTimeline from './CarTimeline.svelte'
+  import ChargeNowSheet from './ChargeNowSheet.svelte'
   import GoalSheet from './GoalSheet.svelte'
   import { wideWindow } from '$lib/ui/pane.svelte'
   import WhichCar from './WhichCar.svelte'
@@ -88,11 +81,14 @@
   const store = new CarStore(untrack(() => site))
   onDestroy(() => store.destroy())
 
-  /** The car or the charger the page was opened on, from #/car?car=… or #/car?charger=… */
-  function requested(): { car: string | null; charger: string | null } {
+  /**
+   * The car or the charger the page was opened on, from #/car?car=… or
+   * #/car?charger=…, and whether it opens on Charge now (&charge=now).
+   */
+  function requested(): { car: string | null; charger: string | null; charge: boolean } {
     const [, query = ''] = location.hash.split('?')
     const q = new URLSearchParams(query)
-    return { car: q.get('car'), charger: q.get('charger') }
+    return { car: q.get('car'), charger: q.get('charger'), charge: q.get('charge') === 'now' }
   }
   let opened = $state(requested())
   const chargerId = $derived(opened.charger)
@@ -225,8 +221,22 @@
   const current = $derived(lp ? holdChoice(lp) : null)
   const asked = $derived(holdStep && !holdStep.result ? choiceOf(holdStep.ask) : null)
 
+  /** Charge now's sheet: its speed, time and the home battery's help, before it starts and while it runs. */
+  let charging = $state(false)
+  $effect(() => {
+    if (!opened.charge || !lp?.pluggedIn || !canControl) return
+    charging = true
+    // Asked for once: a reload opens the page alone.
+    opened = { ...opened, charge: false }
+    history.replaceState(history.state, '', location.href.replace(/&charge=now/, ''))
+  })
+
   function tap(choice: HoldChoice) {
     if (!lp) return
+    if (choice === 'chargeNow') {
+      charging = true
+      return
+    }
     if (choice === current && choice === 'plan' && canControl) {
       editing = true
       return
@@ -240,21 +250,10 @@
   let correcting = $state(false)
   const fromCar = $derived(level?.origin === 'car' || level?.origin === 'carEarlier')
 
-  /** The slider's amps until the box answers the release. */
-  let held = $state<number | null>(null)
-  const amps = $derived(lp ? (held ?? store.speed(lp)) : 0)
-  async function release(value: number) {
-    if (!lp) return
-    held = value
-    await store.setSpeed(lp, value)
-    held = null
-  }
-
-  let reservePct = $state(RESERVE_START)
-  let durationS = $state<number>(DURATION_START)
   const hasBattery = $derived(site.session.fields.has(FID.BATTERY_SOC))
   const surplusOn = $derived(store.surplusOnly(lp, car))
-  const hint = $derived(lp ? batteryHint(lp, surplusOn) : null)
+  /** Why the box would not let the home battery help the Charge now that runs. */
+  const refusedHelp = $derived(boostStep?.result?.kind === 'refused' ? boostStep.result.why : null)
 
   let editing = $state(false)
 
@@ -438,73 +437,6 @@
     {/if}
 
     {#if lp?.pluggedIn && canControl}
-      {@const range = speedRange(lp)}
-      <!-- The speed Charge now runs at, sent when the finger lets go. -->
-      <section class="block" aria-label="Charging speed">
-        <h2 class="kicker">Charging speed</h2>
-        <p class="speed" data-testid="car-speed">{speedText(lp, amps)}</p>
-        <div class="slider-row">
-          <span>{range.minA}&nbsp;A</span>
-          <input
-            type="range"
-            min={range.minA}
-            max={range.maxA}
-            step="1"
-            value={amps}
-            aria-label="Charging speed"
-            aria-valuetext={speedText(lp, amps)}
-            disabled={!heard || store.sending('hold')}
-            oninput={(e) => (held = Number(e.currentTarget.value))}
-            onchange={(e) => void release(Number(e.currentTarget.value))}
-          />
-          <span>{range.maxA}&nbsp;A</span>
-        </div>
-      </section>
-
-      {#if hasBattery && hint}
-        {@const on = lp.boostActive}
-        <!-- The home battery's help for a while: what it keeps, for how long, one button. -->
-        <section class="block" aria-label="Home battery">
-          <h2 class="kicker">Home battery</h2>
-          <p class="body" class:strong={on}>{on ? 'The home battery may charge the car now.' : 'Let the home battery charge the car for a while.'}</p>
-          <div class="pair-row">
-            <span class="dim">{on ? 'Keeps at least' : 'Keep at least'}</span>
-            {#if on}
-              <span class="value">{percent(lp.boostReservePct ?? reservePct)}</span>
-            {:else}
-              <span class="value">{percent(reservePct)}</span>
-              <span class="reserve">
-                <button type="button" aria-label="Keep five percent less" disabled={reservePct <= RESERVE_MIN} onclick={() => (reservePct = reserveStep(reservePct, false))}>−</button>
-                <button type="button" aria-label="Keep five percent more" disabled={reservePct >= RESERVE_MAX} onclick={() => (reservePct = reserveStep(reservePct, true))}>+</button>
-              </span>
-            {/if}
-          </div>
-          <div class="pair-row">
-            <span class="dim">{on ? 'Time left' : 'For how long'}</span>
-            {#if on && lp.boostExpiresAtMs !== null}
-              <span class="value">{timeLeft(lp.boostExpiresAtMs, now)}</span>
-            {:else}
-              <span class="durations" role="group" aria-label="For how long">
-                {#each DURATIONS as s (s)}
-                  <button type="button" class:chosen={durationS === s} aria-pressed={durationS === s} onclick={() => (durationS = s)}>{durationText(s)}</button>
-                {/each}
-              </span>
-            {/if}
-          </div>
-          <button
-            type="button"
-            class="pill wide"
-            disabled={!heard || store.sending('boost') || (!on && hint.blocks)}
-            onclick={() => void (on ? store.stopBoost(lp) : store.startBoost(lp, reservePct, durationS))}
-          >
-            {store.sending('boost') ? 'Sending to FTW…' : on ? 'Stop' : `Start for ${durationText(durationS)}`}
-          </button>
-          <Receipt receipt={receiptOf(boostStep)} text={boostStep ? stepText(boostStep, lp) : ''} tone={boostStep ? stepTone(boostStep) : 'working'} hint={hint.text} />
-        </section>
-      {/if}
-    {/if}
-
-    {#if lp?.pluggedIn && canControl}
       <!-- Plan · Charge now · Pause, always in these places. The one the box
            reports is in ink; the one asked for turns while it travels. -->
       <div class="bar">
@@ -516,6 +448,7 @@
               type="button"
               class:chosen
               aria-pressed={chosen}
+              aria-haspopup={h.choice === 'chargeNow' ? 'dialog' : undefined}
               disabled={!heard || waiting}
               data-testid="car-{h.choice}"
               onclick={() => tap(h.choice)}
@@ -525,7 +458,8 @@
             </button>
           {/each}
         </div>
-        <Receipt receipt={receiptOf(holdStep)} text={holdStep ? stepText(holdStep, lp) : ''} tone={holdStep ? stepTone(holdStep) : 'working'} hint="Runs until you go back to the plan or unplug." />
+        <Receipt receipt={receiptOf(holdStep)} text={holdStep ? stepText(holdStep, lp) : ''} tone={holdStep ? stepTone(holdStep) : 'working'} hint={current === 'chargeNow' ? (endsNote(lp, zone) ?? RUNS_ON) : ''} />
+        {#if refusedHelp}<p class="alarm small" role="status" data-testid="car-battery-refused">{refusedHelp}</p>{/if}
       </div>
     {/if}
   {/if}
@@ -546,6 +480,10 @@
 {/if}
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') menuOpen = false }} />
+
+{#if charging && lp}
+  <ChargeNowSheet {lp} {store} surplusOnly={surplusOn} {hasBattery} reachable={heard} {now} {zone} onclose={() => (charging = false)} />
+{/if}
 
 {#if editing}
   <GoalSheet
@@ -828,10 +766,6 @@
     font-size: 16px;
   }
 
-  .body.strong {
-    font-weight: 600;
-  }
-
   .goal-row {
     display: flex;
     align-items: center;
@@ -892,10 +826,6 @@
     opacity: 0.5;
   }
 
-  .pill.wide {
-    width: 100%;
-  }
-
   .pair {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -919,80 +849,6 @@
     min-height: 44px;
     font-size: 14px;
     color: var(--fg-dim);
-  }
-
-  .speed {
-    font-size: 20px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .slider-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-    color: var(--fg-dim);
-    white-space: nowrap;
-  }
-
-  .slider-row input {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-    accent-color: var(--fg);
-  }
-
-  .pair-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 44px;
-    font-size: 15px;
-  }
-
-  .pair-row .dim {
-    flex: 1;
-  }
-
-  .value {
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .reserve,
-  .durations {
-    display: flex;
-    border-radius: var(--radius-pill);
-    background: var(--surface-raised);
-  }
-
-  .reserve button {
-    width: 46px;
-    height: 32px;
-    font-size: 18px;
-    font-weight: 600;
-    color: var(--fg);
-  }
-
-  .reserve button:disabled {
-    color: var(--fg-muted);
-  }
-
-  .durations button {
-    min-height: 32px;
-    padding: 0 10px;
-    border-radius: var(--radius-pill);
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--fg);
-    white-space: nowrap;
-  }
-
-  .durations button.chosen {
-    background: var(--fg);
-    color: var(--surface);
   }
 
   /* The bar stays at the foot, where the thumb is, over what scrolls. */

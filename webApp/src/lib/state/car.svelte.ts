@@ -16,15 +16,18 @@ import { LoadpointsStore } from './loadpoints.svelte'
 import { ampsToWatts, chargeCurrent, localInputToUtcMinutes, wattsToAmps, type Loadpoint } from '$lib/format/ev'
 import { carLevel, carSchedule, chargerLevel, goalDays, isHolding, type Car, type Level, type LevelSet, type Schedule } from '$lib/format/car'
 import {
+  BOOST_MOST_S,
   askFor,
   boostRefusal,
   carRefusal,
   failure,
+  leftS,
   measuresAsk,
   refusal,
   step,
   surplusRefusal,
   type Ask,
+  type ChargeOrder,
   type HoldChoice,
   type Result,
   type Step,
@@ -62,6 +65,9 @@ export type GoalSave = { kind: 'saving' } | { kind: 'saved' } | { kind: 'removed
 export const DONE_SHOWN_MS = 20_000
 /** How long a confirmed charge command waits for lane 0 to show it. */
 export const MEASURE_WAIT_MS = 60_000
+
+/** Whether the box has the command, confirmed or not yet. */
+const took = (r: Result) => r.kind === 'applied' || r.kind === 'unconfirmed'
 
 export class CarStore {
   readonly loadpoints: LoadpointsStore
@@ -272,27 +278,70 @@ export class CarStore {
     }
   }
 
-  /** Plan, Charge now or Pause. Charge now runs at its speed, with no time limit and no level gate. */
-  async hold(lp: Loadpoint, choice: HoldChoice): Promise<void> {
+  /** Back to the plan, or a pause until the owner chooses. The home battery's help ends with Charge now. */
+  async hold(lp: Loadpoint, choice: Exclude<HoldChoice, 'chargeNow'>): Promise<void> {
     if (this.sending('hold')) return
-    const ask = askFor(choice)
-    if (ask.kind === 'chargeNow') await this.#chargeNow(lp, this.speed(lp))
-    else if (ask.kind === 'pause') await this.#follow('hold', lp.id, ask, OP_LOADPOINT_HOLD, { id: lp.id, power_w: 0, hold_s: 0 })
-    else await this.#follow('hold', lp.id, ask, OP_LOADPOINT_HOLD, { id: lp.id, clear: true })
+    const r = await this.#hold(lp, askFor(choice), choice === 'pause' ? { power_w: 0, hold_s: 0 } : { clear: true })
+    if (took(r)) await this.#help(lp, null, null)
     await this.#reread()
   }
 
-  async #chargeNow(lp: Loadpoint, amps: number): Promise<Result> {
-    const phases = chargeCurrent(lp).phases
-    return this.#follow('hold', lp.id, { kind: 'chargeNow' }, OP_LOADPOINT_HOLD, {
-      id: lp.id,
-      power_w: ampsToWatts(lp, amps),
-      hold_s: 0,
-      phase_mode: phases === 1 ? '1p' : '3p',
-    })
+  /**
+   * Start in the Charge now sheet: the car first, at the speed and for the
+   * time chosen, then the home battery's help for as long. When the box
+   * refuses the charge the battery is not asked; when it refuses only the
+   * battery the car charges on, and the page says why. No level gate.
+   */
+  async start(lp: Loadpoint, order: ChargeOrder): Promise<void> {
+    if (this.sending('hold')) return
+    this.speedChosen = { ...this.speedChosen, [lp.id]: order.amps }
+    if (took(await this.#chargeNow(lp, order.amps, order.durationS))) await this.#help(lp, order.reservePct, order.durationS)
+    await this.#reread()
   }
 
-  /** A speed let go on the slider: a running Charge now moves at once; otherwise the next one starts at it. */
+  /** The same Charge now once more, for a car that draws nothing. */
+  async startAgain(lp: Loadpoint): Promise<void> {
+    if (this.sending('hold')) return
+    await this.#chargeNow(lp, this.speed(lp), leftS(lp, Date.now()))
+    await this.#reread()
+  }
+
+  /** Another time for a Charge now that runs, counted from now; null runs on until the owner stops it. The home battery's help follows it. */
+  async setTime(lp: Loadpoint, durationS: number | null): Promise<void> {
+    if (!isHolding(lp) || this.sending('hold')) return
+    const keep = lp.boostActive ? lp.boostReservePct : null
+    if (took(await this.#chargeNow(lp, this.speed(lp), durationS)) && keep !== null) await this.#help(lp, keep, durationS)
+    await this.#reread()
+  }
+
+  /** The home battery's help for a Charge now that runs, for as long as it has left; null stops it. */
+  async setHelp(lp: Loadpoint, reservePct: number | null): Promise<void> {
+    await this.#help(lp, reservePct, leftS(lp, Date.now()))
+    await this.#reread()
+  }
+
+  async #help(lp: Loadpoint, reservePct: number | null, durationS: number | null): Promise<void> {
+    if (this.sending('boost')) return
+    // Core takes a minute at the least.
+    if (reservePct !== null) await this.#startBoost(lp, reservePct, Math.max(60, durationS ?? BOOST_MOST_S))
+    else if (this.loadpoints.points.find((p) => p.id === lp.id)?.boostActive) await this.#stopBoost(lp)
+  }
+
+  async #chargeNow(lp: Loadpoint, amps: number, durationS: number | null): Promise<Result> {
+    const phases = chargeCurrent(lp).phases
+    return this.#hold(lp, { kind: 'chargeNow' }, { power_w: ampsToWatts(lp, amps), hold_s: durationS ?? 0, phase_mode: phases === 1 ? '1p' : '3p' })
+  }
+
+  async #hold(lp: Loadpoint, ask: Ask, args: Record<string, unknown>): Promise<Result> {
+    // An earlier answer about the battery is not about this.
+    if (this.steps.boost?.step.result) {
+      const { boost: _gone, ...rest } = this.steps
+      this.steps = rest
+    }
+    return this.#follow('hold', lp.id, ask, OP_LOADPOINT_HOLD, { id: lp.id, ...args })
+  }
+
+  /** A speed let go on the slider: a running Charge now moves at once and keeps its time; otherwise the next one starts at it. */
   async setSpeed(lp: Loadpoint, amps: number): Promise<void> {
     const range = chargeCurrent(lp)
     const a = Math.min(range.maxA, Math.max(range.minA, Math.round(amps)))
@@ -300,7 +349,7 @@ export class CarStore {
     if (!isHolding(lp) || this.sending('hold') || a === this.speed(lp)) return
     this.#speedWanted = a
     try {
-      await this.#chargeNow(lp, a)
+      await this.#chargeNow(lp, a, leftS(lp, Date.now()))
     } finally {
       this.#speedWanted = null
     }
@@ -317,22 +366,18 @@ export class CarStore {
     await this.#reread()
   }
 
-  /** Let the home battery charge the car for a while, keeping at least `reservePct`. */
-  async startBoost(lp: Loadpoint, reservePct: number, durationS: number): Promise<void> {
-    if (this.sending('boost')) return
+  /** Let the home battery charge the car for a while, keeping at least `reservePct`. It starts no charging by itself. */
+  async #startBoost(lp: Loadpoint, reservePct: number, durationS: number): Promise<void> {
     const r = await this.#follow('boost', lp.id, { kind: 'boost', on: true }, OP_LOADPOINT_BOOST,
       { id: lp.id, duration_s: durationS, min_battery_soc_pct: reservePct }, boostRefusal)
     if (r.kind === 'applied') {
       this.#patch(lp.id, { boostActive: true, boostExpiresAtMs: Date.now() + durationS * 1000, boostReservePct: reservePct, boostStopReason: null })
     }
-    await this.#reread()
   }
 
-  async stopBoost(lp: Loadpoint): Promise<void> {
-    if (this.sending('boost')) return
+  async #stopBoost(lp: Loadpoint): Promise<void> {
     const r = await this.#follow('boost', lp.id, { kind: 'boost', on: false }, OP_LOADPOINT_BOOST, { id: lp.id, cancel: true }, boostRefusal)
     if (r.kind === 'applied') this.#patch(lp.id, { boostActive: false, boostExpiresAtMs: null, boostStopReason: 'cancelled' })
-    await this.#reread()
   }
 
   /**

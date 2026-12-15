@@ -8,9 +8,9 @@
  */
 
 import { chargeCurrent, ampsToWatts, isPaused, type Loadpoint } from './ev'
-import { holdStatus, power } from './car'
+import { holdStatus, isHolding, power } from './car'
 import { ALL_SLOTS, DRAWING_W, UNMEASURED_SLOTS, receiptLog, type ReceiptLog } from './receipt-log'
-import { percent } from '$lib/state/status-line'
+import { clock, percent } from '$lib/state/status-line'
 import type { CmdResult } from '$lib/protocol/messages'
 import { CommandError } from '$lib/protocol/session'
 
@@ -191,21 +191,79 @@ export function reserveStep(pct: number, up: boolean): number {
   return Math.min(RESERVE_MAX, Math.max(RESERVE_MIN, pct + (up ? 5 : -5)))
 }
 
-/** How long, in seconds: Core takes a minute to four hours. */
-export const DURATIONS = [1_800, 3_600, 7_200, 14_400] as const
-export const DURATION_START = 3_600
+/** The longest Core lets the battery help, and how long it helps a Charge now without a time. */
+export const BOOST_MOST_S = 14_400
+
+// ---------- Charge now: what it takes before it starts ----------
+
+/**
+ * What Start in the Charge now sheet asks for. Speed and time are one
+ * command and the home battery's help another; they were two controls, and
+ * the battery's alone started nothing (xorath, 14 Dec 2026).
+ */
+export interface ChargeOrder {
+  amps: number
+  /** For how long, in seconds; null runs until the owner stops it. */
+  durationS: number | null
+  /** What the home battery keeps while it helps; null: it does not help. */
+  reservePct: number | null
+}
+
+const TIMES = [1_800, 3_600, 7_200, 14_400]
+
+/** The times this box takes for Charge now, in seconds; none from a box that does not say how long it takes. */
+export function chargeTimes(lp: Loadpoint): number[] {
+  const most = lp.manualMaxHoldS
+  return most === undefined ? [] : TIMES.filter((s) => s <= most)
+}
 
 /** "30 min", "1 h", "2 h", "4 h". */
 export function durationText(s: number): string {
-  return s < 3_600 ? `${s / 60} min` : `${s / 3_600} h`
+  return s < 3_600 ? `${s / 60}\u00A0min` : `${s / 3_600}\u00A0h`
 }
 
-/** What is left of a boost in whole minutes: "52 min", "1 h 5 min", never less than one. */
-export function timeLeft(untilMs: number, nowMs: number): string {
-  const min = Math.max(1, Math.floor((untilMs - nowMs) / 60_000))
-  if (min < 60) return `${min} min`
-  return min % 60 === 0 ? `${min / 60} h` : `${Math.floor(min / 60)} h ${min % 60} min`
+/** What is left of a running Charge now's time, in seconds, for a command that keeps it. Null when it runs without one. */
+export function leftS(lp: Loadpoint, nowMs: number): number | null {
+  if (!isHolding(lp) || lp.manualExpiresAtMs === undefined) return null
+  return Math.min(lp.manualMaxHoldS ?? BOOST_MOST_S, Math.max(1, Math.round((lp.manualExpiresAtMs - nowMs) / 1000)))
 }
+
+export const UNTIL_STOPPED = 'Until I stop it'
+
+/** How long Charge now runs, for its row: "1 h" before it starts, "Until 17:05" while it runs. */
+export function timeText(lp: Loadpoint, chosen: number | null, zone?: string): string {
+  if (isHolding(lp)) return lp.manualExpiresAtMs === undefined ? UNTIL_STOPPED : `Until ${clock(lp.manualExpiresAtMs, zone)}`
+  return chosen === null ? UNTIL_STOPPED : durationText(chosen)
+}
+
+export const RUNS_ON = 'Runs until you go back to the plan or unplug.'
+
+/** What Start does, before it is pressed: when the plan takes over, and the battery's own limit when Charge now has none. */
+export function startNote(order: ChargeOrder, nowMs: number, zone?: string): string {
+  if (order.durationS !== null) return `Back to the plan at ${clock(nowMs + order.durationS * 1000, zone)}.`
+  return order.reservePct === null ? RUNS_ON : `${RUNS_ON} The home battery helps for ${durationText(BOOST_MOST_S)} at the most.`
+}
+
+/** What ends by itself: when the plan takes over, and until when the home battery helps. Null when nothing does. */
+export function endsNote(lp: Loadpoint, zone?: string): string | null {
+  const ends = isHolding(lp) ? (lp.manualExpiresAtMs ?? null) : null
+  const help = lp.boostActive ? lp.boostExpiresAtMs : null
+  const out: string[] = []
+  if (ends !== null) out.push(`Back to the plan at ${clock(ends, zone)}.`)
+  if (help !== null) {
+    // Started together they end within seconds of each other.
+    const together = ends !== null && Math.abs(ends - help) < 60_000
+    out.push(together ? 'The home battery helps until then.' : `The home battery helps until ${clock(help, zone)}.`)
+  }
+  return out.length ? out.join(' ') : null
+}
+
+/** What to say of a Charge now that runs: why the car draws nothing, else how it ends. */
+export function runningNote(lp: Loadpoint, zone?: string): string {
+  return tapSends('chargeNow', lp) ? holdStatus(lp) : (endsNote(lp, zone) ?? RUNS_ON)
+}
+
+// ---------- the home battery ----------
 
 const STOPPED: Record<string, string> = {
   cancelled: 'you stopped it',
@@ -241,14 +299,14 @@ const REFUSED: Record<string, string> = {
   battery_unavailable: 'The home battery is not reporting.',
 }
 
-/** The line under the battery while no receipt stands: why Start rests, else why it stopped last, else when FTW stops it. */
-export function batteryHint(lp: Loadpoint, surplusOnly: boolean): { text: string; blocks: boolean } {
-  if (!lp.boostActive && surplusOnly) return { text: 'Turn off Only spare solar to use the home battery.', blocks: true }
-  if (!lp.boostActive && lp.boostStopReason) {
-    const why = boostStopped(lp.boostStopReason)
-    return { text: why ? `Last time it stopped because ${why}.` : 'Last time it stopped.', blocks: false }
-  }
-  return { text: 'Stops at the reserve, at the end of the time or when unplugged.', blocks: false }
+/** Under the battery's switch: why it rests, else why the battery stopped last time, unless the owner or the time ended it. */
+export function batteryHint(lp: Loadpoint, surplusOnly: boolean): { text: string; blocks: boolean } | null {
+  if (lp.boostActive) return null
+  if (surplusOnly) return { text: 'Turn off Only spare solar to use the home battery.', blocks: true }
+  const reason = lp.boostStopReason
+  if (reason === null || ['cancelled', 'expired', 'vehicle_unplugged'].includes(reason)) return null
+  const why = boostStopped(reason)
+  return why ? { text: `Last time it stopped because ${why}.`, blocks: false } : null
 }
 
 /** A boost's own refusals before the door's. */

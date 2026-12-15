@@ -68,6 +68,8 @@ export interface WireLoadpoint {
   manual_restore_unconfirmed?: unknown
   manual_active?: unknown
   manual_charge_w?: unknown
+  /** The longest time the box takes for Charge now; none from one that takes no time. */
+  manual_max_hold_s?: unknown
   surplus_only?: unknown
   battery_boost?: {
     state?: unknown
@@ -100,6 +102,8 @@ export interface WireManualStatus {
   /** Current the charger's own load balancing allows, when too little to start. */
   load_balancer_a?: unknown
   since_ms?: unknown
+  /** When a hold with a time goes back to the plan. */
+  expires_at_ms?: unknown
   charger_updated_at_ms?: unknown
 }
 
@@ -148,6 +152,10 @@ export interface Loadpoint {
   planOutdated?: boolean
   /** What the running hold asks for, in watts. Null when there is none, or the box did not say. */
   manualChargeW: number | null
+  /** When the running hold goes back to the plan by itself, wall clock. Absent without a time. */
+  manualExpiresAtMs?: number
+  /** The longest time the box takes for Charge now, in seconds. Absent from a box that takes none. */
+  manualMaxHoldS?: number
   surplusOnly: boolean
   boostActive: boolean
   /** When the running boost ends, wall clock. Null when none, or unreported. */
@@ -260,6 +268,8 @@ export function toLoadpoint(w: WireLoadpoint): Loadpoint {
     planPending: w.plan_pending === true,
     planOutdated: w.plan_outdated === true,
     manualChargeW: w.manual_active === true ? num(w.manual_charge_w) : null,
+    ...(w.manual_active === true && (num(w.manual?.expires_at_ms) ?? 0) > 0 ? { manualExpiresAtMs: num(w.manual?.expires_at_ms)! } : {}),
+    ...((num(w.manual_max_hold_s) ?? 0) > 0 ? { manualMaxHoldS: num(w.manual_max_hold_s)! } : {}),
     surplusOnly: w.surplus_only === true,
     boostActive: boost?.active === true,
     boostExpiresAtMs: boost?.active === true ? num(boost.expires_at_ms) : null,
@@ -577,33 +587,6 @@ export function currentReadout(lp: Loadpoint, amps: number): string {
 // --------------------------------------------------------------------------
 // Battery boost
 // --------------------------------------------------------------------------
-
-/**
- * The house-battery floor offered before a person changes it.
- *
- * The protocol carries no default; this is the one the box's own page seeds
- * its field with, so a household sees the same number on both surfaces.
- */
-export const BOOST_RESERVE_DEFAULT_PCT = 30
-
-/** The box refuses a lease under this. From its own validator. */
-export const BOOST_RESERVE_MIN_PCT = 5
-
-/**
- * How long a boost may run, as the box's page offers it.
- *
- * The box caps a lease at four hours — `MaxBatteryBoostDuration` — and
- * refuses longer, so the list ends there rather than offering a choice the
- * box would turn down.
- */
-export const BOOST_DURATIONS = [
-  { s: 1800, label: '30 min' },
-  { s: 3600, label: '1 h' },
-  { s: 7200, label: '2 h' },
-  { s: 14400, label: '4 h' },
-] as const
-
-export const BOOST_DURATION_DEFAULT_S = 3600
 
 /**
  * The box's stop reasons, in this app's words.

@@ -94,6 +94,12 @@ public data class Loadpoint(
     val inlinePlan: Boolean = false,
     val planWindows: List<Window> = emptyList(),
     val manualChargeW: Double? = null,
+    /**
+     * The longest time this box keeps Charge now for, in seconds. Null from
+     * a box that cannot say: it ends a timed one within half an hour and
+     * forgets it at a restart, so the app offers no time there.
+     */
+    val manualMaxHoldS: Int? = null,
     val surplusOnly: Boolean = false,
     val boostActive: Boolean = false,
     val boostExpiresAtMs: Double? = null,
@@ -136,6 +142,8 @@ public data class Loadpoint(
         val chargerReason: String? = null,
         val limitReason: String? = null,
         val chargerUpdatedAtMs: Double? = null,
+        /** When a Charge now with a time ends; null for one without. */
+        val expiresAtMs: Double? = null,
     )
 
     public data class Charger(
@@ -227,6 +235,7 @@ public data class Loadpoint(
                         m.chargerReason?.let { put("chargerReason", it) }
                         m.limitReason?.let { put("limitReason", it) }
                         m.chargerUpdatedAtMs?.let { put("chargerUpdatedAtMs", it) }
+                        m.expiresAtMs?.let { put("expiresAtMs", it) }
                     },
                 )
             }
@@ -254,6 +263,7 @@ public data class Loadpoint(
             put("inlinePlan", inlinePlan)
             put("planWindows", JsonArray(planWindows.map { it.json }))
             manualChargeW?.let { put("manualChargeW", it) }
+            manualMaxHoldS?.let { put("manualMaxHoldS", it) }
             put("surplusOnly", surplusOnly)
             put("boostActive", boostActive)
             boostExpiresAtMs?.let { put("boostExpiresAtMs", it) }
@@ -331,6 +341,7 @@ public data class Loadpoint(
                         chargerReason = o.optString("chargerReason"),
                         limitReason = o.optString("limitReason"),
                         chargerUpdatedAtMs = o.optDouble("chargerUpdatedAtMs"),
+                        expiresAtMs = o.optDouble("expiresAtMs"),
                     )
                 },
                 charger = m.optObject("charger")?.let { o ->
@@ -349,6 +360,7 @@ public data class Loadpoint(
                 inlinePlan = m.flag("inlinePlan"),
                 planWindows = (m.optArray("planWindows") ?: throw JsonShape("planWindows is missing")).map(Window::decode),
                 manualChargeW = m.optDouble("manualChargeW"),
+                manualMaxHoldS = m.optDouble("manualMaxHoldS")?.toInt(),
                 surplusOnly = m.flag("surplusOnly"),
                 boostActive = m.flag("boostActive"),
                 boostExpiresAtMs = m.optDouble("boostExpiresAtMs"),
@@ -426,6 +438,7 @@ public data class Loadpoint(
                     chargerReason = m["charger_reason"]?.string,
                     limitReason = m["limit_reason"]?.string,
                     chargerUpdatedAtMs = m["charger_updated_at_ms"]?.number,
+                    expiresAtMs = m["expires_at_ms"]?.number,
                 )
             }
             val charger = w["charger"]?.takeIf { it.obj != null }?.let { c ->
@@ -489,6 +502,7 @@ public data class Loadpoint(
                 inlinePlan = (w["plan_pending"]?.bool != null && w["plan_outdated"]?.bool != null) || w["plan_windows"]?.array != null,
                 planWindows = planWindows,
                 manualChargeW = if (manualActive) num("manual_charge_w") else null,
+                manualMaxHoldS = num("manual_max_hold_s")?.toInt(),
                 surplusOnly = w["surplus_only"]?.bool == true,
                 boostActive = boostActive,
                 boostExpiresAtMs = if (boostActive) boost?.get("expires_at_ms")?.number else null,
@@ -1166,7 +1180,12 @@ public object EVText {
                         // The box holds the charge now; the charger's own
                         // account says whether the car takes it.
                         if (lp == null || !lp.manualActive || isPaused(lp)) return AppWords.text("FTW started charging. Waiting for the car to draw power.")
-                        if (lp.powerW >= 100) return AppWords.format("%@. The plan waits until you go back to it.", AppWords.format("Charging at %@", AppWords.power(lp.powerW)))
+                        if (lp.powerW >= 100) {
+                            val charging = AppWords.format("Charging at %@", AppWords.power(lp.powerW))
+                            // With a time the plan takes over by itself, and
+                            // the page says when.
+                            return if (lp.manual?.expiresAtMs == null) AppWords.format("%@. The plan waits until you go back to it.", charging) else "$charging."
+                        }
                         when (lp.manual?.state) {
                             "not_drawing", "stalled", "limited", "unavailable" -> manualStatus(lp)
                             else -> AppWords.text("FTW started charging. Waiting for the car to draw power.")
