@@ -1,0 +1,327 @@
+package energy.ftw.app
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import energy.ftw.app.now.rememberReduceMotion
+import energy.ftw.app.platform.BluetoothRadio
+import energy.ftw.app.platform.NearbyTrace
+import energy.ftw.charts.Theme
+import energy.ftw.kit.identity.CloudConsent
+import energy.ftw.kit.identity.Origin
+import energy.ftw.kit.identity.CloudWords
+import energy.ftw.kit.state.PairModel
+import energy.ftw.kit.state.PairModel.Chapter
+import energy.ftw.kit.state.PairModel.CameOnline
+import kotlinx.coroutines.CoroutineScope
+
+/**
+ * A new box's first setup, the first thing a phone with no home sees. It
+ * opens as a start screen: the mark, alive, and one button under it,
+ * Discover FTW box, in the middle of the screen; nothing looks before the
+ * owner taps it. Then the phone finds a new box beside it over Bluetooth,
+ * and the box found connects without another tap. A look that ends with no
+ * box comes back to the start screen. A box with no network gets one first:
+ * one the owner types, or a cable.
+ *
+ * The one prominent action is pinned at the foot, so it is in reach
+ * whatever the text size.
+ *
+ * The twin of the search in appleApp/FTW/UI/PairView.swift. Android's own:
+ * the app looks for the box itself, where the iPhone has iOS's card; the
+ * owner allows it to find nearby devices at the first Discover; Android
+ * shares no Wi-Fi, so the network is typed; and the system's back gesture
+ * leaves a step. [model] and its work live as long as the process ([scope]),
+ * so turning the phone ends nothing.
+ */
+@Composable
+internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
+    val still = rememberReduceMotion()
+    val uri = LocalUriHandler.current
+    val focus = LocalFocusManager.current
+    val chapter = model.chapter
+    val run: (suspend PairModel.() -> Unit) -> Unit = { step -> model.start(scope, step) }
+
+    // The owner allows FTW to find devices near the phone at the first
+    // Discover, never before. Refused, the look says what to allow.
+    val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        NearbyTrace.say { "pair: nearby devices ${if (it.values.all { granted -> granted }) "allowed" else "refused"}" }
+        model.lookNearby()
+    }
+    val discover = {
+        NearbyTrace.say { "pair: Discover tapped" }
+        allow.launch(BluetoothRadio.PERMISSIONS)
+    }
+
+    // A look that saw no box is the start again.
+    LaunchedEffect(model.nearby.phase) {
+        if (model.nearby.phase == energy.ftw.kit.nearby.NearbyFinder.Phase.Nothing) model.lookEnded()
+    }
+    // The box found goes on by itself: Discover was the owner's yes.
+    val found = model.nearby.box?.id
+    LaunchedEffect(found) {
+        if (found != null) run { connectFoundBox() }
+    }
+
+    val typing = chapter == Chapter.Network
+    BackHandler(enabled = chapter is Chapter.Joining) { model.stopWaiting() }
+    BackHandler(enabled = chapter == Chapter.Network || chapter == Chapter.Waiting || (chapter == Chapter.Looking && model.nearby.trouble != null)) {
+        model.startOver()
+    }
+    BackHandler(enabled = chapter == Chapter.Securing && model.stage == PairModel.Stage.PAIRING) { model.cancel() }
+
+    val join = {
+        if (model.wifiName.isNotEmpty()) {
+            focus.clearFocus()
+            run { joinTypedNetwork() }
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Theme.ground).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
+        val room = maxHeight
+        // The room above the search: at the start the mark and its button
+        // stand in the middle of the screen; a box found stands a sixth of
+        // the page down; a typed network needs the room.
+        val headroom by animateDpAsState(
+            when {
+                typing -> 8.dp
+                chapter == Chapter.Start -> centred(room)
+                else -> maxOf(24.dp, minOf(room * 0.16f, room - 500.dp))
+            },
+            if (still) tween(0) else Theme.spring(),
+            label = "headroom",
+        )
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
+                    .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = PAGE),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Spacer(Modifier.height(headroom))
+                NearbyStage(
+                    box = model.nearby.box,
+                    looking = model.nearby.phase == energy.ftw.kit.nearby.NearbyFinder.Phase.Looking,
+                    reaching = model.nearby.reaching,
+                    connecting = chapter == Chapter.Asking || chapter is Chapter.Joining || chapter == Chapter.Securing,
+                    trouble = model.nearby.trouble,
+                    title = headline(chapter),
+                    note = note(chapter, model.message),
+                    compact = typing,
+                    discover = discover,
+                    // The first tap is where the terms are accepted.
+                    terms = Pair(CloudWords.text(CloudConsent.PAIRING_NOTE)) { runCatching { uri.openUri(Origin.termsURL()) } },
+                )
+                // What went wrong sits under the box's words, above the choices.
+                model.message?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = Theme.alarm, textAlign = TextAlign.Center, modifier = Modifier.testTag("pair.problem"))
+                }
+                AnimatedVisibility(typing, enter = fadeIn(tween(if (still) 0 else 250)), exit = fadeOut(tween(if (still) 0 else 120))) {
+                    Network(model, join) { run { useCable() } }
+                }
+            }
+            // The pinned foot: the one action for this moment. It keeps the
+            // room of its tallest state, so the page above never moves when
+            // a box comes on show.
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).wrapContentWidth(Alignment.CenterHorizontally)
+                    .widthIn(max = PAGE).heightIn(min = 52.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    chapter == Chapter.Securing && model.stage == PairModel.Stage.PAIRING -> Soft(L("Cancel"), "pair.cancel") { model.cancel() }
+                    chapter is Chapter.Joining -> Soft(L("Cancel"), "pair.stopWaiting") { model.stopWaiting() }
+                    chapter == Chapter.Network -> Prominent(L("Join this network"), "pair.joinWifi", enabled = model.wifiName.isNotEmpty(), action = join)
+                    // The box went on by itself and stopped: Connect tries again.
+                    chapter == Chapter.Waiting -> Prominent(L("Connect this box"), "pair.primary") { run { connectNearby() } }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The room above the start: the mark and its button stand in the middle of
+ * the page. What the eye sees is the ring (127 dp across, 58 below the
+ * mark's top), the button under it and the terms under that.
+ */
+private fun centred(room: Dp): Dp = maxOf(24.dp, room / 2 - 197.dp)
+
+/** The headline over the box's name: each chapter has its own. */
+private fun headline(chapter: Chapter): String = when (chapter) {
+    Chapter.Network, Chapter.Asking -> L("Connect your box to Wi-Fi")
+    is Chapter.Joining -> if (chapter.cable) L("Plug in a network cable") else L("Joining Wi-Fi…")
+    is Chapter.Online -> if (chapter.how == CameOnline.CABLE) L("Connected by cable") else L("Connected to Wi-Fi")
+    Chapter.Securing -> L("Secure your box")
+    Chapter.Connected -> L("Your box is connected")
+    Chapter.Start, Chapter.Looking, Chapter.Found, Chapter.Waiting -> L("FTW box found")
+}
+
+/** The line under the box's name: what happens now. */
+private fun note(chapter: Chapter, message: String?): String? = when (chapter) {
+    Chapter.Found -> L("Right beside you and ready to connect.")
+    Chapter.Network, Chapter.Asking -> L("Type the network's name and its password.")
+    is Chapter.Joining -> if (chapter.cable) L("The box connects by itself.") else L("This takes a few seconds.")
+    Chapter.Securing -> L("A passkey lets only this phone in.")
+    // A box that stopped says why in the sentence under it.
+    Chapter.Waiting -> if (message == null) L("Ready to connect.") else null
+    Chapter.Start, Chapter.Looking, is Chapter.Online, Chapter.Connected -> null
+}
+
+/** The form for a typed network, and the other way: a cable. */
+@Composable
+private fun Network(model: PairModel, join: () -> Unit, cable: () -> Unit) {
+    // The Wi-Fi password shows as typed, so a slip is seen before the box
+    // tries it; the eye hides it.
+    var hidePassword by remember { mutableStateOf(false) }
+    val name = remember { FocusRequester() }
+    val password = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (model.wifiName.isEmpty()) runCatching { name.requestFocus() } }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radius)).background(Theme.raised)
+                .border(1.dp, Theme.hairline, RoundedCornerShape(Theme.radius)),
+        ) {
+            Typed(
+                value = model.wifiName, change = { model.wifiName = it }, hint = L("Network name"), tag = "pair.wifiName",
+                keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
+                actions = KeyboardActions(onNext = { runCatching { password.requestFocus() } }),
+                modifier = Modifier.focusRequester(name),
+            )
+            HorizontalDivider(color = Theme.hairline)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Typed(
+                    value = model.wifiPassword, change = { model.wifiPassword = it }, hint = L("Wi-Fi password"), tag = "pair.wifiPassword",
+                    // A password keyboard never corrects or suggests, and
+                    // shows what is typed while the eye is open.
+                    keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                    actions = KeyboardActions(onGo = { join() }),
+                    hidden = hidePassword,
+                    modifier = Modifier.weight(1f).focusRequester(password),
+                )
+                TextButton(onClick = { hidePassword = !hidePassword }, modifier = Modifier.testTag("pair.wifiEye")) {
+                    Text(if (hidePassword) L("Show") else L("Hide"), style = MaterialTheme.typography.bodyMedium, color = Theme.ink2)
+                }
+            }
+        }
+        TextButton(onClick = cable, modifier = Modifier.heightIn(min = 44.dp).testTag("pair.cable")) {
+            Text(L("Use a cable"), style = MaterialTheme.typography.bodyLarge, color = Theme.ink)
+        }
+    }
+}
+
+/** One line of the network form: plain, with its hint while empty. */
+@Composable
+private fun Typed(
+    value: String,
+    change: (String) -> Unit,
+    hint: String,
+    tag: String,
+    keyboard: KeyboardOptions,
+    actions: KeyboardActions,
+    modifier: Modifier = Modifier,
+    hidden: Boolean = false,
+) {
+    BasicTextField(
+        value = value,
+        onValueChange = change,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Theme.ink),
+        cursorBrush = SolidColor(Theme.ink),
+        keyboardOptions = keyboard,
+        keyboardActions = actions,
+        visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
+        modifier = modifier.fillMaxWidth().padding(14.dp).testTag(tag),
+        decorationBox = { field ->
+            Box {
+                if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = Theme.ink3)
+                field()
+            }
+        },
+    )
+}
+
+@Composable
+private fun Prominent(label: String, tag: String, enabled: Boolean = true, action: () -> Unit) {
+    Button(
+        onClick = action,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = ButtonDefaults.buttonColors(containerColor = Theme.ink, contentColor = Theme.ground),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag(tag),
+    ) { Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) }
+}
+
+/** A quiet action in the foot's place: Cancel. */
+@Composable
+private fun Soft(label: String, tag: String, action: () -> Unit) {
+    OutlinedButton(
+        onClick = action,
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = Theme.ink),
+        modifier = Modifier.heightIn(min = 46.dp).testTag(tag),
+    ) { Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 10.dp)) }
+}
+
+private val PAGE = 520.dp

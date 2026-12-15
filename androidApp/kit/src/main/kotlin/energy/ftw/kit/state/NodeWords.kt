@@ -37,6 +37,57 @@ public object NodeWords {
     }
 
     internal val sv: Map<String, String> = mapOf(
+        // A new box's first setup over Bluetooth (NearbyFinder, PairModel, NearbyPairView, NearbyStage)
+        "Discover FTW box" to "Hitta FTW-box",
+        "That didn't work. Try again." to "Det gick inte. Försök igen.",
+        "Looking for your box. Keep this phone close to it." to "Letar efter din box. Håll telefonen nära den.",
+        "Connecting to your box…" to "Ansluter till din box…",
+        "FTW box found" to "FTW-box hittad",
+        "Right beside you and ready to connect." to "Precis bredvid dig och redo att ansluta.",
+        "Ready to connect." to "Redo att ansluta.",
+        "Connect your box to Wi-Fi" to "Anslut boxen till Wi-Fi",
+        "Type the network's name and its password." to "Skriv nätverkets namn och lösenord.",
+        "Joining Wi-Fi…" to "Ansluter till Wi-Fi…",
+        "This takes a few seconds." to "Det tar några sekunder.",
+        "Plug in a network cable" to "Sätt i en nätverkskabel",
+        "The box connects by itself." to "Boxen ansluter av sig själv.",
+        "Connected to Wi-Fi" to "Ansluten till Wi-Fi",
+        "Connected by cable" to "Ansluten med kabel",
+        "Secure your box" to "Säkra din box",
+        "A passkey lets only this phone in." to "En passkey släpper bara in den här telefonen.",
+        "Your box is connected" to "Din box är ansluten",
+        "Network name" to "Nätverkets namn",
+        "Wi-Fi password" to "Wi-Fi-lösenord",
+        "Show" to "Visa",
+        "Hide" to "Dölj",
+        "Use a cable" to "Använd kabel",
+        "Join this network" to "Anslut till nätverket",
+        "The network said no to that password. Check it and try again." to "Nätverket godtog inte lösenordet. Kontrollera det och försök igen.",
+        "The box can't see that network. Move it closer to the router, or choose another network." to
+            "Boxen ser inte det nätverket. Flytta den närmare routern eller välj ett annat nätverk.",
+        "The box joined the network but got no address. Check the router and try again." to
+            "Boxen anslöt till nätverket men fick ingen adress. Kontrollera routern och försök igen.",
+        "The box could not join that network. Try again." to "Boxen kunde inte ansluta till nätverket. Försök igen.",
+        "The box is not online yet. Check the network and try again." to "Boxen är inte online än. Kontrollera nätverket och försök igen.",
+        "The box did not get the network. Share it again, or choose a network and type its password." to
+            "Boxen fick inte nätverket. Dela det igen, eller välj ett nätverk och skriv in lösenordet.",
+        "The box is not online through the cable yet. Check that the cable goes to the router, then try again." to
+            "Boxen är inte online via kabeln än. Kontrollera att kabeln går till routern och försök igen.",
+        "Wi-Fi was not shared. Share it, or choose a network and type its password." to
+            "Wi-Fi delades inte. Dela det, eller välj ett nätverk och skriv in lösenordet.",
+        "This phone can't share its Wi-Fi here. Choose a network and type its password." to
+            "Den här telefonen kan inte dela sitt Wi-Fi här. Välj ett nätverk och skriv in lösenordet.",
+        "Type the network's name." to "Skriv nätverkets namn.",
+        "A Wi-Fi password is 8 to 63 characters." to "Ett Wi-Fi-lösenord är 8 till 63 tecken.",
+        "Turn on Bluetooth to find a new box near you." to "Slå på Bluetooth för att hitta en ny box nära dig.",
+        "Allow FTW to find nearby devices in the phone's Settings to find a new box near you." to
+            "Tillåt FTW att hitta enheter i närheten i telefonens inställningar för att hitta en ny box nära dig.",
+        "This device has no Bluetooth to find a box with." to "Den här enheten har ingen Bluetooth att hitta en box med.",
+        "The box did not answer. Stay close to it and try again." to "Boxen svarade inte. Håll dig nära den och försök igen.",
+        "This box already has an owner." to "Den här boxen har redan en ägare.",
+        "The box could not pair right now. Try again." to "Boxen kunde inte parkopplas just nu. Försök igen.",
+        "The box can't reach FTW Cloud. Check that it is online, then try again." to
+            "Boxen når inte FTW Cloud. Kontrollera att den är online och försök igen.",
         // The plan's screens (PlanView, PlanStrip, ModeSheet, StyleScale, ControlSheet, ReceiptView, the status line)
         "Show the plan as" to "Visa planen som",
         "Reading the plan from your box…" to "Läser planen från boxen …",

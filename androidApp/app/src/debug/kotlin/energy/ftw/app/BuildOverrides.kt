@@ -2,6 +2,7 @@
 
 package energy.ftw.app
 
+import energy.ftw.kit.nearby.NearbyRadio
 import androidx.compose.runtime.Composable
 import energy.ftw.app.gallery.ChartGallery
 import energy.ftw.app.platform.OkHttpWebSocket
@@ -29,6 +30,13 @@ internal object BuildOverrides {
 
     /** Cleartext only toward a local service that asked for `ws://`. */
     fun cloudClient(): OkHttpClient = OkHttpWebSocket.client(cleartext = cloudEndpoint?.url?.scheme == "ws")
+
+    /**
+     * A pretend box for a launch with `--es nearby found|none|again|offline`,
+     * as the iPhone's debug build has `-FTWNearby`: the emulator has no
+     * Bluetooth to find a real one with.
+     */
+    fun pretendRadio(options: LaunchOptions): NearbyRadio? = PretendRadio.of(options.nearby, options.nearbyLink)
 
     /** The chart gallery, for a launch with `--es chartGallery on|slot|span|auto`. */
     val chartGallery: (@Composable (String) -> Unit)? = { mode -> ChartGallery(mode) }

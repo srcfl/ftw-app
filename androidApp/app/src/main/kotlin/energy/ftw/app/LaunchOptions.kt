@@ -96,6 +96,14 @@ data class LaunchOptions(
     val demoResearch: String? = null,
     /** As `-FTWDemoHomeUnknown 0.62`: the simulated box knew the home's use for that share of each day. */
     val demoHomeUnknown: Double? = null,
+    /**
+     * As `-FTWNearby`, a debug build only: a pretend box beside the phone
+     * ("found", "none", "again", "offline"), for an emulator, which has no
+     * Bluetooth. [nearbyLink] is the pairing link it hands over, as
+     * `-FTWNearbyLink`. A release build reads neither.
+     */
+    val nearby: String? = null,
+    val nearbyLink: String? = null,
 ) {
     /** Whether to draw dark, given whether the phone is dark now and the look kept on it. */
     fun dark(systemDark: Boolean, kept: Appearance = Appearance.STANDARD): Boolean = (appearance ?: kept).dark(systemDark)
@@ -108,6 +116,8 @@ data class LaunchOptions(
         const val LANGUAGE: String = "language"
         const val DEMO: String = "demo"
         const val DEMO_CACHE: String = "demoCache"
+        const val NEARBY: String = "nearby"
+        const val NEARBY_LINK: String = "nearbyLink"
         const val DEMO_QUIET: String = "demoQuiet"
         const val TAB: String = "tab"
         const val ABOUT: String = "about"
@@ -165,6 +175,8 @@ data class LaunchOptions(
             demoHistory = text(extra(DEMO_HISTORY)),
             demoResearch = text(extra(DEMO_RESEARCH)),
             demoHomeUnknown = number(extra(DEMO_HOME_UNKNOWN))?.takeIf { it in 0.0..1.0 },
+            nearby = text(extra(NEARBY)),
+            nearbyLink = (extra(NEARBY_LINK) as? String)?.trim(),
         )
 
         private fun text(v: Any?): String? = (v as? String)?.trim()?.lowercase()

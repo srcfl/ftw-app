@@ -72,9 +72,18 @@ internal fun RootView(app: AppModel, launch: Launch) {
     CloudGate(app) {
         val home = app.home
         if (app.needsPairing) {
-            // A new link is a new offer, and gets a fresh screen.
-            androidx.compose.runtime.key(app.offeredLink) { PairView(app) }
+            // A phone with no home looks for a new box beside it; one with
+            // a home, a link in hand or no Bluetooth pairs the other ways.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val firstSetup = if (app.offeredLink == null && !app.recovering) AppProcess.firstSetup(app, context) else null
+            if (firstSetup != null) {
+                NearbyPairView(firstSetup, AppProcess.work)
+            } else {
+                // A new link is a new offer, and gets a fresh screen.
+                androidx.compose.runtime.key(app.offeredLink) { PairView(app) }
+            }
         } else if (home != null) {
+            androidx.compose.runtime.LaunchedEffect(home) { AppProcess.firstSetupEnded() }
             // A new home is a new set of tabs: no route, tab or model count
             // carries over from the last one.
             androidx.compose.runtime.key(home) {

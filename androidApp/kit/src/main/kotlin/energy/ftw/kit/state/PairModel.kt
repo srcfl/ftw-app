@@ -1,6 +1,7 @@
 package energy.ftw.kit.state
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import energy.ftw.kit.HttpSend
@@ -12,6 +13,14 @@ import energy.ftw.kit.identity.LocalPairing
 import energy.ftw.kit.identity.LocalPairingError
 import energy.ftw.kit.identity.LocalPairingException
 import energy.ftw.kit.identity.PasskeyCancelled
+import energy.ftw.kit.nearby.NearbyBox
+import energy.ftw.kit.nearby.NearbyException
+import energy.ftw.kit.nearby.NearbyFinder
+import energy.ftw.kit.nearby.NearbyTrouble
+import energy.ftw.kit.nearby.NetworkTrouble
+import energy.ftw.kit.nearby.help
+import energy.ftw.kit.nearby.sleep
+import energy.ftw.shared.nearby.NearbyNetwork
 import energy.ftw.kit.store.Defaults
 import energy.ftw.kit.store.SiteList
 import energy.ftw.kit.store.StoredSite
@@ -31,7 +40,32 @@ import kotlinx.coroutines.launch
  * longer anyway. [defaults] is where pairing records the FTW Cloud terms
  * as accepted, Swift's `UserDefaults.standard`.
  */
-public class PairModel(private val app: AppModel, private val defaults: Defaults) {
+public class PairModel(
+    private val app: AppModel,
+    private val defaults: Defaults,
+    /** Looks for a new box beside the phone, over Bluetooth. */
+    public val nearby: NearbyFinder = NearbyFinder(null, app.worksIn, app.clock),
+    /**
+     * How long a box that says it cannot reach FTW Cloud is asked again
+     * before that is said, and the pause between two asks. A box that has
+     * just got its network needs a moment before FTW Cloud hears it.
+     */
+    private val cloudPatienceMs: Double = 75_000.0,
+    cloudPause: (suspend () -> Unit)? = null,
+    /**
+     * How long the screen says the box was found, came online, and is
+     * paired, before it goes on: a success is seen, not passed by. The
+     * mark draws itself for a second before the found words come.
+     */
+    foundMoment: (suspend () -> Unit)? = null,
+    onlineMoment: (suspend () -> Unit)? = null,
+    pairedMoment: (suspend () -> Unit)? = null,
+) {
+    private val cloudPause: suspend () -> Unit = cloudPause ?: { app.clock.sleep(3_000.0) }
+    private val foundMoment: suspend () -> Unit = foundMoment ?: { app.clock.sleep(2_600.0) }
+    private val onlineMoment: suspend () -> Unit = onlineMoment ?: { app.clock.sleep(1_200.0) }
+    private val pairedMoment: suspend () -> Unit = pairedMoment ?: { app.clock.sleep(1_400.0) }
+
     public enum class Stage { INTRO, SCANNING, ENTERING_CODE, PAIRING, DEMOING }
 
     public var stage: Stage by mutableStateOf(Stage.INTRO)
@@ -54,12 +88,114 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
     public var known: StoredSite? by mutableStateOf(null)
         private set
     public var boxAddress: String by mutableStateOf("ftw.local:8080")
+
+    /** A network the owner types for a box with none. */
+    public var wifiName: String by mutableStateOf("")
+    public var wifiPassword: String by mutableStateOf("")
+
+    /** The owner chose to type a network rather than share the phone's. */
+    public var typingNetwork: Boolean by mutableStateOf(false)
     public var code: String by mutableStateOf("")
     public var password: String by mutableStateOf("")
     public var needsPassword: Boolean by mutableStateOf(false)
         private set
     public var codeBusy: Boolean by mutableStateOf(false)
         private set
+
+    /** The box found beside the phone is being readied, linked or paired. */
+    public var connectingNearby: Boolean by mutableStateOf(false)
+        private set
+
+    /**
+     * How the box just came online. The screen says so for a moment before
+     * the passkey is asked for, so the owner sees the network step end.
+     */
+    public enum class CameOnline { WIFI, CABLE }
+
+    public var cameOnline: CameOnline? by mutableStateOf(null)
+        private set
+
+    /**
+     * The box just came on show: the screen says it was found, for a
+     * moment of its own, before it goes on.
+     */
+    public var showingFound: Boolean by mutableStateOf(false)
+        private set
+
+    /**
+     * The box is online and its link is being fetched, the step the
+     * passkey follows.
+     */
+    public var securing: Boolean by mutableStateOf(false)
+        private set
+
+    /** The phone is paired: the screen says so for a moment before the devices. */
+    public var justPaired: Boolean by mutableStateOf(false)
+        private set
+
+    /**
+     * The system was asked once, by itself, to share this phone's Wi-Fi
+     * with a box that has no network; after a no it is the owner's to ask
+     * again.
+     */
+    private var askedToShare = false
+
+    /**
+     * Where the first setup is, one thing at a time. Each has its own
+     * headline on the screen, so no two steps read alike.
+     */
+    public sealed interface Chapter {
+        /** Nothing looks: before Discover, or after a look with no box. */
+        public data object Start : Chapter
+
+        /** A look is under way, or a chosen box is being reached. */
+        public data object Looking : Chapter
+
+        /** The box came on show. */
+        public data object Found : Chapter
+
+        /** The box has no network and the owner chooses how it gets one. */
+        public data object Network : Chapter
+
+        /** The system asks whether to share this phone's Wi-Fi. */
+        public data object Asking : Chapter
+
+        public data class Joining(val cable: Boolean) : Chapter
+
+        public data class Online(val how: CameOnline) : Chapter
+
+        /** The link is fetched and the passkey made. */
+        public data object Securing : Chapter
+
+        /** Paired. */
+        public data object Connected : Chapter
+
+        /** It stopped: Connect tries again. */
+        public data object Waiting : Chapter
+    }
+
+    public val chapter: Chapter
+        get() {
+            if (justPaired) return Chapter.Connected
+            if (stage == Stage.PAIRING || securing) return Chapter.Securing
+            cameOnline?.let { return Chapter.Online(it) }
+            return when (nearby.phase) {
+                NearbyFinder.Phase.Off, NearbyFinder.Phase.Nothing -> Chapter.Start
+                NearbyFinder.Phase.Looking -> Chapter.Looking
+                is NearbyFinder.Phase.Network -> Chapter.Network
+                is NearbyFinder.Phase.Joining -> if (nearby.asking) Chapter.Asking else Chapter.Joining(nearby.byCable)
+                is NearbyFinder.Phase.Connecting -> Chapter.Securing
+                is NearbyFinder.Phase.Found -> if (showingFound || connectingNearby) Chapter.Found else Chapter.Waiting
+            }
+        }
+
+    /**
+     * Boxes this phone has gone on with by itself: finding the box was the
+     * owner's ask, so the box found connects at once. A box tried waits for
+     * the owner's Connect; one whose link dropped and came back goes on by
+     * itself again, a few times.
+     */
+    private val triedNearby = mutableStateMapOf<String, Int>()
 
     private var codeAttempt = 0L
 
@@ -100,6 +236,14 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
      * An assistant's consent page goes where its link goes.
      */
     public suspend fun pair(raw: String) {
+        pair(raw, retry = NodeWords.text("That didn't work. Try scanning again."), newBox = false)
+    }
+
+    /**
+     * [retry] is the sentence for a failure with no words of its own: a
+     * link that was never scanned does not say to scan again.
+     */
+    private suspend fun pair(raw: String, retry: String, newBox: Boolean) {
         if (OfferLink.parse(raw) != null) return scannedOffer(raw)
         stage = Stage.PAIRING
         message = null
@@ -107,7 +251,11 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
             val site = app.pairing.pair(raw)
             // The pairing screen says pairing accepts the FTW Cloud terms.
             CloudConsent.acceptByPairing(site.siteId, defaults)
-            app.paired(site.siteId)
+            if (newBox) {
+                justPaired = true
+                pairedMoment()
+            }
+            app.paired(site.siteId, newBox)
         } catch (e: CancellationException) {
             // Swift's cancelled task lands in its last catch; a coroutine
             // that is cancelled has no screen left to tell.
@@ -118,7 +266,7 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
             stage = Stage.INTRO
         } catch (e: Exception) {
             stage = Stage.INTRO
-            message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try scanning again.")
+            message = (e as? HelpfulError)?.help ?: retry
         }
     }
 
@@ -153,6 +301,205 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
     public suspend fun acceptOffer() {
         val link = app.offeredLink ?: return
         pair(link)
+    }
+
+    /**
+     * The owner asked to discover a box: a phone with no home looks for a
+     * new box beside it, afresh each time. A phone that has a home, or a
+     * link in hand, has nothing to look for. Nothing looks before this.
+     */
+    public fun lookNearby() {
+        if (!noBoxYet || offeredFingerprint != null) return
+        message = null
+        triedNearby.clear()
+        askedToShare = false
+        nearby.lookAgain()
+    }
+
+    /**
+     * A look ended with no box. One that lost a box the owner had chosen
+     * says so; one that found none is the start again, with nothing said.
+     */
+    public fun lookEnded() {
+        if (nearby.lost) message = NearbyTrouble.UNREACHABLE.help
+        nearby.stop()
+    }
+
+    /**
+     * The box found beside the phone hands over its pairing link, which
+     * then pairs as a scanned one does. A box with no way to the internet
+     * asks for a network first, and the screen offers one.
+     */
+    public suspend fun connectNearby() {
+        if (connectingNearby) return
+        message = null
+        if (pairOrNeedsNetwork()) shareWifi()
+    }
+
+    /**
+     * Readies the box and pairs with it. True for a box with no network
+     * that the system can be asked to share this phone's Wi-Fi with: it
+     * asks at once, the first time, with no tap of ours before its own.
+     */
+    private suspend fun pairOrNeedsNetwork(): Boolean {
+        connectingNearby = true
+        try {
+            if (!nearby.ready()) {
+                if (nearby.canShare && !askedToShare) {
+                    askedToShare = true
+                    return true
+                }
+                typingNetwork = typingNetwork || !nearby.canShare
+                return false
+            }
+            securing = true
+            val link = linkOnceTheBoxReachesCloud()
+            pair(link, retry = NodeWords.text("That didn't work. Try again."), newBox = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try again.")
+        } finally {
+            connectingNearby = false
+            securing = false
+        }
+        return false
+    }
+
+    /**
+     * The found box's pairing link. A box that has just got its network
+     * says it cannot reach FTW Cloud for a moment yet, and that is nothing
+     * for its owner to do anything about: the box is asked again, quietly.
+     * Only a box that still cannot after [cloudPatienceMs] is said to be
+     * offline.
+     */
+    private suspend fun linkOnceTheBoxReachesCloud(): String {
+        val end = app.clock.monoMs + cloudPatienceMs
+        while (true) {
+            try {
+                return nearby.link()
+            } catch (e: NearbyException) {
+                if (e.trouble != NearbyTrouble.OFFLINE || app.clock.monoMs >= end) throw e
+                cloudPause()
+            }
+        }
+    }
+
+    /**
+     * The box the look found connects without another tap: Discover was
+     * the owner's yes. Each box goes on by itself once; after a failure it
+     * waits for Connect.
+     */
+    public suspend fun connectFoundBox() {
+        val box = (nearby.phase as? NearbyFinder.Phase.Found)?.box
+        if (!noBoxYet || offeredFingerprint != null || connectingNearby || showingFound || box == null) return
+        val tried = triedNearby[box.id] ?: 0
+        if (tried >= OWN_TRIES) return
+        triedNearby[box.id] = tried + 1
+        if (tried == 0) {
+            // Found: said for a moment of its own.
+            showingFound = true
+            try {
+                foundMoment()
+            } finally {
+                showingFound = false
+            }
+            if (nearby.phase != NearbyFinder.Phase.Found(box)) return
+        }
+        connectNearby()
+    }
+
+    /** The found box went on by itself and stopped: Connect tries again. */
+    public fun waitsForConnect(box: NearbyBox): Boolean =
+        !connectingNearby && !showingFound && !justPaired && cameOnline == null && (triedNearby[box.id] ?: 0) > 0
+
+    /**
+     * Shares this phone's Wi-Fi with the box; once the box is online it
+     * pairs, as Connect does.
+     */
+    public suspend fun shareWifi() {
+        message = null
+        typingNetwork = false
+        if (!nearby.share()) {
+            // A share the owner turned down, or one this phone cannot
+            // make, is no fault: the other ways are on the screen, and
+            // nothing is said in an error's voice.
+            val trouble = nearby.networkTrouble
+            if (trouble != null && trouble != NetworkTrouble.DECLINED && trouble != NetworkTrouble.UNAVAILABLE) message = trouble.help
+            if (!nearby.canShare) typingNetwork = true
+            return
+        }
+        onlineThenConnect(CameOnline.WIFI)
+    }
+
+    /** Waits for the box to come online through a cable; once it is, it pairs. */
+    public suspend fun useCable() {
+        message = null
+        typingNetwork = false
+        if (!nearby.cable()) {
+            message = nearby.networkTrouble?.help
+            return
+        }
+        onlineThenConnect(CameOnline.CABLE)
+    }
+
+    /**
+     * The box came online: the screen says so for a moment, then the box
+     * connects, which is where the passkey is asked for.
+     */
+    private suspend fun onlineThenConnect(how: CameOnline) {
+        cameOnline = how
+        try {
+            onlineMoment()
+        } finally {
+            cameOnline = null
+        }
+        connectNearby()
+    }
+
+    /**
+     * Android's own, for the system's back gesture: the owner leaves the
+     * box found and what was typed for it, and the screen is the start
+     * again. Nothing is left running, and Discover looks afresh.
+     */
+    public fun startOver() {
+        work?.cancel()
+        work = null
+        message = null
+        typingNetwork = false
+        wifiName = ""
+        wifiPassword = ""
+        cameOnline = null
+        showingFound = false
+        securing = false
+        connectingNearby = false
+        stage = Stage.INTRO
+        nearby.stop()
+    }
+
+    /** The owner stops waiting for the box and picks another way. */
+    public fun stopWaiting() {
+        message = null
+        nearby.stopWaiting()
+    }
+
+    /** Gives the box the network the owner typed; once the box is online it pairs. */
+    public suspend fun joinTypedNetwork() {
+        message = null
+        try {
+            if (!nearby.give(name = wifiName, password = wifiPassword)) {
+                message = nearby.networkTrouble?.help
+                return
+            }
+            wifiPassword = ""
+            onlineThenConnect(CameOnline.WIFI)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: NearbyNetwork.TroubleException) {
+            message = e.trouble.help
+        } catch (e: Exception) {
+            message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try again.")
+        }
     }
 
     public fun enterCode() {
@@ -273,11 +620,16 @@ public class PairModel(private val app: AppModel, private val defaults: Defaults
         codeAttempt += 1
         codeBusy = false
         password = ""
+        wifiPassword = ""
         stage = Stage.INTRO
         message = null
     }
 
     public fun dismiss() {
         app.recovering = false
+    }
+
+    private companion object {
+        const val OWN_TRIES = 3
     }
 }

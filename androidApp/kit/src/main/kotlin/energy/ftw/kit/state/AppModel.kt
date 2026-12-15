@@ -120,6 +120,9 @@ public class ConnectError(public val kind: Kind, override val help: String) : Ex
     override fun hashCode(): Int = 31 * kind.hashCode() + help.hashCode()
 }
 
+/** How long making the passkey counts as the step-up, after pairing (proposed). */
+private const val PAIRING_COUNTS_MS: Double = 5 * 60_000.0
+
 /**
  * The shell: which home is open, how it is reached, pairing, the demo and
  * leaving. Paints before any data arrives and never blocks on the network.
@@ -265,7 +268,15 @@ public class AppModel(
         scope.launch { connect() }
     }
 
-    internal suspend fun stepUp(): StepUpOutcome = vault.stepUp(passkeys)
+    internal suspend fun stepUp(): StepUpOutcome {
+        val paired = pairedAtMs
+        if (paired != null && scheduler.nowMs - paired < PAIRING_COUNTS_MS) return StepUpOutcome.DONE
+        return vault.stepUp(passkeys)
+    }
+
+    /** The models' scope and clock, for a model that works beside this one ([PairModel]'s search). */
+    internal val worksIn: CoroutineScope get() = scope
+    internal val clock: Scheduler get() = scheduler
 
     /**
      * Build the carrier stack silently. Reading your own house is not a
@@ -413,10 +424,32 @@ public class AppModel(
         offeredLink = link
     }
 
-    public fun paired(siteId: String) {
+    /** A new box paired beside the phone ([newBox]): its devices are set up next. */
+    public fun paired(siteId: String, newBox: Boolean = false) {
         offeredLink = null
         recovering = false
+        pairedAtMs = scheduler.nowMs
         open(siteId)
+        settingUpDevices = newBox
+    }
+
+    /**
+     * When this phone paired, this run: making the passkey was the owner's
+     * fingerprint or face, and it counts as the step-up for the devices
+     * that follow (proposed).
+     */
+    private var pairedAtMs: Double? = null
+
+    /**
+     * The last step of a new box's first minute is under way: the devices
+     * on the home's network (`DeviceSetupModel`).
+     */
+    public var settingUpDevices: Boolean by mutableStateOf(false)
+        private set
+
+    /** The owner is done with the devices, for now. */
+    public fun doneSettingUpDevices() {
+        settingUpDevices = false
     }
 
     // Access

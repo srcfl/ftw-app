@@ -2,6 +2,17 @@
 
 package energy.ftw.kit.state
 
+import energy.ftw.kit.identity.StepUpOutcome
+import energy.ftw.kit.nearby.NearbyFinder
+import energy.ftw.kit.nearby.NearbyFinderTests
+import energy.ftw.kit.nearby.NearbySighting
+import energy.ftw.kit.nearby.NearbyTrouble
+import energy.ftw.kit.nearby.NearbyWire
+import energy.ftw.kit.nearby.Patience
+import energy.ftw.kit.nearby.ScriptedRadio
+import energy.ftw.kit.nearby.WifiShare
+import energy.ftw.kit.nearby.help
+import energy.ftw.shared.nearby.NearbyNetwork
 import energy.ftw.demo.SimulatedBox
 import energy.ftw.kit.FakePasskeys
 import energy.ftw.kit.access.ApprovalKeyring
@@ -777,5 +788,261 @@ class ShellTests {
         assertNotEquals(true, app.sites.current()?.cloudPaused)
         AppWords.withLanguage(Language.EN) { app.pauseCloud() }
         assertEquals("This phone has stopped using FTW Cloud. Your box keeps working locally.", app.connectHelp)
+    }
+
+    // A new box's first setup over Bluetooth: Swift's ShellTests of the same names.
+
+    private fun TestScope.nearbyPair(world: World, app: AppModel, radio: ScriptedRadio, joinLook: (suspend () -> Unit)? = {}, cloudPatienceMs: Double = 75_000.0, cloudPause: (suspend () -> Unit)? = {}): PairModel =
+        PairModel(
+            app, world.defaults, nearby = NearbyFinder(radio, backgroundScope, world.scheduler, joinLook = joinLook),
+            cloudPatienceMs = cloudPatienceMs, cloudPause = cloudPause, foundMoment = {}, onlineMoment = {}, pairedMoment = {},
+        )
+
+    /** The box on show, found. */
+    private fun TestScope.show(pair: PairModel, radio: ScriptedRadio) {
+        pair.lookNearby()
+        radio.send(NearbySighting.Box(NearbyFinderTests.box))
+        runCurrent()
+        assertEquals(NearbyFinderTests.box, pair.nearby.box)
+    }
+
+    @Test
+    fun aBoxWithNoNetworkIsSharedWiFiWithoutATapAndSaidConnectedBeforeItGoesOn() = runTest {
+        val world = World(this)
+        val app = world.app()
+        app.launch()
+        val radio = ScriptedRadio(failure = NearbyTrouble.UNREACHABLE)
+        radio.says(NearbyFinderTests.offline(), NearbyFinderTests.offline("joining"), NearbyFinderTests.online)
+        val found = Patience()
+        val online = Patience()
+        val pair = PairModel(
+            app, world.defaults, nearby = NearbyFinder(radio, backgroundScope, world.scheduler, joinLook = {}),
+            foundMoment = found::wait, onlineMoment = online::wait, pairedMoment = {},
+        )
+        assertEquals(PairModel.Chapter.Start, pair.chapter)
+        pair.lookNearby()
+        assertEquals(PairModel.Chapter.Looking, pair.chapter)
+        radio.send(NearbySighting.Box(NearbyFinderTests.box))
+        runCurrent()
+        val going = task { pair.connectFoundBox() }
+        runCurrent()
+        // Found, for a moment of its own, with nothing asked of the box yet.
+        assertTrue(pair.showingFound)
+        assertEquals(PairModel.Chapter.Found, pair.chapter)
+        assertEquals(0, radio.reads)
+        found.runOut()
+        runCurrent()
+        // No network: the system is asked to share at once, with no tap of ours.
+        assertEquals(1, radio.sharesAsked)
+        assertEquals(PairModel.Chapter.Online(PairModel.CameOnline.WIFI), pair.chapter)
+        assertFalse(pair.waitsForConnect(NearbyFinderTests.box))
+        assertTrue(radio.asked.isEmpty())
+        // The moment over, it asks the box for its link.
+        online.runOut()
+        runCurrent()
+        going.value
+        assertNull(pair.cameOnline)
+        assertEquals(1, radio.asked.size)
+        // The box did not answer: it waits for Connect, with the reason said.
+        assertEquals(PairModel.Chapter.Waiting, pair.chapter)
+        assertNotNull(pair.message)
+    }
+
+    /**
+     * A share the owner turns down is no fault: nothing is said in an
+     * error's voice, the other ways are offered, and the system is not
+     * asked again by itself.
+     */
+    @Test
+    fun aShareTurnedDownSaysNothingAndIsNotAskedAgainByItself() = runTest {
+        val world = World(this)
+        val app = world.app()
+        app.launch()
+        val radio = ScriptedRadio()
+        radio.says(NearbyFinderTests.offline())
+        radio.shares(WifiShare.DECLINED, WifiShare.DECLINED)
+        val pair = nearbyPair(world, app, radio)
+        show(pair, radio)
+        pair.connectFoundBox()
+        assertEquals(1, radio.sharesAsked)
+        assertEquals(PairModel.Chapter.Network, pair.chapter)
+        assertNull(pair.message)
+        // The owner's own tap asks again.
+        pair.shareWifi()
+        assertEquals(2, radio.sharesAsked)
+        assertNull(pair.message)
+    }
+
+    /**
+     * A box that has just got its network cannot reach FTW Cloud for a
+     * moment yet. It is asked again, quietly, and no word of it is said.
+     */
+    @Test
+    fun aBoxJustOnlineIsWaitedForAndNothingIsSaid() = runTest {
+        val world = World(this)
+        val app = world.app()
+        app.launch()
+        val radio = ScriptedRadio(link = world.pairingURL)
+        radio.answers(NearbyWire.refusal("offline"), NearbyWire.refusal("offline"))
+        val pair = nearbyPair(world, app, radio)
+        show(pair, radio)
+        val connecting = task { pair.connectFoundBox() }
+        world.run(500.0)
+        connecting.value
+        assertEquals(3, radio.asked.size)
+        assertNull(pair.message)
+        assertEquals(SessionPhase.STREAMING, app.site?.session?.phase)
+    }
+
+    /**
+     * A box that still cannot reach FTW Cloud when the patience is out is
+     * said to be offline, and Connect asks again.
+     */
+    @Test
+    fun aBoxThatStaysOfflineIsSaidSoAfterTheWait() = runTest {
+        val world = World(this)
+        val app = world.app()
+        app.launch()
+        val radio = ScriptedRadio(reply = NearbyWire.refusal("offline"))
+        val pair = nearbyPair(world, app, radio, cloudPatienceMs = 60.0, cloudPause = { world.scheduler.advance(20.0) })
+        show(pair, radio)
+        pair.connectFoundBox()
+        assertTrue(radio.asked.size >= 2)
+        assertEquals(NearbyTrouble.OFFLINE.help, pair.message)
+        assertTrue(pair.waitsForConnect(NearbyFinderTests.box))
+    }
+
+    /**
+     * The box the look finds goes on by itself once; after a failure it
+     * waits for the owner's Connect, and a Connect tries again.
+     */
+    @Test
+    fun aFoundBoxConnectsByItselfOnceThenWaitsForConnect() = runTest {
+        val world = World(this)
+        val app = world.app()
+        app.launch()
+        val radio = ScriptedRadio(failure = NearbyTrouble.UNREACHABLE)
+        val pair = nearbyPair(world, app, radio)
+        show(pair, radio)
+        assertFalse(pair.waitsForConnect(NearbyFinderTests.box))
+        pair.connectFoundBox()
+        assertNotNull(pair.message)
+        assertFalse(pair.connectingNearby)
+        assertTrue(pair.waitsForConnect(NearbyFinderTests.box))
+        assertEquals(NearbyFinder.Phase.Found(NearbyFinderTests.box), pair.nearby.phase)
+        // A box whose link dropped and came back goes on by itself again,
+        // three times in all; after that only Connect does.
+        var asked = radio.asked.size
+        pair.connectFoundBox()
+        pair.connectFoundBox()
+        assertEquals(asked + 2, radio.asked.size)
+        asked = radio.asked.size
+        pair.connectFoundBox()
+        assertEquals(asked, radio.asked.size)
+        pair.connectNearby()
+        assertEquals(asked + 1, radio.asked.size)
+
+        // A look that lost a box it had says so; the next look starts clean.
+        pair.lookEnded()
+        assertEquals(NearbyFinder.Phase.Off, pair.nearby.phase)
+    }
+
+    /**
+     * A new box paired beside the phone goes on to its devices; a home
+     * paired another way opens as it is.
+     */
+    @Test
+    fun aBoxPairedBesideThePhoneGoesOnToItsDevices() = runTest {
+        val world = World(this)
+        val app = world.app()
+        app.launch()
+        val radio = ScriptedRadio(link = world.pairingURL)
+        val pair = nearbyPair(world, app, radio)
+        show(pair, radio)
+        // Finding the box was the yes: it connects without a tap.
+        val connecting = task { pair.connectFoundBox() }
+        world.run(500.0)
+        connecting.value
+        assertEquals(SessionPhase.STREAMING, app.site?.session?.phase)
+        assertTrue(app.settingUpDevices)
+        assertEquals(PairModel.Chapter.Connected, pair.chapter)
+        // Making the passkey was the owner's unlock a moment ago: the
+        // devices that follow do not ask for it again.
+        val asked = world.passkeys.assertions.size
+        assertEquals(StepUpOutcome.DONE, app.stepUp())
+        assertEquals(asked, world.passkeys.assertions.size)
+        app.doneSettingUpDevices()
+        assertFalse(app.settingUpDevices)
+
+        val other = World(this)
+        val scanned = other.app()
+        scanned.launch()
+        other.pair(scanned)
+        assertFalse(scanned.settingUpDevices)
+    }
+
+    /**
+     * Android's own: a phone that shares no Wi-Fi never offers to. A box
+     * with no network goes to the typed network at once, the typed one
+     * joins, and the box pairs.
+     */
+    @Test
+    fun aPhoneThatSharesNoWiFiGoesToTheTypedNetworkAtOnce() = runTest {
+        val world = World(this)
+        val app = world.app()
+        app.launch()
+        val radio = ScriptedRadio(link = world.pairingURL, sharesWifi = false)
+        radio.says(NearbyFinderTests.offline(), NearbyFinderTests.offline("joining"), NearbyFinderTests.online)
+        val pair = nearbyPair(world, app, radio)
+        show(pair, radio)
+        pair.connectFoundBox()
+        assertEquals(0, radio.sharesAsked)
+        assertEquals(PairModel.Chapter.Network, pair.chapter)
+        assertTrue(pair.typingNetwork)
+        assertNull(pair.message)
+
+        pair.wifiName = "Orion"
+        pair.wifiPassword = "short"
+        pair.joinTypedNetwork()
+        assertEquals(NearbyNetwork.Trouble.PASSWORD.help, pair.message)
+        assertTrue(radio.networks.isEmpty())
+
+        pair.wifiPassword = "correct horse"
+        val joining = task { pair.joinTypedNetwork() }
+        world.run(500.0)
+        joining.value
+        assertEquals(1, radio.networks.size)
+        assertEquals("", pair.wifiPassword)
+        assertNull(pair.message)
+        assertEquals(SessionPhase.STREAMING, app.site?.session?.phase)
+        assertTrue(app.settingUpDevices)
+    }
+
+    /** Android's own: the back gesture leaves the box found and what was typed, and Discover looks afresh. */
+    @Test
+    fun startingOverLeavesTheBoxAndWhatWasTyped() = runTest {
+        val world = World(this)
+        val app = world.app()
+        app.launch()
+        val radio = ScriptedRadio(sharesWifi = false)
+        radio.says(NearbyFinderTests.offline())
+        val pair = nearbyPair(world, app, radio)
+        show(pair, radio)
+        pair.connectFoundBox()
+        pair.wifiName = "Orion"
+        pair.wifiPassword = "correct horse"
+        pair.startOver()
+        assertEquals(PairModel.Chapter.Start, pair.chapter)
+        assertEquals("", pair.wifiName)
+        assertEquals("", pair.wifiPassword)
+        assertFalse(pair.typingNetwork)
+        assertNull(pair.message)
+        // Discover again finds the box again and goes on by itself.
+        pair.lookNearby()
+        runCurrent()
+        radio.send(NearbySighting.Box(NearbyFinderTests.box))
+        runCurrent()
+        pair.connectFoundBox()
+        assertEquals(PairModel.Chapter.Network, pair.chapter)
     }
 }

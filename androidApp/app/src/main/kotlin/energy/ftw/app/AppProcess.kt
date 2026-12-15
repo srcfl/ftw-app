@@ -1,5 +1,11 @@
 package energy.ftw.app
 
+import energy.ftw.app.platform.BluetoothRadio
+import energy.ftw.app.platform.PreferencesDefaults
+import energy.ftw.kit.nearby.NearbyFinder
+import energy.ftw.kit.state.PairModel
+import energy.ftw.kit.support.Scheduler
+import kotlinx.coroutines.CoroutineScope
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -45,6 +51,43 @@ internal object AppProcess {
     private var model: AppModel? = null
     private var made: AppPhase? = null
     private var network: NetworkWatch? = null
+
+    /** The models' scope and clock, which the search for a new box works in too. */
+    private var scope: CoroutineScope? = null
+    private var scheduler: Scheduler? = null
+    private var launched: LaunchOptions = LaunchOptions()
+
+    /** The first setup under way, kept across a rotation with its link to the box. */
+    private var firstSetup: PairModel? = null
+
+    /** The scope the first setup's steps run in: the process's, so turning the phone ends nothing. */
+    val work: CoroutineScope get() = checkNotNull(scope) { "the app model comes first" }
+
+    /**
+     * The first setup of a new box, for a phone with no home that can look
+     * for one: over Bluetooth, or in a debug build a pretend box a launch
+     * asked for. Null when this phone cannot look, or has a home or a link
+     * in hand; pairing then goes the other ways ([PairView]).
+     */
+    fun firstSetup(app: AppModel, context: Context): PairModel? {
+        firstSetup?.let { return it.takeIf { kept -> kept.noBoxYet } }
+        val scope = scope ?: return null
+        val scheduler = scheduler ?: return null
+        val application = context.applicationContext
+        val radio = BuildOverrides.pretendRadio(launched)
+            ?: (if (BluetoothRadio.canLook(application)) BluetoothRadio(application) else null)
+            ?: return null
+        val model = PairModel(app, PreferencesDefaults.of(application), nearby = NearbyFinder(radio, scope, scheduler))
+        if (!model.noBoxYet) return null
+        firstSetup = model
+        return model
+    }
+
+    /** The phone has a home: the first setup is over, and its search with it. */
+    fun firstSetupEnded() {
+        firstSetup?.nearby?.stop()
+        firstSetup = null
+    }
     private val screens = Screens()
 
     fun model(activity: Activity, options: LaunchOptions): AppModel = model ?: make(activity, options).also { app ->
@@ -65,6 +108,9 @@ internal object AppProcess {
         val scope = MainScope()
         // Ages count from elapsedRealtime, which never steps and counts sleep.
         val scheduler = LiveScheduler(scope, mono = { android.os.SystemClock.elapsedRealtime().toDouble() })
+        this.scope = scope
+        this.scheduler = scheduler
+        launched = options
         val store = KeystoreStore(context)
         val app = AppModel(
             store = store,
