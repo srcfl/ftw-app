@@ -173,7 +173,16 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
             connectTries = 0
             // Seen, and now reached: the look does not end as if it saw none.
             say(NearbySighting.Chosen)
-            connect()
+            // A bond this phone kept from the box's earlier life makes
+            // Android encrypt with a key the box no longer has, and the
+            // link drops a few times before Android lets the bond go. It
+            // is let go first, and the link made a moment later.
+            if (found.bondState == BluetoothDevice.BOND_BONDED) {
+                forget(found)
+                main.postDelayed({ if (device === found && gatt == null && out != null) connect() }, BOND_GONE_MS)
+            } else {
+                connect()
+            }
         }
 
         override fun onScanFailed(errorCode: Int) {
@@ -506,7 +515,13 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
         NearbyTrace.say { "box: an old bond ${if (gone == true) "let go" else "could not be let go"}" }
     }
 
-    /** Android shares no Wi-Fi of its own with another device. */
+    /**
+     * Android shares no Wi-Fi of its own with another device, and says so
+     * from the start: the screen never offers to, and pairs before the
+     * network's form.
+     */
+    override val sharesWifi: Boolean get() = false
+
     override suspend fun shareWifi(box: NearbyBox): WifiShare = WifiShare.UNAVAILABLE
 
     companion object {
@@ -531,6 +546,9 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
         private const val BOND_PATIENCE_MS = 40_000L
         private const val BOND_SETTLE_MS = 400L
         private const val BOND_LOOK_MS = 300L
+
+        /** A bond let go of is gone this much later. */
+        private const val BOND_GONE_MS = 500L
         private const val CONNECT_TRIES = 3
         private const val MTU = 247
 

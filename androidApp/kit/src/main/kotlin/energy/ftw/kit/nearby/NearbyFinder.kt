@@ -148,8 +148,10 @@ public interface NearbyRadio {
      * Android's own: whether the system can share the phone's Wi-Fi at
      * all. Android never can, so its screen never offers to and goes to
      * the typed network at once; the iPhone learns it from the first ask.
+     * Every radio says which it is: a default once let the real one go
+     * unsaid, and the pairing step was skipped on a phone.
      */
-    public val sharesWifi: Boolean get() = true
+    public val sharesWifi: Boolean
 
     /**
      * Android's own: makes the link to the box fit to carry a network. A
