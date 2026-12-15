@@ -420,7 +420,7 @@ private struct NodeList: View {
         VStack(spacing: 0) {
             ForEach(Array(ordered.enumerated()), id: \.element.id) { i, r in
                 if i > 0 { Divider().overlay(Theme.line) }
-                NavigationLink(value: HomeRoute.node(r.node)) {
+                RouteLink(route: .node(r.node)) {
                     row(r)
                 }
                 .buttonStyle(.plain)

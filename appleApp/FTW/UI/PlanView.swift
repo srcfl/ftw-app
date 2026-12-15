@@ -389,7 +389,7 @@ private struct LegendEntry: View {
         case .discharges: pillSwatch(low: Theme.planGiveLow, high: Theme.planGiveHigh, L("discharging").capitalizedFirst)
         case .sells: swatch(Theme.grid, L("selling").capitalizedFirst)
         case .car:
-            NavigationLink(value: HomeRoute.car(nil)) {
+            RouteLink(route: .car(nil)) {
                 HStack(spacing: 4) {
                     swatch(Theme.car, L("Car charging"))
                     Text(verbatim: "›").foregroundStyle(Theme.ink3)

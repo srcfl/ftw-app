@@ -104,6 +104,15 @@ enum HomeRoute: Hashable {
 }
 
 extension HomeRoute {
+    /// A route to the car. A home with a charger opens it on Charging
+    /// (`HomeView.setPath`), not on the tab it was asked from.
+    var opensCar: Bool {
+        switch self {
+        case .car, .node(.car): return true
+        default: return false
+        }
+    }
+
     #if DEBUG
     static func history(_ asked: String) -> HomeRoute? {
         let p = asked.split(separator: ":").map(String.init)
@@ -517,6 +526,25 @@ private struct TabRoom: ViewModifier {
 
 extension View {
     func tabRoom() -> some View { modifier(TabRoom()) }
+}
+
+/// A door to a route on the tab's own stack. A route to the car is a plain
+/// button that asks the tab's rule (`HomeView.setPath`), which switches to
+/// Charging: as a `NavigationLink` the stack pushed the page before the
+/// rule turned it away, and that empty page stayed on the tab, behind a
+/// back button, until the menu was used (xorath, 14 Dec 2026).
+struct RouteLink<Label: View>: View {
+    let route: HomeRoute
+    @ViewBuilder let label: () -> Label
+    @Environment(\.openRoute) private var openRoute
+
+    var body: some View {
+        if route.opensCar {
+            Button { openRoute(route) } label: { label() }
+        } else {
+            NavigationLink(value: route) { label() }
+        }
+    }
 }
 
 /// A `NavigationLink` whose page keeps its foot over the tab menu. Use it
