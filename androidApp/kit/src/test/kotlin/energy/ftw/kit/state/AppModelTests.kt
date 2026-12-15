@@ -1018,9 +1018,9 @@ class ShellTests {
         assertTrue(app.settingUpDevices)
     }
 
-    /** Android's own: the back gesture leaves the box found and what was typed, and Discover looks afresh. */
+    /** Android's own: Back leaves the box found and what was typed, and Discover looks afresh. */
     @Test
-    fun startingOverLeavesTheBoxAndWhatWasTyped() = runTest {
+    fun backFromATypedNetworkWithNoChoicesIsTheStart() = runTest {
         val world = World(this)
         val app = world.app()
         app.launch()
@@ -1031,8 +1031,11 @@ class ShellTests {
         pair.connectFoundBox()
         pair.wifiName = "Orion"
         pair.wifiPassword = "correct horse"
-        pair.startOver()
+        // A phone that shares no Wi-Fi has no choices to go back to.
+        assertEquals(PairModel.Back.START, pair.back)
+        pair.goBack()
         assertEquals(PairModel.Chapter.Start, pair.chapter)
+        assertNull(pair.back)
         assertEquals("", pair.wifiName)
         assertEquals("", pair.wifiPassword)
         assertFalse(pair.typingNetwork)

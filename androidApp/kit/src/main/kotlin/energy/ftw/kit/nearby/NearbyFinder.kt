@@ -10,6 +10,7 @@ import energy.ftw.shared.nearby.NearbyNetwork
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -170,6 +171,8 @@ public class NearbyFinder(
     private val scheduler: Scheduler,
     patience: (suspend () -> Unit)? = null,
     joinLook: (suspend () -> Unit)? = null,
+    /** How long the box may take to come online on a network it was given. */
+    private val joinWaitMs: Double = JOIN_WAIT_MS,
 ) {
     public sealed interface Phase {
         /** Not looking: no radio, or not asked to. */
@@ -240,6 +243,27 @@ public class NearbyFinder(
     private var search: Job? = null
     private var waiting: Job? = null
 
+    /**
+     * The ask on its way to the box. One the owner stopped waiting for
+     * still ends before the next is sent: the box takes one at a time.
+     */
+    private var asked: Job? = null
+
+    /** Which ask the phase belongs to: one that ends late leaves the next one's phase alone. */
+    private var asks = 0
+
+    /**
+     * The owner stopped waiting while the box was joining a network: the
+     * box goes on with it, and takes no other until that ends.
+     */
+    private var leftJoining = false
+
+    /**
+     * The box is online, on a network that leads nowhere, and gets another:
+     * being online says nothing until it has said it is joining.
+     */
+    private var switching = false
+
     /** The box on show, found or being asked. */
     public val box: NearbyBox?
         get() = when (val now = phase) {
@@ -279,6 +303,8 @@ public class NearbyFinder(
         lost = false
         trouble = null
         networkTrouble = null
+        leftJoining = false
+        switching = false
     }
 
     /** Looking, for as long as patience lasts. */
@@ -370,10 +396,19 @@ public class NearbyFinder(
         val box = (phase as? Phase.Found)?.box
         if (radio == null || box == null) throw NearbyException(NearbyTrouble.UNREACHABLE)
         phase = Phase.Connecting(box)
+        asks += 1
+        val mine = asks
         try {
+            // An ask the owner stopped waiting for ends first.
+            asked?.join()
+            if (mine != asks || phase != Phase.Connecting(box)) throw NearbyException(NearbyTrouble.UNREACHABLE)
             val ask = NearbyWire.Ask()
+            // The ask runs to its end in the finder's own scope, whoever
+            // stops waiting for it.
+            val sent = scope.async { runCatching { radio.ask(box, ask.request) } }
+            asked = sent
             val reply = try {
-                radio.ask(box, ask.request)
+                sent.await().getOrThrow()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NearbyException) {
@@ -395,8 +430,29 @@ public class NearbyFinder(
                 throw NearbyException(NearbyTrouble.FAILED)
             }
         } finally {
-            if (phase == Phase.Connecting(box)) phase = Phase.Found(box)
+            if (mine == asks && phase == Phase.Connecting(box)) phase = Phase.Found(box)
         }
+    }
+
+    /**
+     * The owner stopped waiting for the box's link: the box is on show
+     * again. The ask on its way ends by itself.
+     */
+    public fun letGo() {
+        val box = (phase as? Phase.Connecting)?.box ?: return
+        asks += 1
+        phase = Phase.Found(box)
+    }
+
+    /**
+     * The box is online on a network that does not reach FTW Cloud: it
+     * gets another, as a box with none does.
+     */
+    public fun needNetwork() {
+        val box = (phase as? Phase.Found)?.box ?: return
+        networkTrouble = null
+        switching = true
+        phase = Phase.Network(box)
     }
 
     /**
@@ -428,23 +484,33 @@ public class NearbyFinder(
         // takes a moment after the owner's yes to say the network is
         // shared, and the Share button must not come back for that moment.
         phase = Phase.Joining(box)
+        // The join the owner stopped waiting for got the box online: there
+        // is nothing to ask the system for.
+        val online = settled(box)
+        if (phase != Phase.Joining(box)) return false
+        if (online) {
+            phase = Phase.Found(box)
+            return true
+        }
         asking = true
         val answer = try {
             radio.shareWifi(box)
         } finally {
             asking = false
         }
+        // The owner may have gone back while the system asked.
+        if (phase != Phase.Joining(box)) return false
         return when (answer) {
             WifiShare.SHARED -> joined(box, given = false)
             WifiShare.DECLINED -> {
                 networkTrouble = NetworkTrouble.DECLINED
-                if (phase == Phase.Joining(box)) phase = Phase.Network(box)
+                phase = Phase.Network(box)
                 false
             }
             WifiShare.UNAVAILABLE -> {
                 canShare = false
                 networkTrouble = NetworkTrouble.UNAVAILABLE
-                if (phase == Phase.Joining(box)) phase = Phase.Network(box)
+                phase = Phase.Network(box)
                 false
             }
         }
@@ -452,14 +518,17 @@ public class NearbyFinder(
 
     /**
      * Gives the box a network its owner typed; true once the box is online.
-     * The password goes to the box and nowhere else.
+     * The password goes to the box and nowhere else. [hidden] is a network
+     * that does not say its name: the box asks for it.
      */
-    public suspend fun give(name: String, password: String): Boolean {
+    public suspend fun give(name: String, password: String, hidden: Boolean = false): Boolean {
         val radio = radio ?: return false
         val box = (phase as? Phase.Network)?.box ?: return false
         networkTrouble = null
-        val network = NearbyNetwork.bytes(name = name, password = password)
+        val network = NearbyNetwork.bytes(name = name, password = password, hidden = hidden)
         phase = Phase.Joining(box)
+        settled(box)
+        if (phase != Phase.Joining(box)) return false
         try {
             radio.give(box, network)
         } catch (e: CancellationException) {
@@ -468,6 +537,8 @@ public class NearbyFinder(
             if (phase is Phase.Joining) phase = Phase.Network(box)
             throw NearbyException(NearbyTrouble.UNREACHABLE)
         }
+        // The owner may have stopped waiting while the box took it.
+        if (phase != Phase.Joining(box)) return false
         return joined(box, given = true)
     }
 
@@ -492,7 +563,33 @@ public class NearbyFinder(
      */
     public fun stopWaiting() {
         val box = (phase as? Phase.Joining)?.box ?: return
+        leftJoining = !byCable
         phase = Phase.Network(box)
+    }
+
+    /**
+     * A box still joining the network it was given before takes no other
+     * until that ends, so the next waits for it. Only after the owner
+     * stopped waiting for a join; otherwise nothing is read. True when that
+     * join brought the box online after all.
+     */
+    private suspend fun settled(box: NearbyBox): Boolean {
+        val radio = radio ?: return false
+        if (!leftJoining) return false
+        leftJoining = false
+        repeat(SETTLE_LOOKS) {
+            val info = try {
+                radio.info(box)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return false
+            }
+            if (info.wifi != "joining") return info.isOnline
+            joinLook()
+            if (phase != Phase.Joining(box)) return false
+        }
+        return false
     }
 
     /**
@@ -506,38 +603,48 @@ public class NearbyFinder(
         val radio = radio ?: return false
         phase = Phase.Joining(box)
         var joining = given
+        // A box that was online already is on its old network until it
+        // says it is joining the one the system shares.
+        val old = switching && !given && !cable
         // Each read may take its full patience on a weak link, so the looks
         // alone do not bound the wait: the clock does too.
-        val end = scheduler.monoMs + if (cable) CABLE_WAIT_MS else JOIN_WAIT_MS
+        val end = scheduler.monoMs + if (cable) CABLE_WAIT_MS else joinWaitMs
         for (look in 1..(if (cable) CABLE_LOOKS else JOIN_LOOKS)) {
             joinLook()
             if (phase != Phase.Joining(box)) return false
-            if (scheduler.monoMs >= end) break
+            // The time may be up, as after a while in the background: the
+            // box is read once more before anything is said of it.
+            val late = scheduler.monoMs >= end
             val info = try {
                 radio.info(box)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                continue
+                null
             }
-            if (info.isOnline) {
-                phase = Phase.Found(box)
-                return true
-            }
-            if (cable) continue
-            if (info.wifi == "joining") joining = true
-            if (joining) {
-                NetworkTrouble.fromBox(info.wifi)?.let { why ->
-                    networkTrouble = why
-                    phase = Phase.Network(box)
-                    return false
+            if (info != null) {
+                if (!cable && info.wifi == "joining") {
+                    joining = true
+                } else if (info.isOnline && (!old || joining || look >= FIRST_WORD_LOOKS)) {
+                    switching = false
+                    phase = Phase.Found(box)
+                    return true
+                } else if (!cable) {
+                    if (joining) {
+                        NetworkTrouble.fromBox(info.wifi)?.let { why ->
+                            networkTrouble = why
+                            phase = Phase.Network(box)
+                            return false
+                        }
+                    }
+                    if (!joining && look >= FIRST_WORD_LOOKS) {
+                        networkTrouble = NetworkTrouble.NOT_RECEIVED
+                        phase = Phase.Network(box)
+                        return false
+                    }
                 }
             }
-            if (!joining && look >= FIRST_WORD_LOOKS) {
-                networkTrouble = NetworkTrouble.NOT_RECEIVED
-                phase = Phase.Network(box)
-                return false
-            }
+            if (late) break
         }
         if (phase != Phase.Joining(box)) return false
         networkTrouble = if (cable) NetworkTrouble.NO_CABLE else NetworkTrouble.SLOW
@@ -570,7 +677,13 @@ public class NearbyFinder(
         internal const val FIRST_WORD_LOOKS: Int = 28
 
         /** However slowly the box answers, waiting for Wi-Fi ends after this. */
-        internal const val JOIN_WAIT_MS: Double = 75_000.0
+        public const val JOIN_WAIT_MS: Double = 75_000.0
+
+        /**
+         * How many times a box still joining the last network is read
+         * before it is given the next: longer than the box tries (90 s).
+         */
+        internal const val SETTLE_LOOKS: Int = 140
 
         /** A cable may take the owner a while to find: three minutes. */
         internal const val CABLE_LOOKS: Int = 260

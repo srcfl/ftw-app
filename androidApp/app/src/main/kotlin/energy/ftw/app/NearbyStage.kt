@@ -140,11 +140,14 @@ internal fun NearbyStage(
         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
     }
 
-    val markSize by animateDpAsState(if (compact) 132.dp else 244.dp, if (still) tween(0) else Theme.spring(), label = "mark")
+    // Small enough while the owner types that a reason of two lines and the
+    // other ways still stand above the action and the keys.
+    // (Android's keyboard stands taller than the iPhone's: 76 dp here.)
+    val markSize by animateDpAsState(if (compact) 76.dp else 244.dp, if (still) tween(0) else Theme.spring(), label = "mark")
     Column(
         modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else if (waiting) 0.dp else 26.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else if (waiting) 0.dp else 26.dp),
     ) {
         NearbyMark(
             born = born,

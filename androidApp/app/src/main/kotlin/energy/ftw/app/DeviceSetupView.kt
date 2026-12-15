@@ -337,7 +337,11 @@ private fun OfferCard(model: DeviceSetupModel, offer: Offer, place: Int) {
 private fun Summary(model: DeviceSetupModel) {
     val shape = RoundedCornerShape(Theme.radius)
     Column(Modifier.fillMaxWidth().testTag("devices.summary"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (model.added.isEmpty() && model.alreadySetUp.isEmpty()) {
+        if (model.leftAllOut) {
+            // Found, and every one left out: not "none found".
+            Text(L("No devices added"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
+            Text(L("You left them out for now. Add them any time under Settings, Look for devices."), style = Type.body, color = Theme.ink2)
+        } else if (model.added.isEmpty() && model.alreadySetUp.isEmpty()) {
             Text(L("No devices found"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
             Text(L("Your box found no devices it knows on your network. You can set them up on the box's page."), style = Type.body, color = Theme.ink2)
         } else {

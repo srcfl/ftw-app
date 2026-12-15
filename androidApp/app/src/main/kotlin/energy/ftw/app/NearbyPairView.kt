@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,10 +25,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -36,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -49,12 +53,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -70,6 +79,8 @@ import energy.ftw.app.platform.NearbyTrace
 import energy.ftw.charts.Theme
 import energy.ftw.kit.identity.CloudConsent
 import energy.ftw.kit.identity.Origin
+import energy.ftw.kit.nearby.clipped
+import energy.ftw.shared.nearby.NearbyNetwork
 import energy.ftw.kit.identity.CloudWords
 import energy.ftw.kit.state.PairModel
 import energy.ftw.kit.state.PairModel.Chapter
@@ -125,16 +136,18 @@ internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
     }
 
     val typing = chapter == Chapter.Network
+    // The system's back gesture leaves a step as Back and Cancel do.
     BackHandler(enabled = chapter is Chapter.Joining) { model.stopWaiting() }
-    BackHandler(enabled = chapter == Chapter.Network || chapter == Chapter.Waiting || (chapter == Chapter.Looking && model.nearby.trouble != null)) {
-        model.startOver()
+    BackHandler(enabled = model.back != null) {
+        focus.clearFocus()
+        model.goBack()
     }
-    BackHandler(enabled = chapter == Chapter.Securing && model.stage == PairModel.Stage.PAIRING) { model.cancel() }
+    BackHandler(enabled = chapter == Chapter.Securing && model.reachingCloud) { model.stopSecuring() }
 
-    val join = {
-        if (model.wifiName.isNotEmpty()) {
+    val join: (Boolean) -> Unit = { hidden ->
+        if (model.canJoinTyped) {
             focus.clearFocus()
-            run { joinTypedNetwork() }
+            run { joinTypedNetwork(hidden) }
         }
     }
 
@@ -152,12 +165,32 @@ internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
             if (still) tween(0) else Theme.spring(),
             label = "headroom",
         )
+        // Back stands at the top's leading edge while the owner chooses
+        // and nothing is under way, as on iPhone; the system's back
+        // gesture does the same.
+        AnimatedVisibility(
+            model.back != null, enter = fadeIn(tween(if (still) 0 else 200)), exit = fadeOut(tween(if (still) 0 else 120)),
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 6.dp).zIndex(1f),
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(Theme.raised).border(1.dp, Theme.hairline, CircleShape)
+                    .clickable(onClickLabel = L("Back"), role = Role.Button) {
+                        focus.clearFocus()
+                        model.goBack()
+                    }
+                    .semantics { contentDescription = L("Back") }
+                    .testTag("pair.back"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Symbol.CHEVRON.vector, contentDescription = null, tint = Theme.ink, modifier = Modifier.size(16.dp).rotate(180f))
+            }
+        }
         Column(Modifier.fillMaxSize()) {
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
                     .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = PAGE),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (typing) 10.dp else 16.dp),
             ) {
                 Spacer(Modifier.height(headroom))
                 NearbyStage(
@@ -167,7 +200,7 @@ internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
                     connecting = chapter == Chapter.Asking || chapter is Chapter.Joining || chapter == Chapter.Securing,
                     trouble = model.nearby.trouble,
                     title = headline(chapter),
-                    note = note(chapter, model.message),
+                    note = note(chapter, model.message, model.reachingCloud),
                     compact = typing,
                     discover = discover,
                     // The first tap is where the terms are accepted.
@@ -176,6 +209,13 @@ internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
                 // What went wrong sits under the box's words, above the choices.
                 model.message?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = Theme.alarm, textAlign = TextAlign.Center, modifier = Modifier.testTag("pair.problem"))
+                }
+                // The box is online and FTW Cloud is not in reach from there:
+                // another network may be.
+                if (chapter == Chapter.Waiting && model.cloudUnreachable) {
+                    TextButton(onClick = { model.chooseAnotherNetwork() }, modifier = Modifier.heightIn(min = 44.dp).testTag("pair.otherNetwork")) {
+                        Text(L("Choose another network"), style = MaterialTheme.typography.bodyLarge, color = Theme.ink)
+                    }
                 }
                 AnimatedVisibility(typing, enter = fadeIn(tween(if (still) 0 else 250)), exit = fadeOut(tween(if (still) 0 else 120))) {
                     Network(model, join) { run { useCable() } }
@@ -190,9 +230,12 @@ internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    chapter == Chapter.Securing && model.stage == PairModel.Stage.PAIRING -> Soft(L("Cancel"), "pair.cancel") { model.cancel() }
+                    // Waiting for the box to reach FTW Cloud can be stopped.
+                    // Once the passkey is made the box has its owner, and
+                    // nothing stops.
+                    chapter == Chapter.Securing && model.reachingCloud -> Soft(L("Cancel"), "pair.stopSecuring") { model.stopSecuring() }
                     chapter is Chapter.Joining -> Soft(L("Cancel"), "pair.stopWaiting") { model.stopWaiting() }
-                    chapter == Chapter.Network -> Prominent(L("Join this network"), "pair.joinWifi", enabled = model.wifiName.isNotEmpty(), action = join)
+                    chapter == Chapter.Network -> Prominent(L("Join this network"), "pair.joinWifi", enabled = model.canJoinTyped) { join(false) }
                     // The box went on by itself and stopped: Connect tries again.
                     chapter == Chapter.Waiting -> Prominent(L("Connect this box"), "pair.primary") { run { connectNearby() } }
                 }
@@ -219,11 +262,12 @@ private fun headline(chapter: Chapter): String = when (chapter) {
 }
 
 /** The line under the box's name: what happens now. */
-private fun note(chapter: Chapter, message: String?): String? = when (chapter) {
+private fun note(chapter: Chapter, message: String?, reachingCloud: Boolean): String? = when (chapter) {
     Chapter.Found -> L("Right beside you and ready to connect.")
     Chapter.Network, Chapter.Asking -> L("Type the network's name and its password.")
     is Chapter.Joining -> if (chapter.cable) L("The box connects by itself.") else L("This takes a few seconds.")
-    Chapter.Securing -> L("A passkey lets only this phone in.")
+    // A box that cannot reach FTW Cloud yet is waited for, and said so.
+    Chapter.Securing -> if (reachingCloud) L("Waiting for your box to reach FTW Cloud…") else L("A passkey lets only this phone in.")
     // A box that stopped says why in the sentence under it.
     Chapter.Waiting -> if (message == null) L("Ready to connect.") else null
     Chapter.Start, Chapter.Looking, is Chapter.Online, Chapter.Connected -> null
@@ -231,20 +275,30 @@ private fun note(chapter: Chapter, message: String?): String? = when (chapter) {
 
 /** The form for a typed network, and the other way: a cable. */
 @Composable
-private fun Network(model: PairModel, join: () -> Unit, cable: () -> Unit) {
+private fun Network(model: PairModel, join: (Boolean) -> Unit, cable: () -> Unit) {
     // The Wi-Fi password shows as typed, so a slip is seen before the box
     // tries it; the eye hides it.
     var hidePassword by remember { mutableStateOf(false) }
     val name = remember { FocusRequester() }
     val password = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (model.wifiName.isEmpty()) runCatching { name.requestFocus() } }
+    // The cursor goes to the field the last try's fault is in: at once
+    // when the form stayed, and as it comes back after the box tried the
+    // network.
+    LaunchedEffect(model.faultyField) {
+        when (model.faultyField) {
+            PairModel.NetworkField.NAME -> runCatching { name.requestFocus() }
+            PairModel.NetworkField.PASSWORD -> runCatching { password.requestFocus() }
+            null -> if (model.wifiName.isEmpty()) runCatching { name.requestFocus() }
+        }
+    }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radius)).background(Theme.raised)
                 .border(1.dp, Theme.hairline, RoundedCornerShape(Theme.radius)),
         ) {
             Typed(
-                value = model.wifiName, change = { model.wifiName = it }, hint = L("Network name"), tag = "pair.wifiName",
+                // A name longer than Wi-Fi has room for stops here.
+                value = model.wifiName, change = { model.wifiName = NearbyNetwork.clipped(it) }, hint = L("Network name"), tag = "pair.wifiName",
                 keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
                 actions = KeyboardActions(onNext = { runCatching { password.requestFocus() } }),
                 modifier = Modifier.focusRequester(name),
@@ -256,13 +310,18 @@ private fun Network(model: PairModel, join: () -> Unit, cable: () -> Unit) {
                     // A password keyboard never corrects or suggests, and
                     // shows what is typed while the eye is open.
                     keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                    actions = KeyboardActions(onGo = { join() }),
+                    actions = KeyboardActions(onGo = { join(false) }),
                     hidden = hidePassword,
                     modifier = Modifier.weight(1f).focusRequester(password),
                 )
                 TextButton(onClick = { hidePassword = !hidePassword }, modifier = Modifier.testTag("pair.wifiEye")) {
                     Text(if (hidePassword) L("Show") else L("Hide"), style = MaterialTheme.typography.bodyMedium, color = Theme.ink2)
                 }
+            }
+        }
+        if (model.offersHidden) {
+            TextButton(onClick = { join(true) }, modifier = Modifier.heightIn(min = 44.dp).testTag("pair.hidden")) {
+                Text(L("Try as a hidden network"), style = MaterialTheme.typography.bodyLarge, color = Theme.ink)
             }
         }
         TextButton(onClick = cable, modifier = Modifier.heightIn(min = 44.dp).testTag("pair.cable")) {

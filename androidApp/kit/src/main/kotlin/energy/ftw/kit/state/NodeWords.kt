@@ -39,6 +39,14 @@ public object NodeWords {
     internal val sv: Map<String, String> = mapOf(
         // A new box's first setup over Bluetooth (NearbyFinder, PairModel, NearbyPairView, NearbyStage)
         "Discover FTW box" to "Hitta FTW-box",
+        "Waiting for your box to reach FTW Cloud…" to "Väntar på att boxen når FTW Cloud…",
+        "Choose another network" to "Välj ett annat nätverk",
+        "Try as a hidden network" to "Prova som dolt nätverk",
+        "A Wi-Fi password has only plain letters, digits and signs: no å, ä, ö or emoji." to
+            "Ett Wi-Fi-lösenord har bara vanliga bokstäver, siffror och tecken: inga å, ä, ö eller emojier.",
+        "No devices added" to "Inga enheter tillagda",
+        "You left them out for now. Add them any time under Settings, Look for devices." to
+            "Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Leta efter enheter.",
         "Looking for your box. Keep this phone close to it." to "Letar efter din box. Håll telefonen nära den.",
         "Connecting to your box…" to "Ansluter till din box…",
         "FTW box found" to "FTW-box hittad",

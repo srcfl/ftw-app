@@ -19,7 +19,11 @@ import energy.ftw.kit.nearby.NearbyFinder
 import energy.ftw.kit.nearby.NearbyTrouble
 import energy.ftw.kit.nearby.NetworkTrouble
 import energy.ftw.kit.nearby.help
+import energy.ftw.kit.nearby.isPlain
+import energy.ftw.kit.nearby.otherSpelling
+import energy.ftw.kit.nearby.plain
 import energy.ftw.kit.nearby.sleep
+import energy.ftw.kit.nearby.tidied
 import energy.ftw.shared.nearby.NearbyNetwork
 import energy.ftw.kit.store.Defaults
 import energy.ftw.kit.store.SiteList
@@ -52,6 +56,13 @@ public class PairModel(
      */
     private val cloudPatienceMs: Double = 75_000.0,
     cloudPause: (suspend () -> Unit)? = null,
+    /**
+     * How long the box may say it cannot reach FTW Cloud before the screen
+     * says that is what it waits for. A box asked for its link waits some
+     * seconds for FTW Cloud itself before it says it cannot reach it: one
+     * such answer is enough.
+     */
+    private val cloudSlowMs: Double = 6_000.0,
     /**
      * How long the screen says the box was found, came online, and is
      * paired, before it goes on: a success is seen, not passed by. The
@@ -139,6 +150,41 @@ public class PairModel(
      * again.
      */
     private var askedToShare = false
+
+    /**
+     * The box has said for a while that it cannot reach FTW Cloud yet, and
+     * is still asked: the screen says what it waits for, and the owner may
+     * stop waiting.
+     */
+    public var reachingCloud: Boolean by mutableStateOf(false)
+        private set
+
+    /**
+     * The box could not reach FTW Cloud on the network it has: the screen
+     * offers to give it another.
+     */
+    public var cloudUnreachable: Boolean by mutableStateOf(false)
+        private set
+
+    /**
+     * The box could not see the network typed: it may be one that does not
+     * say its name, and the screen offers to try it as one.
+     */
+    public var offersHidden: Boolean by mutableStateOf(false)
+        private set
+
+    /** A field of the typed network. */
+    public enum class NetworkField { NAME, PASSWORD }
+
+    /** The field the last try's fault is in, when it is in one: the cursor goes there. */
+    public var faultyField: NetworkField? by mutableStateOf(null)
+        private set
+
+    /**
+     * Which try at the box is the owner's: one they stopped waiting for
+     * ends by itself and changes nothing.
+     */
+    private var attempt = 0
 
     /**
      * Where the first setup is, one thing at a time. Each has its own
@@ -342,9 +388,14 @@ public class PairModel(
      * asks at once, the first time, with no tap of ours before its own.
      */
     private suspend fun pairOrNeedsNetwork(): Boolean {
+        attempt += 1
+        val mine = attempt
         connectingNearby = true
+        cloudUnreachable = false
         try {
-            if (!nearby.ready()) {
+            val online = nearby.ready()
+            if (mine != attempt) return false
+            if (!online) {
                 if (nearby.canShare && !askedToShare) {
                     askedToShare = true
                     return true
@@ -353,35 +404,116 @@ public class PairModel(
                 return false
             }
             securing = true
-            val link = linkOnceTheBoxReachesCloud()
+            val link = linkOnceTheBoxReachesCloud(mine)
+            if (mine != attempt) return false
             pair(link, retry = NodeWords.text("That didn't work. Try again."), newBox = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // A try the owner stopped waiting for says nothing.
+            if (mine != attempt) return false
+            cloudUnreachable = (e as? NearbyException)?.trouble == NearbyTrouble.OFFLINE
             message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try again.")
         } finally {
-            connectingNearby = false
-            securing = false
+            if (mine == attempt) {
+                connectingNearby = false
+                securing = false
+                reachingCloud = false
+            }
         }
         return false
     }
+
+    /** The owner stopped waiting for this try: it ends without a word. */
+    private class Stopped : Exception()
 
     /**
      * The found box's pairing link. A box that has just got its network
      * says it cannot reach FTW Cloud for a moment yet, and that is nothing
      * for its owner to do anything about: the box is asked again, quietly.
-     * Only a box that still cannot after [cloudPatienceMs] is said to be
-     * offline.
+     * After [cloudSlowMs] the screen says that is what it waits for, and
+     * the owner may stop. Only a box that still cannot after
+     * [cloudPatienceMs] is said to be offline.
      */
-    private suspend fun linkOnceTheBoxReachesCloud(): String {
-        val end = app.clock.monoMs + cloudPatienceMs
+    private suspend fun linkOnceTheBoxReachesCloud(mine: Int): String {
+        val begun = app.clock.monoMs
+        val end = begun + cloudPatienceMs
         while (true) {
             try {
                 return nearby.link()
             } catch (e: NearbyException) {
-                if (e.trouble != NearbyTrouble.OFFLINE || app.clock.monoMs >= end) throw e
+                if (e.trouble != NearbyTrouble.OFFLINE || app.clock.monoMs >= end || mine != attempt) throw e
+                if (app.clock.monoMs - begun >= cloudSlowMs) reachingCloud = true
                 cloudPause()
+                if (mine != attempt) throw Stopped()
             }
+        }
+    }
+
+    /**
+     * The owner stops waiting for the box to reach FTW Cloud. The box stays
+     * on show; the ask on its way ends by itself and changes nothing.
+     * Nothing stops once the passkey is made: the box has its owner then.
+     */
+    public fun stopSecuring() {
+        if (!connectingNearby || stage == Stage.PAIRING) return
+        attempt += 1
+        // Waited long enough to be told why: another network is offered.
+        cloudUnreachable = reachingCloud
+        connectingNearby = false
+        securing = false
+        reachingCloud = false
+        nearby.letGo()
+        message = null
+    }
+
+    /**
+     * The box is online but does not reach FTW Cloud: the owner gives it
+     * another network, as for a box with none.
+     */
+    public fun chooseAnotherNetwork() {
+        if (chapter != Chapter.Waiting) return
+        message = null
+        cloudUnreachable = false
+        nearby.needNetwork()
+        typingNetwork = !nearby.canShare
+    }
+
+    /** Where Back leads from here, when the owner can go back. */
+    public enum class Back {
+        /** From the typed network to the ways to give the box one. */
+        CHOICES,
+
+        /** To the start, where Discover looks again. */
+        START,
+    }
+
+    /**
+     * Back is offered where the owner chooses and nothing is under way: the
+     * network step, a box that stopped, and a look Bluetooth cannot make.
+     * What is under way has Cancel, or is over in a moment.
+     */
+    public val back: Back?
+        get() = when (chapter) {
+            Chapter.Network -> if (typingNetwork && nearby.canShare) Back.CHOICES else Back.START
+            Chapter.Waiting -> Back.START
+            // Android's own: no system card stands over a look here, so
+            // Back ends one under way too; the iPhone's card has its own
+            // way out, and Back there is for a look Bluetooth cannot make.
+            Chapter.Looking -> Back.START
+            else -> null
+        }
+
+    public fun goBack() {
+        when (back) {
+            Back.CHOICES -> {
+                message = null
+                faultyField = null
+                offersHidden = false
+                typingNetwork = false
+            }
+            Back.START -> startOver()
+            null -> Unit
         }
     }
 
@@ -420,6 +552,8 @@ public class PairModel(
     public suspend fun shareWifi() {
         message = null
         typingNetwork = false
+        faultyField = null
+        offersHidden = false
         if (!nearby.share()) {
             // A share the owner turned down, or one this phone cannot
             // make, is no fault: the other ways are on the screen, and
@@ -436,6 +570,8 @@ public class PairModel(
     public suspend fun useCable() {
         message = null
         typingNetwork = false
+        faultyField = null
+        offersHidden = false
         if (!nearby.cable()) {
             message = nearby.networkTrouble?.help
             return
@@ -458,22 +594,21 @@ public class PairModel(
     }
 
     /**
-     * Android's own, for the system's back gesture: the owner leaves the
-     * box found and what was typed for it, and the screen is the start
-     * again. Nothing is left running, and Discover looks afresh.
+     * The start again: nothing looks, nothing typed is kept, and Discover
+     * looks afresh.
      */
-    public fun startOver() {
-        work?.cancel()
-        work = null
+    private fun startOver() {
+        attempt += 1
         message = null
         typingNetwork = false
         wifiName = ""
         wifiPassword = ""
-        cameOnline = null
-        showingFound = false
-        securing = false
+        faultyField = null
+        offersHidden = false
+        cloudUnreachable = false
         connectingNearby = false
-        stage = Stage.INTRO
+        securing = false
+        reachingCloud = false
         nearby.stop()
     }
 
@@ -483,12 +618,38 @@ public class PairModel(
         nearby.stopWaiting()
     }
 
-    /** Gives the box the network the owner typed; once the box is online it pairs. */
-    public suspend fun joinTypedNetwork() {
+    /**
+     * Gives the box the network the owner typed; once the box is online it
+     * pairs. The name goes without the spaces around it, and the password
+     * as it was typed, before a keyboard made dashes and curly quotes of
+     * it. A name the box cannot see is tried once more with its apostrophes
+     * the other way, since the two look alike. [hidden] is a network that
+     * does not say its name.
+     */
+    public suspend fun joinTypedNetwork(hidden: Boolean = false) {
         message = null
+        faultyField = null
+        offersHidden = false
+        val name = NearbyNetwork.tidied(wifiName)
+        val password = NearbyNetwork.plain(wifiPassword)
+        wifiName = name
+        wifiPassword = password
         try {
-            if (!nearby.give(name = wifiName, password = wifiPassword)) {
-                message = nearby.networkTrouble?.help
+            var joined = nearby.give(name = name, password = password, hidden = hidden)
+            if (!joined && nearby.networkTrouble == NetworkTrouble.NOT_FOUND) {
+                val other = NearbyNetwork.otherSpelling(name)
+                if (other != null && runCatching { NearbyNetwork.bytes(name = other, password = password) }.isSuccess) {
+                    joined = nearby.give(name = other, password = password, hidden = hidden)
+                    if (joined) wifiName = other
+                }
+            }
+            if (!joined) {
+                val trouble = nearby.networkTrouble
+                message = trouble?.help
+                offersHidden = trouble == NetworkTrouble.NOT_FOUND && !hidden
+                // A password the network refused is the one thing to mend;
+                // a network not seen has more than one way on.
+                faultyField = if (trouble == NetworkTrouble.PASSWORD) NetworkField.PASSWORD else null
                 return
             }
             wifiPassword = ""
@@ -496,11 +657,27 @@ public class PairModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: NearbyNetwork.TroubleException) {
-            message = e.trouble.help
+            when (e.trouble) {
+                NearbyNetwork.Trouble.NAME -> {
+                    faultyField = NetworkField.NAME
+                    message = NearbyNetwork.Trouble.NAME.help
+                }
+                NearbyNetwork.Trouble.PASSWORD -> {
+                    faultyField = NetworkField.PASSWORD
+                    message = if (NearbyNetwork.isPlain(password)) {
+                        NearbyNetwork.Trouble.PASSWORD.help
+                    } else {
+                        NodeWords.text("A Wi-Fi password has only plain letters, digits and signs: no å, ä, ö or emoji.")
+                    }
+                }
+            }
         } catch (e: Exception) {
             message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try again.")
         }
     }
+
+    /** The typed network can be sent: it has a name. */
+    public val canJoinTyped: Boolean get() = NearbyNetwork.tidied(wifiName).isNotEmpty()
 
     public fun enterCode() {
         message = null

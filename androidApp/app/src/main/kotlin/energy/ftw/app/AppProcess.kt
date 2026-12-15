@@ -83,11 +83,16 @@ internal object AppProcess {
         val radio = BuildOverrides.pretendRadio(launched)
             ?: (if (BluetoothRadio.canLook(application)) BluetoothRadio(application) else null)
             ?: return null
-        val model = PairModel(app, PreferencesDefaults.of(application), nearby = NearbyFinder(radio, scope, scheduler))
+        // A scan takes its time to hear a box across a room, and no system
+        // card looks on the app's behalf: a look lasts twenty seconds here.
+        val finder = NearbyFinder(radio, scope, scheduler, patience = { delay(LOOK_MS) })
+        val model = PairModel(app, PreferencesDefaults.of(application), nearby = finder)
         if (!model.noBoxYet) return null
         firstSetup = model
         return model
     }
+
+    private const val LOOK_MS = 20_000L
 
     /** The phone has a home: the first setup is over, and its search with it. */
     fun firstSetupEnded() {

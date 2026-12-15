@@ -34,6 +34,11 @@ import energy.ftw.kit.nearby.NearbyWire
 import energy.ftw.kit.nearby.WifiShare
 import energy.ftw.shared.nearby.NearbyNetwork
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -94,6 +99,10 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
     private var bonding: CompletableDeferred<Boolean>? = null
     private var asking: Asking? = null
 
+    /** The radio's own short work, on the main thread: the bond asked for early. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var early: Job? = null
+
     private class Asking(val done: CompletableDeferred<ByteArray>) {
         val assembler = NearbyWire.Assembler()
     }
@@ -111,7 +120,10 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
         }
-        context.registerReceiver(states, wanted, Context.RECEIVER_NOT_EXPORTED)
+        // Both are sent by Android's Bluetooth app, which is another app to
+        // this one: a receiver kept to itself never hears them. Only the
+        // system may send either, so nothing else reaches it.
+        context.registerReceiver(states, wanted, Context.RECEIVER_EXPORTED)
         begin()
         awaitClose {
             context.unregisterReceiver(states)
@@ -168,6 +180,8 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
             stopScan()
             device = found
             connectTries = 0
+            // Seen, and now reached: the look does not end as if it saw none.
+            say(NearbySighting.Chosen)
             connect()
         }
 
@@ -265,6 +279,28 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
         val box = NearbyBox(id = device.address, name = info.name)
         shown = box
         say(NearbySighting.Box(box))
+        // A box with no network gets one over an encrypted link. Android
+        // asks the owner whether to pair now, as the box is found, so the
+        // question is answered before a network is typed and not in the
+        // middle of joining it.
+        if (!info.isOnline) bondEarly(device)
+    }
+
+    /** Starts the bond without waiting for it; [bond] waits when the network is given. */
+    private fun bondEarly(device: BluetoothDevice) {
+        early?.cancel()
+        early = scope.launch {
+            // A bond just let go of is gone a moment later.
+            for (look in 1..10) {
+                if (device.bondState == BluetoothDevice.BOND_NONE) break
+                delay(200)
+            }
+            if (gatt == null || device.address != this@BluetoothRadio.device?.address) return@launch
+            if (device.bondState == BluetoothDevice.BOND_NONE) {
+                NearbyTrace.say { "box: bonding as it is found" }
+                bondOverLe(device)
+            }
+        }
     }
 
     /** One piece of the box's reply. */
@@ -321,6 +357,8 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
     }
 
     private fun quiet() {
+        early?.cancel()
+        early = null
         stopScan()
         close()
         device = null
@@ -433,13 +471,34 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
         if (device.bondState == BluetoothDevice.BOND_BONDED) return
         val done = CompletableDeferred<Boolean>()
         bonding = done
-        NearbyTrace.say { "box: bonding" }
-        if (device.bondState != BluetoothDevice.BOND_BONDING && !bondOverLe(device)) {
-            bonding = null
-            throw unreachable()
+        // Asked for as the box was found, it may be under way or waiting
+        // for the owner's answer already.
+        if (device.bondState != BluetoothDevice.BOND_BONDING) {
+            NearbyTrace.say { "box: bonding" }
+            if (!bondOverLe(device)) {
+                bonding = null
+                throw unreachable()
+            }
+            // The state turns to bonding a moment after the ask.
+            delay(BOND_SETTLE_MS)
         }
-        val bonded = withTimeoutOrNull(BOND_PATIENCE_MS) { done.await() } ?: false
+        // The broadcast says when the bond is made; the state is read too,
+        // so a broadcast that never comes does not leave the owner waiting.
+        val bonded = withTimeoutOrNull(BOND_PATIENCE_MS) {
+            var refused = false
+            while (!done.isCompleted) {
+                when (device.bondState) {
+                    BluetoothDevice.BOND_BONDED -> done.complete(true)
+                    // Asked and answered no: the state went back to none.
+                    BluetoothDevice.BOND_NONE -> if (refused) done.complete(false) else refused = true
+                    else -> refused = false
+                }
+                if (!done.isCompleted) delay(BOND_LOOK_MS)
+            }
+            done.await()
+        } ?: false
         if (bonding === done) bonding = null
+        NearbyTrace.say { "box: ${if (bonded) "bonded" else "not bonded"}" }
         if (!bonded) throw unreachable()
         // The link turns encrypted a moment after the bond is made.
         delay(BOND_SETTLE_MS)
@@ -493,6 +552,7 @@ internal class BluetoothRadio(private val context: Context) : NearbyRadio {
         /** The owner answers Android's question whether to pair. */
         private const val BOND_PATIENCE_MS = 40_000L
         private const val BOND_SETTLE_MS = 400L
+        private const val BOND_LOOK_MS = 300L
         private const val CONNECT_TRIES = 3
         private const val MTU = 247
 

@@ -159,6 +159,10 @@ public class DeviceSetupModel(
     /** The offers added, in order. */
     public val added: List<Offer> get() = offers.filter { outcomes[it.id] is Outcome.Added }
 
+    /** The end, with devices found and every one left out by the owner. */
+    public val leftAllOut: Boolean
+        get() = phase == Phase.DONE && offers.isNotEmpty() && added.isEmpty() && alreadySetUp.isEmpty()
+
     /**
      * Asks the box to look, and waits for what it finds. Right after
      * pairing the link to the box may still be coming up: a box that does
@@ -280,7 +284,7 @@ public class DeviceSetupModel(
         } catch (e: Exception) {
             leaveIfCancelled()
             phase = Phase.OFFERING
-            message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try again.")
+            message = words(e)
             return@add
         }
         if (tried?.get("ok")?.bool != true) {
@@ -298,7 +302,7 @@ public class DeviceSetupModel(
             // A 409: set up meanwhile, by this phone or another. It is there.
             if ((e as? BoxApiError)?.status != 409) {
                 phase = Phase.OFFERING
-                message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try again.")
+                message = words(e)
                 return@add
             }
         }
@@ -339,6 +343,17 @@ public class DeviceSetupModel(
     public companion object {
         /** How often the box is asked how its look goes, in milliseconds, and how many times. */
         public const val LOOK_TICK_MS: Double = 2_000.0
+
+        /**
+         * What to say of an Add that did not go through. An unlock the
+         * owner dismissed is no fault and has no sentence: the device stays
+         * on offer, and Add asks again.
+         */
+        internal fun words(error: Exception): String? {
+            if (error is BoxApiError && error.code == "E_NEEDS_STEP_UP" && error.help.isEmpty()) return null
+            val help = (error as? HelpfulError)?.help
+            return if (help.isNullOrEmpty()) NodeWords.text("That didn't work. Try again.") else help
+        }
         internal const val LOOK_TICKS: Int = 150
 
         /** How many times a box that does not answer yet is asked to start. */
