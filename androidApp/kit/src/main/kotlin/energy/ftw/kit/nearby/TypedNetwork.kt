@@ -1,6 +1,7 @@
 package energy.ftw.kit.nearby
 
 import energy.ftw.shared.nearby.NearbyNetwork
+import java.text.BreakIterator
 
 /*
  * A network its owner types, made fit for the box. A keyboard may change
@@ -23,18 +24,20 @@ public fun NearbyNetwork.tidied(name: String): String = name.trim { it.isWhitesp
  */
 public fun NearbyNetwork.clipped(name: String): String {
     if (name.toByteArray(Charsets.UTF_8).size <= LONGEST_NAME) return name
-    val out = StringBuilder()
+    // Whole characters as a person sees them: a letter with its ring, an
+    // emoji of several parts.
+    val characters = BreakIterator.getCharacterInstance()
+    characters.setText(name)
+    var end = 0
     var bytes = 0
-    var at = 0
-    while (at < name.length) {
-        val point = name.codePointAt(at)
-        val character = String(Character.toChars(point))
-        bytes += character.toByteArray(Charsets.UTF_8).size
+    var next = characters.next()
+    while (next != BreakIterator.DONE) {
+        bytes += name.substring(end, next).toByteArray(Charsets.UTF_8).size
         if (bytes > LONGEST_NAME) break
-        out.append(character)
-        at += Character.charCount(point)
+        end = next
+        next = characters.next()
     }
-    return out.toString()
+    return name.substring(0, end)
 }
 
 /**

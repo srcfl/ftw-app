@@ -514,6 +514,9 @@ class NearbyFinderTests {
         assertEquals(32, NearbyNetwork.clipped("a".repeat(40)).toByteArray(Charsets.UTF_8).size)
         assertEquals("å".repeat(16), NearbyNetwork.clipped("å".repeat(20)))
         assertEquals("Orion", NearbyNetwork.clipped("Orion"))
+        // Android's own check: a letter with its ring apart is one character,
+        // and is kept whole or left out, as on iPhone.
+        assertEquals("a\u030A".repeat(10), NearbyNetwork.clipped("a\u030A".repeat(20)))
         // A keyboard's dash and curly quotes, back as they were typed.
         assertEquals("it's--\"ok\"", NearbyNetwork.plain("it\u2019s\u2014\u201Cok\u201D"))
         assertEquals("correct horse", NearbyNetwork.plain("correct horse"))
