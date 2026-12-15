@@ -327,6 +327,167 @@ import Testing
         #expect(finder.networkTrouble == nil)
     }
 
+    /// The time ran out while nobody read the box, as after a while in the
+    /// background: it is read once more before it is said to be slow.
+    @Test func aBoxReadLateIsOnlineIfItSaysSoAndSlowOnlyIfNot() async throws {
+        let radio = ScriptedRadio()
+        radio.says(Self.offline(), Self.online)
+        let late = NearbyFinder(radio: radio, patience: Patience().wait, joinLook: {}, joinWait: .zero)
+        radio.send(.box(Self.box))
+        late.look()
+        try await settle { late.phase == .found(Self.box) }
+        _ = try await late.ready()
+        #expect(await late.share())
+        #expect(late.networkTrouble == nil)
+        #expect(late.phase == .found(Self.box))
+
+        let other = ScriptedRadio()
+        other.says(Self.offline(), Self.offline("joining"))
+        let slow = NearbyFinder(radio: other, patience: Patience().wait, joinLook: {}, joinWait: .zero)
+        other.send(.box(Self.box))
+        slow.look()
+        try await settle { slow.phase == .found(Self.box) }
+        _ = try await slow.ready()
+        #expect(await slow.share() == false)
+        #expect(slow.networkTrouble == .slow)
+        #expect(other.reads == 2)
+    }
+
+    /// The owner stopped waiting while the box joined a network. The box
+    /// goes on with it and takes no other meanwhile, so the next network
+    /// waits until the box has said how the last one went.
+    @Test func aBoxStillJoiningTheLastNetworkGetsTheNextWhenThatEnds() async throws {
+        let radio = ScriptedRadio()
+        radio.says(Self.offline())
+        let look = Patience()
+        let finder = NearbyFinder(radio: radio, patience: Patience().wait, joinLook: look.wait)
+        radio.send(.box(Self.box))
+        finder.look()
+        try await settle { finder.phase == .found(Self.box) }
+        _ = try await finder.ready()
+        let first = Task { try await finder.give(name: "Guest", password: "a wrong one") }
+        try await settle { finder.phase == .joining(Self.box) && radio.networks.count == 1 }
+        finder.stopWaiting()
+        look.runOut()
+        #expect(try await first.value == false)
+        #expect(finder.phase == .network(Self.box))
+        look.reset()
+
+        // Still joining Guest twice, then refused there; then Orion, joined.
+        radio.says(Self.offline("joining"), Self.offline("joining"), Self.offline("password"),
+                   Self.offline("joining"), Self.online)
+        let second = Task { try await finder.give(name: "Orion", password: "correct horse") }
+        for _ in 0..<400 where radio.networks.count < 2 {
+            look.runOut()
+            try await Task.sleep(for: .milliseconds(3))
+        }
+        // The box was read to the end of the last join before it got the next.
+        #expect(radio.readsWhenGiven == [1, 4])
+        for _ in 0..<400 where finder.phase == .joining(Self.box) {
+            look.runOut()
+            try await Task.sleep(for: .milliseconds(3))
+        }
+        #expect(try await second.value)
+        #expect(finder.networkTrouble == nil)
+        #expect(radio.networks.count == 2)
+    }
+
+    /// The join the owner stopped waiting for got the box online after
+    /// all: the next share has nothing to ask iOS for.
+    @Test func aJoinTheOwnerStoppedWaitingForThatWorkedNeedsNoShare() async throws {
+        let radio = ScriptedRadio()
+        radio.says(Self.offline())
+        let look = Patience()
+        let finder = NearbyFinder(radio: radio, patience: Patience().wait, joinLook: look.wait)
+        radio.send(.box(Self.box))
+        finder.look()
+        try await settle { finder.phase == .found(Self.box) }
+        _ = try await finder.ready()
+        let first = Task { try await finder.give(name: "Orion", password: "correct horse") }
+        try await settle { finder.phase == .joining(Self.box) && radio.networks.count == 1 }
+        finder.stopWaiting()
+        look.runOut()
+        #expect(try await first.value == false)
+        look.reset()
+
+        radio.says(NearbyWire.Info(name: "FTW-7K2P", state: "new", online: true, wifi: "joined"))
+        #expect(await finder.share())
+        #expect(radio.sharesAsked == 0)
+        #expect(finder.phase == .found(Self.box))
+    }
+
+    /// A box that is online on a network that leads nowhere gets another.
+    /// Being online says nothing of the new one until the box has said it
+    /// is joining it.
+    @Test func aBoxOnlineOnANetworkThatLeadsNowhereGetsAnother() async throws {
+        let onOld = NearbyWire.Info(name: "FTW-7K2P", state: "new", online: true, wifi: "joined")
+        let switching = NearbyWire.Info(name: "FTW-7K2P", state: "new", online: true, wifi: "joining")
+        let radio = ScriptedRadio()
+        let finder = try await found(radio)
+        #expect(try await finder.ready())
+        finder.needNetwork()
+        #expect(finder.phase == .network(Self.box))
+
+        // Typed: the box says joining from the write on.
+        radio.says(switching, switching, onOld)
+        let before = radio.reads
+        #expect(try await finder.give(name: "Orion", password: "correct horse"))
+        #expect(radio.reads == before + 3)
+        #expect(finder.phase == .found(Self.box))
+
+        // Shared: iOS hands the network over a moment later, and the box
+        // is on the old one until then.
+        finder.needNetwork()
+        radio.says(onOld, onOld, switching, onOld)
+        let then = radio.reads
+        #expect(await finder.share())
+        #expect(radio.reads == then + 4)
+    }
+
+    /// The owner stopped waiting for the box's link. The ask on its way
+    /// ends by itself, the next one is sent only then, and the first one's
+    /// end does not take the screen back from the second.
+    @Test func anAskTheOwnerStoppedWaitingForEndsBeforeTheNextIsSent() async throws {
+        let radio = ScriptedRadio(link: EnrollmentTests.v3)
+        radio.asksAfter(.milliseconds(120))
+        let finder = try await found(radio)
+        let first = Task { try await finder.link() }
+        try await settle { finder.phase == .connecting(Self.box) && radio.asked.count == 1 }
+        finder.letGo()
+        #expect(finder.phase == .found(Self.box))
+        let second = Task { try await finder.link() }
+        try await settle { finder.phase == .connecting(Self.box) }
+        _ = try? await first.value
+        // The first has ended; the second is the one on show.
+        #expect(finder.phase == .connecting(Self.box))
+        #expect(try await second.value == EnrollmentTests.v3)
+        #expect(radio.asked.count == 2)
+        #expect(!radio.asksCrossed)
+        #expect(finder.phase == .found(Self.box))
+    }
+
+    @Test func aTypedNetworkIsMadeFitForTheBox() throws {
+        #expect(NearbyNetwork.tidied("  Orion \n") == "Orion")
+        // 32 bytes is all Wi-Fi has room for, cut between characters.
+        #expect(NearbyNetwork.clipped(String(repeating: "a", count: 40)).utf8.count == 32)
+        #expect(NearbyNetwork.clipped(String(repeating: "å", count: 20)) == String(repeating: "å", count: 16))
+        #expect(NearbyNetwork.clipped("Orion") == "Orion")
+        // iOS's dash and curly quotes, back as they were typed.
+        #expect(NearbyNetwork.plain("it\u{2019}s\u{2014}\u{201C}ok\u{201D}") == "it's--\"ok\"")
+        #expect(NearbyNetwork.plain("correct horse") == "correct horse")
+        #expect(NearbyNetwork.isPlain("correct horse!"))
+        #expect(!NearbyNetwork.isPlain("lösenord123"))
+        #expect(!NearbyNetwork.isPlain("pass😀word"))
+        // The other apostrophe, either way; none without one.
+        #expect(NearbyNetwork.otherSpelling("Anna's") == "Anna\u{2019}s")
+        #expect(NearbyNetwork.otherSpelling("Anna\u{2019}s") == "Anna's")
+        #expect(NearbyNetwork.otherSpelling("Orion") == nil)
+        // A network that does not say its name carries the flag for it.
+        #expect(try NearbyNetwork.bytes(name: "Orion", password: "", hidden: true)[1] == 1)
+        // An open network has no password, and none is sent.
+        #expect(try NearbyNetwork.bytes(name: "Orion", password: "") == Data([1, 0, 5]) + Data("Orion".utf8))
+    }
+
     @Test func aBoxWithAnOwnerIsNotReady() async throws {
         let radio = ScriptedRadio()
         radio.says(NearbyWire.Info(name: "FTW-7K2P", state: "owned", online: true))
@@ -487,6 +648,10 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     private var read = 0
     private var queued: [Data] = []
     private var shareWait: Duration?
+    private var askWait: Duration?
+    private var asking = 0
+    private var crossed = false
+    private var readsThen: [Int] = []
 
     init(link: String? = nil, reply: Data? = nil, failure: NearbyTrouble? = nil) {
         self.link = link
@@ -502,6 +667,12 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     func sharesAfter(_ wait: Duration) { lock.withLock { shareWait = wait } }
     /// iOS answers these, one a share.
     func shares(_ answers: WifiShare...) { lock.withLock { shares = answers } }
+    /// The box takes this long to answer an ask.
+    func asksAfter(_ wait: Duration) { lock.withLock { askWait = wait } }
+    /// Two asks were on their way to the box at once, which it refuses.
+    var asksCrossed: Bool { lock.withLock { crossed } }
+    /// How many times the box had been read when it was given each network.
+    var readsWhenGiven: [Int] { lock.withLock { readsThen } }
     var networks: [Data] { lock.withLock { given } }
     var sharesAsked: Int { lock.withLock { shared } }
     var reads: Int { lock.withLock { read } }
@@ -517,7 +688,10 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     }
 
     func give(_ box: NearbyBox, network: Data) async throws {
-        lock.withLock { given.append(network) }
+        lock.withLock {
+            given.append(network)
+            readsThen.append(read)
+        }
     }
 
     func shareWifi(_ box: NearbyBox) async -> WifiShare {
@@ -550,7 +724,14 @@ final class ScriptedRadio: NearbyRadio, @unchecked Sendable {
     }
 
     func ask(_ box: NearbyBox, request: Data) async throws -> Data {
-        lock.withLock { askedIDs.append(box.id) }
+        let wait = lock.withLock {
+            askedIDs.append(box.id)
+            asking += 1
+            if asking > 1 { crossed = true }
+            return askWait
+        }
+        defer { lock.withLock { asking -= 1 } }
+        if let wait { try? await Task.sleep(for: wait) }
         if let next = lock.withLock({ queued.isEmpty ? nil : queued.removeFirst() }) { return next }
         if let failure { throw failure }
         if let reply { return reply }

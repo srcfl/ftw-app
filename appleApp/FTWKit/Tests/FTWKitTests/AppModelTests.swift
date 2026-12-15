@@ -304,6 +304,342 @@ import FTWDemo
         #expect(pair.waitsForConnect(NearbyFinderTests.box))
     }
 
+    /// Waits for what a model does on its own tasks, with patience for a
+    /// machine busy with every other test.
+    private func until(_ done: @MainActor () -> Bool) async throws {
+        for _ in 0..<3000 where !done() { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(done())
+    }
+
+    /// A box on the network step, the share turned down: the owner chooses.
+    private func choosing(_ app: AppModel, _ radio: ScriptedRadio, joinLook: @escaping @Sendable () async -> Void = {}) async throws -> PairModel {
+        app.launch()
+        radio.says(NearbyFinderTests.offline())
+        radio.shares(.declined)
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio, joinLook: joinLook),
+                             foundMoment: {}, onlineMoment: {}, pairedMoment: {})
+        pair.lookNearby()
+        radio.send(.box(NearbyFinderTests.box))
+        try await until { pair.nearby.box != nil }
+        await pair.connectFoundBox()
+        #expect(pair.chapter == .network)
+        return pair
+    }
+
+    /// Back leads from the typed network to the choices and from there to
+    /// the start, where Discover looks afresh. Nothing is under way in
+    /// either place, so nothing is left running.
+    @Test func backLeadsFromTheTypedNetworkToTheChoicesAndThenToTheStart() async throws {
+        let world = World()
+        let radio = ScriptedRadio()
+        let app = world.app()
+        let pair = try await choosing(app, radio)
+        #expect(pair.back == .start)
+        pair.typingNetwork = true
+        pair.wifiName = "Orion"
+        #expect(pair.back == .choices)
+        pair.goBack()
+        #expect(pair.chapter == .network)
+        #expect(!pair.typingNetwork)
+        // What was typed is there when the form opens again.
+        #expect(pair.wifiName == "Orion")
+
+        pair.goBack()
+        #expect(pair.chapter == .start)
+        #expect(pair.back == nil)
+        #expect(pair.message == nil)
+        #expect(pair.wifiName.isEmpty)
+        #expect(pair.nearby.box == nil)
+
+        // Discover looks again, and iOS is asked to share once more.
+        radio.shares(.declined)
+        pair.lookNearby()
+        try await until { radio.looks >= 2 }
+        #expect(radio.looks == 2)
+        radio.send(.box(NearbyFinderTests.box))
+        try await until { pair.nearby.box != nil }
+        await pair.connectFoundBox()
+        #expect(pair.chapter == .network)
+        #expect(radio.sharesAsked == 2)
+    }
+
+    /// Bluetooth that cannot look is no dead end: Back leads to the start.
+    @Test func aLookBluetoothCannotMakeHasAWayBack() async throws {
+        let world = World()
+        let app = world.app()
+        app.launch()
+        let radio = ScriptedRadio()
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio, patience: Patience().wait))
+        pair.lookNearby()
+        #expect(pair.back == nil)
+        radio.send(.unavailable(.off))
+        try await until { pair.nearby.trouble != nil }
+        #expect(pair.chapter == .looking)
+        #expect(pair.back == .start)
+        pair.goBack()
+        #expect(pair.chapter == .start)
+        #expect(pair.nearby.trouble == nil)
+    }
+
+    /// The name goes without the spaces around it, and the password as it
+    /// was typed, before iOS made a dash and curly quotes of it.
+    @Test func theTypedNetworkGoesAsItWasTyped() async throws {
+        let world = World()
+        let radio = ScriptedRadio(failure: .unreachable)
+        let app = world.app()
+        let pair = try await choosing(app, radio)
+        pair.typingNetwork = true
+        #expect(!pair.canJoinTyped)
+        pair.wifiName = "   "
+        #expect(!pair.canJoinTyped)
+        pair.wifiName = "  Orion "
+        pair.wifiPassword = "it\u{2019}s\u{2014}\u{201C}ok\u{201D}"
+        #expect(pair.canJoinTyped)
+        radio.says(NearbyFinderTests.offline("joining"), NearbyFinderTests.online)
+        await pair.joinTypedNetwork()
+        #expect(radio.networks == [try NearbyNetwork.bytes(name: "Orion", password: "it's--\"ok\"")])
+        #expect(pair.wifiName == "Orion")
+    }
+
+    /// A password Wi-Fi cannot have never leaves the phone, and the
+    /// sentence says which rule it broke; the cursor goes to it.
+    @Test func aPasswordWiFiCannotHaveSaysWhy() async throws {
+        let world = World()
+        let radio = ScriptedRadio()
+        let app = world.app()
+        let pair = try await choosing(app, radio)
+        pair.typingNetwork = true
+        pair.wifiName = "Orion"
+        pair.wifiPassword = "kort"
+        await pair.joinTypedNetwork()
+        #expect(pair.message == "A Wi-Fi password is 8 to 63 characters.")
+        #expect(pair.faultyField == .password)
+        pair.wifiPassword = "lösenord123"
+        await pair.joinTypedNetwork()
+        #expect(pair.message == "A Wi-Fi password has only plain letters, digits and signs: no å, ä, ö or emoji.")
+        #expect(pair.faultyField == .password)
+        #expect(pair.wifiPassword == "lösenord123")
+        #expect(radio.networks.isEmpty)
+        #expect(pair.chapter == .network)
+        // A password the network refuses: the cursor goes to it, and it is
+        // kept to be mended.
+        pair.wifiPassword = "a wrong one"
+        radio.says(NearbyFinderTests.offline("joining"), NearbyFinderTests.offline("password"))
+        await pair.joinTypedNetwork()
+        #expect(pair.message == NetworkTrouble.password.help)
+        #expect(pair.faultyField == .password)
+        #expect(pair.wifiPassword == "a wrong one")
+        #expect(pair.wifiName == "Orion")
+        #expect(!pair.offersHidden)
+    }
+
+    /// A name the box cannot see is tried once more with its apostrophe the
+    /// other way: the two look alike and the keyboard types only one.
+    @Test func aNameTheBoxCannotSeeIsTriedWithItsApostropheTheOtherWay() async throws {
+        let world = World()
+        let radio = ScriptedRadio(failure: .unreachable)
+        let app = world.app()
+        let pair = try await choosing(app, radio)
+        pair.typingNetwork = true
+        pair.wifiName = "Anna's"
+        pair.wifiPassword = "correct horse"
+        radio.says(NearbyFinderTests.offline("joining"), NearbyFinderTests.offline("notfound"),
+                   NearbyFinderTests.offline("joining"), NearbyFinderTests.online)
+        await pair.joinTypedNetwork()
+        #expect(radio.networks == [try NearbyNetwork.bytes(name: "Anna's", password: "correct horse"),
+                                   try NearbyNetwork.bytes(name: "Anna\u{2019}s", password: "correct horse")])
+        // The name that joined is the one on the screen.
+        #expect(pair.wifiName == "Anna\u{2019}s")
+    }
+
+    /// A network the box cannot see may be one that does not say its name:
+    /// the screen offers to try it as one, and the box then asks for it.
+    @Test func aNetworkTheBoxCannotSeeIsOfferedAsAHiddenOne() async throws {
+        let world = World()
+        let radio = ScriptedRadio(failure: .unreachable)
+        let app = world.app()
+        let pair = try await choosing(app, radio)
+        pair.typingNetwork = true
+        pair.wifiName = "Orion"
+        pair.wifiPassword = "correct horse"
+        radio.says(NearbyFinderTests.offline("joining"), NearbyFinderTests.offline("notfound"))
+        await pair.joinTypedNetwork()
+        #expect(pair.message == NetworkTrouble.notFound.help)
+        #expect(pair.offersHidden)
+        #expect(pair.faultyField == nil)
+        #expect(pair.chapter == .network)
+        radio.says(NearbyFinderTests.offline("joining"), NearbyFinderTests.online)
+        await pair.joinTypedNetwork(hidden: true)
+        #expect(radio.networks.last == (try NearbyNetwork.bytes(name: "Orion", password: "correct horse", hidden: true)))
+        #expect(!pair.offersHidden)
+        #expect(radio.networks.count == 2)
+    }
+
+    /// The Bluetooth link drops while the owner types and comes back: the
+    /// form is there again with what was typed, and iOS is not asked to
+    /// share a second time by itself.
+    @Test func whatWasTypedSurvivesALinkThatDropsAndComesBack() async throws {
+        let world = World()
+        let radio = ScriptedRadio()
+        let app = world.app()
+        let pair = try await choosing(app, radio)
+        pair.typingNetwork = true
+        pair.wifiName = "Orion"
+        pair.wifiPassword = "correct ho"
+        radio.send(.gone(NearbyFinderTests.box.id))
+        radio.send(.chosen)
+        try await until { pair.nearby.box == nil && pair.nearby.reaching }
+        #expect(pair.chapter == .looking)
+        #expect(pair.nearby.reaching)
+        radio.send(.box(NearbyFinderTests.box))
+        try await until { pair.nearby.box != nil }
+        await pair.connectFoundBox()
+        #expect(pair.chapter == .network)
+        #expect(pair.typingNetwork)
+        #expect(pair.wifiName == "Orion")
+        #expect(pair.wifiPassword == "correct ho")
+        #expect(radio.sharesAsked == 1)
+        #expect(pair.message == nil)
+    }
+
+    /// The owner stops waiting while the box joins: the network step is
+    /// back with what was typed and nothing said.
+    @Test func stoppingAJoinLeavesTheFormAsItWas() async throws {
+        let world = World()
+        let radio = ScriptedRadio()
+        let app = world.app()
+        let pair = try await choosing(app, radio, joinLook: { try? await Task.sleep(for: .milliseconds(15)) })
+        pair.typingNetwork = true
+        pair.wifiName = "Orion"
+        pair.wifiPassword = "correct horse"
+        radio.says(NearbyFinderTests.offline("joining"))
+        let joining = Task { await pair.joinTypedNetwork() }
+        try await until { pair.chapter == .joining(cable: false) }
+        #expect(pair.back == nil)
+        pair.stopWaiting()
+        await joining.value
+        #expect(pair.chapter == .network)
+        #expect(pair.message == nil)
+        #expect(pair.typingNetwork)
+        #expect(pair.wifiPassword == "correct horse")
+        // The box went on and is online: the next way in sees it at once.
+        radio.says(NearbyFinderTests.offline("joined"), NearbyFinderTests.online)
+        let cable = Task { await pair.useCable() }
+        try await until { pair.cameOnline != nil || pair.message != nil }
+        await cable.value
+        #expect(pair.nearby.networkTrouble == nil)
+    }
+
+    /// A box that says for a while that it cannot reach FTW Cloud is said
+    /// to be waited for, in no error's voice, and the owner may stop. The
+    /// try that was stopped says nothing when it ends. Another network is
+    /// offered, and the box is given one as a box with none is.
+    @Test func aBoxWaitedForIsSaidSoAndTheOwnerMayStopAndChooseAnotherNetwork() async throws {
+        let world = World()
+        let app = world.app()
+        app.launch()
+        let radio = ScriptedRadio(reply: NearbyWire.refusal("offline"))
+        radio.shares(.declined)
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio, joinLook: {}), cloudPatience: .seconds(30),
+                             cloudPause: { try? await Task.sleep(for: .milliseconds(10)) }, cloudSlow: .milliseconds(40),
+                             foundMoment: {}, onlineMoment: {}, pairedMoment: {})
+        pair.lookNearby()
+        radio.send(.box(NearbyFinderTests.box))
+        try await until { pair.nearby.box != nil }
+        let connecting = Task { await pair.connectFoundBox() }
+        try await until { pair.reachingCloud }
+        #expect(pair.reachingCloud)
+        #expect(pair.chapter == .securing)
+        #expect(pair.message == nil)
+        #expect(pair.back == nil)
+
+        pair.stopSecuring()
+        #expect(pair.chapter == .waiting)
+        #expect(!pair.reachingCloud)
+        #expect(pair.cloudUnreachable)
+        #expect(pair.back == .start)
+        await connecting.value
+        #expect(pair.message == nil)
+        #expect(pair.chapter == .waiting)
+
+        let asked = radio.asked.count
+        pair.chooseAnotherNetwork()
+        #expect(pair.chapter == .network)
+        #expect(!pair.cloudUnreachable)
+        // The box is online on the old network until it says it is joining.
+        let onOld = NearbyWire.Info(name: "FTW-7K2P", state: "new", online: true, wifi: "joined")
+        let switching = NearbyWire.Info(name: "FTW-7K2P", state: "new", online: true, wifi: "joining")
+        radio.says(switching, switching, onOld)
+        pair.typingNetwork = true
+        pair.wifiName = "Orion"
+        pair.wifiPassword = "correct horse"
+        let joining = Task { await pair.joinTypedNetwork() }
+        try await until { radio.asked.count > asked }
+        // Online on the new network: the box is asked for its link again.
+        #expect(radio.networks.count == 1)
+        #expect(radio.asked.count > asked)
+        pair.stopSecuring()
+        await joining.value
+    }
+
+    /// A box that still cannot reach FTW Cloud when the patience is out:
+    /// the sentence, Connect, and another network on offer.
+    @Test func aBoxThatStaysOfflineIsOfferedAnotherNetwork() async throws {
+        let world = World()
+        let app = world.app()
+        app.launch()
+        let radio = ScriptedRadio(reply: NearbyWire.refusal("offline"))
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio), cloudPatience: .milliseconds(60),
+                             cloudPause: { try? await Task.sleep(for: .milliseconds(20)) },
+                             foundMoment: {}, onlineMoment: {}, pairedMoment: {})
+        pair.lookNearby()
+        radio.send(.box(NearbyFinderTests.box))
+        try await until { pair.nearby.box != nil }
+        await pair.connectFoundBox()
+        #expect(pair.message == NearbyTrouble.offline.help)
+        #expect(pair.cloudUnreachable)
+        #expect(pair.chapter == .waiting)
+        // A box that did not answer at all is not on a network that leads
+        // nowhere: no other network is offered.
+        let quiet = ScriptedRadio(failure: .unreachable)
+        let other = PairModel(app: app, nearby: NearbyFinder(radio: quiet), foundMoment: {}, onlineMoment: {}, pairedMoment: {})
+        other.lookNearby()
+        quiet.send(.box(NearbyFinderTests.box))
+        try await until { other.nearby.box != nil }
+        await other.connectFoundBox()
+        #expect(other.message == NearbyTrouble.unreachable.help)
+        #expect(!other.cloudUnreachable)
+    }
+
+    /// A passkey sheet the owner dismissed is no fault: the box waits, with
+    /// nothing said, and Connect asks for the passkey again.
+    @Test func aPasskeySheetDismissedLeavesTheBoxWaitingAndConnectAsksAgain() async throws {
+        let world = World()
+        let app = world.app()
+        app.launch()
+        let radio = ScriptedRadio(link: world.pairingURL)
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio), foundMoment: {}, onlineMoment: {}, pairedMoment: {})
+        world.passkeys.cancel = true
+        pair.lookNearby()
+        radio.send(.box(NearbyFinderTests.box))
+        try await until { pair.nearby.box != nil }
+        let first = Task { await pair.connectFoundBox() }
+        await world.run(200)
+        await first.value
+        #expect(pair.chapter == .waiting)
+        #expect(pair.message == nil)
+        #expect(!pair.cloudUnreachable)
+        #expect(app.site == nil)
+
+        world.passkeys.cancel = false
+        let second = Task { await pair.connectNearby() }
+        await world.run(500)
+        await second.value
+        #expect(radio.asked.count == 2)
+        #expect(app.site?.session.phase == .streaming)
+        #expect(app.settingUpDevices)
+    }
+
     /// The box iOS's card hands over goes on by itself once; after a
     /// failure it waits for the owner's Connect, and a Connect tries again.
     @Test func aFoundBoxConnectsByItselfOnceThenWaitsForConnect() async throws {

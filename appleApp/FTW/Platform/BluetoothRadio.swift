@@ -541,29 +541,44 @@ private struct BoxCard: View {
 #if DEBUG
 /// A pretend box for the simulator, which has no Bluetooth. `-FTWNearby`
 /// says how the look goes: `found` shows the box a moment in, `none` never
-/// does, `again` shows it only once the owner looks again, and `offline`
+/// does, `again` shows it only once the owner looks again, `offline`
 /// shows a box with no network, which joins the one the iPhone shares or
-/// one typed (`wrong password` is refused). `-FTWNearbyShare declined` or
-/// `unavailable` is what iOS answers a share. `-FTWNearbyLink <link>` is
-/// what the box hands over.
+/// one typed (`wrong password` is refused), `nocloud` shows a box that is
+/// online and cannot reach FTW Cloud, and `off` is Bluetooth switched off
+/// for the first look. `-FTWNearbyShare declined` or `unavailable` is what
+/// iOS answers a share. `-FTWNearbyLink <link>` is what the box hands over.
+/// `-FTWNearbyNetwork <name>` and `-FTWNearbyPassword <password>`, both
+/// percent-encoded, are the one network in the pretend box's reach, which
+/// then joins no other;
+/// `-FTWNearbyHidden YES` is a network that does not say its name.
 struct PretendRadio: NearbyRadio {
     enum Script: String {
-        case found, none, again, offline
+        case found, none, again, offline, nocloud, off
     }
 
     let script: Script
     let link: String?
     let share: WifiShare
+    var network: String? = nil
+    var password: String? = nil
+    var hidden = false
     private let state = State()
 
     static func fromLaunch() -> PretendRadio? {
-        guard let script = UserDefaults.standard.string(forKey: "FTWNearby").flatMap(Script.init) else { return nil }
-        let share: WifiShare = switch UserDefaults.standard.string(forKey: "FTWNearbyShare") {
+        let defaults = UserDefaults.standard
+        guard let script = defaults.string(forKey: "FTWNearby").flatMap(Script.init) else { return nil }
+        let share: WifiShare = switch defaults.string(forKey: "FTWNearbyShare") {
         case "declined": .declined
         case "unavailable": .unavailable
         default: .shared
         }
-        return PretendRadio(script: script, link: UserDefaults.standard.string(forKey: "FTWNearbyLink"), share: share)
+        return PretendRadio(
+            script: script, link: defaults.string(forKey: "FTWNearbyLink"), share: share,
+            // Percent-encoded: a launch argument loses its quotes on the way.
+            network: defaults.string(forKey: "FTWNearbyNetwork")?.removingPercentEncoding,
+            password: defaults.string(forKey: "FTWNearbyPassword")?.removingPercentEncoding,
+            hidden: defaults.bool(forKey: "FTWNearbyHidden")
+        )
     }
 
     private static let name = "FTW-7K2P"
@@ -571,14 +586,16 @@ struct PretendRadio: NearbyRadio {
     func sightings() -> AsyncStream<NearbySighting> {
         let look = state.look()
         let shows = switch script {
-        case .found, .offline: true
+        case .found, .offline, .nocloud: true
         case .none: false
         case .again: look > 1
+        case .off: look > 1
         }
         if script == .offline { state.setOnline(false) }
+        let off = script == .off && look == 1
         return AsyncStream { continuation in
             let wait = Task {
-                continuation.yield(.available)
+                continuation.yield(off ? .unavailable(.off) : .available)
                 guard shows else { return }
                 try? await Task.sleep(for: .seconds(1.2))
                 continuation.yield(.box(NearbyBox(id: "pretend", name: Self.name)))
@@ -589,6 +606,9 @@ struct PretendRadio: NearbyRadio {
 
     func ask(_ box: NearbyBox, request: Data) async throws -> Data {
         try await Task.sleep(for: .seconds(1.5))
+        // Online, and FTW Cloud out of reach until the box gets another
+        // network.
+        if script == .nocloud, !state.hasJoined { return NearbyWire.refusal("offline") }
         guard let link else { throw NearbyTrouble.unreachable }
         return try NearbyWire.answer(to: request, link: link)
     }
@@ -599,8 +619,14 @@ struct PretendRadio: NearbyRadio {
     }
 
     func give(_ box: NearbyBox, network: Data) async throws {
-        // The password is everything after the version, flags, length and name.
-        let password = network.count > 3 ? String(decoding: network.dropFirst(3 + Int(network[2])), as: UTF8.self) : ""
+        // The version, flags, the name's length, the name, then the password.
+        guard network.count > 3 else { return state.join("failed") }
+        let named = String(decoding: network.dropFirst(3).prefix(Int(network[2])), as: UTF8.self)
+        let password = String(decoding: network.dropFirst(3 + Int(network[2])), as: UTF8.self)
+        let asksByName = network[1] & 1 != 0
+        if let name = self.network, name != named { return state.join("notfound") }
+        if hidden, !asksByName { return state.join("notfound") }
+        if let wanted = self.password { return state.join(password == wanted ? nil : "password") }
         state.join(password == "wrong password" ? "password" : nil)
     }
 
@@ -619,6 +645,10 @@ struct PretendRadio: NearbyRadio {
         private var wifi: String?
         private var settles: Date?
         private var outcome: String?
+        private var joined = false
+
+        /// The box joined a network it was given.
+        var hasJoined: Bool { lock.withLock { joined } }
 
         func look() -> Int { lock.withLock { looks += 1; return looks } }
         func setOnline(_ now: Bool) { lock.withLock { online = now; wifi = nil } }
@@ -637,6 +667,7 @@ struct PretendRadio: NearbyRadio {
                     self.settles = nil
                     wifi = outcome ?? "joined"
                     online = outcome == nil
+                    if outcome == nil { joined = true }
                 }
                 return (online, wifi)
             }

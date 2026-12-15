@@ -11,18 +11,22 @@ import SwiftUI
 /// iPhone's Wi-Fi, one typed, or a cable. The screen holds the search, the
 /// box once found, and nothing about any other way in.
 ///
+/// Where the owner chooses and nothing is under way (the network step, a
+/// box that stopped, a look Bluetooth cannot make) Back stands at the top's
+/// leading edge: from the typed network to the choices, and from there to
+/// the start. What is under way has Cancel at the foot, or is over in a
+/// moment.
+///
 /// The one prominent action is pinned at the foot, so it is in reach on
 /// every iPhone whatever the text size. The page fits one screen and
 /// scrolls only where the largest text makes it taller.
 struct PairView: View {
     let app: AppModel
     @State private var model: PairModel
-    @FocusState private var typing: NetworkField?
+    @FocusState private var typing: PairModel.NetworkField?
     /// The Wi-Fi password shows as typed, so a slip is seen before the box
     /// tries it; the eye hides it.
     @State private var hidePassword = false
-
-    private enum NetworkField { case name, password }
 
     init(app: AppModel) {
         self.app = app
@@ -56,6 +60,28 @@ struct PairView: View {
                 .scrollBounceBehavior(.basedOnSize)
             }
             .background(Theme.surface)
+            // Back stands where iOS has it, at the top's leading edge, while
+            // the owner chooses and nothing is under way.
+            .overlay(alignment: .topLeading) {
+                if model.noBoxYet, model.back != nil {
+                    Button {
+                        typing = nil
+                        model.goBack()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 30, height: 30)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .padding(.leading, 16)
+                    .padding(.top, 6)
+                    .accessibilityLabel(L("Back"))
+                    .accessibilityIdentifier("pair.back")
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: model.back)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.large)
             // The search carries its own headline.
@@ -147,7 +173,8 @@ struct PairView: View {
         case .network: typingNetwork ? L("Type the network's name and its password.") : L("Share this iPhone's Wi-Fi with it.")
         case .asking: L("Share this iPhone's Wi-Fi with it.")
         case .joining(let cable): cable ? L("The box connects by itself.") : L("This takes a few seconds.")
-        case .securing: L("A passkey lets only this iPhone in.")
+        // A box that cannot reach FTW Cloud yet is waited for, and said so.
+        case .securing: model.reachingCloud ? L("Waiting for your box to reach FTW Cloud…") : L("A passkey lets only this iPhone in.")
         // A box that stopped says why in the sentence under it.
         case .waiting: model.message == nil ? L("Ready to connect.") : nil
         case .start, .looking, .online, .connected: nil
@@ -190,6 +217,14 @@ struct PairView: View {
                 network
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
+            // The box is online and FTW Cloud is not in reach from there:
+            // another network may be.
+            if chapter == .waiting, model.cloudUnreachable {
+                Button(L("Choose another network")) { model.chooseAnotherNetwork() }
+                    .buttonStyle(.quiet)
+                    .font(.callout)
+                    .accessibilityIdentifier("pair.otherNetwork")
+            }
             appStore
         }
     }
@@ -207,6 +242,11 @@ struct PairView: View {
                         .submitLabel(.next)
                         .focused($typing, equals: .name)
                         .onSubmit { typing = .password }
+                        // A name longer than Wi-Fi has room for stops here.
+                        .onChange(of: model.wifiName) { _, now in
+                            let fits = NearbyNetwork.clipped(now)
+                            if fits != now { model.wifiName = fits }
+                        }
                         .padding(14)
                         .accessibilityIdentifier("pair.wifiName")
                     Divider().overlay(Theme.line)
@@ -223,6 +263,10 @@ struct PairView: View {
                         .textContentType(.none)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        // A Wi-Fi password is plain characters: this keyboard
+                        // has no emoji. A Swedish one still has å, ä and ö,
+                        // and the model says they do not fit.
+                        .keyboardType(.asciiCapable)
                         .privacySensitive()
                         .submitLabel(.join)
                         .focused($typing, equals: .password)
@@ -241,7 +285,28 @@ struct PairView: View {
                 }
                 .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: Theme.radius))
                 .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
-                .onAppear { if model.wifiName.isEmpty { typing = .name } }
+                // The cursor goes to the field the last try's fault is in:
+                // at once when the form stayed, and as it comes back after
+                // the box tried the network.
+                .onAppear {
+                    if let field = model.faultyField {
+                        typing = field
+                    } else if model.wifiName.isEmpty {
+                        typing = .name
+                    }
+                }
+                .onChange(of: model.faultyField) { _, field in
+                    if let field { typing = field }
+                }
+                if model.offersHidden {
+                    Button(L("Try as a hidden network")) {
+                        typing = nil
+                        Task { await model.joinTypedNetwork(hidden: true) }
+                    }
+                    .buttonStyle(.quiet)
+                    .font(.callout)
+                    .accessibilityIdentifier("pair.hidden")
+                }
             }
             HStack(spacing: 20) {
                 if typingNetwork {
@@ -262,7 +327,7 @@ struct PairView: View {
     }
 
     private func joinTyped() {
-        guard !model.wifiName.isEmpty else { return }
+        guard model.canJoinTyped else { return }
         typing = nil
         Task { await model.joinTypedNetwork() }
     }
@@ -311,10 +376,13 @@ struct PairView: View {
 
     @ViewBuilder private var searchActions: some View {
         switch chapter {
-        case .securing where model.stage == .pairing:
-            Button(L("Cancel")) { model.cancel() }
+        // Waiting for the box to reach FTW Cloud can be stopped. Once the
+        // passkey is made the box has its owner, and nothing stops.
+        case .securing where model.reachingCloud:
+            Button(L("Cancel")) { model.stopSecuring() }
                 .buttonStyle(.glass)
                 .controlSize(.large)
+                .accessibilityIdentifier("pair.stopSecuring")
         case .joining:
             Button(L("Cancel")) { model.stopWaiting() }
                 .buttonStyle(.glass)
@@ -323,7 +391,7 @@ struct PairView: View {
         case .network:
             if typingNetwork {
                 prominent(L("Join this network")) { joinTyped() }
-                    .disabled(model.wifiName.isEmpty)
+                    .disabled(!model.canJoinTyped)
                     .accessibilityIdentifier("pair.joinWifi")
             } else {
                 prominent(L("Share Wi-Fi")) { Task { await model.shareWifi() } }

@@ -61,6 +61,30 @@ final class DeviceStepTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["devices.summary"].waitForNonExistence(timeout: 5))
     }
 
+    /// Devices found and every one left out is said as that, not as none
+    /// found, with where to add them later.
+    @MainActor
+    func testDevicesAllLeftOutAreSaidSo() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FTWDeviceSetup", "pretend", "-AppleLanguages", "(sv)", "-AppleLocale", "sv_SE", "-appearance", "dark"]
+        app.launch()
+        let skip = app.buttons["devices.skip"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 15))
+        skip.tap()
+        XCTAssertTrue(waitFor(app, count: "2 AV 3"))
+        skip.tap()
+        XCTAssertTrue(waitFor(app, count: "3 AV 3"))
+        skip.tap()
+        let done = app.buttons["devices.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Inga enheter tillagda"].exists)
+        XCTAssertTrue(app.staticTexts["Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Leta efter enheter."].exists)
+        XCTAssertFalse(app.staticTexts["Ditt hem är klart."].exists)
+        XCTAssertFalse(app.staticTexts["Inga enheter hittades"].exists)
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Hoppade över")).count, 3)
+        shoot(app, "devices-all-skipped")
+    }
+
     @MainActor
     private func count(_ app: XCUIApplication) -> String {
         app.staticTexts["devices.count"].label
@@ -78,7 +102,9 @@ final class DeviceStepTests: XCTestCase {
 
     @MainActor
     private func shoot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        let picture = app.screenshot()
+        Shots.keep(picture, as: name)
+        let shot = XCTAttachment(screenshot: picture)
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)

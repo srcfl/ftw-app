@@ -206,7 +206,7 @@ public final class NearbyFinder {
     /// started to join after this many looks (about 20 s) never got it.
     static let firstWordLooks = 28
     /// However slowly the box answers, waiting for Wi-Fi ends after this.
-    static let joinWait: Duration = .seconds(75)
+    public static let joinWait: Duration = .seconds(75)
     /// A cable may take the owner a while to find: three minutes.
     static let cableLooks = 260
     static let cableWait: Duration = .seconds(180)
@@ -218,15 +218,34 @@ public final class NearbyFinder {
     @ObservationIgnored private let joinLook: @Sendable () async -> Void
     @ObservationIgnored private var search: Task<Void, Never>?
     @ObservationIgnored private var waiting: Task<Void, Never>?
+    /// How long the box may take to come online on a network it was given.
+    @ObservationIgnored private let joinWait: Duration
+    /// The ask on its way to the box. One the owner stopped waiting for
+    /// still ends before the next is sent: the box takes one at a time.
+    @ObservationIgnored private var asked: Task<Void, Never>?
+    /// Which ask the phase belongs to: one that ends late leaves the next
+    /// one's phase alone.
+    @ObservationIgnored private var asks = 0
+    /// The owner stopped waiting while the box was joining a network: the
+    /// box goes on with it, and takes no other until that ends.
+    @ObservationIgnored private var leftJoining = false
+    /// The box is online, on a network that leads nowhere, and gets another:
+    /// being online says nothing until it has said it is joining.
+    @ObservationIgnored private var switching = false
+    /// How many times a box still joining the last network is read before
+    /// it is given the next: longer than the box tries (90 s).
+    static let settleLooks = 140
 
     public init(
         radio: (any NearbyRadio)?,
         patience: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: NearbyFinder.patience) },
-        joinLook: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: NearbyFinder.joinLook) }
+        joinLook: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: NearbyFinder.joinLook) },
+        joinWait: Duration = NearbyFinder.joinWait
     ) {
         self.radio = radio
         self.patience = patience
         self.joinLook = joinLook
+        self.joinWait = joinWait
     }
 
     /// The box on show, found or being asked.
@@ -268,6 +287,8 @@ public final class NearbyFinder {
         lost = false
         trouble = nil
         networkTrouble = nil
+        leftJoining = false
+        switching = false
     }
 
     /// Looking, for as long as patience lasts.
@@ -350,11 +371,18 @@ public final class NearbyFinder {
     public func link() async throws -> String {
         guard let radio, case .found(let box) = phase else { throw NearbyTrouble.unreachable }
         phase = .connecting(box)
-        defer { if case .connecting(let now) = phase, now == box { phase = .found(box) } }
+        asks += 1
+        let mine = asks
+        defer { if mine == asks, case .connecting(let now) = phase, now == box { phase = .found(box) } }
+        // An ask the owner stopped waiting for ends first.
+        await asked?.value
+        guard mine == asks, phase == .connecting(box) else { throw NearbyTrouble.unreachable }
         let ask = NearbyWire.Ask()
+        let sent = Task { try await radio.ask(box, request: ask.request) }
+        asked = Task { _ = try? await sent.value }
         let reply: Data
         do {
-            reply = try await radio.ask(box, request: ask.request)
+            reply = try await sent.value
         } catch let trouble as NearbyTrouble {
             throw trouble
         } catch {
@@ -371,6 +399,23 @@ public final class NearbyFinder {
         } catch {
             throw NearbyTrouble.failed
         }
+    }
+
+    /// The owner stopped waiting for the box's link: the box is on show
+    /// again. The ask on its way ends by itself.
+    public func letGo() {
+        guard case .connecting(let box) = phase else { return }
+        asks += 1
+        phase = .found(box)
+    }
+
+    /// The box is online on a network that does not reach FTW Cloud: it
+    /// gets another, as a box with none does.
+    public func needNetwork() {
+        guard case .found(let box) = phase else { return }
+        networkTrouble = nil
+        switching = true
+        phase = .network(box)
     }
 
     /// Reads the box on show. One with a way out is ready to pair; one
@@ -396,37 +441,52 @@ public final class NearbyFinder {
         // or three seconds after the owner's yes to say the network is
         // shared, and the Share button must not come back for that moment.
         phase = .joining(box)
+        // The join the owner stopped waiting for got the box online: there
+        // is nothing to ask iOS for.
+        let online = await settled(box)
+        guard phase == .joining(box) else { return false }
+        if online {
+            phase = .found(box)
+            return true
+        }
         asking = true
         let answer = await radio.shareWifi(box)
         asking = false
+        // The owner may have gone back while iOS asked.
+        guard phase == .joining(box) else { return false }
         switch answer {
         case .shared:
             return await joined(box, given: false)
         case .declined:
             networkTrouble = .declined
-            if phase == .joining(box) { phase = .network(box) }
+            phase = .network(box)
             return false
         case .unavailable:
             canShare = false
             networkTrouble = .unavailable
-            if phase == .joining(box) { phase = .network(box) }
+            phase = .network(box)
             return false
         }
     }
 
     /// Gives the box a network its owner typed; true once the box is online.
     /// The password goes to the box and nowhere else.
-    public func give(name: String, password: String) async throws -> Bool {
+    /// `hidden` is a network that does not say its name: the box asks for it.
+    public func give(name: String, password: String, hidden: Bool = false) async throws -> Bool {
         guard let radio, case .network(let box) = phase else { return false }
         networkTrouble = nil
-        let network = try NearbyNetwork.bytes(name: name, password: password)
+        let network = try NearbyNetwork.bytes(name: name, password: password, hidden: hidden)
         phase = .joining(box)
+        _ = await settled(box)
+        guard phase == .joining(box) else { return false }
         do {
             try await radio.give(box, network: network)
         } catch {
             if case .joining = phase { phase = .network(box) }
             throw NearbyTrouble.unreachable
         }
+        // The owner may have stopped waiting while the box took it.
+        guard phase == .joining(box) else { return false }
         return await joined(box, given: true)
     }
 
@@ -444,7 +504,24 @@ public final class NearbyFinder {
     /// is joining a network goes on with it.
     public func stopWaiting() {
         guard case .joining(let box) = phase else { return }
+        leftJoining = !byCable
         phase = .network(box)
+    }
+
+    /// A box still joining the network it was given before takes no other
+    /// until that ends, so the next waits for it. Only after the owner
+    /// stopped waiting for a join; otherwise nothing is read. True when
+    /// that join brought the box online after all.
+    private func settled(_ box: NearbyBox) async -> Bool {
+        guard let radio, leftJoining else { return false }
+        leftJoining = false
+        for _ in 0..<Self.settleLooks {
+            guard let info = try? await radio.info(box) else { return false }
+            if info.wifi != "joining" { return info.isOnline }
+            await joinLook()
+            guard !Task.isCancelled, phase == .joining(box) else { return false }
+        }
+        return false
     }
 
     /// Reads the box while it joins, until it is online, says why not, or
@@ -455,31 +532,40 @@ public final class NearbyFinder {
         guard let radio else { return false }
         phase = .joining(box)
         var joining = given
+        // A box that was online already is on its old network until it
+        // says it is joining the one iOS shares.
+        let old = switching && !given && !cable
         // Each read may take its full patience on a weak link, so the looks
         // alone do not bound the wait: the clock does too.
         let clock = ContinuousClock()
-        let end = clock.now + (cable ? Self.cableWait : Self.joinWait)
+        let end = clock.now + (cable ? Self.cableWait : joinWait)
         for look in 1...(cable ? Self.cableLooks : Self.joinLooks) {
             await joinLook()
             guard !Task.isCancelled, phase == .joining(box) else { return false }
-            if clock.now >= end { break }
-            guard let info = try? await radio.info(box) else { continue }
-            if info.isOnline {
-                phase = .found(box)
-                return true
+            // The time may be up, as after a while in the background: the
+            // box is read once more before anything is said of it.
+            let late = clock.now >= end
+            if let info = try? await radio.info(box) {
+                if !cable, info.wifi == "joining" {
+                    joining = true
+                } else if info.isOnline, !old || joining || look >= Self.firstWordLooks {
+                    switching = false
+                    phase = .found(box)
+                    return true
+                } else if !cable {
+                    if joining, let why = NetworkTrouble(box: info.wifi) {
+                        networkTrouble = why
+                        phase = .network(box)
+                        return false
+                    }
+                    if !joining, look >= Self.firstWordLooks {
+                        networkTrouble = .notReceived
+                        phase = .network(box)
+                        return false
+                    }
+                }
             }
-            if cable { continue }
-            if info.wifi == "joining" { joining = true }
-            if joining, let why = NetworkTrouble(box: info.wifi) {
-                networkTrouble = why
-                phase = .network(box)
-                return false
-            }
-            if !joining, look >= Self.firstWordLooks {
-                networkTrouble = .notReceived
-                phase = .network(box)
-                return false
-            }
+            if late { break }
         }
         guard phase == .joining(box) else { return false }
         networkTrouble = cable ? .noCable : .slow

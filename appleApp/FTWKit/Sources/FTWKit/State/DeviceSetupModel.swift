@@ -212,7 +212,7 @@ public final class DeviceSetupModel {
             tried = try await box.call(.post, "/api/drivers/test", body: offer.driver)
         } catch {
             phase = .offering
-            message = (error as? HelpfulError)?.help ?? NodeWords.text("That didn't work. Try again.")
+            message = Self.words(error)
             return
         }
         guard tried?["ok"]?.bool == true else {
@@ -229,7 +229,7 @@ public final class DeviceSetupModel {
             // Set up meanwhile, by this phone or another: it is there.
         } catch {
             phase = .offering
-            message = (error as? HelpfulError)?.help ?? NodeWords.text("That didn't work. Try again.")
+            message = Self.words(error)
             return
         }
         if measuresHome { homeMeasured = true }
@@ -245,6 +245,20 @@ public final class DeviceSetupModel {
         outcomes[offer.id] = .skipped
         index += 1
         show()
+    }
+
+    /// What to say of an Add that did not go through. A Face ID the owner
+    /// dismissed is no fault and has no sentence: the device stays on
+    /// offer, and Add asks again.
+    static func words(_ error: any Error) -> String? {
+        if let refusal = error as? BoxAPIError, refusal.code == "E_NEEDS_STEP_UP", refusal.help.isEmpty { return nil }
+        guard let help = (error as? HelpfulError)?.help, !help.isEmpty else { return NodeWords.text("That didn't work. Try again.") }
+        return help
+    }
+
+    /// The end, with devices found and every one left out by the owner.
+    public var leftAllOut: Bool {
+        phase == .done && !offers.isEmpty && added.isEmpty && alreadySetUp.isEmpty
     }
 
     private func fail(_ error: any Error, unknown: String) {

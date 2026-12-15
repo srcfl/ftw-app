@@ -51,6 +51,24 @@ public final class PairModel {
     /// iOS was asked once, by itself, to share this iPhone's Wi-Fi with a
     /// box that has no network; after a no it is the owner's to ask again.
     private var askedToShare = false
+    /// The box has said for a while that it cannot reach FTW Cloud yet, and
+    /// is still asked: the screen says what it waits for, and the owner may
+    /// stop waiting.
+    public private(set) var reachingCloud = false
+    /// The box could not reach FTW Cloud on the network it has: the screen
+    /// offers to give it another.
+    public private(set) var cloudUnreachable = false
+    /// The box could not see the network typed: it may be one that does
+    /// not say its name, and the screen offers to try it as one.
+    public private(set) var offersHidden = false
+    /// A field of the typed network.
+    public enum NetworkField: Equatable, Sendable { case name, password }
+    /// The field the last try's fault is in, when it is in one: the cursor
+    /// goes there.
+    public private(set) var faultyField: NetworkField?
+    /// Which try at the box is the owner's: one they stopped waiting for
+    /// ends by itself and changes nothing.
+    @ObservationIgnored private var attempt = 0
 
     /// Where the first setup is, one thing at a time. Each has its own
     /// headline on the screen, so no two steps read alike.
@@ -105,6 +123,9 @@ public final class PairModel {
     /// just got its network needs a moment before FTW Cloud hears it.
     @ObservationIgnored private let cloudPatience: Duration
     @ObservationIgnored private let cloudPause: @Sendable () async -> Void
+    /// How long the box may say it cannot reach FTW Cloud before the screen
+    /// says that is what it waits for.
+    @ObservationIgnored private let cloudSlow: Duration
     /// How long the screen says the box was found, came online, and is
     /// paired, before it goes on: a success is seen, not passed by.
     @ObservationIgnored private let foundMoment: @Sendable () async -> Void
@@ -115,6 +136,9 @@ public final class PairModel {
         app: AppModel, nearby: NearbyFinder = NearbyFinder(radio: nil),
         cloudPatience: Duration = .seconds(75),
         cloudPause: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .seconds(3)) },
+        // A box asked for its link waits some seconds for FTW Cloud itself
+        // before it says it cannot reach it: one such answer is enough.
+        cloudSlow: Duration = .seconds(6),
         // The mark draws itself for a second before the words come.
         foundMoment: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .milliseconds(2600)) },
         onlineMoment: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .milliseconds(1200)) },
@@ -124,6 +148,7 @@ public final class PairModel {
         self.nearby = nearby
         self.cloudPatience = cloudPatience
         self.cloudPause = cloudPause
+        self.cloudSlow = cloudSlow
         self.foundMoment = foundMoment
         self.onlineMoment = onlineMoment
         self.pairedMoment = pairedMoment
@@ -243,13 +268,21 @@ public final class PairModel {
     /// that iOS can be asked to share this iPhone's Wi-Fi with: iOS asks at
     /// once, the first time, with no tap of ours before its own.
     private func pairOrNeedsNetwork() async -> Bool {
+        attempt += 1
+        let mine = attempt
         connectingNearby = true
+        cloudUnreachable = false
         defer {
-            connectingNearby = false
-            securing = false
+            if mine == attempt {
+                connectingNearby = false
+                securing = false
+                reachingCloud = false
+            }
         }
         do {
-            guard try await nearby.ready() else {
+            let online = try await nearby.ready()
+            guard mine == attempt else { return false }
+            guard online else {
                 if nearby.canShare, !askedToShare {
                     askedToShare = true
                     return true
@@ -258,31 +291,113 @@ public final class PairModel {
                 return false
             }
             securing = true
-            let link = try await linkOnceTheBoxReachesCloud()
+            let link = try await linkOnceTheBoxReachesCloud(mine)
+            guard mine == attempt else { return false }
             await pair(link, retry: NodeWords.text("That didn't work. Try again."), newBox: true)
-        } catch let e as HelpfulError {
-            say(e.help)
         } catch {
-            say(NodeWords.text("That didn't work. Try again."))
+            // A try the owner stopped waiting for says nothing.
+            guard mine == attempt else { return false }
+            cloudUnreachable = (error as? NearbyTrouble) == .offline
+            say((error as? HelpfulError)?.help ?? NodeWords.text("That didn't work. Try again."))
         }
         return false
     }
 
     /// The found box's pairing link. A box that has just got its network
     /// says it cannot reach FTW Cloud for a moment yet, and that is nothing
-    /// for its owner to do anything about: the box is asked again, quietly,
-    /// while the screen says Connecting. Only a box that still cannot after
-    /// `cloudPatience` is said to be offline.
-    private func linkOnceTheBoxReachesCloud() async throws -> String {
+    /// for its owner to do anything about: the box is asked again, quietly.
+    /// After `cloudSlow` the screen says that is what it waits for, and the
+    /// owner may stop. Only a box that still cannot after `cloudPatience` is
+    /// said to be offline.
+    private func linkOnceTheBoxReachesCloud(_ mine: Int) async throws -> String {
         let clock = ContinuousClock()
-        let end = clock.now + cloudPatience
+        let begun = clock.now
+        let end = begun + cloudPatience
         while true {
             do {
                 return try await nearby.link()
-            } catch NearbyTrouble.offline where clock.now < end && !Task.isCancelled {
+            } catch NearbyTrouble.offline where clock.now < end && !Task.isCancelled && mine == attempt {
+                if clock.now - begun >= cloudSlow { reachingCloud = true }
                 await cloudPause()
+                guard mine == attempt else { throw CancellationError() }
             }
         }
+    }
+
+    /// The owner stops waiting for the box to reach FTW Cloud. The box stays
+    /// on show; the ask on its way ends by itself and changes nothing.
+    /// Nothing stops once the passkey is made: the box has its owner then.
+    public func stopSecuring() {
+        guard connectingNearby, stage != .pairing else { return }
+        attempt += 1
+        // Waited long enough to be told why: another network is offered.
+        cloudUnreachable = reachingCloud
+        connectingNearby = false
+        securing = false
+        reachingCloud = false
+        nearby.letGo()
+        say(nil)
+    }
+
+    /// The box is online but does not reach FTW Cloud: the owner gives it
+    /// another network, as for a box with none.
+    public func chooseAnotherNetwork() {
+        guard chapter == .waiting else { return }
+        say(nil)
+        cloudUnreachable = false
+        nearby.needNetwork()
+        typingNetwork = !nearby.canShare
+    }
+
+    /// Where Back leads from here, when the owner can go back.
+    public enum Back: Equatable, Sendable {
+        /// From the typed network to the ways to give the box one.
+        case choices
+        /// To the start, where Discover looks again.
+        case start
+    }
+
+    /// Back is offered where the owner chooses and nothing is under way:
+    /// the network step, a box that stopped, and a look Bluetooth cannot
+    /// make. What is under way has Cancel, or is over in a moment.
+    public var back: Back? {
+        switch chapter {
+        case .network: typingNetwork && nearby.canShare ? .choices : .start
+        case .waiting: .start
+        case .looking: nearby.trouble != nil ? .start : nil
+        default: nil
+        }
+    }
+
+    public func goBack() {
+        switch back {
+        case .choices:
+            say(nil)
+            faultyField = nil
+            offersHidden = false
+            typingNetwork = false
+        case .start:
+            startOver()
+        case nil:
+            break
+        }
+    }
+
+    /// The start again: nothing looks, nothing typed is kept, and Discover
+    /// looks afresh.
+    private func startOver() {
+        attempt += 1
+        say(nil)
+        typingNetwork = false
+        wifiName = ""
+        wifiPassword = ""
+        faultyField = nil
+        offersHidden = false
+        cloudUnreachable = false
+        connectingNearby = false
+        securing = false
+        reachingCloud = false
+        nearby.stop()
     }
 
     /// The box iOS's card handed over connects without another tap: the
@@ -313,6 +428,8 @@ public final class PairModel {
     public func shareWifi() async {
         say(nil)
         typingNetwork = false
+        faultyField = nil
+        offersHidden = false
         guard await nearby.share() else {
             // A share the owner turned down, or one this iPhone cannot
             // make, is no fault: the other ways are on the screen, and
@@ -329,6 +446,8 @@ public final class PairModel {
     public func useCable() async {
         say(nil)
         typingNetwork = false
+        faultyField = nil
+        offersHidden = false
         guard await nearby.cable() else {
             say(nearby.networkTrouble?.help)
             return
@@ -352,22 +471,54 @@ public final class PairModel {
     }
 
     /// Gives the box the network the owner typed; once the box is online it
-    /// pairs.
-    public func joinTypedNetwork() async {
+    /// pairs. The name goes without the spaces around it, and the password
+    /// as it was typed, before iOS made dashes and curly quotes of it. A
+    /// name the box cannot see is tried once more with its apostrophes the
+    /// other way, since the two look alike. `hidden` is a network that does
+    /// not say its name.
+    public func joinTypedNetwork(hidden: Bool = false) async {
         say(nil)
+        faultyField = nil
+        offersHidden = false
+        let name = NearbyNetwork.tidied(wifiName)
+        let password = NearbyNetwork.plain(wifiPassword)
+        wifiName = name
+        wifiPassword = password
         do {
-            guard try await nearby.give(name: wifiName, password: wifiPassword) else {
-                say(nearby.networkTrouble?.help)
+            var joined = try await nearby.give(name: name, password: password, hidden: hidden)
+            if !joined, nearby.networkTrouble == .notFound, let other = NearbyNetwork.otherSpelling(name),
+               (try? NearbyNetwork.bytes(name: other, password: password)) != nil {
+                joined = try await nearby.give(name: other, password: password, hidden: hidden)
+                if joined { wifiName = other }
+            }
+            guard joined else {
+                let trouble = nearby.networkTrouble
+                say(trouble?.help)
+                offersHidden = trouble == .notFound && !hidden
+                // A password the network refused is the one thing to mend;
+                // a network not seen has more than one way on.
+                faultyField = trouble == .password ? .password : nil
                 return
             }
             wifiPassword = ""
             await onlineThenConnect(.wifi)
+        } catch NearbyNetwork.Trouble.name {
+            faultyField = .name
+            say(NearbyNetwork.Trouble.name.help)
+        } catch NearbyNetwork.Trouble.password {
+            faultyField = .password
+            say(NearbyNetwork.isPlain(password)
+                ? NearbyNetwork.Trouble.password.help
+                : NodeWords.text("A Wi-Fi password has only plain letters, digits and signs: no å, ä, ö or emoji."))
         } catch let e as HelpfulError {
             say(e.help)
         } catch {
             say(NodeWords.text("That didn't work. Try again."))
         }
     }
+
+    /// The typed network can be sent: it has a name.
+    public var canJoinTyped: Bool { !NearbyNetwork.tidied(wifiName).isEmpty }
 
     public func enterCode() {
         say(nil)

@@ -599,6 +599,15 @@ public enum NodeWords {
         "Look for devices": "Leta efter enheter",
         "Share Wi-Fi": "Dela Wi-Fi",
         "Type a network": "Skriv ett nätverk",
+        "Back": "Tillbaka",
+        "Waiting for your box to reach FTW Cloud…": "Väntar på att boxen når FTW Cloud…",
+        "Choose another network": "Välj ett annat nätverk",
+        "Try as a hidden network": "Prova som dolt nätverk",
+        "A Wi-Fi password has only plain letters, digits and signs: no å, ä, ö or emoji.":
+            "Ett Wi-Fi-lösenord har bara vanliga bokstäver, siffror och tecken: inga å, ä, ö eller emojier.",
+        "No devices added": "Inga enheter tillagda",
+        "You left them out for now. Add them any time under Settings, Look for devices.":
+            "Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Leta efter enheter.",
         "Share this iPhone's Wi-Fi": "Dela iPhonens Wi-Fi",
         "Join this network": "Anslut till nätverket",
         "Network name": "Nätverkets namn",

@@ -188,6 +188,84 @@ final class OnboardingWalk: XCTestCase {
         XCTAssertTrue(app.buttons["pair.primary"].waitForExistence(timeout: 15))
         Thread.sleep(forTimeInterval: 1)
         shoot("did-not-answer")
+
+        // Back: from the typed network to the choices, and to the start.
+        prefix = "f7"
+        app = launch(["-FTWNearby", "offline", "-FTWNearbyShare", "declined"])
+        discover(app)
+        let back = app.buttons["pair.back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1.5)
+        tap(app.buttons["pair.typeWifi"], "Type a network")
+        XCTAssertTrue(app.textFields["pair.wifiName"].waitForExistence(timeout: 5))
+        app.textFields["pair.wifiName"].typeText("Orion")
+        shoot("form-with-back")
+        tap(back, "Back")
+        XCTAssertTrue(app.buttons["pair.shareWifi"].waitForExistence(timeout: 5))
+        shoot("back-at-the-choices")
+        tap(back, "Back")
+        XCTAssertTrue(app.buttons["pair.discover"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        shoot("back-at-the-start")
+
+        // A network the box cannot see, tried as one that hides its name.
+        prefix = "f8"
+        app = launch(["-FTWNearby", "offline", "-FTWNearbyShare", "declined", "-FTWNearbyHidden", "YES"])
+        discover(app)
+        XCTAssertTrue(app.buttons["pair.typeWifi"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1.5)
+        tap(app.buttons["pair.typeWifi"], "Type a network")
+        XCTAssertTrue(app.textFields["pair.wifiName"].waitForExistence(timeout: 5))
+        app.textFields["pair.wifiName"].typeText("Orion")
+        app.textFields["pair.wifiPassword"].tap()
+        app.textFields["pair.wifiPassword"].typeText("correct horse")
+        tap(app.buttons["pair.joinWifi"], "Join this network")
+        XCTAssertTrue(app.buttons["pair.hidden"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1)
+        shoot("not-found-hidden-offered")
+        tap(app.buttons["pair.hidden"], "Try as a hidden network")
+        Thread.sleep(forTimeInterval: 1.5)
+        shoot("hidden-joining")
+
+        // A short password: said before anything is sent.
+        prefix = "f9"
+        app = launch(["-FTWNearby", "offline", "-FTWNearbyShare", "declined"])
+        discover(app)
+        XCTAssertTrue(app.buttons["pair.typeWifi"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1.5)
+        tap(app.buttons["pair.typeWifi"], "Type a network")
+        XCTAssertTrue(app.textFields["pair.wifiName"].waitForExistence(timeout: 5))
+        app.textFields["pair.wifiName"].typeText("Orion")
+        app.textFields["pair.wifiPassword"].tap()
+        app.textFields["pair.wifiPassword"].typeText("kort")
+        tap(app.buttons["pair.joinWifi"], "Join this network")
+        Thread.sleep(forTimeInterval: 1.5)
+        shoot("short-password")
+
+        // A box that is online and cannot reach FTW Cloud: waited for,
+        // stopped, and given another network.
+        prefix = "g1"
+        app = launch(["-FTWNearby", "nocloud"])
+        discover(app)
+        XCTAssertTrue(app.buttons["pair.stopSecuring"].waitForExistence(timeout: 40))
+        Thread.sleep(forTimeInterval: 1)
+        shoot("waiting-for-ftw-cloud")
+        tap(app.buttons["pair.stopSecuring"], "Cancel")
+        XCTAssertTrue(app.buttons["pair.otherNetwork"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        shoot("stopped-another-network-offered")
+        tap(app.buttons["pair.otherNetwork"], "Choose another network")
+        XCTAssertTrue(app.buttons["pair.shareWifi"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        shoot("another-network")
+
+        // Bluetooth switched off.
+        prefix = "g2"
+        app = launch(["-FTWNearby", "off"])
+        discover(app)
+        XCTAssertTrue(app.buttons["pair.back"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        shoot("bluetooth-off")
     }
 
     // MARK: -

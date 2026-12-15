@@ -174,7 +174,12 @@ struct DeviceSetupView: View {
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if model.added.isEmpty, model.alreadySetUp.isEmpty {
+            if model.leftAllOut {
+                // Found, and every one left out: not "none found".
+                Text(L("No devices added")).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
+                Text(L("You left them out for now. Add them any time under Settings, Look for devices."))
+                    .foregroundStyle(Theme.fgDim)
+            } else if model.added.isEmpty, model.alreadySetUp.isEmpty {
                 Text(L("No devices found")).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
                 Text(L("Your box found no devices it knows on your network. You can set them up on the box's page."))
                     .foregroundStyle(Theme.fgDim)

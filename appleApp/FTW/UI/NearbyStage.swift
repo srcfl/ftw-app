@@ -62,7 +62,9 @@ struct NearbyStage: View {
                 idle: waiting,
                 handsOver: wasSearching, connecting: connecting, still: still
             )
-            .frame(width: compact ? 132 : 244, height: compact ? 132 : 244)
+            // Small enough while the owner types that a reason of two lines
+            // and the other ways still stand above the action and the keys.
+            .frame(width: compact ? 104 : 244, height: compact ? 104 : 244)
             .animation(still ? nil : Theme.spring, value: compact)
             ZStack(alignment: .top) {
                 found

@@ -109,6 +109,48 @@ final class ScriptedSetupBox: DeviceSetupBox {
         #expect(DeviceSetupModel.modelName("0x") == "0x")
     }
 
+    /// A Face ID the owner dismissed is no fault: the device stays on offer
+    /// with nothing said, and Add asks again. Any other refusal has words.
+    @Test func aDismissedFaceIDSaysNothingAndTheDeviceStaysOnOffer() async {
+        let box = ScriptedSetupBox(looks: [Self.found], tests: [Self.tried(true), Self.tried(true)])
+        box.addError = BoxAPIError(code: "E_NEEDS_STEP_UP", help: "", status: nil)
+        let setup = DeviceSetupModel(box: box, tick: {})
+        await setup.start()
+        await setup.add()
+        #expect(setup.phase == .offering)
+        #expect(setup.message == nil)
+        #expect(setup.added.isEmpty)
+        box.addError = BoxAPIError(code: "E_NO_ANSWER", help: "", status: nil)
+        await setup.add()
+        #expect(setup.message == "That didn't work. Try again.")
+        box.addError = nil
+        await setup.add()
+        #expect(setup.added.count == 1)
+        #expect(setup.message == nil)
+    }
+
+    /// Devices found and every one left out is not "no devices found".
+    @Test func devicesAllLeftOutAreNotNoneFound() async {
+        let fresh = JSON.object([
+            ("state", .string("done")), ("site_meter", .bool(false)),
+            ("devices", .array([Self.device("192.168.1.21", "Meter", reads: ["meter"]),
+                                Self.device("192.168.1.20", "Inverter", reads: ["pv"])])),
+        ])
+        let box = ScriptedSetupBox(looks: [fresh])
+        let setup = DeviceSetupModel(box: box, tick: {})
+        await setup.start()
+        #expect(!setup.leftAllOut)
+        while setup.phase == .offering { setup.skip() }
+        #expect(setup.phase == .done)
+        #expect(setup.leftAllOut)
+        #expect(!setup.offers.isEmpty)
+
+        let none = DeviceSetupModel(box: ScriptedSetupBox(looks: [.object([("state", .string("done")), ("devices", .array([]))])]), tick: {})
+        await none.start()
+        #expect(none.phase == .done)
+        #expect(!none.leftAllOut)
+    }
+
     @Test func aDeviceThatDoesNotAnswerIsNotAdded() async {
         let box = ScriptedSetupBox(looks: [Self.found], tests: [Self.tried(false), Self.tried(true, type: "pv", watts: 2400)])
         let setup = DeviceSetupModel(box: box, tick: {})

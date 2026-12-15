@@ -53,6 +53,34 @@ final class PairingTests: XCTestCase {
 
     /// A look that sees no box ends at the start screen again, with no word
     /// of failure. The second look finds the box.
+    /// Bluetooth switched off is no dead end: the sentence, and Back to the
+    /// start, where Discover looks again once it is on.
+    @MainActor
+    func testBluetoothOffSaysSoAndHasAWayBack() throws {
+        let app = launch(nearby: "off", appearance: "Dark", text: "UICTContentSizeCategoryL")
+        let discover = app.buttons["pair.discover"]
+        guard discover.waitForExistence(timeout: 10) else { throw XCTSkip("This simulator already holds a paired home.") }
+        discover.tap()
+        let trouble = app.staticTexts["pair.trouble"]
+        XCTAssertTrue(trouble.waitForExistence(timeout: 10))
+        XCTAssertEqual(trouble.label, "Slå på Bluetooth för att hitta en ny box nära dig.")
+        let back = app.buttons["pair.back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        let picture = app.screenshot()
+        Shots.keep(picture, as: "bluetooth-off")
+        let shot = XCTAttachment(screenshot: picture)
+        shot.name = "bluetooth-off"
+        shot.lifetime = .keepAlways
+        add(shot)
+        back.tap()
+        XCTAssertTrue(discover.waitForExistence(timeout: 5))
+        XCTAssertFalse(trouble.exists)
+        XCTAssertFalse(back.exists)
+        // On again: the look finds the box.
+        discover.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pair.nearby"].firstMatch.waitForExistence(timeout: 10))
+    }
+
     @MainActor
     func testALookThatSeesNoBoxComesBackToTheStart() throws {
         let app = launch(nearby: "again", appearance: "Dark", text: "UICTContentSizeCategoryL")
