@@ -1,5 +1,6 @@
 package energy.ftw.charts
 
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.charts.CGPoint
 import energy.ftw.shared.charts.CGRect
 import energy.ftw.shared.charts.SlotGrid
@@ -76,18 +77,9 @@ class ScrubModelTests {
         val m = ScrubModel()
         assertEquals(emptyList(), ScrubHaptics.after(m.ticks, m.bumps, m))
         m.move(2, landmark = true, atMs = 0.0)
-        assertEquals(listOf(ScrubHaptics.Kind.IMPACT), ScrubHaptics.after(0, 0, m))
+        assertEquals(listOf(Haptic.SNAP), ScrubHaptics.after(0, 0, m))
         m.move(3, landmark = false, atMs = 100.0)
-        assertEquals(listOf(ScrubHaptics.Kind.IMPACT, ScrubHaptics.Kind.SELECTION), ScrubHaptics.after(0, 0, m))
-    }
-
-    @Test
-    fun androidThirteenTicksWithTheClockAndClicksForTheImpact() {
-        // The segment ticks came in API 34; on 33 they play nothing.
-        assertEquals(android.view.HapticFeedbackConstants.CLOCK_TICK, ScrubHaptics.constant(ScrubHaptics.Kind.SELECTION, sdk = 33))
-        assertEquals(android.view.HapticFeedbackConstants.CONTEXT_CLICK, ScrubHaptics.constant(ScrubHaptics.Kind.IMPACT, sdk = 33))
-        assertEquals(android.view.HapticFeedbackConstants.SEGMENT_FREQUENT_TICK, ScrubHaptics.constant(ScrubHaptics.Kind.SELECTION, sdk = 34))
-        assertEquals(android.view.HapticFeedbackConstants.SEGMENT_TICK, ScrubHaptics.constant(ScrubHaptics.Kind.IMPACT, sdk = 37))
+        assertEquals(listOf(Haptic.SNAP, Haptic.SELECTION), ScrubHaptics.after(0, 0, m))
     }
 
     @Test

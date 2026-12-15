@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import energy.ftw.charts.ChartSurface
+import energy.ftw.charts.Haptics
 import energy.ftw.charts.PlanStripDrawing
 import energy.ftw.charts.PlanStripLayout
 import energy.ftw.charts.PlanStripOverlay
@@ -65,6 +66,7 @@ import energy.ftw.charts.Theme
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.state.NodeWords
 import energy.ftw.kit.state.SiteModel
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.PlanGlance
 import energy.ftw.shared.charts.CGPoint
 import energy.ftw.shared.charts.PlanPass
@@ -374,7 +376,7 @@ private fun PassTargets(strip: PlanStrip, layout: PlanStripLayout, chosenID: Str
                     .offset(x.dp, y0.dp)
                     .size(w.dp, (y1 - y0).dp)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
-                        if (pass.id != chosen?.id) view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                        Haptics.play(view, Haptic.step(chosen?.id, pass.id))
                         choose(pass.id)
                     }
                     .semantics {

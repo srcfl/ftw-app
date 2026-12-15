@@ -177,15 +177,6 @@ struct ModeSheet: View {
             }
         )
     }
-
-    static func feedback(_ tone: EVText.Outcome.Tone?) -> SensoryFeedback? {
-        switch tone {
-        case .done?: return .success
-        case .warning?: return .warning
-        case .failed?: return .error
-        default: return nil
-        }
-    }
 }
 
 /// The foot of the sheet: why the choices rest, or the receipt of the

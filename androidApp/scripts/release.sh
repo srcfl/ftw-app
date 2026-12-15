@@ -25,6 +25,9 @@
 # configuration cache. The script refuses an APK whose certificate is not
 # the one https://app.ftw.energy/.well-known/assetlinks.json names, since
 # only that key can make passkeys and open the app's links.
+# Gradle never signs a release with the debug key: without
+# FTW_ANDROID_KEYSTORE, FTW_ANDROID_KEYSTORE_PASSWORD and FTW_ANDROID_KEY_ALIAS
+# :app:assembleRelease fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 app_dir=$PWD

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.CarLevel
+import energy.ftw.kit.format.CarCharge
 import energy.ftw.kit.format.CarText
 import energy.ftw.kit.format.CarWords
 import energy.ftw.kit.format.EVText
@@ -15,6 +16,7 @@ import energy.ftw.kit.protocol.PlanCharger
 import energy.ftw.kit.protocol.ReadOrder
 import energy.ftw.kit.rounded
 import energy.ftw.kit.support.Cancellable
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.ReceiptLog
 import energy.ftw.shared.SessionPhase
 import energy.ftw.wire.protocol.ApiMethod
@@ -79,6 +81,14 @@ public class CarsModel(
             public data object Unconfirmed : Result
 
             public data class Refused(val reason: String) : Result
+
+            /** The box's answer to "Which car?", felt as any command's is. */
+            public val haptic: Haptic
+                get() = when (this) {
+                    Applied -> Haptic.SUCCESS
+                    Unconfirmed -> Haptic.WARNING
+                    is Refused -> Haptic.ERROR
+                }
         }
 
         val settled: Boolean get() = result != null
@@ -733,24 +743,35 @@ public class CarsModel(
      * not confirm keeps the id, so it updates that car rather than adding
      * a second.
      */
-    public suspend fun add(name: String, capacityWh: Double): Unit = scope.runToEnd {
+    public suspend fun add(name: String, capacityWh: Double, charge: CarCharge = CarCharge.unset): Unit = scope.runToEnd {
         val id = addingId ?: Car.mintId()
         addingId = id
         val args = mutableListOf<Pair<String, Cbor>>("id" to Cbor.Text(id), "name" to Cbor.Text(name.trim()))
         if (capacityWh > 0) args += "capacity_wh" to Cbor.int(capacityWh.rounded().toLong())
+        if (charge != CarCharge.unset) args += chargeArgs(charge)
         listOp(NEW_CAR_KEY, Contract.OP_CAR_ADD, args, removing = false)
     }
 
     /** Change what the box knows about a car: what is null stays. */
-    public suspend fun update(car: Car, name: String? = null, capacityWh: Double? = null, sources: List<String>? = null): Unit = scope.runToEnd up@{
+    public suspend fun update(
+        car: Car,
+        name: String? = null,
+        capacityWh: Double? = null,
+        charge: CarCharge? = null,
+        sources: List<String>? = null,
+    ): Unit = scope.runToEnd up@{
         val args = mutableListOf<Pair<String, Cbor>>("id" to Cbor.Text(car.id))
         if (name != null) args += "name" to Cbor.Text(name.trim())
         // Swift's max(0, x) keeps 0 for a NaN, as `x >= 0 ? x : 0`.
         if (capacityWh != null) args += "capacity_wh" to Cbor.int((if (capacityWh >= 0) capacityWh else 0.0).rounded().toLong())
+        if (charge != null) args += chargeArgs(charge)
         if (sources != null) args += "sources" to Cbor.Array(sources.map { Cbor.Text(it) })
         if (args.size <= 1) return@up
         listOp(car.id, Contract.OP_CAR_UPDATE, args, removing = false)
     }
+
+    private fun chargeArgs(charge: CarCharge): List<Pair<String, Cbor>> =
+        listOf("max_w" to Cbor.int(charge.maxW.toLong()), "phases" to Cbor.int(charge.phases.toLong()))
 
     /**
      * Remove a car. The box keeps its id as removed, and a session on it

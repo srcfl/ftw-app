@@ -1,0 +1,112 @@
+# FTW webapp
+
+Your home's energy, from wherever you are.
+
+This is FTW's installable web client. It talks to the FTW box in your home,
+which is the authority on your
+energy system. Its encrypted session runs through FTW Cloud, as on iPhone.
+
+## Product direction and contributions
+
+[The shared FTW vision](https://github.com/srcfl/ftw/blob/master/VISION.md) guides the client:
+fast, honest live feedback; simple daily charging; useful expert access; and
+clear outcomes for both people and authorized agents. The
+[roadmap](https://github.com/srcfl/ftw/blob/master/docs/roadmap.md) states acceptance evidence.
+Goals such as cloud MCP access are distinct from implemented protocol support.
+
+Sourceful maintains the app. PRs are welcome, preferably based on
+[issues](https://github.com/srcfl/ftw-app/issues). Share a short Markdown
+proposal or a focused fix with relevant test evidence.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## The shape of it
+
+```
+webapp → Noise to FTW Cloud → tun → Noise to the home box
+                                           │
+                                 state, safety, control
+```
+
+
+Three claims hold this together:
+
+**The box is the record.** It measures, controls, stores the full history and
+decides what is safe. It works with the cloud switched off. The app holds a
+cached projection of it, never the original.
+
+**The app renders from its own cache first.** Press the icon and readings are
+on screen in the first frame, timestamped honestly, while fresher data is
+fetched behind them. There is no spinner on a white background.
+
+**The box session stays encrypted.** FTW Cloud cannot read or forge the
+session inside `tun`. It sees a stable home id, the box's address and traffic
+timing. Pairing accepts the FTW Cloud terms, as the line under the pair action
+says, and with them project statistics and a readable copy: while FTW Cloud is
+on, the box sends that copy to it, and Sourceful can read the data it
+contains. Neither has a switch of its own; turning FTW Cloud off stops both.
+After pairing, this client gives the box its grant once, as the iPhone app
+does, unless the box already runs FTW Cloud on these terms. It still reads
+through its own box session. [ADR 0008](https://github.com/srcfl/ftw/blob/master/docs/adr/0008-ftw-cloud.md)
+and the [Cloud protocol](https://github.com/srcfl/ftw/blob/master/docs/protocol-cloud.md)
+describe that boundary.
+
+Pairing needs a current box and QR v3. Existing web installations must pair
+again. The passkey origin stays `app.ftw.energy`. The app connects and pairs
+exactly as the iPhone app does, through FTW Cloud and nothing else.
+
+The device key never leaves the phone. A phone that loses it pairs again with
+a new QR from the box's Settings → FTW app, as on the iPhone.
+
+## Status
+
+See [docs/architecture.md](docs/architecture.md) for the architecture and
+[docs/protocol.md](docs/protocol.md) for the wire contract. Some design notes
+record earlier delivery stages; use the current implementation, tests and
+release evidence to establish what a particular box and app support.
+The product vision is a target, not an availability list.
+
+Not yet built in this web client: the WebRTC LAN carrier, Cloud push for
+browsers and reading the optional signed copy. This change carries the box session.
+
+## Running it
+
+```bash
+npm install
+npm run dev
+```
+
+For local integration work, run `make dev` in
+[FTW](https://github.com/srcfl/ftw). That starts simulated drivers and seeds
+history, so no hardware is needed.
+
+```bash
+npm run verify
+```
+
+Runs type checks, tests and a production build. Green before every handoff.
+
+## Layout
+
+| Path | What lives there |
+|---|---|
+| `src/lib/protocol` | Wire format, capability negotiation, snapshot and deltas |
+| `src/lib/carrier` | The Cloud tunnel and the local cache |
+| `src/lib/crypto` | Noise IK, the passkey key hierarchy |
+| `src/lib/identity` | Enrollment, principals, grants |
+| `src/lib/store` | IndexedDB — the local projection |
+| `src/lib/ui` | Components |
+| `src/views` | Screens |
+| `../protocol/` | The shared registry: scopes, capabilities, error codes, field ids |
+| `stats/` | The Worker behind `stats.ftw.energy` |
+
+`../protocol/` contains Apache-2.0 snapshots of the public contracts in Core.
+Edit Core first, then update the shared client copy in a paired PR. Client checks reject drift; Core needs no client checkout.
+Do not hand-write shared names.
+
+## Licence
+
+AGPL-3.0-only with the Energyplan combination permission. See
+[LICENSE](LICENSE), [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
+Earlier versions retain their earlier grants. The names FTW and Sourceful and their
+logos are not part of the license: a fork that serves others uses its own name
+and icon.

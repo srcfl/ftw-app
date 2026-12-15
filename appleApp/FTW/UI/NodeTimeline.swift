@@ -273,6 +273,8 @@ private struct TimelineTouchOverlay: View {
     @State private var selectedMs: Double?
     @State private var finger = PageFinger()
     @State private var pinchFrom: TimelineWindow?
+    /// Bumped when a pinch reaches an end of the zoom.
+    @State private var zoomSnaps = 0
     @GestureState private var touching = false
     @Environment(\.chartPage) private var page
 
@@ -329,6 +331,7 @@ private struct TimelineTouchOverlay: View {
         // Two fingers here zoom time; the view's zoom transition may not
         // take them to pinch the view closed.
         .gesture(ChartPinchGuard())
+        .haptic(.snap, trigger: zoomSnaps)
         .onChange(of: touching) { _, down in
             // Held from where it was drawn, so nothing moves under the finger.
             if down { window = shown }
@@ -370,7 +373,7 @@ private struct TimelineTouchOverlay: View {
                 }
                 guard let from = pinchFrom else { return }
                 let anchor = Double(v.startAnchor.x * size.width / max(1, size.width - frame.trailing))
-                window = from.transformed(anchor: anchor, destination: anchor, magnification: Double(v.magnification), nowMs: nowMs)
+                zoom(to: from.transformed(anchor: anchor, destination: anchor, magnification: Double(v.magnification), nowMs: nowMs))
             }
             .onEnded { _ in
                 pinchFrom = nil
@@ -430,7 +433,7 @@ private struct TimelineTouchOverlay: View {
             let nextSpan = max(1, positions.last! - positions[0])
             let anchor = Double((saved.positions[0] + saved.positions.last!) / 2 / width)
             let destination = Double((positions[0] + positions.last!) / 2 / width)
-            window = saved.window.transformed(anchor: anchor, destination: destination, magnification: Double(nextSpan / oldSpan), nowMs: nowMs)
+            zoom(to: saved.window.transformed(anchor: anchor, destination: destination, magnification: Double(nextSpan / oldSpan), nowMs: nowMs))
             scrub.lift()
         } else if saved.mode == 2 {
             read(positions[0])
@@ -446,6 +449,12 @@ private struct TimelineTouchOverlay: View {
         saved.lastX = positions[0]
         start = saved
         hold(saved.mode)
+    }
+
+    /// A pinch's next window; reaching an end of the zoom snaps.
+    private func zoom(to next: TimelineWindow) {
+        if TimelineWindow.zoomHaptic(from: window.zoomEnd, to: next.zoomEnd) != nil { zoomSnaps += 1 }
+        window = next
     }
 
     /// The page holds still while the chart pans, reads or zooms.

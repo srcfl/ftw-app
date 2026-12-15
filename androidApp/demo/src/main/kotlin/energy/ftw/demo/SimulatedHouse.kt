@@ -79,7 +79,11 @@ public class SimulatedHouse(
             val old = field
             field = value
             if (value != old) manualSinceMs = if (value == null) null else lastStepMs
+            if (value == null) manualUntilMs = null
         }
+
+    /** When a hold with a time ends; null for one that runs until it is released. */
+    public var manualUntilMs: Double? = null
 
     /**
      * When the current hold began. The demo charger takes a few seconds to
@@ -331,6 +335,7 @@ public class SimulatedHouse(
             boostUntilMs = null
             lastBoostStop = "expired"
         }
+        manualUntilMs?.let { if (nowMs >= it) manualHoldW = null }
         lastStepMs = nowMs
         val hold = manualHoldW
         evW = when {

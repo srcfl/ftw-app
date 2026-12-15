@@ -95,7 +95,7 @@ public enum AccessWords {
         "ftw.config.read": "Read the settings, with names and secrets taken out",
         "ftw.diag.run": "Read full diagnostics, source, logs and backups, which can contain saved credentials",
         "ftw.setup.write": "Save confirmed setup and restart to apply it when you confirm",
-        "ftw.dispatch.hold": "Charge the car for a short while",
+        "ftw.dispatch.hold": "Control for a short while",
         "ftw.goals.request": "Ask you for lasting changes",
     ]
 
@@ -123,12 +123,12 @@ public enum AccessWords {
         }
     }
 
-    /// What control means for these caps: how long and how hard it may
-    /// charge, and that lasting changes wait for the owner.
+    /// What control means for these caps: how long and how hard it may act
+    /// at once, and that lasting changes wait for the owner.
     public static func control(_ caps: Caps, scopes: [String]) -> String {
         var parts = [String]()
         if scopes.contains(AccessWire.scopeHold) {
-            parts.append(format("It may charge the car for up to %@ at a time, at most %@.", minutes(Double(caps.holdS)), AppWords.power(Double(caps.maxW))))
+            parts.append(format("It may act at once for up to %@ at a time, with at most %@.", minutes(Double(caps.holdS)), AppWords.power(Double(caps.maxW))))
         }
         if scopes.contains(AccessWire.scopeRequest) {
             parts.append(format("Lasting changes, such as the mode or a goal, wait for your %@.", biometry))
@@ -143,8 +143,16 @@ public enum AccessWords {
 
     static let opWords: [String: String] = [
         "site.mode.set": "Change how the home is run",
+        "battery.goal.set": "Change the battery charge goal",
+        "battery.reserve.set": "Change the backup reserve",
         "planner.prefs.set": "Change the plan's settings",
         "loadpoint.hold": "Charge the car now",
+        "loadpoint.boost": "Let the battery help charge the car",
+        "battery.hold": "Charge, discharge or pause the battery",
+        "pv.hold": "Limit the solar",
+        "site.limits.set": "Change the power limits",
+        "driver.control": "Adjust a heat pump or other device",
+        "battery.selftest.start": "Test a battery for about three minutes",
         "loadpoint.soc.set": "Correct the car's level",
         "loadpoint.surplus_only.set": "Charge the car from solar only",
         "car.goal.set": "Change when and how far the car charges",
@@ -166,7 +174,11 @@ public enum AccessWords {
 
     static func fits(_ v: CBOR, _ def: Contract.AgentArg) -> Bool {
         switch def.kind {
-        case "mode", "loadpoint", "car":
+        case "control_value":
+            if v.bool != nil { return true }
+            if let s = v.string { return !s.isEmpty && s.utf8.count <= 64 }
+            return v.double.map { $0.isFinite && abs($0) < 1e12 } ?? false
+        case "mode", "loadpoint", "car", "source", "control":
             return v.string.map { !$0.isEmpty && $0.utf8.count <= 64 } ?? false
         case "enum":
             return v.string.map(def.values.contains) ?? false
@@ -177,8 +189,15 @@ public enum AccessWords {
             if let min = def.min, d < min { return false }
             if let max = def.max, d > max { return false }
             if def.name == "ready_by_min" || def.name == "days" { return whole(d) != nil }
+            if def.name == "by_ms" { return d.rounded() == d && d < 1e13 }
             return abs(d) < 1e12
         }
+    }
+
+    /// The word an owner reads for an argument: its registry label, but a
+    /// deadline shows as a date, so its label drops the unit.
+    static func label(_ def: Contract.AgentArg) -> String {
+        def.name == "by_ms" ? "Deadline" : def.label
     }
 
     /// A request's arguments, each by its registry label, in the registry's
@@ -189,7 +208,7 @@ public enum AccessWords {
         var out = [(label: String, value: String)]()
         for def in defs {
             guard let v = given.first(where: { $0.key.string == def.name })?.value else { continue }
-            out.append((text(def.label), value(v, def, modes: modes)))
+            out.append((text(label(def)), named(request, def) ?? value(v, def, modes: modes)))
         }
         for e in given where !defs.contains(where: { $0.name == e.key.string }) {
             out.append((clean(e.key.string ?? "?"), raw(e.value)))
@@ -197,7 +216,22 @@ public enum AccessWords {
         return out
     }
 
+    /// The kinds whose value is the box's own id or a driver's word, so the
+    /// box may send a name for it beside the args.
+    static let namedKinds: Set<String> = ["loadpoint", "car", "source", "control", "control_value"]
+
+    /// What the box calls an argument, or nil when it sent no name: then the
+    /// id shows as it stands.
+    static func named(_ request: AgentRequest, _ def: Contract.AgentArg) -> String? {
+        guard namedKinds.contains(def.kind), let name = request.names[def.name] else { return nil }
+        let shown = String(clean(name).prefix(80)).trimmingCharacters(in: .whitespaces)
+        return shown.isEmpty ? nil : shown
+    }
+
     static func value(_ v: CBOR, _ def: Contract.AgentArg, modes: [ModeInfo]) -> String {
+        if def.name == "by_ms", fits(v, def), let ms = v.double {
+            return Date(timeIntervalSince1970: ms / 1000).formatted(date: .abbreviated, time: .standard)
+        }
         // A number from outside that is no number here is shown as sent.
         if let d = v.double, !d.isFinite || abs(d) >= 1e12 { return raw(v) }
         switch def.kind {
@@ -216,11 +250,20 @@ public enum AccessWords {
             return AppWords.percent(d * 100)
         case "power":
             guard let d = v.double else { return raw(v) }
+            // 0 turns the hourly limit off.
+            if def.name == "import_ceiling_w", d == 0 { return text("off") }
+            // The grid's sign is a word, never a raw minus.
+            if def.name == "grid_target_w", d != 0 {
+                return format(d < 0 ? "%@ to the grid" : "%@ from the grid", AppWords.power(abs(d)))
+            }
             return AppWords.power(d)
         case "duration":
             guard let d = v.double else { return raw(v) }
             return minutes(d)
-        case "loadpoint", "car":
+        case "control_value":
+            if let b = v.bool { return text(b ? "Yes" : "No") }
+            return v.double.map { AppWords.decimal(whole($0).map(String.init) ?? String($0)) } ?? raw(v)
+        case "loadpoint", "car", "source", "control":
             // The agent's own id for it. Only the box can tell which one.
             return raw(v)
         default:
@@ -228,6 +271,7 @@ public enum AccessWords {
             switch def.name {
             case "ready_by_min": return whole(d).map { AppWords.clock(minute: $0) } ?? raw(v)
             case "days": return whole(d).map(EVText.days) ?? raw(v)
+            case _ where def.unit == "%": return AppWords.percent(d)
             default: return AppWords.decimal(whole(d).map(String.init) ?? String(d))
             }
         }
@@ -240,6 +284,9 @@ public enum AccessWords {
         "auto": "Automatic",
         "1p": "One phase",
         "3p": "Three phases",
+        "charge": "Charges",
+        "discharge": "Discharges",
+        "idle": "Pauses",
     ]
 
     static func raw(_ v: CBOR) -> String {
@@ -429,6 +476,15 @@ public enum AccessWords {
         }
     }
 
+    /// What an approved change came to, when that is not the change made.
+    static func outcome(_ o: RequestOutcome) -> String? {
+        switch o.state {
+        case "applied": nil
+        case "unconfirmed": text("Your box sent the change but couldn't confirm it.")
+        default: format("You approved it, but your box didn't make the change (%@).", o.code.isEmpty ? o.state : o.code)
+        }
+    }
+
     static func refusal(_ e: ErrorMsg) -> String {
         switch e.code {
         case "E_SCOPE_DENIED": return text("Only an owner of this home can do that.")
@@ -562,9 +618,11 @@ public enum AccessWords {
         "Read the box's log, with names taken out": "Läsa boxens logg, utan namn",
         "Read the settings, with names and secrets taken out": "Läsa inställningarna, utan namn och hemligheter",
         "Run checks that change nothing": "Köra kontroller som inte ändrar något",
-        "Charge the car for a short while": "Ladda bilen en kort stund",
+        "Control for a short while": "Styra en kort stund",
         "Ask you for lasting changes": "Be dig om varaktiga ändringar",
-        "It may charge the car for up to %@ at a time, at most %@.": "Den får ladda bilen i högst %@ åt gången, med högst %@.",
+        "Your box sent the change but couldn't confirm it.": "Boxen skickade ändringen men kunde inte bekräfta den.",
+        "You approved it, but your box didn't make the change (%@).": "Du godkände, men boxen gjorde inte ändringen (%@).",
+        "It may act at once for up to %@ at a time, with at most %@.": "Den får styra direkt i högst %@ åt gången, med högst %@.",
         "Lasting changes, such as the mode or a goal, wait for your %@.": "Varaktiga ändringar, som läget eller ett mål, väntar på ditt %@.",
         "Off: it reads and changes nothing.": "Av: den läser och ändrar ingenting.",
         "For": "Hur länge",
@@ -621,7 +679,34 @@ public enum AccessWords {
         "Charging power": "Laddeffekt",
         "For how long": "Hur länge",
         "Phases": "Faser",
-        "Stop the agent's own hold": "Avsluta assistentens egen laddning",
+        "Stop the agent's own hold": "Avsluta det assistenten själv startat",
+        "Stop the agent's own boost": "Avsluta assistentens egen batterihjälp",
+        "What the battery does": "Vad batteriet gör",
+        "Charges": "Laddar",
+        "Discharges": "Laddar ur",
+        "Pauses": "Pausar",
+        "Battery power": "Batterieffekt",
+        "Battery": "Batteri",
+        "Inverter": "Växelriktare",
+        "The most solar power": "Högsta soleffekt",
+        "The most battery power to the car": "Högsta batterieffekt till bilen",
+        "Charge the battery keeps": "Laddning batteriet behåller",
+        "Car level to stop at": "Bilens nivå att sluta vid",
+        "Hourly import limit": "Importtak per timme",
+        "Import limit in peak shaving": "Effekttak för Kapa toppar",
+        "Grid power to aim for": "Effekt från elnätet att sikta på",
+        "%@ to the grid": "%@ till elnätet",
+        "%@ from the grid": "%@ från elnätet",
+        "Device": "Enhet",
+        "What to change": "Vad som ändras",
+        "New value": "Nytt värde",
+        "Hand the device back to its own control": "Låt enheten styra sig själv igen",
+        "Let the battery help charge the car": "Låt batteriet hjälpa till att ladda bilen",
+        "Charge, discharge or pause the battery": "Ladda, ladda ur eller pausa batteriet",
+        "Limit the solar": "Begränsa solelen",
+        "Change the power limits": "Ändra effektgränserna",
+        "Adjust a heat pump or other device": "Justera en värmepump eller annan enhet",
+        "Test a battery for about three minutes": "Testa ett batteri i ungefär tre minuter",
         "The car's charge level": "Bilens laddnivå",
         "Charge from solar only": "Ladda bara med sol",
         "The level to reach": "Nivå att nå",
@@ -636,6 +721,16 @@ public enum AccessWords {
         "One phase": "En fas",
         "Three phases": "Tre faser",
         "Change how the home is run": "Ändra hur hemmet körs",
+        "Change the battery charge goal": "Ändra batteriets laddmål",
+        "Change the backup reserve": "Ändra batterireserven",
+        "Charge level to reach": "Laddmål",
+        "Deadline": "Klart senast",
+        "Clear the goal": "Ta bort målet",
+        "Reserve unit": "Enhet för reserv",
+        "Percent or hours to keep": "Procent eller timmar att spara",
+        "percent": "procent",
+        "hours": "timmar",
+        "off": "av",
         "Change the plan's settings": "Ändra planens inställningar",
         "Charge the car now": "Ladda bilen nu",
         "Correct the car's level": "Rätta bilens nivå",

@@ -22,7 +22,7 @@ struct OfferFlowView: View {
             .background(Theme.surface)
             .navigationBarTitleDisplayMode(.inline)
             .task { await flow.start(home: app.cloudHome) }
-            .sensoryFeedback(trigger: flow.step) { _, step in
+            .haptic(trigger: flow.step) { _, step in
                 switch step {
                 case .done: return .success
                 case .refused: return .error
@@ -166,12 +166,12 @@ struct OfferReview: View {
                         .tint(Theme.live)
                         .accessibilityIdentifier("offer.control")
                 } footer: {
-                    let asked = Grant.from(offer, control: true, lengthMs: flow.lengthMs)
+                    let asked = Grant.from(offer, control: true, lengthMs: flow.lengthMs, boxOps: access.boxOps)
                     Text(flow.control ? AccessWords.control(asked.caps, scopes: asked.scopes) : AccessWords.text(flow.setup ? "Short control actions are off." : "Off: it reads and changes nothing."))
                 }
                 if flow.control {
                     Section(AccessWords.text("With control it may")) {
-                        ForEach(Grant.from(offer, control: true, lengthMs: flow.lengthMs).ops, id: \.self) { op in
+                        ForEach(Grant.from(offer, control: true, lengthMs: flow.lengthMs, boxOps: access.boxOps).ops, id: \.self) { op in
                             Label(AccessWords.op(op), systemImage: Contract.agentOps[op] == AccessWire.scopeHold ? "bolt" : "hand.raised")
                         }
                     }

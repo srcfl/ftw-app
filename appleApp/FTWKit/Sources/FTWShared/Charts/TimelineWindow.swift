@@ -33,6 +33,22 @@ public struct TimelineWindow: Equatable, Sendable {
     /// Moves on its own: today at midnight, or with now.
     public var followsNow: Bool { isToday || nowFraction != nil }
 
+    /// An end of the zoom: the closest a pinch goes, or the whole reach.
+    public enum ZoomEnd: Equatable, Sendable { case closest, widest }
+
+    /// The end of the zoom this window sits at, if any.
+    public var zoomEnd: ZoomEnd? {
+        if spanMs <= Self.minimumSpanMs + 1 { return .closest }
+        if spanMs >= Self.maximumSpanMs - 1 { return .widest }
+        return nil
+    }
+
+    /// A pinch that reaches an end of the zoom snaps, once per arrival.
+    public static func zoomHaptic(from old: ZoomEnd?, to new: ZoomEnd?) -> Haptic? {
+        guard let new, new != old else { return nil }
+        return .snap
+    }
+
     /// A window of `spanMs` around now, now at `nowAt` of it, following
     /// it: the car's view opens on the night ahead this way.
     public init(nowMs: Double, spanMs: Double = 3_600_000, nowAt: Double = TimelineWindow.nowPosition) {

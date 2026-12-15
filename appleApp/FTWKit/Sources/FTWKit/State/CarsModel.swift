@@ -47,6 +47,15 @@ public final class CarsModel: Activatable {
             case applied
             case unconfirmed
             case refused(String)
+
+            /// The box's answer to "Which car?", felt as any command's is.
+            public var haptic: Haptic {
+                switch self {
+                case .applied: .success
+                case .unconfirmed: .warning
+                case .refused: .error
+                }
+            }
         }
 
         /// The car tapped; empty for "None of these".
@@ -720,19 +729,21 @@ public final class CarsModel: Activatable {
     /// Add a car with the id this phone mints. A try after one the box did
     /// not confirm keeps the id, so it updates that car rather than adding
     /// a second.
-    public func add(name: String, capacityWh: Double) async {
+    public func add(name: String, capacityWh: Double, charge: CarCharge = .unset) async {
         let id = addingID ?? Car.mintID()
         addingID = id
         var args: [(String, CBOR)] = [("id", .text(id)), ("name", .text(name.trimmingCharacters(in: .whitespacesAndNewlines)))]
         if capacityWh > 0 { args.append(("capacity_wh", .int(Int(capacityWh.rounded())))) }
+        if charge != .unset { args += [("max_w", .int(charge.maxW)), ("phases", .int(charge.phases))] }
         await listOp(Self.newCarKey, Contract.opCarAdd, args, removing: false)
     }
 
     /// Change what the box knows about a car: what is nil stays.
-    public func update(_ car: Car, name: String? = nil, capacityWh: Double? = nil, sources: [String]? = nil) async {
+    public func update(_ car: Car, name: String? = nil, capacityWh: Double? = nil, charge: CarCharge? = nil, sources: [String]? = nil) async {
         var args: [(String, CBOR)] = [("id", .text(car.id))]
         if let name { args.append(("name", .text(name.trimmingCharacters(in: .whitespacesAndNewlines)))) }
         if let capacityWh { args.append(("capacity_wh", .int(Int(max(0, capacityWh).rounded())))) }
+        if let charge { args += [("max_w", .int(charge.maxW)), ("phases", .int(charge.phases))] }
         if let sources { args.append(("sources", .array(sources.map { .text($0) }))) }
         guard args.count > 1 else { return }
         await listOp(car.id, Contract.opCarUpdate, args, removing: false)

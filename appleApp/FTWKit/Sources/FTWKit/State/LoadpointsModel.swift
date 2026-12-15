@@ -41,6 +41,15 @@ public final class LoadpointsModel: Activatable {
         case saved
         case removed
         case failed(String)
+
+        /// A goal saved or removed plays success; one refused, an error.
+        public var haptic: Haptic? {
+            switch self {
+            case .saving: nil
+            case .saved, .removed: .success
+            case .failed: .error
+            }
+        }
     }
 
     /// The chargers as the box last described them, and when and how that
@@ -108,8 +117,9 @@ public final class LoadpointsModel: Activatable {
     @ObservationIgnored private var reading: Task<Void, Error>?
     @ObservationIgnored private var levelSending: Set<String> = []
     @ObservationIgnored private var clearing: [String: Cancellable] = [:]
-    /// One read just after the earliest boost's time is up.
-    @ObservationIgnored private var boostEnd: Cancellable?
+    /// One read just after the earliest time is up: Charge now's or the
+    /// home battery's.
+    @ObservationIgnored private var timeUp: Cancellable?
     /// Bumped by `reread`: a person asked to look again.
     @ObservationIgnored private var rereads = 0
     /// Bumped when FTW Cloud or a pushed plan says a cable went in or out,
@@ -483,7 +493,7 @@ public final class LoadpointsModel: Activatable {
             }
             if !loaded { loaded = true }
             readAtMs = now
-            watchBoostEnd()
+            watchTimeUp()
             if error != nil { error = nil }
             shareOutside()
             cars?.chargersRead(points)
@@ -633,14 +643,69 @@ public final class LoadpointsModel: Activatable {
     /// Charge now, held until Back to the plan or an unplug, at its speed
     /// (`speed`): the charger's full current unless the owner chose less.
     /// No time limit and no level gate: the level is often a guess, and a
-    /// guess must not lock the owner out (Fredrik, 4 Sep 2026).
+    /// guess must not lock the owner out (Fredrik, 4 Sep 2026). The way in
+    /// for the widgets, the watch, Siri and a long press; the car view asks
+    /// for the rest first (`start`).
     public func chargeNow(_ lp: Loadpoint, cmdId: String? = nil) async {
         await chargeNow(lp, amps: speed(lp), cmdId: cmdId)
     }
 
-    private func chargeNow(_ lp: Loadpoint, amps: Int, cmdId: String? = nil) async {
+    private func chargeNow(_ lp: Loadpoint, amps: Int, durationS: Int? = nil, cmdId: String? = nil) async {
         let range = EVText.current(lp)
-        await hold(lp, .chargeNow, [("id", .text(lp.id)), ("power_w", .number(EVText.watts(lp, amps: amps))), ("hold_s", .int(0)), ("phase_mode", .text(range.phases == 1 ? "1p" : "3p"))], cmdId: cmdId)
+        await hold(lp, .chargeNow, [("id", .text(lp.id)), ("power_w", .number(EVText.watts(lp, amps: amps))), ("hold_s", .int(durationS ?? 0)), ("phase_mode", .text(range.phases == 1 ? "1p" : "3p"))], cmdId: cmdId)
+    }
+
+    /// Start in the Charge now sheet: the car first, at the speed and for
+    /// the time chosen, then the home battery's help for as long. When the
+    /// box refuses the charge the battery is not asked; when it refuses
+    /// only the battery the car charges on, and the page says why.
+    public func start(_ lp: Loadpoint, _ order: ChargeOrder) async {
+        guard !holdSending(lp) else { return }
+        speedChosen[lp.id] = order.amps
+        await chargeNow(lp, amps: order.amps, durationS: order.durationS)
+        guard took(.chargeNow, lp) else { return }
+        await help(lp, reservePct: order.reservePct, durationS: order.durationS)
+    }
+
+    /// The same Charge now once more, for a car that draws nothing
+    /// (`EVText.tapSends`).
+    public func startAgain(_ lp: Loadpoint) async {
+        await chargeNow(lp, amps: speed(lp), durationS: ChargeText.leftS(lp, nowMs: site.scheduler.nowMs))
+    }
+
+    /// Another time for a Charge now that runs, counted from now, at the
+    /// same speed; nil runs on until the owner stops it. The home battery's
+    /// help follows it.
+    public func setTime(_ lp: Loadpoint, durationS: Int?) async {
+        guard EVText.isHolding(lp), !holdSending(lp) else { return }
+        let keep = lp.boostActive ? lp.boostReservePct.map { Int($0) } : nil
+        await chargeNow(lp, amps: speed(lp), durationS: durationS)
+        guard took(.chargeNow, lp), let keep else { return }
+        await help(lp, reservePct: keep, durationS: durationS)
+    }
+
+    /// The home battery's help for a Charge now that runs, for as long as
+    /// it has left; nil stops it.
+    public func setHelp(_ lp: Loadpoint, reservePct: Int?) async {
+        await help(lp, reservePct: reservePct, durationS: ChargeText.leftS(lp, nowMs: site.scheduler.nowMs))
+    }
+
+    private func help(_ lp: Loadpoint, reservePct: Int?, durationS: Int?) async {
+        if let reservePct {
+            // Core takes a minute at the least.
+            await startBoost(lp, reservePct: reservePct, durationS: max(60, durationS ?? ChargeText.boostMostS))
+        } else if points.first(where: { $0.id == lp.id })?.boostActive == true {
+            await stopBoost(lp)
+        }
+    }
+
+    /// Whether the box has the last charge command, confirmed or not yet.
+    private func took(_ ask: EVText.Step.Ask, _ lp: Loadpoint) -> Bool {
+        guard let step = holdStep[lp.id], step.ask == ask else { return false }
+        switch step.result {
+        case .applied?, .unconfirmed?: return true
+        case .refused?, .superseded?, nil: return false
+        }
     }
 
     /// The speed Charge now runs at, in amps, within the charger's range: one
@@ -655,30 +720,37 @@ public final class LoadpointsModel: Activatable {
     }
 
     /// A speed let go on the slider. While Charge now runs it goes to the box
-    /// at once, as the same hold at the new power, with the bar's receipt;
-    /// otherwise the next Charge now from this phone starts at it.
+    /// at once, as the same hold at the new power and for the time it has
+    /// left, with the bar's receipt; otherwise the next Charge now from this
+    /// phone starts at it.
     public func setSpeed(_ lp: Loadpoint, amps: Int) async {
         let range = EVText.current(lp)
         let a = min(range.maxA, max(range.minA, amps))
         speedChosen[lp.id] = a
         guard EVText.isHolding(lp), !holdSending(lp), a != speed(lp) else { return }
         speedWanted[lp.id] = a
-        await chargeNow(lp, amps: a)
+        await chargeNow(lp, amps: a, durationS: ChargeText.leftS(lp, nowMs: site.scheduler.nowMs))
         speedWanted[lp.id] = nil
     }
 
-    /// A zero hold: the charger stays off until the owner chooses.
+    /// A zero hold: the charger stays off until the owner chooses. The home
+    /// battery's help ends with Charge now.
     public func pause(_ lp: Loadpoint, cmdId: String? = nil) async {
         await hold(lp, .pause, [("id", .text(lp.id)), ("power_w", .int(0)), ("hold_s", .int(0))], cmdId: cmdId)
+        if took(.pause, lp) { await help(lp, reservePct: nil, durationS: nil) }
     }
 
-    /// Release the hold; the plan takes back over.
+    /// Release the hold; the plan takes back over, without the home
+    /// battery's help.
     public func backToPlan(_ lp: Loadpoint, cmdId: String? = nil) async {
         await hold(lp, .resume, [("id", .text(lp.id)), ("clear", .bool(true))], cmdId: cmdId)
+        if took(.resume, lp) { await help(lp, reservePct: nil, durationS: nil) }
     }
 
     private func hold(_ lp: Loadpoint, _ ask: EVText.Step.Ask, _ args: [(String, CBOR)], cmdId: String? = nil) async {
         if let step = holdStep[lp.id], !step.settled { return }
+        // An earlier answer about the battery is not about this.
+        if boostStep[lp.id]?.settled == true { boostStep[lp.id] = nil }
         // Charge now shows outside the app as the receipt does inside it:
         // sent at once, received on the box's `cmd.ack`, on only once the
         // box confirms it.
@@ -751,28 +823,30 @@ public final class LoadpointsModel: Activatable {
         try? await loadChargers()
     }
 
-    /// Core ends a boost when its time is up and says so on no stream, and
-    /// a car that charges on by the plan draws as before. So read the
-    /// chargers once, just after the earliest boost's time, and the block
-    /// goes back to Start with the box's reason. A boost the box still
-    /// calls running after its time waits for the next read.
-    private func watchBoostEnd() {
-        boostEnd?.cancel()
-        boostEnd = nil
-        guard let wait = Self.boostEndsInMs(points, nowMs: site.scheduler.nowMs) else { return }
-        boostEnd = site.scheduler.after(wait) { [weak self] in self?.reread() }
+    /// Core ends Charge now and the battery's help when their time is up
+    /// and says so on no stream, and a car that charges on by the plan draws
+    /// as before. So read the chargers once, just after the earliest time,
+    /// and the page says what the box says. One the box still calls running
+    /// after its time waits for the next read.
+    private func watchTimeUp() {
+        timeUp?.cancel()
+        timeUp = nil
+        guard let wait = Self.timeUpInMs(points, nowMs: site.scheduler.nowMs) else { return }
+        timeUp = site.scheduler.after(wait) { [weak self] in self?.reread() }
     }
 
-    /// How long until the read after the earliest running boost's time,
-    /// or nil when no boost runs or its time and slack have passed.
-    nonisolated static func boostEndsInMs(_ points: [Loadpoint], nowMs: Double) -> Double? {
-        guard let end = points.compactMap({ $0.boostActive ? $0.boostExpiresAtMs : nil }).min() else { return nil }
-        let wait = end + boostEndSlackMs - nowMs
-        return wait > 0 ? wait : nil
+    /// How long until the read after the earliest time that has not passed,
+    /// or nil when nothing runs on one.
+    nonisolated static func timeUpInMs(_ points: [Loadpoint], nowMs: Double) -> Double? {
+        points.flatMap { [$0.boostActive ? $0.boostExpiresAtMs : nil, EVText.isHolding($0) ? $0.manual?.expiresAtMs : nil] }
+            .compactMap { $0 }
+            .map { $0 + timeUpSlackMs - nowMs }
+            .filter { $0 > 0 }
+            .min()
     }
 
     /// Core checks a lease each control tick, so give it a few seconds.
-    nonisolated static let boostEndSlackMs: Double = 3_000
+    nonisolated static let timeUpSlackMs: Double = 3_000
 
     public func boostSending(_ lp: Loadpoint) -> Bool {
         boostStep[lp.id].map { !$0.settled } ?? false

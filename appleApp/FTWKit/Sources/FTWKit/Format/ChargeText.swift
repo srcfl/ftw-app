@@ -1,12 +1,28 @@
 import Foundation
 import FTWShared
 
-// The car view's three charging controls beside its bar, which a tester
-// found only on the box's own page (xorath, 14 Nov 2026): the speed Charge
-// now runs at (`loadpoint.hold` with `power_w`), the home battery's help
-// for a while (`loadpoint.boost`), and the car's "Only spare solar"
-// (`car.goal.set` with `surplus_only`, or `loadpoint.surplus_only.set` on a
-// box without cars). Each is one command, followed as the bar's are.
+// What Charge now takes before it starts: its speed and how long
+// (`loadpoint.hold` with `power_w` and `hold_s`) and the home battery's
+// help (`loadpoint.boost`), in one sheet. They were two controls, and the
+// battery's alone started nothing (xorath, 14 Dec 2026). With them the
+// car's "Only spare solar" (`car.goal.set` with `surplus_only`, or
+// `loadpoint.surplus_only.set` on a box without cars). Each is a command,
+// followed as the bar's are.
+
+/// What Start in the Charge now sheet asks for.
+public struct ChargeOrder: Equatable, Sendable {
+    public var amps: Int
+    /// For how long, in seconds; nil runs until the owner stops it.
+    public var durationS: Int?
+    /// What the home battery keeps while it helps; nil: it does not help.
+    public var reservePct: Int?
+
+    public init(amps: Int, durationS: Int? = nil, reservePct: Int? = nil) {
+        self.amps = amps
+        self.durationS = durationS
+        self.reservePct = reservePct
+    }
+}
 
 public enum ChargeText {
     // MARK: Speed
@@ -17,7 +33,73 @@ public enum ChargeText {
         "\(amps)\u{00A0}A · \(AppWords.power(EVText.watts(lp, amps: amps)))"
     }
 
+    // MARK: For how long
+
+    static let times = [1_800, 3_600, 7_200, 14_400]
+    /// The times this box takes for Charge now, in seconds; none from a box
+    /// that does not say how long it takes.
+    public static func times(_ lp: Loadpoint) -> [Int] {
+        guard let most = lp.manualMaxHoldS else { return [] }
+        return times.filter { $0 <= most }
+    }
+
+    /// "30 min", "1 h", "2 h", "4 h".
+    public static func duration(_ s: Int) -> String {
+        s < 3_600 ? "\(s / 60)\u{00A0}min" : "\(s / 3_600)\u{00A0}h"
+    }
+
+    /// What is left of a running Charge now's time, in seconds, for a
+    /// command that keeps it. Nil when it runs without one.
+    public static func leftS(_ lp: Loadpoint, nowMs: Double) -> Int? {
+        guard EVText.isHolding(lp), let ends = lp.manual?.expiresAtMs else { return nil }
+        return min(lp.manualMaxHoldS ?? boostMostS, max(1, Int(((ends - nowMs) / 1000).rounded())))
+    }
+
+    /// How long Charge now runs, for its row: "1 h" before it starts,
+    /// "Until 17:05" while it runs.
+    public static func time(_ lp: Loadpoint, chosen: Int?, zone: TimeZone) -> String {
+        if EVText.isHolding(lp) {
+            return lp.manual?.expiresAtMs.map { ChargeWords.format("Until %@", AppWords.clock($0, zone: zone)) } ?? ChargeWords.text("Until I stop it")
+        }
+        return chosen.map(duration) ?? ChargeWords.text("Until I stop it")
+    }
+
+    /// What Start does, before it is pressed: when the plan takes over,
+    /// and the battery's own limit when Charge now has none.
+    public static func startNote(_ order: ChargeOrder, nowMs: Double, zone: TimeZone) -> String {
+        if let s = order.durationS { return ChargeWords.format("Back to the plan at %@.", AppWords.clock(nowMs + Double(s) * 1000, zone: zone)) }
+        let until = ChargeWords.text("Runs until you go back to the plan or unplug.")
+        guard order.reservePct != nil else { return until }
+        return until + " " + ChargeWords.format("The home battery helps for %@ at the most.", duration(boostMostS))
+    }
+
+    /// What ends by itself, for the page: when the plan takes over, and
+    /// until when the home battery helps. Nil when nothing does.
+    public static func endsNote(_ lp: Loadpoint, zone: TimeZone) -> String? {
+        let ends = EVText.isHolding(lp) ? lp.manual?.expiresAtMs : nil
+        let help = lp.boostActive ? lp.boostExpiresAtMs : nil
+        var out: [String] = []
+        if let ends { out.append(ChargeWords.format("Back to the plan at %@.", AppWords.clock(ends, zone: zone))) }
+        if let help {
+            // Started together they end within seconds of each other.
+            let together = ends.map { abs($0 - help) < 60_000 } ?? false
+            out.append(together ? ChargeWords.text("The home battery helps until then.") : ChargeWords.format("The home battery helps until %@.", AppWords.clock(help, zone: zone)))
+        }
+        return out.isEmpty ? nil : out.joined(separator: " ")
+    }
+
+    /// What to say of a Charge now that runs: why the car draws nothing,
+    /// else how it ends.
+    public static func runningNote(_ lp: Loadpoint, zone: TimeZone) -> String {
+        if EVText.tapSends(.chargeNow, lp) { return EVText.manualStatus(lp) }
+        return endsNote(lp, zone: zone) ?? ChargeWords.text("Runs until you go back to the plan or unplug.")
+    }
+
     // MARK: The home battery
+
+    /// The longest Core lets the battery help, and how long it helps a
+    /// Charge now without a time.
+    public static let boostMostS = 14_400
 
     /// What the battery keeps, as the box page offers it: 5 % at the least,
     /// the floor Core takes.
@@ -30,23 +112,6 @@ public enum ChargeText {
         let lo = reserves.first ?? 5, hi = reserves.last ?? 95
         return min(hi, max(lo, pct + (up ? 5 : -5)))
     }
-    /// How long, in seconds: Core takes a minute to four hours.
-    public static let durations = [1_800, 3_600, 7_200, 14_400]
-    public static let durationStart = 3_600
-
-    /// "30 min", "1 h", "2 h", "4 h".
-    public static func duration(_ s: Int) -> String {
-        s < 3_600 ? "\(s / 60)\u{00A0}min" : "\(s / 3_600)\u{00A0}h"
-    }
-
-    /// What is left of a boost in whole minutes, counted from a clock that
-    /// ticks by the minute: "52 min", "1 h 5 min", never less than one.
-    public static func left(untilMs: Double, nowMs: Double) -> String {
-        let min = max(1, Int(((untilMs - nowMs) / 60_000).rounded(.down)))
-        if min < 60 { return "\(min)\u{00A0}min" }
-        return min % 60 == 0 ? "\(min / 60)\u{00A0}h" : "\(min / 60)\u{00A0}h \(min % 60)\u{00A0}min"
-    }
-
     /// Why Core ended a boost, from its stop reasons, as the end of "Last
     /// time it stopped because …". Nil for a reason this app does not know.
     public static func stopped(_ reason: String) -> String? {
@@ -92,15 +157,13 @@ public enum ChargeText {
         return ChargeWords.text(en)
     }
 
-    /// The line under the battery's controls while no receipt stands: why
-    /// Start rests, else why it stopped last time, else when FTW stops it.
-    public static func batteryHint(_ lp: Loadpoint, surplusOnly: Bool) -> (text: String, blocks: Bool) {
-        if !lp.boostActive, surplusOnly { return (ChargeWords.text("Turn off Only spare solar to use the home battery."), true) }
-        if !lp.boostActive, let reason = lp.boostStopReason {
-            if let why = stopped(reason) { return (ChargeWords.format("Last time it stopped because %@.", why), false) }
-            return (ChargeWords.text("Last time it stopped."), false)
-        }
-        return (ChargeWords.text("Stops at the reserve, at the end of the time or when unplugged."), false)
+    /// Under the battery's switch: why it rests, else why the battery
+    /// stopped last time, unless the owner or the time ended it.
+    public static func batteryHint(_ lp: Loadpoint, surplusOnly: Bool) -> (text: String, blocks: Bool)? {
+        guard !lp.boostActive else { return nil }
+        if surplusOnly { return (ChargeWords.text("Turn off Only spare solar to use the home battery."), true) }
+        guard let reason = lp.boostStopReason, !["cancelled", "expired", "vehicle_unplugged"].contains(reason), let why = stopped(reason) else { return nil }
+        return (ChargeWords.format("Last time it stopped because %@.", why), false)
     }
 
     /// A boost's own refusals before the door's: Core refuses a lease it
@@ -178,23 +241,24 @@ public enum ChargeWords {
         "Sending to FTW…": "Skickar till FTW…",
         "Something else changed it first. Try again.": "Något annat ändrade det först. Försök igen.",
 
-        // Speed
+        // Charge now: speed and time
         "Charging speed": "Laddfart",
+        "For how long": "Hur länge",
+        "Until I stop it": "Tills jag stoppar",
+        "Until %@": "Till %@",
+        "Start": "Starta",
+        "Start again": "Starta igen",
+        "Back to the plan at %@.": "Tillbaka till planen kl. %@.",
 
         // The home battery
-        "Home battery": "Husets batteri",
-        "Let the home battery charge the car for a while.": "Låt husets batteri ladda bilen en stund.",
-        "The home battery may charge the car now.": "Husets batteri får ladda bilen nu.",
+        "Use the home battery": "Använd husets batteri",
         "Keep at least": "Spara minst",
         "Keeps at least": "Sparar minst",
-        "For how long": "Hur länge",
-        "Time left": "Tid kvar",
-        "Start for %@": "Starta i %@",
-        "Stop": "Stoppa",
+        "The home battery helps for %@ at the most.": "Husets batteri hjälper till i högst %@.",
+        "The home battery helps until %@.": "Husets batteri hjälper till fram till kl. %@.",
+        "The home battery helps until then.": "Husets batteri hjälper till fram till dess.",
         "Turn off Only spare solar to use the home battery.": "Stäng av Bara solöverskott för att använda husets batteri.",
         "Last time it stopped because %@.": "Förra gången stoppade det eftersom %@.",
-        "Last time it stopped.": "Förra gången stoppade det.",
-        "Stops at the reserve, at the end of the time or when unplugged.": "Stoppar vid reserven, när tiden är slut eller när bilen kopplas ur.",
         "The home battery may now charge the car.": "Husets batteri får nu ladda bilen.",
         "Stopped. The home battery keeps its power.": "Stoppat. Husets batteri behåller sin energi.",
         "It stopped at once because %@.": "Det stoppade direkt eftersom %@.",

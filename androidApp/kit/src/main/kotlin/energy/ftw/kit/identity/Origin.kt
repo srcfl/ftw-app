@@ -63,6 +63,9 @@ public object Origin {
      */
     public fun discordURL(language: Words.Language = AppWords.language): String = site(language, "discord")
 
+    /** FTW Energy on Google Play, for a box newer than this app. */
+    public const val PLAY_STORE_URL: String = "https://play.google.com/store/apps/details?id=energy.ftw.app"
+
     /** The one page for someone with no FTW yet: what it runs on and how to start. */
     public const val START_URL: String = "https://ftw.energy/start"
 

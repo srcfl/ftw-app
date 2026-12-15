@@ -1,4 +1,11 @@
-# FTW native apps
+# FTW clients
+
+Read webApp/AGENTS.md for the Svelte client. The iPhone app sets the reference
+for tabs, wording, design and behaviour. Change all affected clients together
+or record the remaining work and platform constraints in the PR. Keep one
+copy of Core's contracts in protocol/. Run web checks from webApp/.
+
+## Native clients
 
 Two native apps, one product. iPhone and Apple Watch: Swift in
 `appleApp/`. Android: Kotlin and Jetpack Compose in `androidApp/`. Both
@@ -16,7 +23,7 @@ Sourceful develops the apps; outside pull requests are welcome, best
 from an issue ([CONTRIBUTING.md](CONTRIBUTING.md)). The wire protocol is in Core's public
 [docs/protocol.md](https://github.com/srcfl/ftw/blob/master/docs/protocol.md);
 the QR and the identity model are in
-[ftw-webapp](https://github.com/srcfl/ftw-webapp) `docs/architecture.md`.
+[webApp/docs/architecture.md](webApp/docs/architecture.md).
 Read those before you change anything structural.
 
 ## One product, two apps

@@ -39,6 +39,8 @@ public struct Loadpoint: Equatable, Sendable, Identifiable, Codable {
         public var chargerReason: String?
         public var limitReason: String?
         public var chargerUpdatedAtMs: Double?
+        /// When a Charge now with a time ends; nil for one without.
+        public var expiresAtMs: Double?
     }
 
     public struct Charger: Equatable, Sendable, Codable {
@@ -106,6 +108,10 @@ public struct Loadpoint: Equatable, Sendable, Identifiable, Codable {
     public var inlinePlan: Bool
     public var planWindows: [Window]
     public var manualChargeW: Double?
+    /// The longest time this box keeps Charge now for, in seconds. Nil from
+    /// a box that cannot say: it ends a timed one within half an hour and
+    /// forgets it at a restart, so the app offers no time there.
+    public var manualMaxHoldS: Int?
     public var surplusOnly: Bool
     public var boostActive: Bool
     public var boostExpiresAtMs: Double?
@@ -198,7 +204,8 @@ public struct Loadpoint: Equatable, Sendable, Identifiable, Codable {
                 commandedA: m["commanded_a"]?.number,
                 chargerReason: m["charger_reason"]?.string,
                 limitReason: m["limit_reason"]?.string,
-                chargerUpdatedAtMs: m["charger_updated_at_ms"]?.number
+                chargerUpdatedAtMs: m["charger_updated_at_ms"]?.number,
+                expiresAtMs: m["expires_at_ms"]?.number
             )
         }
         if let c = w["charger"], c.object != nil {
@@ -224,6 +231,7 @@ public struct Loadpoint: Equatable, Sendable, Identifiable, Codable {
             }
         }
         manualChargeW = manualActive ? num("manual_charge_w") : nil
+        manualMaxHoldS = num("manual_max_hold_s").map { Int($0) }
         surplusOnly = w["surplus_only"]?.bool == true
         let boost = w["battery_boost"]
         boostActive = boost?["active"]?.bool == true
@@ -1095,7 +1103,19 @@ public enum EVText {
     /// The receipt under a control: three marks and one sentence.
     public struct Outcome: Equatable, Sendable {
         public enum Mark: Equatable, Sendable { case done, active, waiting, failed }
-        public enum Tone: Equatable, Sendable { case working, done, warning, failed }
+        public enum Tone: Equatable, Sendable {
+            case working, done, warning, failed
+
+            /// The one haptic the box's answer plays: none while it works.
+            public var haptic: Haptic? {
+                switch self {
+                case .working: nil
+                case .done: .success
+                case .warning: .warning
+                case .failed: .error
+                }
+            }
+        }
 
         public var sent: Mark
         public var received: Mark
@@ -1185,7 +1205,12 @@ public enum EVText {
                     // The box holds the charge now; the charger's own account
                     // says whether the car takes it.
                     guard let lp, lp.manualActive, !isPaused(lp) else { return AppWords.text("FTW started charging. Waiting for the car to draw power.") }
-                    if lp.powerW >= 100 { return AppWords.format("%@. The plan waits until you go back to it.", AppWords.format("Charging at %@", AppWords.power(lp.powerW))) }
+                    if lp.powerW >= 100 {
+                        let charging = AppWords.format("Charging at %@", AppWords.power(lp.powerW))
+                        // With a time the plan takes over by itself, and the
+                        // page says when.
+                        return lp.manual?.expiresAtMs == nil ? AppWords.format("%@. The plan waits until you go back to it.", charging) : charging + "."
+                    }
                     switch lp.manual?.state {
                     case "not_drawing", "stalled", "limited", "unavailable": return manualStatus(lp)
                     default: return AppWords.text("FTW started charging. Waiting for the car to draw power.")

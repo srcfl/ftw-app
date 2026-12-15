@@ -65,7 +65,7 @@ struct CloudConsentView: View {
             if !app.cloudPaused, let site = app.site, audience == .owner { await consent.adoptBoxAcceptance(site) }
         }
         .animation(Theme.spring, value: audience)
-        .sensoryFeedback(.success, trigger: consent.answered)
+        .haptic(.success, trigger: consent.answered)
         .interactiveDismissDisabled(!app.cloudPaused)
     }
 

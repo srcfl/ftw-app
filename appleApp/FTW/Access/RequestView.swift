@@ -9,6 +9,8 @@ struct RequestView: View {
     let access: AccessModel
     let request: AgentRequest
     @Environment(\.dismiss) private var dismiss
+    /// True once answered and done; false once answered with nothing come
+    /// of it, which `access.help` explains.
     @State private var answered: Bool?
 
     var body: some View {
@@ -40,13 +42,15 @@ struct RequestView: View {
             Section {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    if AccessWords.approvable(request) {
+                    if answered == false {
+                        EmptyView()
+                    } else if AccessWords.approvable(request) {
                         Text(AccessWords.text("Approving runs it on your box now, as if you had made the change yourself."))
                     } else {
                         Text(AccessWords.text("This request has something this app can't show you, so it can only be declined."))
                             .foregroundStyle(Theme.alarm)
                     }
-                    Text(AccessWords.format("Waits %@", AppWords.day(Double(request.expiresAtMs), nowMs: now, zone: .current)))
+                    if answered != false { Text(AccessWords.format("Waits %@", AppWords.day(Double(request.expiresAtMs), nowMs: now, zone: .current))) }
                     if let help = access.help { Text(help).foregroundStyle(Theme.alarm) }
                 }
             }
@@ -74,8 +78,10 @@ struct RequestView: View {
             .disabled(access.working != nil)
             .padding(16)
             .background(Theme.surface)
+            .opacity(answered == false ? 0 : 1)
+            .accessibilityHidden(answered == false)
         }
-        .sensoryFeedback(trigger: answered) { _, now in now == true ? .success : nil }
+        .haptic(trigger: answered) { _, now in now == true ? .success : nil }
     }
 
     private func answer(_ approve: Bool) {
@@ -83,6 +89,9 @@ struct RequestView: View {
             if await access.answer(request, approve: approve) {
                 answered = true
                 dismiss()
+            } else if !access.pending.contains(where: { $0.reqId == request.reqId }) {
+                // Answered, but the box did not make the change: say so here.
+                answered = false
             }
         }
     }

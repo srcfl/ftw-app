@@ -210,6 +210,8 @@ internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
                 model.message?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = Theme.alarm, textAlign = TextAlign.Center, modifier = Modifier.testTag("pair.problem"))
                 }
+                // A box newer than this app sends its owner to Google Play.
+                if (model.appBehind) UpdateApp()
                 // The box is online and FTW Cloud is not in reach from there:
                 // another network may be.
                 if (chapter == Chapter.Waiting && model.cloudUnreachable) {

@@ -42,8 +42,14 @@ public final class SimulatedHouse {
     /// The box could not confirm the charger: a zero hold nobody chose.
     public var manualRestoreUnconfirmed = false
     public var manualHoldW: Double? {
-        didSet { if manualHoldW != oldValue { manualSinceMs = manualHoldW == nil ? nil : lastStepMs } }
+        didSet {
+            if manualHoldW != oldValue { manualSinceMs = manualHoldW == nil ? nil : lastStepMs }
+            if manualHoldW == nil { manualUntilMs = nil }
+        }
     }
+    /// When a hold with a time ends; nil for one that runs until it is
+    /// released.
+    public var manualUntilMs: Double?
     /// When the current hold began. The demo charger takes a few seconds to
     /// act on it, as a real one does.
     public private(set) var manualSinceMs: Double?
@@ -252,6 +258,7 @@ public final class SimulatedHouse {
             boostUntilMs = nil
             lastBoostStop = "expired"
         }
+        if let until = manualUntilMs, nowMs >= until { manualHoldW = nil }
         lastStepMs = nowMs
         if !carPluggedIn || carSocFraction >= 0.999 {
             evW = 0

@@ -95,8 +95,7 @@ struct PlanPage: View {
             }
             .accessibilityIdentifier("watch.plan.dial")
         }
-        .sensoryFeedback(.selection, trigger: scrub.ticks)
-        .sensoryFeedback(.impact(weight: .light), trigger: scrub.bumps)
+        .scrubHaptics(ticks: scrub.ticks, bumps: scrub.bumps)
         .navigationTitle(WatchWord.planTitle.text)
         .task {
             // Focus once the page is on screen, so the Crown turns the hand

@@ -1,8 +1,5 @@
 package energy.ftw.charts
 
-import android.annotation.SuppressLint
-import android.os.Build
-import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -31,6 +28,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.charts.CGPoint
 import energy.ftw.shared.charts.CGRect
 import energy.ftw.shared.charts.ChartPath
@@ -329,35 +327,15 @@ private fun DrawScope.lit(chart: ChartContext, track: ScrubTrack, r: IntRange, p
 }
 
 /**
- * The haptics a scrub plays: a tick per slot, a firmer one at a landmark,
- * each when its counter on the model moves, both when both move, as the
- * iPhone's two `sensoryFeedback` triggers do.
+ * The haptics a scrub plays: a tick per slot, a snap at a landmark, each
+ * when its counter on the model moves, both when both move, as the
+ * iPhone's `scrubHaptics(ticks:bumps:)` does.
  */
 public object ScrubHaptics {
-    public enum class Kind {
-        /** Per slot crossed, at most about 25 a second (`ScrubStep`). */
-        SELECTION,
-
-        /** Now, the cheapest window's edges, the day's high and low, the car's goal and a span's ends. */
-        IMPACT,
-    }
-
-    /**
-     * The platform's constant for [kind] on [sdk]. The segment ticks
-     * arrived in API 34; on API 33 an unknown constant plays nothing, so
-     * the clock tick and the context click stand in for them.
-     */
-    // Lint cannot read [sdk] as the version check it is.
-    @SuppressLint("InlinedApi")
-    public fun constant(kind: Kind, sdk: Int = Build.VERSION.SDK_INT): Int = when (kind) {
-        Kind.SELECTION -> if (sdk >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK
-        Kind.IMPACT -> if (sdk >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CONTEXT_CLICK
-    }
-
     /** What to play after a change moved the counters from ([ticks], [bumps]) to the model's. */
-    public fun after(ticks: Long, bumps: Long, model: ScrubModel): List<Kind> = buildList {
-        if (model.bumps != bumps) add(Kind.IMPACT)
-        if (model.ticks != ticks) add(Kind.SELECTION)
+    public fun after(ticks: Long, bumps: Long, model: ScrubModel): List<Haptic> = buildList {
+        if (model.bumps != bumps) add(Haptic.SNAP)
+        if (model.ticks != ticks) add(Haptic.SELECTION)
     }
 
     /** Runs [change] on [model] and plays what its counters say moved, in the same event. */
@@ -365,7 +343,7 @@ public object ScrubHaptics {
         val ticks = model.ticks
         val bumps = model.bumps
         change()
-        for (kind in after(ticks, bumps, model)) view.performHapticFeedback(constant(kind))
+        for (haptic in after(ticks, bumps, model)) Haptics.play(view, haptic)
     }
 }
 

@@ -7,6 +7,7 @@ import energy.ftw.demo.SimulatedBox
 import energy.ftw.demo.SimulatedHouse
 import energy.ftw.demo.opaque
 import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.format.CarCharge
 import energy.ftw.kit.format.CarText
 import energy.ftw.kit.format.CarTextTests
 import energy.ftw.kit.format.EVText
@@ -400,6 +401,14 @@ class CarsFlowTests {
         assertEquals("Teslan", home.cars.car(tesla.id)?.name)
         assertEquals(75_000.0, home.cars.car(tesla.id)?.capacityWh)
 
+        // The power and the phases go together; a rename leaves them alone.
+        assertEquals(CarCharge(11_040, 3), home.cars.car(tesla.id)?.let { CarCharge(it) })
+        rig.settle { home.cars.update(tesla, charge = CarCharge(7_360, 2)) }
+        assertEquals(CarCharge(7_360, 2), home.cars.car(tesla.id)?.let { CarCharge(it) })
+        assertEquals("Teslan", home.cars.car(tesla.id)?.name)
+        rig.settle { home.cars.update(tesla, charge = CarCharge.unset) }
+        assertEquals(CarCharge.unset, home.cars.car(tesla.id)?.let { CarCharge(it) })
+
         // The sources this box could bind: the car's, then the box's others.
         assertEquals("tesla-ha", home.cars.sourceChoices(tesla).firstOrNull())
         rig.settle { home.cars.update(tesla, sources = emptyList()) }
@@ -410,6 +419,7 @@ class CarsFlowTests {
         val zoe = assertNotNull(home.cars.cars.firstOrNull { it.name == "Zoe" })
         assertTrue(Car.isId(zoe.id))
         assertEquals(52_000.0, zoe.capacityWh)
+        assertEquals(CarCharge.unset, CarCharge(zoe))
 
         rig.settle { home.cars.remove(zoe) }
         assertEquals(CarsModel.Edit.Removed, home.cars.edit[zoe.id])

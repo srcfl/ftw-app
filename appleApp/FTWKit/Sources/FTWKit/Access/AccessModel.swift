@@ -107,13 +107,14 @@ public struct Grant: Equatable, Sendable {
 
     /// What the owner grants from an offer: what it reads, and control only
     /// when ticked. Never more than it asks, and never past the box's own
-    /// limits.
-    public static func from(_ offer: GrantOffer, control: Bool, lengthMs: Int64, boxMs: Int64? = nil, setup: Bool = false) -> Grant {
+    /// limits. `boxOps` is `AccessModel.boxOps`: the box refuses the whole
+    /// grant for one op it does not know.
+    public static func from(_ offer: GrantOffer, control: Bool, lengthMs: Int64, boxMs: Int64? = nil, setup: Bool = false, boxOps: [String] = Contract.agentOpsUnlisted) -> Grant {
         let allowed = Set(Contract.agentRoleScopes[offer.role] ?? [])
         let asked = Set(offer.scopes).intersection(allowed)
         var scopes = (control ? asked : asked.subtracting(AccessWire.controlScopes)).subtracting([AccessWire.scopeSetup])
         if setup, asked.contains(AccessWire.scopeSetup) { scopes.insert(AccessWire.scopeSetup) }
-        let ops = offer.ops.filter { op in Contract.agentOps[op].map(scopes.contains) ?? false }
+        let ops = offer.ops.filter { op in boxOps.contains(op) && Contract.agentOps[op].map(scopes.contains) ?? false }
         var caps = Caps(perMin: min(offer.caps.perMin, 60))
         if scopes.contains(AccessWire.scopeHold) {
             caps.holdS = min(offer.caps.holdS, AccessWire.holdSRange.upperBound)
@@ -121,6 +122,28 @@ public struct Grant: Equatable, Sendable {
         }
         let longest = lengths(role: offer.role, offeredS: offer.ttlS, boxMs: boxMs).last ?? lengthMs
         return Grant(scopes: Array(scopes), ops: ops, caps: caps, lengthMs: min(lengthMs, longest))
+    }
+
+    /// A row's new rights: what it reads, setup, and the ops the owner left
+    /// on. `ops` brings its own scopes, so a right with no op left goes. A
+    /// control right the row lacks takes the caps its client asked for.
+    public static func changing(_ row: AgentRow, asked: ClientNote?, reads: Set<String>, setup: Bool, ops: Set<String>, lengthMs: Int64) -> Grant {
+        var scopes = reads.subtracting(AccessWire.controlScopes).subtracting([AccessWire.scopeSetup])
+        if setup { scopes.insert(AccessWire.scopeSetup) }
+        scopes.formUnion(ops.compactMap { Contract.agentOps[$0] })
+        // An op this app does not know keeps the control rights it came with.
+        if ops.contains(where: { Contract.agentOps[$0] == nil }) {
+            scopes.formUnion(Set(row.scopes).intersection(AccessWire.controlScopes))
+        }
+        let given = row.hasControl ? row.caps : asked?.askedCaps ?? row.caps
+        var caps = Caps(perMin: min(given.perMin, 60))
+        if scopes.contains(AccessWire.scopeHold) {
+            let held = row.scopes.contains(AccessWire.scopeHold) ? row.caps : asked?.askedCaps ?? row.caps
+            caps.holdS = min(held.holdS, AccessWire.holdSRange.upperBound)
+            caps.maxW = min(held.maxW, AccessWire.maxWRange.upperBound)
+        }
+        // Unrenewed, the end is sent exactly as the box has it.
+        return Grant(scopes: Array(scopes), ops: Array(ops), caps: caps, lengthMs: lengthMs, expiresAtMs: lengthMs == 0 ? row.expiresAtMs : nil)
     }
 
     /// A row's rights as they stand, with a new length.
@@ -271,6 +294,20 @@ public final class AccessModel {
     /// answered `agent.list` this visit. Nil means it said nothing.
     public func boxLongestMs(_ role: String) -> Int64? {
         keysKnown ? list?.longestMs[role] : nil
+    }
+
+    /// The ops a grant may name on this box, by its own word, that this app
+    /// can show an owner.
+    public var boxOps: [String] {
+        Approval.sorted(((keysKnown ? list?.ops : nil) ?? Contract.agentOpsUnlisted).filter { Contract.agentOps[$0] != nil })
+    }
+
+    /// The ops an owner may turn on or off for a row: what it has, and what
+    /// the box takes under a control right it has or its client asked for.
+    public func choices(_ row: AgentRow) -> [String] {
+        var rights = AccessWire.controlScopes.intersection(row.scopes)
+        rights.formUnion(asked(row)?.askedOps.compactMap { Contract.agentOps[$0] } ?? [])
+        return Approval.sorted(Set(row.ops).union(boxOps.filter { Contract.agentOps[$0].map(rights.contains) ?? false }))
     }
 
     public var invitationLengths: [Int64] {
@@ -511,7 +548,8 @@ public final class AccessModel {
     // MARK: Requests
 
     /// Approve a request behind Face ID, signing exactly what was shown, or
-    /// decline it with one tap.
+    /// decline it with one tap. False when nothing came of it, with `help`
+    /// saying why: an approved change the box then refused, too.
     @discardableResult
     public func answer(_ request: AgentRequest, approve: Bool) async -> Bool {
         guard approve else {
@@ -542,7 +580,12 @@ public final class AccessModel {
             ]).deterministic)
             return true
         }
-        return done ?? false
+        guard done == true else { return false }
+        if let words = list?.requests.first(where: { $0.reqId == request.reqId })?.outcome.flatMap(AccessWords.outcome) {
+            help = words
+            return false
+        }
+        return true
     }
 
     // MARK: The approval key

@@ -30,8 +30,11 @@ android {
     // FTW_ANDROID_KEY_ALIAS. scripts/release.sh sets them from the Keychain.
     // https://app.ftw.energy/.well-known/assetlinks.json names this key, so
     // only a build it signs can make passkeys and open the app's links.
-    // Without them a release build is signed with this Mac's debug key, so
-    // anyone can still build one.
+    // A release build is never signed with the debug key: without the three
+    // variables (or with a keystore that is not there) packaging a release
+    // fails, naming what is missing (checkReleaseSigning, below). Debug
+    // builds, unit tests, lint and :benchmark need none of them.
+    // -Pftw.allowUnsignedRelease=true builds an unsigned release instead.
     val keystore = providers.environmentVariable("FTW_ANDROID_KEYSTORE").orNull
     if (keystore != null) {
         signingConfigs.create("ftwTest") {
@@ -70,10 +73,11 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // The test key when the environment names it, else the debug
-            // key. Play's release key comes with the release step (A10) and
-            // never lives in this repository either.
-            signingConfig = signingConfigs.findByName("ftwTest") ?: signingConfigs.getByName("debug")
+            // The test key when the environment names it, else nothing:
+            // checkReleaseSigning stops the build before an unsigned APK
+            // can pass for a release, and never falls back to the debug key.
+            // Play's upload key never lives in this repository either.
+            signingConfig = signingConfigs.findByName("ftwTest")
         }
     }
 
@@ -167,6 +171,68 @@ dependencies {
     androidTestImplementation(libs.kotlinx.serialization.json)
     androidTestImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(testFixtures(project(":kit")))
+}
+
+/**
+ * Stops a release build that has no key to sign it with. It runs before
+ * the release APK or bundle is packaged or signed, never while Gradle
+ * configures, so debug builds, unit tests, lint and :benchmark pass without
+ * a key. The environment reaches it through providers, read when it runs,
+ * and the password only as whether it is set.
+ */
+abstract class CheckReleaseSigning : DefaultTask() {
+    @get:Internal
+    abstract val keystore: Property<String>
+
+    @get:Internal
+    abstract val hasPassword: Property<Boolean>
+
+    @get:Internal
+    abstract val alias: Property<String>
+
+    @get:Internal
+    abstract val allowUnsigned: Property<Boolean>
+
+    @TaskAction
+    fun check() {
+        if (allowUnsigned.get()) {
+            if (keystore.orNull.isNullOrEmpty()) logger.warn("ftw.allowUnsignedRelease: this release build is unsigned and will not install.")
+            return
+        }
+        val missing = buildList {
+            if (keystore.orNull.isNullOrEmpty()) add("FTW_ANDROID_KEYSTORE")
+            if (!hasPassword.get()) add("FTW_ANDROID_KEYSTORE_PASSWORD")
+            if (alias.orNull.isNullOrEmpty()) add("FTW_ANDROID_KEY_ALIAS")
+        }
+        val problems = buildList {
+            if (missing.isNotEmpty()) add("not set: ${missing.joinToString()}")
+            keystore.orNull?.takeIf { it.isNotEmpty() && !File(it).isFile }?.let { add("FTW_ANDROID_KEYSTORE names no file: $it") }
+        }
+        if (problems.isNotEmpty()) {
+            throw GradleException(
+                "A release build is signed with the FTW key and never with the debug key; " +
+                    problems.joinToString("; ") + ". " +
+                    "Build a release with androidApp/scripts/release.sh, which sets them from the Keychain, " +
+                    "or use a debug build. -Pftw.allowUnsignedRelease=true builds an unsigned release.",
+            )
+        }
+    }
+}
+
+val checkReleaseSigning = tasks.register<CheckReleaseSigning>("checkReleaseSigning") {
+    keystore.set(providers.environmentVariable("FTW_ANDROID_KEYSTORE"))
+    hasPassword.set(providers.environmentVariable("FTW_ANDROID_KEYSTORE_PASSWORD").map { it.isNotEmpty() }.orElse(false))
+    alias.set(providers.environmentVariable("FTW_ANDROID_KEY_ALIAS"))
+    allowUnsigned.set(providers.gradleProperty("ftw.allowUnsignedRelease").map { it == "true" }.orElse(false))
+    // It checks the environment, which no input names, so it runs every time.
+    outputs.upToDateWhen { false }
+}
+
+// The tasks that package or sign the release APK and bundle. The variants
+// :benchmark builds (benchmarkRelease, nonMinifiedRelease) are not among
+// them: they are signed with the debug key, measured and never shipped.
+tasks.configureEach {
+    if (name in setOf("validateSigningRelease", "packageRelease", "packageReleaseBundle", "signReleaseBundle")) dependsOn(checkReleaseSigning)
 }
 
 /** A Java string literal for BuildConfig, or null. */

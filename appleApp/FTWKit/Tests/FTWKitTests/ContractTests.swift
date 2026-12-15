@@ -107,6 +107,7 @@ import FTWDemo
             if let r = line.range(of: "agent: ") { agentOps[name] = String(line[r.upperBound...].prefix { $0 != "," }) }
         }
         #expect(agentOps == Contract.agentOps)
+        #expect(yaml.contains("\nagent_ops_unlisted: [\(Contract.agentOpsUnlisted.joined(separator: ", "))]\n"))
         // agent_args: an op's name on its own line, then one line per argument.
         var args = [String: [Contract.AgentArg]]()
         var op = ""
@@ -130,7 +131,7 @@ import FTWDemo
                     rest = rest[rest.index(after: end)...]
                 } else {
                     let end = rest.firstIndex(of: ",") ?? rest.endIndex
-                    fields[key] = String(rest[..<end])
+                    fields[key] = rest[..<end].trimmingCharacters(in: CharacterSet(charactersIn: "'"))
                     rest = rest[end...]
                 }
             }

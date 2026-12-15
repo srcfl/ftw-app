@@ -33,13 +33,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import energy.ftw.app.platform.PreferencesDefaults
-import energy.ftw.charts.ScrubHaptics
+import energy.ftw.charts.Haptics
 import energy.ftw.charts.ScrubModel
 import energy.ftw.charts.Theme
 import energy.ftw.charts.TraceLook
 import energy.ftw.kit.state.EnergyNode
 import energy.ftw.kit.state.HomeModels
 import energy.ftw.kit.state.SeriesPick
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.charts.AheadPicture
 import energy.ftw.shared.charts.ChartSample
 import energy.ftw.shared.charts.TimelineReading
@@ -84,7 +85,7 @@ internal fun SeriesChips(own: EnergyNode, available: List<EnergyNode>, chosen: L
                         if (next == chosen) return@clickable
                         choose(next)
                         SeriesChoice.save(context, next, own)
-                        view.performHapticFeedback(ScrubHaptics.constant(ScrubHaptics.Kind.SELECTION))
+                        Haptics.play(view, Haptic.SELECTION)
                     }
                     .semantics {
                         contentDescription = node.title

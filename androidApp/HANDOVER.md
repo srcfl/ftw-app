@@ -49,9 +49,13 @@ cd androidApp
   opens `androidApp/` as it is.
 - **Use the release build to judge speed.** A debug build of a Compose app
   is much slower and says nothing about feel.
-- A build by hand is signed with the debug key of the machine that built
+- A debug build is signed with the debug key of the machine that built
   it. It cannot make passkeys or open the app's links, and a build from
-  another key will not install over it; uninstall first.
+  another key will not install over it; uninstall first. A release build
+  is never signed with the debug key: without `FTW_ANDROID_KEYSTORE`,
+  `FTW_ANDROID_KEYSTORE_PASSWORD` and `FTW_ANDROID_KEY_ALIAS` it fails and
+  points to `scripts/release.sh` (`-Pftw.allowUnsignedRelease=true` builds
+  it unsigned).
 - For a build others can use, run `androidApp/scripts/release.sh <version>
   <folder> [ref]`. It signs with the test key that `assetlinks.json` names.
   The password is only in the Mac's Keychain. Community builds so far: 0.3.0
@@ -202,7 +206,7 @@ Settings, box update and FTW Cloud terms.
 - **A9, widgets and system surfaces.** It brings the plan widget's record,
   the car's widget entry (`CarShare`), `PriceBarsStill`, and the tests that
   wait for them.
-- **A10, Play.**
+- **A10, Play.** Done: on Google Play, December 2026.
 - **On a phone first:** a passkey with PRF, the camera on a real QR, frame
   times, haptics, `:devicecheck` on real hardware, large text, TalkBack on
   the dial, the strip and the charts. The release build's first live value.

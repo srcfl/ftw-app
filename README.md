@@ -1,14 +1,18 @@
 # FTW app
 
-Your home's energy, on the phone.
+Your home's energy on iOS, Android and the web.
+
+The [installable web app](webApp/README.md) uses Svelte and TypeScript.
+From `webApp/`, run `npm ci` and `npm run verify` with Node 24.
+All clients share [protocol/](protocol/). See [web deployment](docs/web-deployment.md).
 
 Two native apps. The iPhone app is pure Swift in `appleApp/` and carries
 pairing, passkeys, Noise, the relay and the session. The Android app is pure
 Kotlin and Jetpack Compose in `androidApp/`, built from scratch since 12
-November 2026; today it pairs with a box, shows it live and has the iPhone's four tabs, the car, the plan and the node views. Widgets, notifications and Play come later. The box at home is
+November 2026; today it pairs with a box, shows it live and has the iPhone's four tabs, the car, the plan and the node views. It has been on [Google Play](https://play.google.com/store/apps/details?id=energy.ftw.app) since December 2026. Widgets and notifications come later. The box at home is
 the record. This app is a cached projection of it. The cloud is blind.
 
-Not a wrap of the [web app](https://github.com/srcfl/ftw-webapp). Same protocol,
+All three use the same protocol,
 same QR, same relay, same RP ID (`app.ftw.energy`).
 
 ## Product direction and contributions
@@ -116,7 +120,7 @@ Someone in that team still has to:
   through automatic signing; the developer portal works too.
 - Publish `apple-app-site-association` on `app.ftw.energy` with
   `L66M368PZ6.energy.ftw.app` under `webcredentials` and `/p` under
-  `applinks` (in ftw-webapp). Passkeys and the camera QR link need it.
+  `applinks` (in webApp/public). Passkeys and the camera QR link need it.
 
 Simulator builds sign ad hoc and need no Apple account.
 
@@ -125,7 +129,7 @@ Simulator builds sign ad hoc and need no Apple account.
 Plan, History, Box admin, escrow and recovery, spoken box codes, macOS,
 LAN, WebRTC, push and the store listing.
 
-## Status: Android (2026-11-28)
+## Status: Android (2026-12-11)
 
 Fredrik, 11 November 2026: a native Android app with the iPhone's bar, built
 from scratch. The August prototype (Kotlin Multiplatform, Pair + Now) is
@@ -140,8 +144,9 @@ lists them.
   Compose, `:app` and `:benchmark`.
 - An empty app, "FTW", that opens dark on the ground `#05080F`, edge to
   edge, with no splash delay and no dynamic colour.
-- The release build runs R8 and shrinks resources. It is signed with the
-  debug key until the release step (A10).
+- The release build runs R8 and shrinks resources. It was signed with the
+  debug key until the release step (A10); since then it is never signed
+  with it.
 - `:benchmark` measures cold start (`StartupTimingMetric`) and writes the
   Baseline Profile and the Startup Profile that the release build carries.
 
@@ -331,9 +336,15 @@ a paired, live app. `androidApp/AGENTS.md` lists what each step holds.
   strip, mode and control sheets. **A5** node views with one timeline each,
   History in Today, Week and Month, the savings, the price view and Price
   shown.
+- **A10** FTW Energy is on
+  [Google Play](https://play.google.com/store/apps/details?id=energy.ftw.app)
+  as `energy.ftw.app`, December 2026. Play signs it with its own key;
+  `app.ftw.energy`'s `assetlinks.json` names that key beside the test key
+  (srcfl/ftw-webapp#170). When a box is newer than the app, pairing offers
+  Update on Google Play, as the iPhone offers the App Store.
 - Still to come: A7's access and assistants, A8 notifications (needs a
   Firebase project and an FCM sender in FTW Cloud; Fredrik chose to wait),
-  A9 widgets and system surfaces, A10 Play.
+  A9 widgets and system surfaces.
 
 Emulator figures (Android 17), a floor for the code and not a phone's:
 
@@ -495,8 +506,12 @@ iPhone the same arguments exist in a Debug build alone.
 phone, connect it and accept the key prompt. `adb devices` should list it.
 Then press Run in Android Studio, or run `./gradlew :app:installDebug`.
 The release build is closer to what users get: `./gradlew :app:installRelease`.
-Built by hand it is signed with this Mac's debug key, so it cannot make
-passkeys or open the app's links (a debug build takes
+It is never signed with the debug key: it needs `FTW_ANDROID_KEYSTORE`,
+`FTW_ANDROID_KEYSTORE_PASSWORD` and `FTW_ANDROID_KEY_ALIAS`, which
+`androidApp/scripts/release.sh` sets, and fails without them
+(`-Pftw.allowUnsignedRelease=true` builds it unsigned). A debug build is
+signed with this Mac's debug key, so it cannot make passkeys or open the
+app's links (a debug build takes
 `-Pftw.fakePasskey=true` to pair on an emulator; `-Pftw.releaseLike=true`
 makes it non-debuggable and minified to measure frames); only a build signed with the test key
 can, the key `https://app.ftw.energy/.well-known/assetlinks.json` names.

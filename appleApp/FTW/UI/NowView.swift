@@ -98,7 +98,7 @@ struct NowView: View {
                     }
                 }
             }
-            .sensoryFeedback(.success, trigger: home.research.answered) { _, answered in answered }
+            .haptic(trigger: home.research.answered) { _, answered in answered ? .success : nil }
         }
     }
 }
@@ -385,7 +385,7 @@ private struct FlowSection: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .frame(minHeight: fits ? least : nil)
             .layoutValue(key: FlowLeast.self, value: least)
-            .sensoryFeedback(trigger: carPoint.flatMap { loadpoints.outcome(hold: $0)?.tone }) { _, tone in ModeSheet.feedback(tone) }
+            .haptic(trigger: carPoint.flatMap { loadpoints.outcome(hold: $0)?.tone }) { _, tone in tone?.haptic }
     }
 
     /// The charger with a car in it, else the first.
@@ -420,7 +420,7 @@ private struct NodeList: View {
         VStack(spacing: 0) {
             ForEach(Array(ordered.enumerated()), id: \.element.id) { i, r in
                 if i > 0 { Divider().overlay(Theme.line) }
-                NavigationLink(value: HomeRoute.node(r.node)) {
+                RouteLink(route: .node(r.node)) {
                     row(r)
                 }
                 .buttonStyle(.plain)

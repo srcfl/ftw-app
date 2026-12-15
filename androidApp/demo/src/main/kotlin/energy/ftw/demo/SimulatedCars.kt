@@ -22,6 +22,9 @@ public data class SimulatedCar(
     val name: String,
     val make: String = "",
     val capacityWh: Double = 64_000.0,
+    /** The most its own charger takes, and on how many phases. 0 until the owner says. */
+    val maxW: Double = 0.0,
+    val phases: Int = 0,
     val socFraction: Double? = null,
     /** vehicle, manual or assumed. */
     val socSource: String = "",
@@ -74,10 +77,13 @@ public enum class DemoCars(
 
     public fun apply(box: SimulatedBox, nowMs: Double) {
         val tesla = SimulatedCar(
-            id = MODEL_Y, name = "Model Y", make = "Tesla", capacityWh = 76_000.0, chargeLimit = 0.8,
+            id = MODEL_Y, name = "Model Y", make = "Tesla", capacityWh = 76_000.0, maxW = 11_040.0, phases = 3, chargeLimit = 0.8,
             goal = Car.Goal(targetPermille = 800, readyByMin = 7 * 60, days = Car.Goal.EVERY_DAY, finishAtLimit = false), sources = listOf("tesla-ha"),
         )
-        val zoe = SimulatedCar(id = ZOE, name = "Zoe", make = "Renault", capacityWh = 52_000.0, socFraction = 0.45, socSource = "manual", readAtMs = nowMs - 3 * 3_600_000)
+        val zoe = SimulatedCar(
+            id = ZOE, name = "Zoe", make = "Renault", capacityWh = 52_000.0, maxW = 22_080.0, phases = 3,
+            socFraction = 0.45, socSource = "manual", readAtMs = nowMs - 3 * 3_600_000,
+        )
         when (this) {
             OLD -> box.cars = null
             ONE -> box.keepCars(listOf(tesla), on = MODEL_Y, by = "only")
@@ -149,7 +155,8 @@ internal val SimulatedBox.pluggedCarID: String?
 /** A car as the box holds it now: the plugged-in car from the house. */
 internal fun SimulatedBox.car(c: SimulatedCar): Car {
     var out = Car(
-        id = c.id, name = c.name, make = c.make, capacityWh = c.capacityWh, chargeLimitPermille = c.chargeLimit?.let { (it * 1000).rounded().toInt() },
+        id = c.id, name = c.name, make = c.make, capacityWh = c.capacityWh, maxW = c.maxW, phases = c.phases,
+        chargeLimitPermille = c.chargeLimit?.let { (it * 1000).rounded().toInt() },
         goal = c.goal, surplusOnly = c.surplusOnly, sources = c.sources,
     )
     val now = scheduler.nowMs
@@ -208,6 +215,8 @@ internal fun SimulatedBox.Companion.json(c: Car): JsonElement {
         CarField.ENERGY_SINCE_WH.http to num(c.energySinceWh), CarField.SOC_ESTIMATE.http to flag(c.socEstimate), CarField.SURPLUS_ONLY.http to flag(c.surplusOnly),
     )
     if (c.make.isNotEmpty()) w = w.setting(CarField.MAKE.http, str(c.make))
+    if (c.maxW > 0) w = w.setting(CarField.MAX_W.http, num(c.maxW))
+    if (c.phases > 0) w = w.setting(CarField.PHASES.http, num(c.phases))
     c.socPermille?.let { w = w.setting(CarField.SOC_PERMILLE.http, num(it)) }
     if (c.socSource.isNotEmpty()) w = w.setting(CarField.SOC_SOURCE.http, str(c.socSource))
     c.socAgeS?.let { w = w.setting(CarField.SOC_AGE_S.http, num(it)) }
@@ -397,7 +406,10 @@ internal fun SimulatedBox.actCar(cmdId: String, op: String, args: Cbor) {
         Contract.OP_CAR_ADD -> {
             if (!Car.isId(id)) return refuse("E_PRECONDITION", "invalid")
             if (list.size >= 32) return result(cmdId, "rejected", error = "E_CAP_EXCEEDED" to listOf("op" to Cbor.Text(op), "reason" to Cbor.Text("cars")))
-            val c = SimulatedCar(id = id, name = args["name"]?.string ?: "", capacityWh = args["capacity_wh"]?.double ?: 60_000.0)
+            val c = SimulatedCar(
+                id = id, name = args["name"]?.string ?: "", capacityWh = args["capacity_wh"]?.double ?: 60_000.0,
+                maxW = args["max_w"]?.double ?: 0.0, phases = args["phases"]?.double?.toInt() ?: 0,
+            )
             val i = list.indexOfFirst { it.id == id }
             if (i >= 0) list[i] = list[i].copy(name = c.name) else list += c
             removed = removed.filter { it != id }
@@ -412,6 +424,8 @@ internal fun SimulatedBox.actCar(cmdId: String, op: String, args: Cbor) {
                 list[i] = list[i].copy(capacityWh = wh)
                 if (id == pluggedCarID) house.carCapacityWh = wh
             }
+            args["max_w"]?.double?.let { list[i] = list[i].copy(maxW = it) }
+            args["phases"]?.double?.let { list[i] = list[i].copy(phases = it.toInt()) }
             args["sources"]?.array?.let { sources -> list[i] = list[i].copy(sources = sources.mapNotNull { it.string }) }
             cars = list
             result(cmdId, "applied", extra = listOf("car" to SimulatedBox.cbor(car(list[i]))))

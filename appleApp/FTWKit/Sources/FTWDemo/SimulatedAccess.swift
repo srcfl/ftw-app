@@ -22,6 +22,9 @@ public final class SimulatedAccess {
     /// 30 days for an assistant.
     public var longestMs: [String: Int64]? = Dictionary(uniqueKeysWithValues:
         [Contract.roleAgent, Contract.roleSupport, Contract.roleRelease].map { ($0, AccessWire.longestMs($0)) })
+    /// The ops a grant may name here, as `agent.list` says. Nil is a box
+    /// from before `ops`, which refuses a grant that names a newer one.
+    public var ops: [String]? = Approval.sorted(Contract.agentOps.keys)
     private var invitations: [String:CBOR] = [:]
     private var invitationRequests: [String:CBOR] = [:]
     public var loseNextInvitationAnswer = false
@@ -86,11 +89,25 @@ public final class SimulatedAccess {
         }
     }
 
+    /// Claude asking for a warmer house, on top of `seed()`: the request
+    /// names the heat pump and its control as the box does.
+    public func seedHeatRequest() {
+        let now = Int64(nowMs())
+        requests.append(AgentRequest(
+            reqId: "EBESExQVFhcYGRobHB0eHw", agent: "q7Xn2vKd", op: Contract.opDriverControl,
+            args: .map([("id", .text("s4")), ("control", .text("set_heat_curve_offset")), ("value", .int(2)), ("hold_s", .unsigned(28_800))]),
+            why: "You said the house felt cold, and the price is low until tonight.",
+            atMs: now - 2 * 60_000, expiresAtMs: now - 2 * 60_000 + 12 * 3_600_000, state: "pending",
+            names: ["id": "NIBE S1255", "control": "Heat curve offset", "value": "+2"]))
+    }
+
     // MARK: Messages
 
     /// For a test: act on the next message but lose its answer, as a
     /// dropped connection would.
     public var loseNextAnswer = false
+    /// For a test: the code the box refuses an approved change with.
+    public var refuseRunning: String?
     /// For a test: rows whose removal the box refuses, as a busy box does.
     public var refuseRemoving: Set<String> = []
     /// How many times the phone read the list.
@@ -146,6 +163,7 @@ public final class SimulatedAccess {
             if let longestMs {
                 list.append(("longestMs", .map(longestMs.keys.sorted().map { CBOR.Entry(.text($0), .int(longestMs[$0] ?? 0)) })))
             }
+            if let ops { list.append(("ops", .array(ops.map { .text($0) }))) }
             ok(.map(list))
         case AccessWire.msgAudit:
             let before = body["beforeSeq"]?.int64.map(UInt64.init) ?? .max
@@ -180,6 +198,7 @@ public final class SimulatedAccess {
             guard add.expiresAtMs > now, add.expiresAtMs <= now + longest(add.role) else {
                 return refuse("E_CAP_EXCEEDED", [("cap", .text("expiresAtMs")), ("max", .int(now + longest(add.role)))])
             }
+            if let strange = strangeOp(add.ops) { return refuse("E_UNKNOWN_OP", [("field", .text("ops")), ("op", .text(strange))]) }
             let id = String(Base64url.encode(key).prefix(8))
             guard !rows.contains(where: { $0.id == id }) else { return refuse("E_UNKNOWN_OP", [("field", .text("key"))]) }
             var caps = add.caps
@@ -205,6 +224,7 @@ public final class SimulatedAccess {
             guard m.expiresAtMs > now, m.expiresAtMs <= now + longest(rows[i].role) else {
                 return refuse("E_CAP_EXCEEDED", [("cap", .text("expiresAtMs")), ("max", .int(now + longest(rows[i].role)))])
             }
+            if let strange = strangeOp(m.ops) { return refuse("E_UNKNOWN_OP", [("field", .text("ops")), ("op", .text(strange))]) }
             rows[i].scopes = m.scopes
             rows[i].ops = m.ops
             rows[i].caps = m.caps
@@ -231,6 +251,7 @@ public final class SimulatedAccess {
             let msg = Approval.confirmBytes(signedFor, reqId: reqId, atMs: atMs, request: requests[i])
             if let code = check(pub, msg, sig, atMs: atMs, now: now) { return refuse(code.0, code.1) }
             requests[i].state = "approved"
+            requests[i].outcome = refuseRunning.map { RequestOutcome(state: "rejected", code: $0) } ?? RequestOutcome(state: "applied")
             log("app:\(signedFor.deviceID)", what: AccessWire.msgConfirm, target: reqId, result: "approved")
             ok(.map([("reqId", .text(reqId)), ("state", .text("approved")), ("cmdId", .text("req:\(reqId)"))]))
         default:
@@ -242,6 +263,11 @@ public final class SimulatedAccess {
     /// bytes.
     private static func invitation(_ m:InvitationCreate,_ box:Bytes,state:String)->CBOR {
         .map([("id",.text(m.id)),("home",.text(m.home)),("box",.bytes(box)),("label",.text(m.label)),("state",.text(state)),("scopes",.array(m.grant.scopes.map { .text($0) })),("ops",.array(m.grant.ops.map { .text($0) })),("claimUntilMs",.int(m.claimUntilMs)),("expiresAtMs",.int(m.expiresAtMs))])
+    }
+
+    /// The first op this box does not know: it refuses the whole grant.
+    private func strangeOp(_ named: [String]) -> String? {
+        named.first { !(ops ?? Contract.agentOpsUnlisted).contains($0) }
     }
 
     private func check(_ pub: Bytes, _ msg: Bytes, _ sig: Bytes, atMs: Int64, now: Int64) -> (String, [(String, CBOR)])? {
@@ -293,7 +319,8 @@ public final class SimulatedAccess {
             o.scopes = [AccessWire.scopeSetup, "ftw.config.read", "ftw.diag.run", "ftw.dispatch.hold", "ftw.events.read", "ftw.goals.request", "ftw.health.read", "ftw.history.read", "ftw.live.read", "ftw.plan.read"]
             o.ttlS = UInt64(AccessWire.longestMs(Contract.roleAgent) / 1000)
         }
-        o.ops = ["car.goal.set", "loadpoint.hold", "planner.prefs.set", "site.mode.set"]
+        o.ops = ["battery.goal.set", "battery.hold", "battery.reserve.set", "battery.selftest.start", "car.goal.set", "driver.control",
+                 "loadpoint.boost", "loadpoint.hold", "planner.prefs.set", "pv.hold", "site.limits.set", "site.mode.set"]
         o.caps = Caps(holdS: 1_800, maxW: 11_000, perMin: 6)
         o.code = code
         o.expMs = Int64(nowMs) + 9 * 60_000
@@ -329,10 +356,16 @@ public final class SimulatedAccess {
     }
 
     static func cbor(_ r: AgentRequest) -> CBOR {
-        .map([
+        var row: [(String, CBOR)] = [
             ("reqId", .text(r.reqId)), ("agent", .text(r.agent)), ("op", .text(r.op)), ("args", r.args), ("why", .text(r.why)),
             ("atMs", .int(r.atMs)), ("expiresAtMs", .int(r.expiresAtMs)), ("state", .text(r.state)),
-        ])
+            ("names", .map(r.names.keys.sorted().map { CBOR.Entry(.text($0), .text(r.names[$0] ?? "")) })),
+        ]
+        if let o = r.outcome {
+            let error: [(String, CBOR)] = o.code.isEmpty ? [] : [("error", .map([("code", .text(o.code)), ("retryable", .bool(false))]))]
+            row.append(("result", .map([("cmdId", .text("req:\(r.reqId)")), ("state", .text(o.state))] + error)))
+        }
+        return .map(row)
     }
 
     static func cbor(_ r: AuditRow) -> CBOR {

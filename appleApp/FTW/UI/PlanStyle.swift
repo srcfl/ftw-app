@@ -43,6 +43,7 @@ struct PlanStylePicker: View {
             }
         }
         .pickerStyle(.segmented)
+        .haptic(.selection, trigger: style)
         .fixedSize()
         .accessibilityIdentifier(id)
     }

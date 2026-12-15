@@ -3,6 +3,7 @@ package energy.ftw.kit.state
 import energy.ftw.demo.DemoCar
 import energy.ftw.demo.DemoCars
 import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.format.ChargeOrder
 import energy.ftw.kit.format.ChargeText
 import energy.ftw.kit.format.ChargeWords
 import energy.ftw.kit.format.EVText
@@ -16,6 +17,8 @@ import energy.ftw.wire.protocol.CmdResult
 import energy.ftw.wire.protocol.Contract
 import kotlinx.coroutines.test.runTest
 import java.io.File
+import java.time.ZoneId
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,10 +28,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The three charging controls a tester found only on the box's page
- * (xorath, 14 Nov 2026): the speed Charge now runs at, the home battery's
- * help for a while, and the car's "Only spare solar". Against the demo
- * box, each one command with its receipt.
+ * Charge now in one place (xorath, 14 Dec 2026): its speed, for how long
+ * and the home battery's help, with one Start; and the car's "Only spare
+ * solar". Against the demo box, each command with its receipt.
  */
 class ChargeControlsTests {
     private val slots3 = listOf(ReceiptLog.Slot.SENT, ReceiptLog.Slot.ACCEPTED, ReceiptLog.Slot.CONFIRMED)
@@ -95,9 +97,183 @@ class ChargeControlsTests {
     }
 
     /**
-     * The battery's help: a reserve and a time, Stop in the same place,
-     * and why it stopped last.
+     * One Start: the car first, then the battery for as long. The battery
+     * alone never starts a car, so it is never sent alone before Charge
+     * now. What ends by itself is said with its time, every change keeps
+     * or moves it, and Back to the plan ends both.
      */
+    @Test
+    fun oneStartChargesTheCarForATimeWithTheBatterysHelp() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = CarsFlowTests.Rig(this, DemoCars.ONE, car = DemoCar.CAR)
+            val (home, box) = rig.start()
+            rig.run(2_000.0)
+            val model = home.loadpoints
+            fun now(): Loadpoint = assertNotNull(model.points.firstOrNull())
+            fun near(want: Double, got: Double?, slack: Double = 10_000.0) = assertTrue(got != null && abs(got - want) < slack, "$got is not near $want")
+            val lp = now()
+            assertEquals(listOf(1_800, 3_600, 7_200, 14_400), ChargeText.times(lp))
+            assertNull(ChargeText.endsNote(lp, model.zone))
+
+            val sent = box.receivedCommands.size
+            val began = rig.scheduler.nowMs
+            rig.settle { model.start(lp, ChargeOrder(amps = 10, durationS = 3_600, reservePct = 40)) }
+            assertEquals(listOf(Contract.OP_LOADPOINT_HOLD, Contract.OP_LOADPOINT_BOOST), box.receivedCommands.drop(sent))
+            assertEquals(6_900.0, box.house.manualHoldW)
+            assertEquals(10, model.speedChosen[lp.id])
+            val ends = assertNotNull(box.house.manualUntilMs)
+            near(began + 3_600_000, ends)
+            near(ends, box.house.boostUntilMs)
+            assertEquals(0.4, box.house.boostReserve)
+            var on = now()
+            assertTrue(EVText.isHolding(on))
+            assertTrue(on.boostActive)
+            assertEquals(ends, on.manual?.expiresAtMs)
+            assertEquals("Back to the plan at ${AppWords.clock(ends, model.zone)}. The home battery helps until then.", ChargeText.endsNote(on, model.zone))
+            assertEquals("Until ${AppWords.clock(ends, model.zone)}", ChargeText.time(on, chosen = null, zone = model.zone))
+
+            // Another speed keeps the end.
+            rig.run(60_000.0)
+            on = now()
+            rig.settle { model.setSpeed(on, amps = 8) }
+            assertEquals(5_520.0, box.house.manualHoldW)
+            near(ends, box.house.manualUntilMs)
+
+            // Another time moves both ends, at the same speed.
+            on = now()
+            val moved = rig.scheduler.nowMs
+            rig.settle { model.setTime(on, durationS = 7_200) }
+            assertEquals(5_520.0, box.house.manualHoldW)
+            near(moved + 7_200_000, box.house.manualUntilMs)
+            near(moved + 7_200_000, box.house.boostUntilMs)
+            assertEquals(0.4, box.house.boostReserve)
+
+            // The battery alone off, and on again for what is left.
+            on = now()
+            rig.settle { model.setHelp(on, reservePct = null) }
+            assertNull(box.house.boostUntilMs)
+            assertEquals(5_520.0, box.house.manualHoldW)
+            on = now()
+            rig.settle { model.setHelp(on, reservePct = 35) }
+            near(moved + 7_200_000, box.house.boostUntilMs)
+
+            // Without a time Charge now runs on, the battery for four hours.
+            on = now()
+            val open = rig.scheduler.nowMs
+            rig.settle { model.setTime(on, durationS = null) }
+            assertEquals(5_520.0, box.house.manualHoldW)
+            assertNull(box.house.manualUntilMs)
+            near(open + 14_400_000, box.house.boostUntilMs)
+            on = now()
+            assertEquals("The home battery helps until ${AppWords.clock(assertNotNull(on.boostExpiresAtMs), model.zone)}.", ChargeText.endsNote(on, model.zone))
+
+            // Back to the plan ends the battery's help with it.
+            rig.settle { model.backToPlan(on) }
+            assertNull(box.house.manualHoldW)
+            assertNull(box.house.boostUntilMs)
+            assertEquals("Back to the plan. FTW decides when to charge.", model.holdOutcome(on)?.text)
+
+            // Pause does too, and a Start without the battery sends none.
+            on = now()
+            rig.settle { model.start(on, ChargeOrder(amps = 16, reservePct = 30)) }
+            assertNotNull(box.house.boostUntilMs)
+            on = now()
+            rig.settle { model.pause(on) }
+            assertEquals(0.0, box.house.manualHoldW)
+            assertNull(box.house.boostUntilMs)
+            val before = box.receivedCommands.size
+            on = now()
+            rig.settle { model.start(on, ChargeOrder(amps = 16)) }
+            assertEquals(listOf(Contract.OP_LOADPOINT_HOLD), box.receivedCommands.drop(before))
+            assertEquals(0L, box.lastCommandArgs?.get("hold_s")?.int64)
+        }
+    }
+
+    /**
+     * A refused charge asks no battery. A refused battery leaves the car
+     * charging and the reason standing until the next charge command.
+     */
+    @Test
+    fun aRefusalStopsOnlyWhatWasRefused() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = CarsFlowTests.Rig(this, DemoCars.ONE, car = DemoCar.CAR)
+            val (home, box) = rig.start()
+            rig.run(2_000.0)
+            val model = home.loadpoints
+            val lp = assertNotNull(model.points.firstOrNull())
+
+            val sent = box.receivedCommands.size
+            rig.settle { model.start(lp, ChargeOrder(amps = 10, durationS = 20_000, reservePct = 30)) }
+            assertEquals(listOf(Contract.OP_LOADPOINT_HOLD), box.receivedCommands.drop(sent))
+            assertNull(box.house.manualHoldW)
+            assertEquals(EVText.Outcome.Tone.FAILED, model.holdOutcome(lp)?.tone)
+
+            val low = ceil(box.house.socFraction * 100).toInt() + 5
+            rig.settle { model.start(lp, ChargeOrder(amps = 10, durationS = 1_800, reservePct = low)) }
+            assertEquals(6_900.0, box.house.manualHoldW)
+            assertNull(box.house.boostUntilMs)
+            assertEquals(EVText.Outcome.Tone.FAILED, model.boostOutcome(lp)?.tone)
+            assertEquals("The home battery is too low: it is at or under what it keeps.", model.boostOutcome(lp)?.text)
+            val on = assertNotNull(model.points.firstOrNull())
+            rig.settle { model.backToPlan(on) }
+            assertNull(model.boostOutcome(lp))
+        }
+    }
+
+    /**
+     * The box ends a timed Charge now and says so on no stream: the phone
+     * reads the chargers once just after, and the plan stands again. The
+     * long press's Charge now still runs without a time.
+     */
+    @Test
+    fun whenTheTimeIsUpThePlanStandsAgain() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = CarsFlowTests.Rig(this, DemoCars.ONE, car = DemoCar.CAR)
+            val (home, box) = rig.start()
+            rig.run(2_000.0)
+            val model = home.loadpoints
+            // The plan charges the car this quarter, so it draws on when
+            // Charge now ends and the stream gives no reason to read.
+            box.house.carTopUpAtMs = rig.scheduler.nowMs
+            val lp = assertNotNull(model.points.firstOrNull())
+            rig.settle { model.start(lp, ChargeOrder(amps = 16, durationS = 60)) }
+            assertEquals(EVText.HoldChoice.CHARGE_NOW, EVText.holdChoice(assertNotNull(model.points.firstOrNull())))
+            rig.run(65_000.0)
+            assertEquals(EVText.HoldChoice.PLAN, EVText.holdChoice(assertNotNull(model.points.firstOrNull())))
+            assertNull(box.house.manualHoldW)
+
+            rig.settle { model.chargeNow(lp) }
+            assertEquals(0L, box.lastCommandArgs?.get("hold_s")?.int64)
+        }
+    }
+
+    /**
+     * A box from before it said when Charge now ends takes half an hour at
+     * most and forgets it at a restart: no time is offered there, and the
+     * rest works.
+     */
+    @Test
+    fun anOlderBoxOffersNoTime() = runTest {
+        AppWords.withLanguage(Language.EN) {
+            val rig = CarsFlowTests.Rig(this, DemoCars.ONE, car = DemoCar.CAR)
+            val (home, box) = rig.start()
+            box.saysHoldEnd = false
+            rig.run(2_000.0)
+            val model = home.loadpoints
+            model.reread()
+            rig.run(2_000.0)
+            val lp = assertNotNull(model.points.firstOrNull())
+            assertTrue(ChargeText.times(lp).isEmpty())
+            rig.settle { model.start(lp, ChargeOrder(amps = 10, reservePct = 30)) }
+            val on = assertNotNull(model.points.firstOrNull())
+            assertTrue(EVText.isHolding(on))
+            assertNull(on.manual?.expiresAtMs)
+            assertEquals("Until I stop it", ChargeText.time(on, chosen = null, zone = model.zone))
+            assertNull(ChargeText.leftS(on, rig.scheduler.nowMs))
+        }
+    }
+
+    /** The battery's help: a reserve and a time, and why it stopped last. */
     @Test
     fun theHomeBatteryHelpsForAWhileAndSaysWhyItStopped() = runTest {
         AppWords.withLanguage(Language.EN) {
@@ -107,7 +283,7 @@ class ChargeControlsTests {
             val model = home.loadpoints
             val lp = assertNotNull(model.points.firstOrNull())
             assertFalse(lp.boostActive)
-            assertEquals(false, ChargeText.batteryHint(lp, surplusOnly = false).blocks)
+            assertNull(ChargeText.batteryHint(lp, surplusOnly = false))
 
             val start = task { model.startBoost(lp, reservePct = 40, durationS = 1_800) }
             rig.run(100.0)
@@ -129,7 +305,7 @@ class ChargeControlsTests {
             assertTrue(on.boostActive)
             assertEquals(40.0, on.boostReservePct)
             val until = assertNotNull(on.boostExpiresAtMs)
-            assertEquals("29 min", ChargeText.left(untilMs = until, nowMs = rig.scheduler.nowMs))
+            assertEquals("The home battery helps until ${AppWords.clock(until, model.zone)}.", ChargeText.endsNote(on, model.zone))
 
             rig.settle { model.stopBoost(on) }
             assertEquals(true, box.lastCommandArgs?.get("cancel")?.bool)
@@ -137,7 +313,8 @@ class ChargeControlsTests {
             assertEquals("Stopped. The home battery keeps its power.", model.boostOutcome(on)?.text)
             val off = assertNotNull(model.points.firstOrNull())
             assertFalse(off.boostActive)
-            assertEquals("Last time it stopped because you stopped it.", ChargeText.batteryHint(off, surplusOnly = false).text)
+            // The owner stopped it: nothing to explain.
+            assertNull(ChargeText.batteryHint(off, surplusOnly = false))
 
             // Only spare solar holds the battery back, and says so.
             assertEquals(ChargeText.Hint("Turn off Only spare solar to use the home battery.", true), ChargeText.batteryHint(off, surplusOnly = true))
@@ -155,14 +332,20 @@ class ChargeControlsTests {
             assertEquals("The home battery is too low: it is at or under what it keeps.", model.boostReceipt(off)?.refused)
             assertNull(box.house.boostUntilMs)
 
-            // An unplug ends it, and the view says why.
+            // An unplug ends it.
             rig.settle { model.startBoost(off, reservePct = 30, durationS = 3_600) }
             box.setCarPluggedIn(false)
             model.reread()
             rig.run(2_000.0)
             val gone = assertNotNull(model.points.firstOrNull())
             assertFalse(gone.boostActive)
-            assertEquals("Last time it stopped because the car was unplugged.", ChargeText.batteryHint(gone, surplusOnly = false).text)
+            assertEquals("vehicle_unplugged", gone.boostStopReason)
+            assertNull(ChargeText.batteryHint(gone, surplusOnly = false))
+            // What the owner did not do is explained.
+            assertEquals(
+                ChargeText.Hint("Last time it stopped because the main fuse was at its limit.", false),
+                ChargeText.batteryHint(gone.copy(boostStopReason = "fuse_safety_block"), surplusOnly = false),
+            )
         }
     }
 
@@ -206,11 +389,11 @@ class ChargeControlsTests {
     /**
      * A boost the box ends when its time is up says so on no stream, and
      * a car that charges on draws as before: the phone reads the chargers
-     * once just after the time, so Start comes back with the reason
-     * (Codex on srcfl/ftw-app#194).
+     * once just after the time, so the page stops saying it helps (Codex on
+     * srcfl/ftw-app#194).
      */
     @Test
-    fun aBoostWhoseTimeIsUpGoesBackToStart() = runTest {
+    fun aBoostWhoseTimeIsUpIsReadAgain() = runTest {
         AppWords.withLanguage(Language.EN) {
             val rig = CarsFlowTests.Rig(this, DemoCars.ONE, car = DemoCar.CAR)
             val (home, box) = rig.start()
@@ -227,7 +410,8 @@ class ChargeControlsTests {
             assertEquals("on", model.drawing)
             val after = assertNotNull(model.points.firstOrNull())
             assertFalse(after.boostActive)
-            assertEquals("Last time it stopped because its time was up.", ChargeText.batteryHint(after, surplusOnly = false).text)
+            assertEquals("expired", after.boostStopReason)
+            assertNull(ChargeText.endsNote(after, model.zone))
         }
     }
 
@@ -317,10 +501,15 @@ class ChargeControlsTests {
             assertEquals("10 A · 6,9 kW", ChargeText.speed(lp, amps = 10))
             assertEquals("30 min", ChargeText.duration(1_800))
             assertEquals("4 h", ChargeText.duration(14_400))
-            assertEquals("1 h 5 min", ChargeText.left(untilMs = 65 * 60_000.0 + 30_000, nowMs = 0.0))
-            assertEquals("1 h", ChargeText.left(untilMs = 60 * 60_000.0 + 59_000, nowMs = 0.0))
-            assertEquals("1 min", ChargeText.left(untilMs = 20_000.0, nowMs = 0.0))
             assertEquals("Bara solöverskott", ChargeWords.text("Only spare solar"))
+            // What Start will do, before it is pressed.
+            val utc = ZoneId.of("UTC")
+            assertEquals("Tillbaka till planen kl. 01:00.", ChargeText.startNote(ChargeOrder(amps = 10, durationS = 3_600, reservePct = 30), 0.0, utc))
+            assertEquals("Kör tills du går tillbaka till planen eller kopplar ur.", ChargeText.startNote(ChargeOrder(amps = 10), 0.0, utc))
+            assertEquals(
+                "Kör tills du går tillbaka till planen eller kopplar ur. Husets batteri hjälper till i högst 4\u00a0h.",
+                ChargeText.startNote(ChargeOrder(amps = 10, reservePct = 30), 0.0, utc),
+            )
         }
         // Each of Core's stop reasons is said, in both languages.
         val reasons = listOf(
@@ -340,7 +529,7 @@ class ChargeControlsTests {
         // iPhone's `en = "`, and the empty branch says nothing.
         val root = checkNotNull(System.getProperty("ftw.repoRoot")) { "run the tests through Gradle, which sets ftw.repoRoot" }
         val source = File(root, "androidApp/kit/src/main/kotlin/energy/ftw/kit/format/ChargeText.kt").readText()
-        val view = File(root, "androidApp/app/src/main/kotlin/energy/ftw/app/car/ChargeControls.kt").readText()
+        val view = listOf("ChargeControls", "ChargeNowSheet").joinToString("") { File(root, "androidApp/app/src/main/kotlin/energy/ftw/app/car/$it.kt").readText() }
         val said = Regex("""(?:ChargeWords\.(?:text|format)\(|en = |-> )"((?:[^"\\]|\\.)*)"""")
         val words = said.findAll(source + view).map { it.groupValues[1] }.toList()
         assertTrue(words.size > 30)

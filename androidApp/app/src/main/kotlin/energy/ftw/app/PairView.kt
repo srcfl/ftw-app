@@ -278,7 +278,7 @@ private fun Offer(model: PairModel, fingerprint: String) {
     val sentence = if (known != null) {
         NodeWords.format("This link points at box %@. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone.", fingerprint, known.label, known.label)
     } else {
-        NodeWords.format("This link points at box %@. Only continue if you just opened Settings → FTW app on this box's page and chose Show pairing code.", fingerprint)
+        NodeWords.format("This link points at box %@. Only continue if you asked for this link: from your assistant, or under Settings → FTW app on this box's page.", fingerprint)
     }
     Mono(sentence, fingerprint)
     model.message?.let { Problem(it) }
@@ -311,6 +311,7 @@ private fun Intro(app: AppModel, model: PairModel, choosePicture: () -> Unit) {
         model.canOpen -> Text(NodeWords.text("Your key is still on this phone. Nothing to set up again."), style = MaterialTheme.typography.bodyLarge, color = Theme.ink)
     }
     model.message?.let { Problem(it) }
+    if (model.appBehind) UpdateApp()
     if (model.noBoxYet) NoBoxYet()
     if (model.canOpen) {
         Hint(NodeWords.text("Use a new QR from Settings → FTW app if this key no longer works."))
@@ -318,6 +319,18 @@ private fun Intro(app: AppModel, model: PairModel, choosePicture: () -> Unit) {
         Setup(choosePicture)
     }
     if (problem == null && !app.recovering && !model.canOpen && app.canDemo) DemoOffer(model)
+}
+
+/** The box is newer than this app: the way on is Google Play, as the iPhone's is the App Store. */
+@Composable
+internal fun UpdateApp() {
+    val uri = LocalUriHandler.current
+    Button(
+        onClick = { open(uri, Origin.PLAY_STORE_URL) },
+        shape = MaterialTheme.shapes.small,
+        colors = ButtonDefaults.buttonColors(containerColor = Theme.raised, contentColor = Theme.ink),
+        modifier = Modifier.heightIn(min = 48.dp).testTag("pair.playStore"),
+    ) { Text(NodeWords.text("Update on Google Play"), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) }
 }
 
 /** For someone who has the app and no FTW: what it runs on, and the one page that says how to start. */
@@ -371,7 +384,7 @@ private fun Setup(choosePicture: () -> Unit) {
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            NodeWords.text("On the box's page in your browser (where you set FTW up), open Settings → FTW app and choose Show pairing code. Scan the QR here."),
+            NodeWords.text("Ask your assistant for a phone link and open it on this phone. Or, on the box's page, open Settings → FTW app, choose Show pairing code and scan the QR here."),
             style = MaterialTheme.typography.bodyMedium,
             color = Theme.ink,
         )

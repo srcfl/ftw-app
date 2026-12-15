@@ -67,7 +67,7 @@ struct SeriesChips: View {
         }
         .lineLimit(1)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .sensoryFeedback(.selection, trigger: taps)
+        .haptic(.selection, trigger: taps)
     }
 }
 

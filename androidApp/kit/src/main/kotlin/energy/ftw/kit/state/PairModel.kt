@@ -8,6 +8,7 @@ import energy.ftw.kit.HttpSend
 import energy.ftw.kit.access.OfferLink
 import energy.ftw.kit.identity.CloudConsent
 import energy.ftw.kit.identity.Enrollment
+import energy.ftw.kit.identity.EnrollmentError
 import energy.ftw.kit.identity.HelpfulError
 import energy.ftw.kit.identity.LocalPairing
 import energy.ftw.kit.identity.LocalPairingError
@@ -83,6 +84,13 @@ public class PairModel(
 
     /** A sentence, when something did not work. */
     public var message: String? by mutableStateOf(null)
+        private set
+
+    /**
+     * The box is newer than this app: the screen offers Google Play beside
+     * [message]. Set only with it, through [say].
+     */
+    public var appBehind: Boolean by mutableStateOf(false)
         private set
 
     /**
@@ -272,7 +280,7 @@ public class PairModel(
             try {
                 offeredFingerprint = SiteList.fingerprint(Enrollment.parseScanned(link).boxStaticPublic)
             } catch (_: Exception) {
-                message = NodeWords.text("That link is not an FTW pairing code.")
+                say(NodeWords.text("That link is not an FTW pairing code."))
             }
         }
     }
@@ -304,7 +312,7 @@ public class PairModel(
     private suspend fun pair(raw: String, retry: String, newBox: Boolean) {
         if (OfferLink.parse(raw) != null) return scannedOffer(raw)
         stage = Stage.PAIRING
-        message = null
+        say(null)
         try {
             val site = app.pairing.pair(raw)
             // The pairing screen says pairing accepts the FTW Cloud terms.
@@ -324,7 +332,7 @@ public class PairModel(
             stage = Stage.INTRO
         } catch (e: Exception) {
             stage = Stage.INTRO
-            message = (e as? HelpfulError)?.help ?: retry
+            say((e as? HelpfulError)?.help ?: retry, appBehind = (e as? EnrollmentError)?.updatesApp == true)
         }
     }
 
@@ -339,19 +347,19 @@ public class PairModel(
             app.vault.isEnrolled
         } catch (e: Exception) {
             // A store that cannot answer is not a phone without a home.
-            message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try scanning again.")
+            say((e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try scanning again."))
             return
         }
         val home = if (enrolled) app.sites.current() else null
         if (home == null) {
-            message = NodeWords.text("That is an assistant's QR code. Connect your box first, then scan it with the phone's camera.")
+            say(NodeWords.text("That is an assistant's QR code. Connect your box first, then scan it with the phone's camera."))
             return
         }
         app.offer(raw)
         if (app.connectHelp == null) {
             app.paired(home.siteId)
         } else {
-            message = NodeWords.text("The assistant's request opens once your home does.")
+            say(NodeWords.text("The assistant's request opens once your home does."))
         }
     }
 
@@ -368,7 +376,7 @@ public class PairModel(
      */
     public fun lookNearby() {
         if (!noBoxYet || offeredFingerprint != null) return
-        message = null
+        say(null)
         triedNearby.clear()
         askedToShare = false
         nearby.lookAgain()
@@ -379,7 +387,7 @@ public class PairModel(
      * says so; one that found none is the start again, with nothing said.
      */
     public fun lookEnded() {
-        if (nearby.lost) message = NearbyTrouble.UNREACHABLE.help
+        if (nearby.lost) say(NearbyTrouble.UNREACHABLE.help)
         nearby.stop()
     }
 
@@ -390,7 +398,7 @@ public class PairModel(
      */
     public suspend fun connectNearby() {
         if (connectingNearby) return
-        message = null
+        say(null)
         if (pairOrNeedsNetwork()) shareWifi()
     }
 
@@ -437,7 +445,7 @@ public class PairModel(
             // A try the owner stopped waiting for says nothing.
             if (mine != attempt) return false
             cloudUnreachable = (e as? NearbyException)?.trouble == NearbyTrouble.OFFLINE
-            message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try again.")
+            say((e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try again."))
         } finally {
             if (mine == attempt) {
                 connectingNearby = false
@@ -488,7 +496,7 @@ public class PairModel(
         securing = false
         reachingCloud = false
         nearby.letGo()
-        message = null
+        say(null)
     }
 
     /**
@@ -497,7 +505,7 @@ public class PairModel(
      */
     public fun chooseAnotherNetwork() {
         if (chapter != Chapter.Waiting) return
-        message = null
+        say(null)
         cloudUnreachable = false
         nearby.needNetwork()
         typingNetwork = !nearby.canShare
@@ -531,7 +539,7 @@ public class PairModel(
     public fun goBack() {
         when (back) {
             Back.CHOICES -> {
-                message = null
+                say(null)
                 faultyField = null
                 offersHidden = false
                 typingNetwork = false
@@ -574,7 +582,7 @@ public class PairModel(
      * pairs, as Connect does.
      */
     public suspend fun shareWifi() {
-        message = null
+        say(null)
         typingNetwork = false
         faultyField = null
         offersHidden = false
@@ -583,7 +591,7 @@ public class PairModel(
             // make, is no fault: the other ways are on the screen, and
             // nothing is said in an error's voice.
             val trouble = nearby.networkTrouble
-            if (trouble != null && trouble != NetworkTrouble.DECLINED && trouble != NetworkTrouble.UNAVAILABLE) message = trouble.help
+            if (trouble != null && trouble != NetworkTrouble.DECLINED && trouble != NetworkTrouble.UNAVAILABLE) say(trouble.help)
             if (!nearby.canShare) typingNetwork = true
             return
         }
@@ -592,12 +600,12 @@ public class PairModel(
 
     /** Waits for the box to come online through a cable; once it is, it pairs. */
     public suspend fun useCable() {
-        message = null
+        say(null)
         typingNetwork = false
         faultyField = null
         offersHidden = false
         if (!nearby.cable()) {
-            message = nearby.networkTrouble?.help
+            say(nearby.networkTrouble?.help)
             return
         }
         onlineThenConnect(CameOnline.CABLE)
@@ -623,7 +631,7 @@ public class PairModel(
      */
     private fun startOver() {
         attempt += 1
-        message = null
+        say(null)
         typingNetwork = false
         wifiName = ""
         wifiPassword = ""
@@ -639,7 +647,7 @@ public class PairModel(
 
     /** The owner stops waiting for the box and picks another way. */
     public fun stopWaiting() {
-        message = null
+        say(null)
         nearby.stopWaiting()
     }
 
@@ -652,7 +660,7 @@ public class PairModel(
      * does not say its name.
      */
     public suspend fun joinTypedNetwork(hidden: Boolean = false) {
-        message = null
+        say(null)
         faultyField = null
         offersHidden = false
         val name = NearbyNetwork.tidied(wifiName)
@@ -670,7 +678,7 @@ public class PairModel(
             }
             if (!joined) {
                 val trouble = nearby.networkTrouble
-                message = trouble?.help
+                say(trouble?.help)
                 offersHidden = trouble == NetworkTrouble.NOT_FOUND && !hidden
                 // A password the network refused is the one thing to mend;
                 // a network not seen has more than one way on.
@@ -685,19 +693,21 @@ public class PairModel(
             when (e.trouble) {
                 NearbyNetwork.Trouble.NAME -> {
                     faultyField = NetworkField.NAME
-                    message = NearbyNetwork.Trouble.NAME.help
+                    say(NearbyNetwork.Trouble.NAME.help)
                 }
                 NearbyNetwork.Trouble.PASSWORD -> {
                     faultyField = NetworkField.PASSWORD
-                    message = if (NearbyNetwork.isPlain(password)) {
-                        NearbyNetwork.Trouble.PASSWORD.help
-                    } else {
-                        NodeWords.text("A Wi-Fi password has only plain letters, digits and signs: no å, ä, ö or emoji.")
-                    }
+                    say(
+                        if (NearbyNetwork.isPlain(password)) {
+                            NearbyNetwork.Trouble.PASSWORD.help
+                        } else {
+                            NodeWords.text("A Wi-Fi password has only plain letters, digits and signs: no å, ä, ö or emoji.")
+                        },
+                    )
                 }
             }
         } catch (e: Exception) {
-            message = (e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try again.")
+            say((e as? HelpfulError)?.help ?: NodeWords.text("That didn't work. Try again."))
         }
     }
 
@@ -705,7 +715,7 @@ public class PairModel(
     public val canJoinTyped: Boolean get() = NearbyNetwork.tidied(wifiName).isNotEmpty()
 
     public fun enterCode() {
-        message = null
+        say(null)
         stage = Stage.ENTERING_CODE
     }
 
@@ -720,7 +730,7 @@ public class PairModel(
         val attempt = codeAttempt
         codeBusy = true
         try {
-            message = null
+            say(null)
             try {
                 val link = if (runCatching { Enrollment.parseScanned(code) }.isSuccess) code else local.redeem(boxAddress, code, password)
                 if (attempt != codeAttempt || !currentCoroutineContext().isActive) return
@@ -734,7 +744,7 @@ public class PairModel(
                 codeBusy = false
                 password = ""
                 needsPassword = (e as? LocalPairingException)?.error == LocalPairingError.PASSWORD
-                message = (e as? HelpfulError)?.help ?: LocalPairingError.UNREACHABLE.help
+                say((e as? HelpfulError)?.help ?: LocalPairingError.UNREACHABLE.help)
             }
         } finally {
             if (attempt == codeAttempt) {
@@ -757,7 +767,7 @@ public class PairModel(
     /** A picture was read and held no pairing code. */
     public fun noCodeFound() {
         stage = Stage.INTRO
-        message = NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR.")
+        say(NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR."))
     }
 
     /**
@@ -766,7 +776,7 @@ public class PairModel(
      */
     public fun cannotScan() {
         stage = Stage.INTRO
-        message = NodeWords.text("This phone cannot scan a QR code right now. Choose a picture of the QR, paste the link or enter the pairing code.")
+        say(NodeWords.text("This phone cannot scan a QR code right now. Choose a picture of the QR, paste the link or enter the pairing code."))
     }
 
     /**
@@ -777,7 +787,16 @@ public class PairModel(
     public fun cameraRefused(forGood: Boolean) {
         stage = Stage.INTRO
         val others = NodeWords.text("Without the camera, choose a picture of the QR, paste the link or enter the pairing code.")
-        message = if (forGood) NodeWords.text("FTW needs the camera to read the pairing code. Allow it in Settings, then try again.") + " " + others else others
+        say(if (forGood) NodeWords.text("FTW needs the camera to read the pairing code. Allow it in Settings, then try again.") + " " + others else others)
+    }
+
+    /**
+     * Every sentence goes through here, so the store's offer never
+     * outlives the sentence it belongs to.
+     */
+    private fun say(text: String?, appBehind: Boolean = false) {
+        message = text
+        this.appBehind = appBehind
     }
 
     public fun tryDemo() {
@@ -824,7 +843,7 @@ public class PairModel(
         password = ""
         wifiPassword = ""
         stage = Stage.INTRO
-        message = null
+        say(null)
     }
 
     public fun dismiss() {

@@ -129,7 +129,7 @@ struct PlanStripView: View, Equatable {
                 .offset(x: canvas.minX, y: canvas.minY)
         }
         .coordinateSpace(.named(Self.space))
-        .sensoryFeedback(.selection, trigger: chosenID)
+        .haptic(.selection, trigger: chosenID)
     }
 
     private static let space = "now.strip"

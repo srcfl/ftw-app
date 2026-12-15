@@ -385,6 +385,14 @@ import FTWShared
         #expect(home.cars.car(tesla.id)?.name == "Teslan")
         #expect(home.cars.car(tesla.id)?.capacityWh == 75_000)
 
+        // The power and the phases go together; a rename leaves them alone.
+        #expect(home.cars.car(tesla.id).map { CarCharge($0) } == CarCharge(maxW: 11_040, phases: 3))
+        await rig.settle { await home.cars.update(tesla, charge: CarCharge(maxW: 7_360, phases: 2)) }
+        #expect(home.cars.car(tesla.id).map { CarCharge($0) } == CarCharge(maxW: 7_360, phases: 2))
+        #expect(home.cars.car(tesla.id)?.name == "Teslan")
+        await rig.settle { await home.cars.update(tesla, charge: .unset) }
+        #expect(home.cars.car(tesla.id).map { CarCharge($0) } == .unset)
+
         // The sources this box could bind: the car's, then the box's others.
         #expect(home.cars.sourceChoices(for: tesla).first == "tesla-ha")
         await rig.settle { await home.cars.update(tesla, sources: []) }
@@ -395,6 +403,7 @@ import FTWShared
         let zoe = try #require(home.cars.cars.first { $0.name == "Zoe" })
         #expect(Car.isID(zoe.id))
         #expect(zoe.capacityWh == 52_000)
+        #expect(CarCharge(zoe) == .unset)
 
         await rig.settle { await home.cars.remove(zoe) }
         #expect(home.cars.edit[zoe.id] == .removed)

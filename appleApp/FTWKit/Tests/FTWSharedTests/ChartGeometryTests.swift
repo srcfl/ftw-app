@@ -350,17 +350,39 @@ import Testing
         var step = ScrubStep()
         let t0 = ContinuousClock.now
         #expect(step.move(to: 3, landmark: false, at: t0) == .selection)
-        #expect(step.move(to: 3, landmark: false, at: t0 + .milliseconds(100)) == .none)
-        #expect(step.move(to: 4, landmark: false, at: t0 + .milliseconds(10)) == .none)
+        #expect(step.move(to: 3, landmark: false, at: t0 + .milliseconds(100)) == nil)
+        #expect(step.move(to: 4, landmark: false, at: t0 + .milliseconds(10)) == nil)
         #expect(step.index == 4)
         #expect(step.move(to: 5, landmark: false, at: t0 + .milliseconds(45)) == .selection)
         // A landmark always lands, and holds the next tick off.
-        #expect(step.move(to: 6, landmark: true, at: t0 + .milliseconds(50)) == .impact)
-        #expect(step.move(to: 7, landmark: false, at: t0 + .milliseconds(60)) == .none)
+        #expect(step.move(to: 6, landmark: true, at: t0 + .milliseconds(50)) == .snap)
+        #expect(step.move(to: 7, landmark: false, at: t0 + .milliseconds(60)) == nil)
         #expect(step.ticks == 2 && step.bumps == 1)
         step.lift()
         #expect(step.index == nil)
         #expect(step.move(to: 7, landmark: false, at: t0 + .seconds(1)) == .selection)
+    }
+
+    @Test func aChoiceTicksWhenItMovesAndNotOnItsFirstValue() {
+        #expect(Haptic.step(from: nil as Int?, to: nil) == nil)
+        #expect(Haptic.step(from: nil, to: 1) == .selection)
+        #expect(Haptic.step(from: 1, to: 1) == nil)
+        #expect(Haptic.step(from: 1, to: 2) == .selection)
+        #expect(Haptic.step(from: 2, to: nil) == nil)
+    }
+
+    @Test func aPinchSnapsOnceAtEachEndOfTheZoom() {
+        let now = Self.at(24, 12)
+        let day = TimelineWindow.today(nowMs: now, clock: .of(Self.stockholm))
+        #expect(day.zoomEnd == nil)
+        let closest = day.transformed(anchor: 0.5, destination: 0.5, magnification: 10_000, nowMs: now)
+        #expect(closest.zoomEnd == .closest)
+        let widest = day.transformed(anchor: 0.5, destination: 0.5, magnification: 0.001, nowMs: now)
+        #expect(widest.zoomEnd == .widest)
+        #expect(TimelineWindow.zoomHaptic(from: nil, to: .closest) == .snap)
+        #expect(TimelineWindow.zoomHaptic(from: .closest, to: .closest) == nil)
+        #expect(TimelineWindow.zoomHaptic(from: .closest, to: nil) == nil)
+        #expect(TimelineWindow.zoomHaptic(from: .closest, to: .widest) == .snap)
     }
 
     // MARK: The clock

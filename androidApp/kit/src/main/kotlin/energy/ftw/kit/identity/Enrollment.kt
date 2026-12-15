@@ -210,6 +210,9 @@ public class EnrollmentError(
 
     override val help: String get() = NodeWords.text(english)
 
+    /** The box is newer than this app, so the way on is the app's store. */
+    public val updatesApp: Boolean get() = english == APP_TOO_OLD
+
     override fun equals(other: Any?): Boolean = other is EnrollmentError && code == other.code && message == other.message && english == other.english
 
     override fun hashCode(): Int = listOf(code, message, english).hashCode()

@@ -4,7 +4,7 @@ package energy.ftw.wire.protocol
  * Names from protocol/registry.yaml, in Kotlin.
  *
  * The registry is one file shared byte for byte with srcfl/ftw and
- * srcfl/ftw-webapp. There is no generator here, so this is written by hand
+ * all three clients. There is no generator here, so this is written by hand
  * and `ContractTests` reads the registry back and fails when anything has
  * stopped matching. Add nothing here that is not in the registry.
  */
@@ -164,6 +164,8 @@ public object Contract {
     public const val CLOUD_PURPOSE_STATS: String = "stats"
 
     public const val OP_SET_MODE: String = "site.mode.set"
+    public const val OP_BATTERY_GOAL_SET: String = "battery.goal.set"
+    public const val OP_BATTERY_RESERVE_SET: String = "battery.reserve.set"
     public const val OP_PLANNER_PREFS_SET: String = "planner.prefs.set"
 
     /**
@@ -172,7 +174,17 @@ public object Contract {
      * with the zone it keeps in args.tz.
      */
     public const val OP_SITE_TIME_ZONE_PROPOSE: String = "site.time_zone.propose"
+
+    /**
+     * Charge, discharge or pause the battery, limit the solar, test a
+     * battery, set the import limits, or set a control a driver declares.
+     * An assistant's alone today: the app asks for none of them itself.
+     */
     public const val OP_BATTERY_HOLD: String = "battery.hold"
+    public const val OP_BATTERY_SELF_TEST_START: String = "battery.selftest.start"
+    public const val OP_PV_HOLD: String = "pv.hold"
+    public const val OP_SITE_LIMITS_SET: String = "site.limits.set"
+    public const val OP_DRIVER_CONTROL: String = "driver.control"
     public const val OP_LOADPOINT_HOLD: String = "loadpoint.hold"
     public const val OP_LOADPOINT_BOOST: String = "loadpoint.boost"
     public const val OP_LOADPOINT_SOC_SET: String = "loadpoint.soc.set"
@@ -187,7 +199,8 @@ public object Contract {
     public const val OP_CAR_REMOVE: String = "car.remove"
 
     public val OPS: List<String> = listOf(
-        OP_SET_MODE, OP_PLANNER_PREFS_SET, OP_SITE_TIME_ZONE_PROPOSE, OP_BATTERY_HOLD, OP_LOADPOINT_HOLD, OP_LOADPOINT_BOOST,
+        OP_SET_MODE, OP_PLANNER_PREFS_SET, OP_SITE_TIME_ZONE_PROPOSE, OP_BATTERY_GOAL_SET, OP_BATTERY_RESERVE_SET, OP_BATTERY_HOLD,
+        OP_BATTERY_SELF_TEST_START, OP_PV_HOLD, OP_SITE_LIMITS_SET, OP_DRIVER_CONTROL, OP_LOADPOINT_HOLD, OP_LOADPOINT_BOOST,
         OP_LOADPOINT_SOC_SET, OP_LOADPOINT_SURPLUS_ONLY_SET,
         OP_CAR_GOAL_SET, OP_CAR_SOC_SET, OP_SESSION_CAR_SET, OP_CAR_ADD, OP_CAR_UPDATE, OP_CAR_REMOVE,
     )
@@ -200,20 +213,42 @@ public object Contract {
      */
     public val AGENT_OPS: Map<String, String> = mapOf(
         OP_SET_MODE to "ftw.goals.request",
+        OP_BATTERY_GOAL_SET to "ftw.goals.request",
+        OP_BATTERY_RESERVE_SET to "ftw.goals.request",
         OP_PLANNER_PREFS_SET to "ftw.goals.request",
         OP_LOADPOINT_HOLD to "ftw.dispatch.hold",
         OP_LOADPOINT_SOC_SET to "ftw.goals.request",
         OP_LOADPOINT_SURPLUS_ONLY_SET to "ftw.goals.request",
         OP_CAR_GOAL_SET to "ftw.goals.request",
         OP_CAR_SOC_SET to "ftw.goals.request",
+        OP_BATTERY_HOLD to "ftw.dispatch.hold",
+        OP_PV_HOLD to "ftw.dispatch.hold",
+        OP_LOADPOINT_BOOST to "ftw.dispatch.hold",
+        OP_BATTERY_SELF_TEST_START to "ftw.goals.request",
+        OP_SITE_LIMITS_SET to "ftw.goals.request",
+        OP_DRIVER_CONTROL to "ftw.goals.request",
+    )
+
+    /**
+     * The ops a grant may name on a box whose `agent.list` names none. A box
+     * refuses a whole grant that names one op it does not know.
+     */
+    public val AGENT_OPS_UNLISTED: List<String> = listOf(
+        OP_SET_MODE, OP_PLANNER_PREFS_SET, OP_LOADPOINT_HOLD, OP_LOADPOINT_SOC_SET, OP_LOADPOINT_SURPLUS_ONLY_SET, OP_CAR_GOAL_SET, OP_CAR_SOC_SET,
     )
 
     /** Each op's description, from the registry. */
     public val OP_DESCS: Map<String, String> = mapOf(
         OP_SET_MODE to "Change the site operating mode",
+        OP_BATTERY_GOAL_SET to "Set or clear a timed battery charge goal",
+        OP_BATTERY_RESERVE_SET to "Set or turn off the backup reserve",
         OP_PLANNER_PREFS_SET to "Set household planner preferences",
         OP_SITE_TIME_ZONE_PROPOSE to "Offer the phone's time zone to a box that keeps none",
         OP_BATTERY_HOLD to "Hold the battery at a fixed setpoint",
+        OP_BATTERY_SELF_TEST_START to "Test one battery's response for about three minutes",
+        OP_PV_HOLD to "Limit solar power for a time",
+        OP_SITE_LIMITS_SET to "Set the site's import limits and grid target",
+        OP_DRIVER_CONTROL to "Set a control a driver declares for a time",
         OP_LOADPOINT_HOLD to "Charge the car now at a fixed current",
         OP_LOADPOINT_BOOST to "Boost the car from the house battery",
         OP_LOADPOINT_SOC_SET to "Correct the car's current charge level",
@@ -244,6 +279,49 @@ public object Contract {
 
     public val AGENT_ARGS: Map<String, List<AgentArg>> = mapOf(
         OP_SET_MODE to listOf(AgentArg("mode", "mode", required = true, label = "Operating mode")),
+        OP_BATTERY_GOAL_SET to listOf(
+            AgentArg("soc", "ratio", min = 0.0, max = 1.0, label = "Charge level to reach"),
+            AgentArg("by_ms", "number", min = 1.0, label = "Deadline in Unix milliseconds"),
+            AgentArg("cancel", "bool", label = "Clear the goal"),
+        ),
+        OP_BATTERY_HOLD to listOf(
+            AgentArg("direction", "enum", values = listOf("charge", "discharge", "idle"), label = "What the battery does"),
+            AgentArg("power_w", "power", unit = "W", min = 0.0, cap = "maxW", label = "Battery power"),
+            AgentArg("hold_s", "duration", unit = "s", min = 1.0, cap = "holdS", label = "For how long"),
+            AgentArg("id", "source", label = "Battery"),
+            AgentArg("clear", "bool", label = "Stop the agent's own hold"),
+        ),
+        OP_PV_HOLD to listOf(
+            AgentArg("limit_w", "power", unit = "W", min = 0.0, max = 100_000.0, label = "The most solar power"),
+            AgentArg("hold_s", "duration", unit = "s", min = 1.0, cap = "holdS", label = "For how long"),
+            AgentArg("id", "source", label = "Inverter"),
+            AgentArg("clear", "bool", label = "Stop the agent's own hold"),
+        ),
+        OP_LOADPOINT_BOOST to listOf(
+            AgentArg("id", "loadpoint", required = true, label = "Charger"),
+            AgentArg("duration_s", "duration", unit = "s", min = 60.0, cap = "holdS", label = "For how long"),
+            AgentArg("max_w", "power", unit = "W", min = 1.0, cap = "maxW", label = "The most battery power to the car"),
+            AgentArg("min_battery_soc_pct", "number", unit = "%", min = 5.0, max = 100.0, label = "Charge the battery keeps"),
+            AgentArg("ev_target_soc_pct", "number", unit = "%", min = 0.0, max = 100.0, label = "Car level to stop at"),
+            AgentArg("cancel", "bool", label = "Stop the agent's own boost"),
+        ),
+        OP_BATTERY_SELF_TEST_START to listOf(AgentArg("id", "source", required = true, label = "Battery")),
+        OP_SITE_LIMITS_SET to listOf(
+            AgentArg("import_ceiling_w", "power", unit = "W", min = 0.0, label = "Hourly import limit"),
+            AgentArg("peak_limit_w", "power", unit = "W", min = 0.0, label = "Import limit in peak shaving"),
+            AgentArg("grid_target_w", "power", unit = "W", label = "Grid power to aim for"),
+        ),
+        OP_DRIVER_CONTROL to listOf(
+            AgentArg("id", "source", required = true, label = "Device"),
+            AgentArg("control", "control", label = "What to change"),
+            AgentArg("value", "control_value", label = "New value"),
+            AgentArg("hold_s", "duration", unit = "s", min = 60.0, max = 86_400.0, label = "For how long"),
+            AgentArg("release", "bool", label = "Hand the device back to its own control"),
+        ),
+        OP_BATTERY_RESERVE_SET to listOf(
+            AgentArg("kind", "enum", values = listOf("percent", "hours", "off"), required = true, label = "Reserve unit"),
+            AgentArg("value", "number", min = 0.0, max = 100.0, label = "Percent or hours to keep"),
+        ),
         OP_PLANNER_PREFS_SET to listOf(
             AgentArg("safety_k", "number", min = 0.0, max = 2.0, label = "How cautious the plan is"),
             AgentArg("battery_export", "enum", values = listOf("unknown", "not_allowed", "allowed"), label = "Whether the battery may sell to the grid"),

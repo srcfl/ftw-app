@@ -1,5 +1,6 @@
 package energy.ftw.shared.charts
 
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.Words
 import energy.ftw.shared.Words.Language
 import energy.ftw.shared.rounded
@@ -417,24 +418,48 @@ class ChartGeometryTests {
     @Test
     fun aTickOnlyOnACrossingAtMostOnePer40Ms() {
         var step = ScrubStep()
-        fun move(next: Int, landmark: Boolean, at: Double): ScrubStep.Haptic {
+        fun move(next: Int, landmark: Boolean, at: Double): Haptic? {
             val moved = step.move(next, landmark, at)
             step = moved.step
             return moved.haptic
         }
         val t0 = 1_000_000.0
-        assertEquals(ScrubStep.Haptic.SELECTION, move(3, false, t0))
-        assertEquals(ScrubStep.Haptic.NONE, move(3, false, t0 + 100))
-        assertEquals(ScrubStep.Haptic.NONE, move(4, false, t0 + 10))
+        assertEquals(Haptic.SELECTION, move(3, false, t0))
+        assertNull(move(3, false, t0 + 100))
+        assertNull(move(4, false, t0 + 10))
         assertEquals(4, step.index)
-        assertEquals(ScrubStep.Haptic.SELECTION, move(5, false, t0 + 45))
+        assertEquals(Haptic.SELECTION, move(5, false, t0 + 45))
         // A landmark always lands, and holds the next tick off.
-        assertEquals(ScrubStep.Haptic.IMPACT, move(6, true, t0 + 50))
-        assertEquals(ScrubStep.Haptic.NONE, move(7, false, t0 + 60))
+        assertEquals(Haptic.SNAP, move(6, true, t0 + 50))
+        assertNull(move(7, false, t0 + 60))
         assertTrue(step.ticks == 2L && step.bumps == 1L)
         step = step.lift()
         assertNull(step.index)
-        assertEquals(ScrubStep.Haptic.SELECTION, move(7, false, t0 + 1_000))
+        assertEquals(Haptic.SELECTION, move(7, false, t0 + 1_000))
+    }
+
+    @Test
+    fun aChoiceTicksWhenItMovesAndNotOnItsFirstValue() {
+        assertNull(Haptic.step<Int>(null, null))
+        assertEquals(Haptic.SELECTION, Haptic.step(null, 1))
+        assertNull(Haptic.step(1, 1))
+        assertEquals(Haptic.SELECTION, Haptic.step(1, 2))
+        assertNull(Haptic.step(2, null))
+    }
+
+    @Test
+    fun aPinchSnapsOnceAtEachEndOfTheZoom() {
+        val now = at(24, 12)
+        val day = TimelineWindow.today(now, ZoneClock.of(stockholm))
+        assertNull(day.zoomEnd)
+        val closest = day.transformed(anchor = 0.5, destination = 0.5, magnification = 10_000.0, nowMs = now)
+        assertEquals(TimelineWindow.ZoomEnd.CLOSEST, closest.zoomEnd)
+        val widest = day.transformed(anchor = 0.5, destination = 0.5, magnification = 0.001, nowMs = now)
+        assertEquals(TimelineWindow.ZoomEnd.WIDEST, widest.zoomEnd)
+        assertEquals(Haptic.SNAP, TimelineWindow.zoomHaptic(null, TimelineWindow.ZoomEnd.CLOSEST))
+        assertNull(TimelineWindow.zoomHaptic(TimelineWindow.ZoomEnd.CLOSEST, TimelineWindow.ZoomEnd.CLOSEST))
+        assertNull(TimelineWindow.zoomHaptic(TimelineWindow.ZoomEnd.CLOSEST, null))
+        assertEquals(Haptic.SNAP, TimelineWindow.zoomHaptic(TimelineWindow.ZoomEnd.CLOSEST, TimelineWindow.ZoomEnd.WIDEST))
     }
 
     // The clock
