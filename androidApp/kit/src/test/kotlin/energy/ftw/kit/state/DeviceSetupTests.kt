@@ -135,6 +135,58 @@ class DeviceSetupTests {
         assertEquals("0x", DeviceSetupModel.modelName("0x"))
     }
 
+    /**
+     * A Face ID the owner dismissed is no fault: the device stays on offer
+     * with nothing said, and Add asks again. Any other refusal has words.
+     */
+    @Test
+    fun aDismissedFaceIDSaysNothingAndTheDeviceStaysOnOffer() = runTest {
+        val box = ScriptedSetupBox(looks = listOf(found), tests = listOf(tried(true), tried(true)))
+        box.addError = BoxApiError("E_NEEDS_STEP_UP", "", null)
+        val setup = DeviceSetupModel(box, this, tick = {})
+        setup.start()
+        setup.add()
+        assertEquals(Phase.OFFERING, setup.phase)
+        assertNull(setup.message)
+        assertTrue(setup.added.isEmpty())
+        box.addError = BoxApiError("E_NO_ANSWER", "", null)
+        setup.add()
+        assertEquals(NodeWords.text("That didn't work. Try again."), setup.message)
+        box.addError = null
+        setup.add()
+        assertEquals(1, setup.added.size)
+        assertNull(setup.message)
+    }
+
+    /** Devices found and every one left out is not "no devices found". */
+    @Test
+    fun devicesAllLeftOutAreNotNoneFound() = runTest {
+        val fresh = obj(
+            "state" to JsonPrimitive("done"), "site_meter" to JsonPrimitive(false),
+            "devices" to JsonArray(
+                listOf(
+                    device("192.168.1.21", "Meter", reads = listOf("meter")),
+                    device("192.168.1.20", "Inverter", reads = listOf("pv")),
+                ),
+            ),
+        )
+        val box = ScriptedSetupBox(looks = listOf(fresh))
+        val setup = DeviceSetupModel(box, this, tick = {})
+        setup.start()
+        assertFalse(setup.leftAllOut)
+        while (setup.phase == Phase.OFFERING) setup.skip()
+        assertEquals(Phase.DONE, setup.phase)
+        assertTrue(setup.leftAllOut)
+        assertFalse(setup.offers.isEmpty())
+
+        val none = DeviceSetupModel(
+            ScriptedSetupBox(looks = listOf(obj("state" to JsonPrimitive("done"), "devices" to JsonArray(emptyList())))), this, tick = {},
+        )
+        none.start()
+        assertEquals(Phase.DONE, none.phase)
+        assertFalse(none.leftAllOut)
+    }
+
     @Test
     fun aDeviceThatDoesNotAnswerIsNotAdded() = runTest {
         val box = ScriptedSetupBox(looks = listOf(found), tests = listOf(tried(false), tried(true, type = "pv", watts = 2400.0)))

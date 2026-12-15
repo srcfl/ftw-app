@@ -40,8 +40,13 @@ class NearbyFinderTests {
     }
 
     /** A finder that reads the box at once while it joins. */
-    private fun TestScope.finder(radio: ScriptedRadio, patience: Patience = Patience(), joinLook: (suspend () -> Unit)? = {}): NearbyFinder =
-        NearbyFinder(radio, backgroundScope, ManualScheduler(), patience = patience::wait, joinLook = joinLook)
+    private fun TestScope.finder(
+        radio: ScriptedRadio,
+        patience: Patience = Patience(),
+        joinLook: (suspend () -> Unit)? = {},
+        joinWaitMs: Double = NearbyFinder.JOIN_WAIT_MS,
+    ): NearbyFinder =
+        NearbyFinder(radio, backgroundScope, ManualScheduler(), patience = patience::wait, joinLook = joinLook, joinWaitMs = joinWaitMs)
 
     /** A finder with its own patience: the eight seconds never pass by themselves. */
     private fun TestScope.plain(radio: ScriptedRadio?): NearbyFinder = NearbyFinder(radio, backgroundScope, ManualScheduler())
@@ -329,6 +334,202 @@ class NearbyFinderTests {
         assertNull(finder.networkTrouble)
     }
 
+    /**
+     * The time ran out while nobody read the box, as after a while in the
+     * background: it is read once more before it is said to be slow.
+     */
+    @Test
+    fun aBoxReadLateIsOnlineIfItSaysSoAndSlowOnlyIfNot() = runTest {
+        val radio = ScriptedRadio()
+        radio.says(offline(), online)
+        val late = finder(radio, joinWaitMs = 0.0)
+        radio.send(NearbySighting.Box(box))
+        late.look()
+        settle()
+        assertEquals(NearbyFinder.Phase.Found(box), late.phase)
+        late.ready()
+        assertTrue(late.share())
+        assertNull(late.networkTrouble)
+        assertEquals(NearbyFinder.Phase.Found(box), late.phase)
+
+        val other = ScriptedRadio()
+        other.says(offline(), offline("joining"))
+        val slow = finder(other, joinWaitMs = 0.0)
+        other.send(NearbySighting.Box(box))
+        slow.look()
+        settle()
+        assertEquals(NearbyFinder.Phase.Found(box), slow.phase)
+        slow.ready()
+        assertFalse(slow.share())
+        assertEquals(NetworkTrouble.SLOW, slow.networkTrouble)
+        assertEquals(2, other.reads)
+    }
+
+    /**
+     * The owner stopped waiting while the box joined a network. The box
+     * goes on with it and takes no other meanwhile, so the next network
+     * waits until the box has said how the last one went.
+     */
+    @Test
+    fun aBoxStillJoiningTheLastNetworkGetsTheNextWhenThatEnds() = runTest {
+        val radio = ScriptedRadio()
+        radio.says(offline())
+        val look = Patience()
+        val finder = finder(radio, joinLook = look::wait)
+        radio.send(NearbySighting.Box(box))
+        finder.look()
+        settle()
+        assertEquals(NearbyFinder.Phase.Found(box), finder.phase)
+        finder.ready()
+        val first = task { finder.give(name = "Guest", password = "a wrong one") }
+        settle()
+        assertTrue(finder.phase == NearbyFinder.Phase.Joining(box) && radio.networks.size == 1)
+        finder.stopWaiting()
+        look.runOut()
+        settle()
+        assertFalse(first.value)
+        assertEquals(NearbyFinder.Phase.Network(box), finder.phase)
+        look.reset()
+
+        // Still joining Guest twice, then refused there; then Orion, joined.
+        radio.says(offline("joining"), offline("joining"), offline("password"), offline("joining"), online)
+        val second = task { finder.give(name = "Orion", password = "correct horse") }
+        for (turn in 0 until 400) {
+            if (radio.networks.size >= 2) break
+            look.runOut()
+            settle()
+        }
+        // The box was read to the end of the last join before it got the next.
+        assertEquals(listOf(1, 4), radio.readsWhenGiven)
+        for (turn in 0 until 400) {
+            if (finder.phase != NearbyFinder.Phase.Joining(box)) break
+            look.runOut()
+            settle()
+        }
+        assertTrue(second.value)
+        assertNull(finder.networkTrouble)
+        assertEquals(2, radio.networks.size)
+    }
+
+    /**
+     * The join the owner stopped waiting for got the box online after
+     * all: the next share has nothing to ask the system for.
+     */
+    @Test
+    fun aJoinTheOwnerStoppedWaitingForThatWorkedNeedsNoShare() = runTest {
+        val radio = ScriptedRadio()
+        radio.says(offline())
+        val look = Patience()
+        val finder = finder(radio, joinLook = look::wait)
+        radio.send(NearbySighting.Box(box))
+        finder.look()
+        settle()
+        assertEquals(NearbyFinder.Phase.Found(box), finder.phase)
+        finder.ready()
+        val first = task { finder.give(name = "Orion", password = "correct horse") }
+        settle()
+        assertTrue(finder.phase == NearbyFinder.Phase.Joining(box) && radio.networks.size == 1)
+        finder.stopWaiting()
+        look.runOut()
+        settle()
+        assertFalse(first.value)
+        look.reset()
+
+        radio.says(NearbyWire.Info(name = "FTW-7K2P", state = "new", online = true, wifi = "joined"))
+        // In a task: a share that went on to wait for a look nobody ends would not come back.
+        val sharing = task { finder.share() }
+        settle()
+        assertTrue(sharing.value)
+        assertEquals(0, radio.sharesAsked)
+        assertEquals(NearbyFinder.Phase.Found(box), finder.phase)
+    }
+
+    /**
+     * A box that is online on a network that leads nowhere gets another.
+     * Being online says nothing of the new one until the box has said it
+     * is joining it.
+     */
+    @Test
+    fun aBoxOnlineOnANetworkThatLeadsNowhereGetsAnother() = runTest {
+        val onOld = NearbyWire.Info(name = "FTW-7K2P", state = "new", online = true, wifi = "joined")
+        val switching = NearbyWire.Info(name = "FTW-7K2P", state = "new", online = true, wifi = "joining")
+        val radio = ScriptedRadio()
+        val finder = found(radio)
+        assertTrue(finder.ready())
+        finder.needNetwork()
+        assertEquals(NearbyFinder.Phase.Network(box), finder.phase)
+
+        // Typed: the box says joining from the write on.
+        radio.says(switching, switching, onOld)
+        val before = radio.reads
+        assertTrue(finder.give(name = "Orion", password = "correct horse"))
+        assertEquals(before + 3, radio.reads)
+        assertEquals(NearbyFinder.Phase.Found(box), finder.phase)
+
+        // Shared: the system hands the network over a moment later, and
+        // the box is on the old one until then.
+        finder.needNetwork()
+        radio.says(onOld, onOld, switching, onOld)
+        val then = radio.reads
+        assertTrue(finder.share())
+        assertEquals(then + 4, radio.reads)
+    }
+
+    /**
+     * The owner stopped waiting for the box's link. The ask on its way
+     * ends by itself, the next one is sent only then, and the first one's
+     * end does not take the screen back from the second.
+     */
+    @Test
+    fun anAskTheOwnerStoppedWaitingForEndsBeforeTheNextIsSent() = runTest {
+        val radio = ScriptedRadio(link = EnrollmentTest.V3)
+        radio.asksAfter(120)
+        val finder = found(radio)
+        val first = task { finder.link() }
+        settle()
+        assertTrue(finder.phase == NearbyFinder.Phase.Connecting(box) && radio.asked.size == 1)
+        finder.letGo()
+        assertEquals(NearbyFinder.Phase.Found(box), finder.phase)
+        val second = task { finder.link() }
+        settle()
+        assertEquals(NearbyFinder.Phase.Connecting(box), finder.phase)
+        // The box answers the first ask; Swift awaits the first task here.
+        advanceTimeBy(120)
+        settle()
+        assertTrue(first.isDone)
+        // The first has ended; the second is the one on show.
+        assertEquals(NearbyFinder.Phase.Connecting(box), finder.phase)
+        advanceTimeBy(120)
+        settle()
+        assertEquals(EnrollmentTest.V3, second.value)
+        assertEquals(2, radio.asked.size)
+        assertFalse(radio.asksCrossed)
+        assertEquals(NearbyFinder.Phase.Found(box), finder.phase)
+    }
+
+    @Test
+    fun aTypedNetworkIsMadeFitForTheBox() {
+        assertEquals("Orion", NearbyNetwork.tidied("  Orion \n"))
+        // 32 bytes is all Wi-Fi has room for, cut between characters.
+        assertEquals(32, NearbyNetwork.clipped("a".repeat(40)).toByteArray(Charsets.UTF_8).size)
+        assertEquals("å".repeat(16), NearbyNetwork.clipped("å".repeat(20)))
+        assertEquals("Orion", NearbyNetwork.clipped("Orion"))
+        // A keyboard's dash and curly quotes, back as they were typed.
+        assertEquals("it's--\"ok\"", NearbyNetwork.plain("it\u2019s\u2014\u201Cok\u201D"))
+        assertEquals("correct horse", NearbyNetwork.plain("correct horse"))
+        assertTrue(NearbyNetwork.isPlain("correct horse!"))
+        assertFalse(NearbyNetwork.isPlain("lösenord123"))
+        assertFalse(NearbyNetwork.isPlain("pass😀word"))
+        // The other apostrophe, either way; none without one.
+        assertEquals("Anna\u2019s", NearbyNetwork.otherSpelling("Anna's"))
+        assertEquals("Anna's", NearbyNetwork.otherSpelling("Anna\u2019s"))
+        assertNull(NearbyNetwork.otherSpelling("Orion"))
+        // A network that does not say its name carries the flag for it.
+        assertEquals(1.toByte(), NearbyNetwork.bytes(name = "Orion", password = "", hidden = true)[1])
+        // An open network has no password, and none is sent.
+        assertContentEquals(byteArrayOf(1, 0, 5) + "Orion".toByteArray(Charsets.UTF_8), NearbyNetwork.bytes(name = "Orion", password = ""))
+    }
+
     @Test
     fun aBoxWithAnOwnerIsNotReady() = runTest {
         val radio = ScriptedRadio()
@@ -549,11 +750,21 @@ class ScriptedRadio(
     private var shares = mutableListOf<WifiShare>()
     private var queued = mutableListOf<ByteArray>()
     private var shareWaitMs: Long? = null
+    private var askWaitMs: Long? = null
+    private var asking = 0
+    private val readsThen = mutableListOf<Int>()
 
     var sharesAsked = 0
         private set
     var reads = 0
         private set
+
+    /** Two asks were on their way to the box at once, which it refuses. */
+    var asksCrossed = false
+        private set
+
+    /** How many times the box had been read when it was given each network. */
+    val readsWhenGiven: List<Int> get() = readsThen.toList()
     val networks: List<ByteArray> get() = given.toList()
     val asked: List<String> get() = askedIds.toList()
 
@@ -577,6 +788,11 @@ class ScriptedRadio(
         shares = answers.toMutableList()
     }
 
+    /** The box takes this long to answer an ask. */
+    fun asksAfter(ms: Long) {
+        askWaitMs = ms
+    }
+
     /** A box told nothing says it is new and online. */
     override suspend fun info(box: NearbyBox): NearbyWire.Info {
         reads += 1
@@ -587,6 +803,7 @@ class ScriptedRadio(
 
     override suspend fun give(box: NearbyBox, network: ByteArray) {
         given += network
+        readsThen += reads
     }
 
     override suspend fun shareWifi(box: NearbyBox): WifiShare {
@@ -610,10 +827,17 @@ class ScriptedRadio(
 
     override suspend fun ask(box: NearbyBox, request: ByteArray): ByteArray {
         askedIds += box.id
-        if (queued.isNotEmpty()) return queued.removeAt(0)
-        failure?.let { throw NearbyException(it) }
-        reply?.let { return it }
-        return NearbyWire.answer(request, link ?: "")
+        asking += 1
+        if (asking > 1) asksCrossed = true
+        try {
+            askWaitMs?.let { delay(it) }
+            if (queued.isNotEmpty()) return queued.removeAt(0)
+            failure?.let { throw NearbyException(it) }
+            reply?.let { return it }
+            return NearbyWire.answer(request, link ?: "")
+        } finally {
+            asking -= 1
+        }
     }
 }
 
