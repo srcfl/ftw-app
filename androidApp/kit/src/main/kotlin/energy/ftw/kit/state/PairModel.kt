@@ -251,9 +251,19 @@ public class PairModel(
                 is NearbyFinder.Phase.Network -> Chapter.Network
                 is NearbyFinder.Phase.Joining -> if (nearby.asking) Chapter.Asking else Chapter.Joining(nearby.byCable)
                 is NearbyFinder.Phase.Connecting -> Chapter.Securing
-                is NearbyFinder.Phase.Found -> if (showingFound || connectingNearby) Chapter.Found else Chapter.Waiting
+                is NearbyFinder.Phase.Found -> if (showingFound || connectingNearby || goesOn()) Chapter.Found else Chapter.Waiting
             }
         }
+
+    /**
+     * The box was just found and is about to go on by itself
+     * ([connectFoundBox]): between the two there is a frame or more, and
+     * Connect must not show in it only to go again.
+     */
+    private fun goesOn(): Boolean {
+        val box = nearby.box ?: return false
+        return noBoxYet && offeredFingerprint == null && triedNearby[box.id] == null
+    }
 
     /**
      * Boxes this phone has gone on with by itself: finding the box was the

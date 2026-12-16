@@ -217,6 +217,9 @@ import FTWDemo
         #expect(pair.chapter == .looking)
         radio.send(.box(NearbyFinderTests.box))
         for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
+        // Before the box has gone on by itself it is found, not stopped:
+        // no Connect shows for a frame.
+        #expect(pair.chapter == .found)
         let going = Task { await pair.connectFoundBox() }
         // Found, for a moment of its own, with nothing asked of the box yet.
         for _ in 0..<400 where !pair.showingFound { try await Task.sleep(for: .milliseconds(5)) }
@@ -237,6 +240,32 @@ import FTWDemo
         // The box did not answer: it waits for Connect, with the reason said.
         #expect(pair.chapter == .waiting)
         #expect(pair.message != nil)
+    }
+
+    /// Once the owner has answered iOS, the screen no longer asks them to
+    /// share: the box is joining, for the seconds iOS takes to say so.
+    @Test func theScreenStopsAskingWhenTheOwnerHasAnsweredIOS() async throws {
+        let world = World()
+        let app = world.app()
+        app.launch()
+        let radio = ScriptedRadio(failure: .unreachable)
+        radio.says(NearbyFinderTests.offline(), NearbyFinderTests.offline("joining"), NearbyFinderTests.offline("joining"))
+        // iOS says nothing of the answer for as long as this test runs.
+        radio.sharesAfter(.seconds(60))
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio, joinLook: {}),
+                             foundMoment: {}, onlineMoment: {}, pairedMoment: {})
+        pair.lookNearby()
+        radio.send(.box(NearbyFinderTests.box))
+        for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
+        let going = Task { await pair.connectFoundBox() }
+        for _ in 0..<400 where pair.chapter != .asking { try await Task.sleep(for: .milliseconds(2)) }
+        #expect(pair.chapter == .asking)
+        radio.send(.answered)
+        for _ in 0..<60 where pair.chapter == .asking { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(pair.chapter == .joining(cable: false))
+        pair.stopWaiting()
+        going.cancel()
+        await going.value
     }
 
     /// A share the owner turns down is no fault: nothing is said in an

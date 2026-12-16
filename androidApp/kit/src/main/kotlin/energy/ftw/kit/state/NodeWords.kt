@@ -669,7 +669,7 @@ public object NodeWords {
         "Charger" to "Laddare",
         "Your devices" to "Dina enheter",
         "Looking for devices on your network…" to "Letar efter enheter i ditt nätverk…",
-        "This takes about 20 seconds." to "Det tar ungefär 20 sekunder.",
+        "This can take up to a minute." to "Det kan ta upp till en minut.",
         "Found on your network" to "Hittad i ditt nätverk",
         "%@ of %@" to "%@ av %@",
         "Add" to "Lägg till",

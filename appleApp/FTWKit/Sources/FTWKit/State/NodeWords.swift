@@ -578,7 +578,7 @@ public enum NodeWords {
         "Charger": "Laddare",
         "Your devices": "Dina enheter",
         "Looking for devices on your network…": "Letar efter enheter i ditt nätverk…",
-        "This takes about 20 seconds.": "Det tar ungefär 20 sekunder.",
+        "This can take up to a minute.": "Det kan ta upp till en minut.",
         "Found on your network": "Hittad i ditt nätverk",
         "%@ of %@": "%@ av %@",
         "Add": "Lägg till",

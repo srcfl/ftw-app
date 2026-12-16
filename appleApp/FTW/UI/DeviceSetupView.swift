@@ -96,7 +96,7 @@ struct DeviceSetupView: View {
                 Text(L("Looking for devices on your network…"))
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Theme.fg)
-                Text(L("This takes about 20 seconds."))
+                Text(L("This can take up to a minute."))
                     .font(.callout)
                     .foregroundStyle(Theme.fgDim)
             }

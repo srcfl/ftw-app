@@ -234,7 +234,7 @@ private fun Looking() {
         SearchRing(Modifier.size(120.dp))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(L("Looking for devices on your network…"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink, textAlign = TextAlign.Center)
-            Text(L("This takes about 20 seconds."), style = CALLOUT, color = Theme.ink2, textAlign = TextAlign.Center)
+            Text(L("This can take up to a minute."), style = CALLOUT, color = Theme.ink2, textAlign = TextAlign.Center)
         }
     }
 }
@@ -282,10 +282,10 @@ private fun OfferCard(model: DeviceSetupModel, offer: Offer, place: Int) {
                 }
             }
             Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(L("Found on your network"), style = Type.footnote, color = Theme.ink2)
-                    Spacer(Modifier.weight(1f))
-                    Text(offer.address, style = Theme.mono(13.sp), color = Theme.ink3)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // With large text the words wrap; the address never does.
+                    Text(L("Found on your network"), style = Type.footnote, color = Theme.ink2, modifier = Modifier.weight(1f))
+                    Text(offer.address, style = Theme.mono(13.sp), color = Theme.ink3, softWrap = false, maxLines = 1)
                 }
                 // What a tried device read comes in softly, and its room with it.
                 AnimatedVisibility(
@@ -325,6 +325,10 @@ private fun OfferCard(model: DeviceSetupModel, offer: Offer, place: Int) {
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = Theme.live, checkedThumbColor = Color.White, checkedBorderColor = Theme.live,
                             uncheckedTrackColor = Theme.hairline, uncheckedThumbColor = Theme.ink2, uncheckedBorderColor = Theme.ink3,
+                            // While the device is tried the switch holds still, and what
+                            // is on still reads as on.
+                            disabledCheckedTrackColor = Theme.live.copy(alpha = 0.5f), disabledCheckedThumbColor = Color.White.copy(alpha = 0.6f),
+                            disabledCheckedBorderColor = Color.Transparent,
                         ),
                     )
                 }

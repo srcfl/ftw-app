@@ -35,6 +35,9 @@ public enum NearbySighting: Equatable, Sendable {
     case chosen
     /// iOS's card could not set the box up: no link to it held.
     case failed
+    /// The owner answered iOS's question about sharing the Wi-Fi. iOS takes
+    /// some seconds more to say what the answer was.
+    case answered
 }
 
 /// How sharing this iPhone's Wi-Fi with a box went.
@@ -313,6 +316,10 @@ public final class NearbyFinder {
             waiting = nil
             lost = true
             phase = .nothing
+        case .answered:
+            // The question is gone from the screen, and so are the words
+            // that asked for it. A no comes back as one when iOS says so.
+            asking = false
         case .chosen:
             // Reaching a box just set up takes a moment or two; twice a
             // look's patience, then the screen offers to look again.
