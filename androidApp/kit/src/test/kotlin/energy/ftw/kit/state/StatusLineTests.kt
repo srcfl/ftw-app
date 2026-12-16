@@ -79,6 +79,10 @@ class StatusLineTests {
             // Nothing on screen yet: connecting says only that.
             assertEquals("CONNECTING…", line(Reach.Connecting, asOf = null).text)
             assertEquals("CONNECTING…", line(Reach.Settled, asOf = null).text)
+            // Connected to a box that has not read its first device yet:
+            // nothing is old, and no clock time says it is.
+            assertEquals("NO READING YET", line(Reach.NoReading, asOf = t).text)
+            assertEquals(Dot.HOLLOW, line(Reach.NoReading, asOf = t).dot)
         }
     }
 

@@ -187,7 +187,7 @@ fi
 
 say "Version in the app, its extensions and the watch app"
 built=$archive/Products/Applications/FTW.app
-for plist in "$built/Info.plist" "$built"/PlugIns/*.appex/Info.plist "$built"/Watch/*.app/Info.plist "$built"/Watch/*.app/PlugIns/*.appex/Info.plist; do
+for plist in "$built/Info.plist" "$built"/PlugIns/*.appex/Info.plist "$built"/Extensions/*.appex/Info.plist "$built"/Watch/*.app/Info.plist "$built"/Watch/*.app/PlugIns/*.appex/Info.plist; do
   [[ -f $plist ]] || fail "missing $plist"
   got=$(plutil -extract CFBundleShortVersionString raw "$plist")/$(plutil -extract CFBundleVersion raw "$plist")
   echo "$got  ${plist#"$built"/}"

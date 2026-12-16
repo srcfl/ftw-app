@@ -6,19 +6,22 @@ import SwiftUI
 /// from what is on the phone and never waits on the network.
 struct RootView: View {
     let app: AppModel
+    #if DEBUG
+    /// `-FTWDeviceSetup pretend`: the device setup alone, on a pretend box.
+    @State private var pretendSetup = PretendSetupBox.fromLaunch()
+    #endif
 
     var body: some View {
         Group {
-            if app.needsPairing {
-                // A new link is a new offer, and gets a fresh screen.
-                PairView(app: app)
-                    .id(app.offeredLink ?? "")
-            } else if let home = app.home {
-                // A new home is a new set of tabs: no route, tab or model
-                // count carries over from the last one.
-                HomeView(app: app, home: home)
-                    .id(ObjectIdentifier(home))
+            #if DEBUG
+            if let pretendSetup {
+                DeviceSetupView(model: DeviceSetupModel(box: pretendSetup)) { self.pretendSetup = nil }
+            } else {
+                shell
             }
+            #else
+            shell
+            #endif
         }
         .background(Theme.surface.ignoresSafeArea())
         .tint(Theme.accent)
@@ -28,6 +31,37 @@ struct RootView: View {
         #if DEBUG
         .overlay(alignment: .topLeading) { if FrameGapProbe.enabled { FrameGapProbe() } }
         #endif
+    }
+
+    /// Pairing, a new box's devices, or the home.
+    @ViewBuilder private var shell: some View {
+        Group {
+            if app.needsPairing {
+                // A new link is a new offer, and gets a fresh screen.
+                PairView(app: app)
+                    .id(app.offeredLink ?? "")
+            } else if let home = app.home {
+                if app.settingUpDevices {
+                    // A new box's first minute ends with its devices.
+                    DeviceSetupView(model: DeviceSetupModel(box: home.site)) {
+                        app.doneSettingUpDevices()
+                    }
+                        .id(ObjectIdentifier(home))
+                        .transition(.opacity)
+                } else {
+                    // A new home is a new set of tabs: no route, tab or
+                    // model count carries over from the last one.
+                    HomeView(app: app, home: home)
+                        .id(ObjectIdentifier(home))
+                }
+            }
+        }
+        .animation(Theme.spring, value: app.settingUpDevices)
+        // A new home is looked at first: the question about notifications
+        // comes with its charger, or some hours on.
+        .onChange(of: app.notificationsCanWait) { _, waits in
+            if !waits { Notifications.waitIsOver() }
+        }
     }
 }
 
@@ -104,6 +138,15 @@ enum HomeRoute: Hashable {
 }
 
 extension HomeRoute {
+    /// A route to the car. A home with a charger opens it on Charging
+    /// (`HomeView.setPath`), not on the tab it was asked from.
+    var opensCar: Bool {
+        switch self {
+        case .car, .node(.car): return true
+        default: return false
+        }
+    }
+
     #if DEBUG
     static func history(_ asked: String) -> HomeRoute? {
         let p = asked.split(separator: ":").map(String.init)
@@ -238,6 +281,7 @@ struct HomeView: View {
         .sheet(item: $sheet) { which in
             switch which {
             case .about(let start): AboutView(app: app, start: start)
+            case .devices: DeviceSetupView(model: DeviceSetupModel(box: home.site)) { sheet = nil }
             }
         }
         // A consent page's link opens its offer on Home, over anything
@@ -519,6 +563,25 @@ extension View {
     func tabRoom() -> some View { modifier(TabRoom()) }
 }
 
+/// A door to a route on the tab's own stack. A route to the car is a plain
+/// button that asks the tab's rule (`HomeView.setPath`), which switches to
+/// Charging: as a `NavigationLink` the stack pushed the page before the
+/// rule turned it away, and that empty page stayed on the tab, behind a
+/// back button, until the menu was used (xorath, 14 Dec 2026).
+struct RouteLink<Label: View>: View {
+    let route: HomeRoute
+    @ViewBuilder let label: () -> Label
+    @Environment(\.openRoute) private var openRoute
+
+    var body: some View {
+        if route.opensCar {
+            Button { openRoute(route) } label: { label() }
+        } else {
+            NavigationLink(value: route) { label() }
+        }
+    }
+}
+
 /// A `NavigationLink` whose page keeps its foot over the tab menu. Use it
 /// for every page pushed in a tab that is not a `HomeRoute`.
 struct PageLink<Label: View, Destination: View>: View {
@@ -644,6 +707,8 @@ private struct CarPage: View {
 /// style are changed in one place, Plan (Fredrik, 25 October 2026).
 enum HomeSheet: Hashable, Identifiable {
     case about(AboutView.Start)
+    /// The devices on the home's network, as after pairing.
+    case devices
     var id: Self { self }
 }
 

@@ -65,7 +65,7 @@ import {
   type Plan,
 } from '$lib/protocol/messages'
 import { SAFETY_K_DEFAULT, clampSafetyK, trustFromSafetyK, type BatteryExport } from '$lib/format/plan-prefs'
-import { SimApi, evPluggedIn } from './api'
+import { MAX_MANUAL_HOLD_S, SimApi, evPluggedIn } from './api'
 import { SimCars, type SimCar } from './cars'
 import { SimUpdate } from './update'
 import { roleHasScope, ROLE_SCOPES, CAP_CLOUD_TUN, CAP_DER_CAR } from '$lib/protocol/contract'
@@ -395,7 +395,7 @@ export class SimBox {
   #seq = 0
   #controlRev = 1
   /** The operator's manual charge hold, set through the door. Null when none. */
-  #evHold: { powerW: number } | null = null
+  #evHold: { powerW: number; expiresAtMs: number | null } | null = null
   /** The battery-boost lease, set through the door. Null when none. */
   #evBoost: { expiresAtMs: number; minBatterySoc: number } | null = null
   /**
@@ -479,7 +479,8 @@ export class SimBox {
       // The API answers about the same charger the door commands: one
       // household, whichever surface asks.
       loadpointState: () => ({
-        holdW: this.#evHold?.powerW ?? null,
+        holdW: this.#liveHold()?.powerW ?? null,
+        holdEndsMs: this.#liveHold()?.expiresAtMs ?? null,
         boost: this.#liveBoost(),
         boostStop: this.#evBoostStop,
         soc: this.#evSoc,
@@ -641,8 +642,9 @@ export class SimBox {
    */
   #sample(): Reading {
     const reading = sample(this.house, this.#now(), this.#socPermille, this.#ceilingW)
-    if (this.#evHold) {
-      const held = { ...reading, evW: this.#evHold.powerW }
+    const hold = this.#liveHold()
+    if (hold) {
+      const held = { ...reading, evW: hold.powerW }
       held.gridW = reading.gridW - reading.evW + held.evW
       return held
     }
@@ -1019,7 +1021,13 @@ export class SimBox {
         }
         // A hold sets what the car draws; a running boost keeps letting the
         // house battery cover it, as the box does.
-        this.#evHold = { powerW: Math.round(w) }
+        // A time of none runs until the owner stops it.
+        const holdS = typeof cmd.args['hold_s'] === 'number' ? cmd.args['hold_s'] : 0
+        if (holdS < 0 || holdS > MAX_MANUAL_HOLD_S) {
+          this.#cmdResult(cmd.cmdId, 'rejected', { code: 'E_UNKNOWN_OP', args: { field: 'hold_s' } })
+          return
+        }
+        this.#evHold = { powerW: Math.round(w), expiresAtMs: holdS > 0 ? this.#now() + holdS * 1000 : null }
       }
       this.#cmdResult(cmd.cmdId, 'applied', undefined, {
         value: this.#evHold?.powerW ?? 0,
@@ -1151,6 +1159,13 @@ export class SimBox {
       src: SRC.BATTERY,
       uptimeMs: this.uptimeMs,
     })
+  }
+
+  /** Charge now as the box would report it now: its end is enforced lazily. */
+  #liveHold(): { powerW: number; expiresAtMs: number | null } | null {
+    const ends = this.#evHold?.expiresAtMs ?? null
+    if (ends !== null && ends <= this.#now()) this.#evHold = null
+    return this.#evHold
   }
 
   /** The lease as the box would report it now: expiry is enforced lazily. */

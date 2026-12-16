@@ -323,7 +323,7 @@ private fun Intro(app: AppModel, model: PairModel, choosePicture: () -> Unit) {
 
 /** The box is newer than this app: the way on is Google Play, as the iPhone's is the App Store. */
 @Composable
-private fun UpdateApp() {
+internal fun UpdateApp() {
     val uri = LocalUriHandler.current
     Button(
         onClick = { open(uri, Origin.PLAY_STORE_URL) },

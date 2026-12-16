@@ -5,9 +5,9 @@
   of the house, and the way in is the house diagram. Everything on it is a
   fact the box served — what flows now, what this session has delivered,
   what the schedule says, and when the optimiser intends to charge next.
-  The controls express intent — a hold at a chosen current, a bounded boost
-  from the house battery, a corrected charge level, solar surplus only — and
-  the box decides; the panel repaints from what the box then reports.
+  The controls express intent — a pause, a corrected charge level, solar
+  surplus only — and the box decides; the panel repaints from what the box
+  then reports. Charge now opens the car page's sheet, the one place for it.
 -->
 <script lang="ts">
   import ControlFeedback from "$lib/ui/ControlFeedback.svelte"
@@ -28,17 +28,12 @@
     readyInput,
     inputMinutes,
     localInputToUtcMinutes,
-    chargeCurrent,
     wattsToAmps,
     currentReadout,
     boostActiveSentence,
     boostStoppedSentence,
     socSourceSentence,
     SOC_DEFAULT_PCT,
-    BOOST_DURATIONS,
-    BOOST_DURATION_DEFAULT_S,
-    BOOST_RESERVE_DEFAULT_PCT,
-    BOOST_RESERVE_MIN_PCT,
     DAY_LABELS,
     type Loadpoint,
   } from '$lib/format/ev'
@@ -125,8 +120,6 @@
         return 'The plan decides when to charge.'
       case 'pause':
         return evStatusSentence(lp)
-      case 'boost':
-        return 'Battery boost selected. The power readings show what the house battery supplies.'
       case 'unboost':
         return 'Boost stopped — the plan decides again.'
       case 'soc':
@@ -142,34 +135,15 @@
     }
   }
 
-  /**
-   * The slider's amps per charger — the panel's own until Charge now sends
-   * them. Seeded the first time a charger is drawn, at the running hold's
-   * current when there is one and the charger's ceiling otherwise, as the
-   * box's page seeds its own slider; then left alone through rereads, so a
-   * thumb mid-drag is not snapped back by the minute's ask.
-   */
-  let amps = $state<Record<string, number>>({})
-  const ampVersion: Record<string, number> = {}
-  function editAmps(lp: Loadpoint, value: number): void {
-    amps[lp.id] = value
-    ampVersion[lp.id] = (ampVersion[lp.id] ?? 0) + 1
-  }
-  async function setAmps(lp: Loadpoint, value: number): Promise<void> {
-    editAmps(lp, value)
-    const version = ampVersion[lp.id]
-    await store.chargeNow(lp, value)
-    if (ampVersion[lp.id] === version) delete amps[lp.id]
+  /** Charge now has one place: the car page's sheet, with its speed, time and the home battery's help. */
+  function openChargeNow(lp: Loadpoint): void {
+    onclose()
+    location.hash = `#/car?charger=${encodeURIComponent(lp.id)}&charge=now`
   }
 
+  /** The current a running Charge now asks for. */
   function heldAmps(lp: Loadpoint): number | null {
     return lp.manualActive && !lp.manualRestoreUnconfirmed && !isPaused(lp) && lp.manualChargeW !== null ? wattsToAmps(lp, lp.manualChargeW) : null
-  }
-
-  function ampsFor(lp: Loadpoint): number {
-    const range = chargeCurrent(lp)
-    const chosen = amps[lp.id] ?? heldAmps(lp) ?? range.maxA
-    return Math.min(range.maxA, Math.max(range.minA, chosen))
   }
 
   /**
@@ -246,34 +220,6 @@
       capacityFailed[lp.id] = !accepted
       capacityNote[lp.id] = accepted ? 'Battery size saved. Current charging status is unavailable.' : err instanceof BoxApiError ? err.help : 'Battery size is not confirmed. Check the current value before trying again.'
     } finally { capacityBusy[lp.id] = false }
-  }
-
-  /** The boost under edit: a reserve and a bound, sent as one lease. */
-  let boostDraft = $state<{ lpId: string; reservePct: number; durationS: number } | null>(null)
-
-  // What the box's own validator accepts, so the button never offers a
-  // lease the box would turn down; the box still checks it.
-  const boostDraftValid = $derived(
-    boostDraft !== null &&
-      Number.isInteger(boostDraft.reservePct) &&
-      boostDraft.reservePct >= BOOST_RESERVE_MIN_PCT &&
-      boostDraft.reservePct <= 100
-  )
-
-  function beginBoost(lp: Loadpoint): void {
-    boostDraft = {
-      lpId: lp.id,
-      reservePct: BOOST_RESERVE_DEFAULT_PCT,
-      durationS: BOOST_DURATION_DEFAULT_S,
-    }
-  }
-
-  async function startBoost(lp: Loadpoint): Promise<void> {
-    if (!boostDraft || !boostDraftValid) return
-    await store.boost(lp, boostDraft.reservePct, boostDraft.durationS)
-    // The editor closes on the box's yes alone; a refusal stays on screen
-    // under the values that were refused.
-    if (store.command.kind === 'applied') boostDraft = null
   }
 
   /**
@@ -555,29 +501,13 @@
         {/if}
 
         {#if site.canConfigure && lp.pluggedIn}
-          {@const range = chargeCurrent(lp)}
-          {@const chosen = ampsFor(lp)}
-          <!-- The slider is the box's own page's: whole amps between the
-               charger's floor and ceiling, sent as watts for a hold that
-               runs until the car is full, Stop, or an unplug. -->
+          {@const running = heldAmps(lp)}
           <div class="control">
-            {#if lp.manualActive && !lp.manualRestoreUnconfirmed && !isPaused(lp)}
+            {#if running !== null}
             <div class="row">
               <span class="label">Charge now is active</span>
-              <span class="readout">{currentReadout(lp, chosen)}</span>
+              <span class="readout">{currentReadout(lp, running)}</span>
             </div>
-            <input
-              class="slider"
-              type="range"
-              min={range.minA}
-              max={range.maxA}
-              step="1"
-              value={chosen}
-              aria-label="Charging current"
-              disabled={sending}
-              oninput={(e) => editAmps(lp, Number(e.currentTarget.value))}
-              onchange={(e) => { if (lp.manualActive) void setAmps(lp, Number(e.currentTarget.value)) }}
-            />
             {/if}
             <div class="actions">
               {#if lp.manualActive || lp.manualRestoreUnconfirmed}
@@ -585,15 +515,9 @@
                   {isPaused(lp) || lp.manualRestoreUnconfirmed ? 'Resume plan' : 'Return to plan'}
                 </button>
               {/if}
-              {#if !lp.manualActive || isPaused(lp) || lp.manualRestoreUnconfirmed}
-                <button
-                  class="primary"
-                  disabled={sending}
-                  onclick={() => void store.chargeNow(lp, chosen)}
-                >
-                  {store.command.kind === 'sending' && store.commandLpId === lp.id && store.command.of === 'hold' ? 'Sending charge request…' : 'Charge now'}
-                </button>
-              {/if}
+              <button class={running === null ? 'primary' : 'quiet'} disabled={sending} onclick={() => openChargeNow(lp)}>
+                {running === null ? 'Charge now' : 'Change'}
+              </button>
               {#if !isPaused(lp)}
                 <button class="quiet" disabled={sending} onclick={() => void store.pauseCharging(lp)}>Pause charging</button>
               {/if}
@@ -602,14 +526,15 @@
               {#if lp.manualRestoreUnconfirmed}
                 Choose Charge now to request charging, Resume plan to use your goal, or Pause charging to request a stop.
               {:else if isPaused(lp)}
-                The goal and solar rule wait until you resume the plan. Charge now starts immediately.
+                The goal and solar rule wait until you resume the plan.
               {:else if lp.manualActive}
-                Changes apply when you release the slider. Return to plan restores your schedule and solar settings.
+                Return to plan restores your schedule and solar settings.
               {:else}
-                Starts at up to {currentReadout(lp, chosen)}. Ignores the goal and solar rule until you return to the plan or unplug.
+                Choose speed, time and home battery, then Start. Ignores the goal and solar rule until you return to the plan or unplug.
               {/if}
             </p>
             {@render outcome('hold', lp)}
+            {#if !lp.boostActive}{@render outcome('boost', lp)}{/if}
           </div>
 
         {/if}
@@ -749,79 +674,6 @@
         {/if}
 
         </section>
-
-        {#if site.canConfigure && lp.pluggedIn}
-          <details class="extras">
-            <summary>Home battery boost</summary>
-          {#if !lp.boostActive}
-            {#if isPaused(lp)}
-              <p class="hint">Resume charging before starting a boost.</p>
-            {:else if boostDraft?.lpId === lp.id}
-              <div class="editor">
-                <div class="row">
-                  <span class="label">Battery boost</span>
-                  <span>Let the house battery charge the car for a while.</span>
-                </div>
-                <div class="row">
-                  <span class="label">Keep</span>
-                  <input
-                    type="number"
-                    min={BOOST_RESERVE_MIN_PCT}
-                    max="100"
-                    step="5"
-                    bind:value={boostDraft.reservePct}
-                    disabled={sending}
-                    aria-label="House battery reserve"
-                  />
-                  <span>% in the house battery</span>
-                </div>
-                <div class="chips" role="group" aria-label="For how long">
-                  {#each BOOST_DURATIONS as d (d.s)}
-                    <button
-                      class="chip"
-                      aria-pressed={boostDraft.durationS === d.s}
-                      disabled={sending}
-                      onclick={() => {
-                        if (boostDraft) boostDraft.durationS = d.s
-                      }}
-                    >
-                      {d.label}
-                    </button>
-                  {/each}
-                </div>
-                <div class="actions">
-                  <button
-                    class="primary"
-                    disabled={sending || !boostDraftValid}
-                    onclick={() => void startBoost(lp)}
-                  >
-                    {sending ? 'Asking your box…' : 'Start boost'}
-                  </button>
-                  <button class="quiet" disabled={sending} onclick={() => (boostDraft = null)}>
-                    Cancel
-                  </button>
-                </div>
-                <p class="hint">
-                  Ends when the time is up, the house battery reaches the reserve, or you stop it.
-                </p>
-                {@render outcome('boost', lp)}
-              </div>
-            {:else}
-              <div class="row">
-                <span class="label">Battery boost</span>
-                {#if surplusFor(lp)}
-                  <span class="hint">Not while the charger uses spare solar only.</span>
-                {:else}
-                  <button class="quiet edit" onclick={() => beginBoost(lp)}>
-                    Boost from the house battery
-                  </button>
-                {/if}
-              </div>
-              {@render outcome('boost', lp)}
-            {/if}
-          {/if}
-          </details>
-        {/if}
 
         {#if boostStoppedSentence(lp)}
           <p class="hint">{boostStoppedSentence(lp)}</p>

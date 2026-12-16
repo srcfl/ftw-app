@@ -37,6 +37,66 @@ public object NodeWords {
     }
 
     internal val sv: Map<String, String> = mapOf(
+        // A new box's first setup over Bluetooth (NearbyFinder, PairModel, NearbyPairView, NearbyStage)
+        "Discover FTW box" to "Hitta FTW-box",
+        "Pair with your box" to "Parkoppla med din box",
+        "Allow pairing when your phone asks." to "Tillåt parkopplingen när telefonen frågar.",
+        "Waiting for your box to reach FTW Cloud…" to "Väntar på att boxen når FTW Cloud…",
+        "Choose another network" to "Välj ett annat nätverk",
+        "Try as a hidden network" to "Prova som dolt nätverk",
+        "A Wi-Fi password has only plain letters, digits and signs: no å, ä, ö or emoji." to
+            "Ett Wi-Fi-lösenord har bara vanliga bokstäver, siffror och tecken: inga å, ä, ö eller emojier.",
+        "No devices added" to "Inga enheter tillagda",
+        "You left them out for now. Add them any time under Settings, Look for devices." to
+            "Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Leta efter enheter.",
+        "Looking for your box. Keep this phone close to it." to "Letar efter din box. Håll telefonen nära den.",
+        "Connecting to your box…" to "Ansluter till din box…",
+        "FTW box found" to "FTW-box hittad",
+        "Right beside you and ready to connect." to "Precis bredvid dig och redo att ansluta.",
+        "Ready to connect." to "Redo att ansluta.",
+        "Connect your box to Wi-Fi" to "Anslut boxen till Wi-Fi",
+        "Type the network's name and its password." to "Skriv nätverkets namn och lösenord.",
+        "Joining Wi-Fi…" to "Ansluter till Wi-Fi…",
+        "This takes a few seconds." to "Det tar några sekunder.",
+        "Plug in a network cable" to "Sätt i en nätverkskabel",
+        "The box connects by itself." to "Boxen ansluter av sig själv.",
+        "Connected to Wi-Fi" to "Ansluten till Wi-Fi",
+        "Connected by cable" to "Ansluten med kabel",
+        "Secure your box" to "Säkra din box",
+        "A passkey lets only this phone in." to "En passkey släpper bara in den här telefonen.",
+        "Your box is connected" to "Din box är ansluten",
+        "Network name" to "Nätverkets namn",
+        "Wi-Fi password" to "Wi-Fi-lösenord",
+        "Show" to "Visa",
+        "Hide" to "Dölj",
+        "Use a cable" to "Använd kabel",
+        "Join this network" to "Anslut till nätverket",
+        "The network said no to that password. Check it and try again." to "Nätverket godtog inte lösenordet. Kontrollera det och försök igen.",
+        "The box can't see that network. Move it closer to the router, or choose another network." to
+            "Boxen ser inte det nätverket. Flytta den närmare routern eller välj ett annat nätverk.",
+        "The box joined the network but got no address. Check the router and try again." to
+            "Boxen anslöt till nätverket men fick ingen adress. Kontrollera routern och försök igen.",
+        "The box could not join that network. Try again." to "Boxen kunde inte ansluta till nätverket. Försök igen.",
+        "The box is not online yet. Check the network and try again." to "Boxen är inte online än. Kontrollera nätverket och försök igen.",
+        "The box did not get the network. Share it again, or choose a network and type its password." to
+            "Boxen fick inte nätverket. Dela det igen, eller välj ett nätverk och skriv in lösenordet.",
+        "The box is not online through the cable yet. Check that the cable goes to the router, then try again." to
+            "Boxen är inte online via kabeln än. Kontrollera att kabeln går till routern och försök igen.",
+        "Wi-Fi was not shared. Share it, or choose a network and type its password." to
+            "Wi-Fi delades inte. Dela det, eller välj ett nätverk och skriv in lösenordet.",
+        "This phone can't share its Wi-Fi here. Choose a network and type its password." to
+            "Den här telefonen kan inte dela sitt Wi-Fi här. Välj ett nätverk och skriv in lösenordet.",
+        "Type the network's name." to "Skriv nätverkets namn.",
+        "A Wi-Fi password is 8 to 63 characters." to "Ett Wi-Fi-lösenord är 8 till 63 tecken.",
+        "Turn on Bluetooth to find a new box near you." to "Slå på Bluetooth för att hitta en ny box nära dig.",
+        "Allow FTW to find nearby devices in the phone's Settings to find a new box near you." to
+            "Tillåt FTW att hitta enheter i närheten i telefonens inställningar för att hitta en ny box nära dig.",
+        "This device has no Bluetooth to find a box with." to "Den här enheten har ingen Bluetooth att hitta en box med.",
+        "The box did not answer. Stay close to it and try again." to "Boxen svarade inte. Håll dig nära den och försök igen.",
+        "This box already has an owner." to "Den här boxen har redan en ägare.",
+        "The box could not pair right now. Try again." to "Boxen kunde inte parkopplas just nu. Försök igen.",
+        "The box can't reach FTW Cloud. Check that it is online, then try again." to
+            "Boxen når inte FTW Cloud. Kontrollera att den är online och försök igen.",
         // The plan's screens (PlanView, PlanStrip, ModeSheet, StyleScale, ControlSheet, ReceiptView, the status line)
         "Show the plan as" to "Visa planen som",
         "Reading the plan from your box…" to "Läser planen från boxen …",
@@ -596,6 +656,56 @@ public object NodeWords {
         "%@ · average" to "%@ · snitt",
         "No prices for this time." to "Inga priser för den tiden.",
         "Drag to move through time." to "Dra för att flytta i tiden.",
+        // The devices on the home's network, set up after pairing
+        // (DeviceSetupModel, DeviceSetupView), and Settings' row that
+        // opens the look again.
+        "Your box can't look for devices yet. You can set them up on the box's page." to "Boxen kan inte leta efter enheter än. Du kan lägga till dem på boxens sida.",
+        "Your box could not look at the network. Try again." to "Boxen kunde inte söka i nätverket. Försök igen.",
+        "Your box took too long to look. Try again." to "Boxen tog för lång tid på sig att söka. Försök igen.",
+        "A device" to "En enhet",
+        "That didn't work. Try again." to "Det gick inte. Försök igen.",
+        "%@ at %@ did not answer. Check that it is on and that Modbus TCP is turned on, then try again." to
+            "%@ på %@ svarade inte. Kontrollera att den är på och att Modbus TCP är påslaget, och försök sedan igen.",
+        "Charger" to "Laddare",
+        "Your devices" to "Dina enheter",
+        "Looking for devices on your network…" to "Letar efter enheter i ditt nätverk…",
+        "This can take up to a minute." to "Det kan ta upp till en minut.",
+        "Found on your network" to "Hittad i ditt nätverk",
+        "%@ of %@" to "%@ av %@",
+        "Add" to "Lägg till",
+        "Skip" to "Hoppa över",
+        "Trying…" to "Provar…",
+        "Adding…" to "Lägger till…",
+        "Measures the whole home" to "Mäter hela hemmet",
+        "The meter where the home meets the grid." to "Mätaren där hemmet möter elnätet.",
+        "Go to my home" to "Till mitt hem",
+        "Set up later" to "Gör det senare",
+        "Added" to "Tillagd",
+        "Skipped" to "Hoppade över",
+        "Already set up" to "Redan tillagd",
+        "No devices found" to "Inga enheter hittades",
+        "Your box found no devices it knows on your network. You can set them up on the box's page." to
+            "Boxen hittade inga enheter den känner igen i ditt nätverk. Du kan lägga till dem på boxens sida.",
+        "%@ more answered that FTW does not know yet." to "%@ till svarade som FTW inte känner till än.",
+        "Your home is set up." to "Ditt hem är klart.",
+        "Turn on the plan" to "Slå på planen",
+        "FTW charges your battery when power is cheap and uses it when power costs more." to
+            "FTW laddar batteriet när elen är billig och använder det när elen kostar mer.",
+        "Price area" to "Elområde",
+        "Main fuse" to "Huvudsäkring",
+        "Choose" to "Välj",
+        "Not in the list" to "Finns inte i listan",
+        "%@ A, 3 phases" to "%@ A, 3 faser",
+        "%@ A, 1 phase" to "%@ A, 1 fas",
+        "Your network contract says which fuse you have. FTW never sells from the battery unless you allow it." to
+            "Säkringen står i ditt elnätsavtal. FTW säljer aldrig från batteriet om du inte tillåter det.",
+        "Turning on…" to "Slår på…",
+        "The box saves this and restarts. It takes about half a minute." to "Boxen sparar och startar om. Det tar ungefär en halv minut.",
+        "Later" to "Senare",
+        "The box could not read your meter, so it only measures for now. Try again." to
+            "Boxen kunde inte läsa din mätare, så den bara mäter tills vidare. Försök igen.",
+        "Your box took too long. Try again." to "Boxen tog för lång tid på sig. Försök igen.",
+        "Look for devices" to "Leta efter enheter",
         // The months, as History names them
         "January" to "januari",
         "February" to "februari",

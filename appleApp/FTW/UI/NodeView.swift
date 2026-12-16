@@ -499,9 +499,10 @@ private struct CarRow: View {
     }
 
     private func row<Label: View>(_ route: HomeRoute, id: String, @ViewBuilder label: () -> Label) -> some View {
-        NavigationLink(value: route) {
+        let label = label()
+        return RouteLink(route: route) {
             HStack(spacing: 6) {
-                label()
+                label
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.ink3)

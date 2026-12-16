@@ -39,6 +39,9 @@ import type { SimCars } from './cars'
 /** The box's FTW Cloud terms and the statistics policy they include. */
 const SIM_CLOUD_POLICY = 'ftw-cloud-2026-10-v3'
 const SIM_STATS_POLICY = 'ftw-project-stats-2026-10-v3'
+/** The longest time Charge now takes, in seconds: Core's MaxManualHold. */
+export const MAX_MANUAL_HOLD_S = 4 * 3600
+
 /** Days of history the simulated box holds to send to research. */
 const SIM_RESEARCH_DAYS = 14
 /** The id the simulated box sends under while sharing: 32 hex, as Core's. */
@@ -295,6 +298,8 @@ export interface SimApiOptions {
    */
   loadpointState?: () => {
     holdW: number | null
+    /** When a hold with a time ends, wall clock. */
+    holdEndsMs?: number | null
     boost: { expiresAtMs: number; minBatterySoc: number } | null
     /** The last stop's reason, kept until the next boost, as the box keeps it. */
     boostStop: { reason: string; atMs: number } | null
@@ -981,6 +986,8 @@ export class SimApi {
           // Zero is a pause; the manual status still names it if a box omits zero watts.
           ...(door.holdW !== null ? { manual_charge_w: door.holdW } : {}),
           ...(door.holdW === 0 ? { manual: { active: true, state: 'paused', requested_a: 0 } } : {}),
+          ...(door.holdW && door.holdEndsMs ? { manual: { active: true, state: 'charging', requested_w: door.holdW, expires_at_ms: door.holdEndsMs } } : {}),
+          manual_max_hold_s: MAX_MANUAL_HOLD_S,
           // The box's BatteryBoostStatus, in its three states.
           battery_boost: door.boost
             ? {

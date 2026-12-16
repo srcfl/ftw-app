@@ -111,9 +111,13 @@ public final class QUICCloudSocket: WebSocketConnection {
                     return Self.pinned(trust, anchor)
                 }
         }
-        connection.keepalive = .seconds(keepAliveSeconds)
         do {
             let control = try await connection.openStream()
+            // The keepalive lives in the connection's QUIC metadata, which
+            // exists once the connection is up: set before, iOS 26.2 stops
+            // the app inside Network (found pairing a simulator with a box,
+            // 12 December 2026).
+            connection.keepalive = .seconds(keepAliveSeconds)
             try await control.send(Data(QUICFraming.message(target)))
             await opened()
             // The control stream and the writer carry the session; the bulk

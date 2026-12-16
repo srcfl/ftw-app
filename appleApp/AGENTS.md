@@ -10,7 +10,7 @@ decisions:
 
 - Notification text is written on the phone, in Swedish and English.
 - Commands from the lock screen, Siri and notifications require unlock.
-- Charge now runs with no time limit.
+- Charge now runs with no time limit, unless the owner chose one.
 
 A phone that lost its keys pairs again with a new QR from the box's
 Settings → FTW app. There is no escrow: the device key stays in this
@@ -28,11 +28,12 @@ as the drawing has it (6 Dec); a box with no charger says so there.
 - "Which car?" is answered with `session.car.set`, from the notification's
   buttons or from the car view of the charger it names. A tap on the
   notification opens that view.
-- The bar keeps three buttons: Charge now, Pause, Back to the plan. On an
-  owner's phone the car view also has Only spare solar, the speed Charge
-  now runs at, and the home battery's help for a while (xorath, 14 Nov
-  2026; Fredrik agreed). Permanent charger limits and phases stay box
-  settings.
+- The bar keeps three buttons: Charge now, Pause, Back to the plan. A tap
+  on Charge now opens its sheet, the only place to set its speed, its time
+  and the home battery's help, then Start (xorath, 14 Dec 2026). The quick
+  paths (long press in Home, widget, watch, Siri) start at once, without a
+  time. On an owner's phone the car view also has Only spare solar.
+  Permanent charger limits and phases stay box settings.
 
 **Apple Watch** (`appleApp/FTWWatch*`), watchOS 26 and newer: Now, the plan
 dial (the Crown steps it by the quarter hour), the car and the price,

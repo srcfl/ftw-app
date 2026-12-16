@@ -15,8 +15,9 @@ submits the build for App Review ([docs/deploy.md](../docs/deploy.md)).
 |---|---|
 | Seller | Sourceful Labs AB (reg. no. 559382-0458), Kalmar, Sweden |
 | Team ID | `L66M368PZ6` |
-| Bundle IDs | `energy.ftw.app` (registered), `energy.ftw.app.widgets`, `energy.ftw.app.notify`, `energy.ftw.app.watchkitapp`, `energy.ftw.app.watchkitapp.widgets` |
+| Bundle IDs | `energy.ftw.app` (registered), `energy.ftw.app.widgets`, `energy.ftw.app.notify`, `energy.ftw.app.boxwifi`, `energy.ftw.app.watchkitapp`, `energy.ftw.app.watchkitapp.widgets` |
 | App Group | `group.energy.ftw.app` |
+| Wi-Fi for a new box | `energy.ftw.app.boxwifi`, an ExtensionKit extension (in `Extensions/`, not `PlugIns/`). It needs the capabilities Wi-Fi Infrastructure (the app too) and Accessory Transport Extension, in its App Store profile as in the development one. Apple lets customers use them in the EU only; elsewhere the owner types the network |
 | Release | [`scripts/release.sh`](scripts/release.sh), on this Mac |
 | Store texts | [`store/`](store/) |
 | Privacy and support | `https://ftw.energy/privacy`, `https://ftw.energy/support` ([srcfl/ftw-web](https://github.com/srcfl/ftw-web)) |
