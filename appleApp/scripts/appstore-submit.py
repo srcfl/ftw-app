@@ -62,7 +62,7 @@ def find_or_create_version(app_id, version):
              f"version can be edited at a time. Set MARKETING_VERSION to it, or remove it in App Store Connect.")
     created = call("POST", "/appStoreVersions", {"data": {
         "type": "appStoreVersions",
-        "attributes": {"platform": "IOS", "versionString": version, "releaseType": "AFTER_APPROVAL"},
+        "attributes": {"platform": "IOS", "versionString": version, "releaseType": "MANUAL"},
         "relationships": {"app": {"data": {"type": "apps", "id": app_id}}}}})["data"]
     print(f"Created App Store version {version}")
     return created
@@ -135,8 +135,8 @@ def main():
 
     call("PATCH", f"/appStoreVersions/{version_id}/relationships/build", {"data": {"type": "builds", "id": build_id}})
     call("PATCH", f"/appStoreVersions/{version_id}", {"data": {
-        "type": "appStoreVersions", "id": version_id, "attributes": {"releaseType": "AFTER_APPROVAL"}}})
-    print(f"App Store {version}: build {build}, released once approved")
+        "type": "appStoreVersions", "id": version_id, "attributes": {"releaseType": "MANUAL"}}})
+    print(f"App Store {version}: build {build}, released by hand once approved (App Store Connect, Release This Version)")
 
     for loc_id, (locale, name, text) in texts.items():
         call("PATCH", f"/appStoreVersionLocalizations/{loc_id}", {"data": {

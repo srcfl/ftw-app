@@ -54,7 +54,7 @@ case ${1:-} in
       name=$(security cms -D -i "$f" 2>/dev/null | plutil -extract Name raw -o - - 2>/dev/null) || continue
       names+="$name"$'\n'
     done
-    for b in energy.ftw.app energy.ftw.app.widgets energy.ftw.app.notify energy.ftw.app.watchkitapp energy.ftw.app.watchkitapp.widgets; do
+    for b in energy.ftw.app energy.ftw.app.widgets energy.ftw.app.notify energy.ftw.app.boxwifi energy.ftw.app.watchkitapp energy.ftw.app.watchkitapp.widgets; do
       if grep -qxF "ftw-appstore-$b" <<<"$names"; then echo "ok  profile ftw-appstore-$b"; else problem "no profile ftw-appstore-$b in $profiles_dir."; fi
     done
     tool uv "brew install uv"

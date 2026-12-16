@@ -1,1 +1,3 @@
-New look: a Home tab with the day's price and the battery's runs, a Charging tab with the car's plan, and a Plan clock with rings for charging and heat. Set how fast each car charges. Let your assistant run more of the home, within the limits you set. Haptic feedback in charts and across the app. Share your home's energy data with FTW research; it is off until you say yes.
+Set up an FTW box from your phone. Plug it in, hold the phone beside it and tap Discover FTW box. Give it your Wi-Fi, add the devices it finds and turn on the plan. No cable and no code. Setting up a box this way needs FTW 0.198.
+
+Also new: a Home tab with the day's price and the battery's runs, a Charging tab with the car's plan, and a Plan clock. The app no longer says Paused when your meter is back, and shows a dash, not 0 W, for a device it has not read.
