@@ -163,6 +163,39 @@ describe('a box that keeps several cars', () => {
     store.destroy()
   })
 
+  it('sends a level tapped for another car to that car, while the first waits for its answer', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(EVENING)
+    const { box, site, store } = await open(twoCars(Date.now()))
+    const sent = vi.spyOn(site, 'command')
+    // The box takes the first level and is slow to confirm it.
+    box.faults = { ...box.faults, neverConfirm: true }
+    const first = store.setLevel(null, store.car(SIM_MODEL_Y), 60)
+    await vi.advanceTimersByTimeAsync(1_000)
+    box.faults = { ...box.faults, neverConfirm: false }
+    const second = store.setLevel(null, store.car(SIM_ZOE), 80)
+    expect(store.levelWanted).toEqual({ [SIM_MODEL_Y]: 60, [SIM_ZOE]: 80 })
+    await settle(second)
+    expect(store.levelWanted).toEqual({ [SIM_MODEL_Y]: 60 })
+    expect(store.standing('level', SIM_ZOE)?.result?.kind).toBe('applied')
+    expect(box.cars!.list.find((c) => c.id === SIM_ZOE)!.socPermille).toBe(800)
+    await settle(first, 40_000)
+    expect(sent.mock.calls.map(([, args]) => args)).toEqual([{ id: SIM_MODEL_Y, soc: 0.6 }, { id: SIM_ZOE, soc: 0.8 }])
+    expect(store.levelWanted).toEqual({})
+    store.destroy()
+  })
+
+  it('folds taps for one car into the next send', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(EVENING)
+    const { site, store } = await open(twoCars(Date.now()))
+    const sent = vi.spyOn(site, 'command')
+    const zoe = store.car(SIM_ZOE)
+    await settle(Promise.all([60, 65, 70].map((pct) => store.setLevel(null, zoe, pct))))
+    expect(sent.mock.calls.map(([, args]) => args)).toEqual([{ id: SIM_ZOE, soc: 0.6 }, { id: SIM_ZOE, soc: 0.7 }])
+    store.destroy()
+  })
+
   it('lets the owner keep the list: add, rename, size, sources, remove', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(EVENING)

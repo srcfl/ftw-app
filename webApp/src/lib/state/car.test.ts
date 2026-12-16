@@ -45,14 +45,14 @@ describe('a box without cars: the charger is the car', () => {
     const sent = vi.spyOn(site, 'command')
     const done = store.setLevel(lp, null, 60)
     // The tap shows at once, before the box has said anything.
-    expect(store.levelWanted).toBe(60)
+    expect(store.levelWanted).toEqual({ carport: 60 })
     expect(marks(stepReceipt(store.steps.level!.step, lp)).map((m) => m.state)).toEqual(['lit', 'waiting', 'waiting'])
     await settle(done)
     expect(sent.mock.calls[0]?.[0]).toBe(OP_LOADPOINT_SOC_SET)
     expect(sent.mock.calls[0]?.[1]).toEqual({ id: 'carport', soc: 0.6 })
     expect(receiptLine(stepReceipt(store.steps.level!.step, lp))).toBe('SENT ▸ ACCEPTED ▸ CONFIRMED')
     expect(store.level(store.loadpoints.points[0]!, null, Date.now())?.pct).toBe(60)
-    expect(store.levelWanted).toBeNull()
+    expect(store.levelWanted).toEqual({})
 
     // A success leaves on its own.
     await vi.advanceTimersByTimeAsync(DONE_SHOWN_MS + 1_000)

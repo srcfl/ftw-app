@@ -89,8 +89,8 @@ export class CarStore {
   /** The last change to the list per car; `NEW_CAR` while one is being added. */
   edit = $state.raw<Record<string, Edit>>({})
 
-  /** A level tapped while one is on its way: the next send takes the last. */
-  levelWanted = $state<number | null>(null)
+  /** The level tapped per car or charger, until the box has answered: the next send takes the last. */
+  levelWanted = $state.raw<Record<string, number>>({})
   /** Levels this phone set on a charger, kept while the car stays plugged in. */
   levelSet = $state.raw<Record<string, LevelSet>>({})
   /** The speed chosen here for the next Charge now, per charger, in amps. */
@@ -100,7 +100,7 @@ export class CarStore {
   #site: SiteStore
   #fades = new Map<Control, ReturnType<typeof setTimeout>>()
   #clears = new Map<string, ReturnType<typeof setTimeout>>()
-  #levelSending = false
+  #levelSending = new Set<string>()
   /** The id of a car being added, kept until the box confirms it, so a retry updates rather than adds a second. */
   #addingId: string | null = null
 
@@ -254,27 +254,30 @@ export class CarStore {
   async setLevel(lp: Loadpoint | null, car: Car | null, pct: number): Promise<void> {
     const id = car?.id ?? lp?.id
     if (!id) return
-    this.levelWanted = Math.min(100, Math.max(0, Math.round(pct)))
-    if (this.#levelSending) return
-    this.#levelSending = true
+    this.levelWanted = { ...this.levelWanted, [id]: Math.min(100, Math.max(0, Math.round(pct))) }
+    if (this.#levelSending.has(id)) return
+    this.#levelSending.add(id)
     try {
-      let sent: number | null = null
-      while (this.levelWanted !== null && this.levelWanted !== sent) {
-        const want: number = this.levelWanted
-        sent = want
+      let want: number | undefined
+      while (this.levelWanted[id] !== want) {
+        want = this.levelWanted[id]!
         const r = car
           ? await this.#follow('level', id, { kind: 'level', pct: want }, OP_CAR_SOC_SET, { id, soc: want / 100 }, carRefusal)
           : await this.#follow('level', id, { kind: 'level', pct: want }, OP_LOADPOINT_SOC_SET, { id, soc: want / 100 })
         if (!car && r.kind === 'applied') {
           this.levelSet = { ...this.levelSet, [id]: { pct: r.observed !== null ? Math.round(r.observed * 100) : want, atMs: Date.now() } }
         }
-        if (this.levelWanted === want) {
+        if (this.levelWanted[id] === want) {
           await (car ? this.loadCars() : this.loadpoints.loadChargers()).catch(() => {})
-          if (this.levelWanted === want) this.levelWanted = null
+          if (this.levelWanted[id] === want) {
+            const { [id]: _gone, ...rest } = this.levelWanted
+            this.levelWanted = rest
+            return
+          }
         }
       }
     } finally {
-      this.#levelSending = false
+      this.#levelSending.delete(id)
     }
   }
 

@@ -245,7 +245,7 @@
     void store.hold(lp, choice)
   }
 
-  const chosenLevel = $derived(store.levelWanted ?? level?.pct ?? null)
+  const chosenLevel = $derived(store.levelWanted[car?.id ?? lp?.id ?? ''] ?? level?.pct ?? null)
   /** A level the car reported is corrected only on purpose. */
   let correcting = $state(false)
   const fromCar = $derived(level?.origin === 'car' || level?.origin === 'carEarlier')
