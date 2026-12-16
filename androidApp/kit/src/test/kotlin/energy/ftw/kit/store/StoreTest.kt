@@ -15,6 +15,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -107,6 +110,29 @@ class StoreFailureTest {
         assertNull(files.read("snapshot-s1"))
         assertFalse(dir.resolve("sealed/snapshot-s1").exists())
     }
+}
+
+/**
+ * Runs [block] with the files' writer held, so what it queues is still on
+ * its way when it asks for the next thing. The writer is let go when
+ * [block] waits for it, or else when it ends.
+ */
+internal fun SealedFiles.withWriterHeld(block: () -> Unit) {
+    val gate = CountDownLatch(1)
+    writer.submit { gate.await() }
+    val caller = Thread.currentThread()
+    val ended = AtomicBoolean()
+    val keeper = thread {
+        while (!ended.get() && caller.state != Thread.State.WAITING) Thread.onSpinWait()
+        gate.countDown()
+    }
+    try {
+        block()
+    } finally {
+        ended.set(true)
+        keeper.join()
+    }
+    settle()
 }
 
 /** Not in Swift, whose tests reach these through AppModel and the caches: the store, the homes and the sealed files on their own. */
@@ -220,5 +246,27 @@ class StoreTest {
         files.writeJson("json2", buildJsonObject { put("b", "x") })
         assertEquals(JsonPrimitive("x"), (files.readJson("json2") as kotlinx.serialization.json.JsonObject)["b"])
         assertNull(SealedFiles(dir, LockedStore()).writeLater("x", byteArrayOf(1)))
+    }
+
+    /** What was asked for last is what stays, whichever thread writes it. */
+    @Test
+    fun aQueuedWriteNeverLandsOnWhatCameAfterIt() {
+        val dir = Files.createTempDirectory("ftw-sealed-").toFile()
+        val files = SealedFiles(dir, MemoryStore())
+        files.withWriterHeld {
+            files.writeLater("last", byteArrayOf(1))
+            files.write("last", byteArrayOf(2))
+        }
+        assertContentEquals(byteArrayOf(2), files.read("last"))
+        files.withWriterHeld {
+            files.writeLater("last", byteArrayOf(3))
+            files.remove("last")
+        }
+        assertNull(files.read("last"))
+        files.withWriterHeld {
+            files.writeLater("last", byteArrayOf(4))
+            files.clear()
+        }
+        assertFalse(dir.resolve("sealed").exists())
     }
 }

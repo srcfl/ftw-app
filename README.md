@@ -361,10 +361,8 @@ Emulator figures (Android 17), a floor for the code and not a phone's:
 | `./gradlew verify` | Green: 1,209 JVM tests after #228; #230 adds more |
 
 Nothing has run on a phone: no real passkey with PRF, no camera on a real
-QR, no frame times, no haptics. A known flaky test,
-`PriceHistoryTests.theDaysBehindArePaintedFromThePhoneOnTheNextLaunch`,
-is the `SealedFiles` race in `androidApp/HANDOVER.md`, which also lists the
-faults found in the Swift.
+QR, no frame times, no haptics. `androidApp/HANDOVER.md` lists the faults
+found in the Swift.
 
 **Not proven yet**
 

@@ -794,12 +794,14 @@ public class SiteModel(
     /**
      * Write what is on screen, unless it is what was written last. The seal
      * and the file write run off the models' thread; [wait] keeps them on
-     * it, for the moment before the app stops.
+     * it, for the moment before the app stops, and lands what was queued
+     * first: a file queued unchanged is not written again here.
      */
     public fun persistNow(wait: Boolean = false) {
         val siteId = siteId ?: return
         val files = files ?: return
         if (destroyed) return
+        if (wait) files.settle()
         val identity = cloudIdentity
         if (cloudDirty && identity != null) {
             cloudDirty = false

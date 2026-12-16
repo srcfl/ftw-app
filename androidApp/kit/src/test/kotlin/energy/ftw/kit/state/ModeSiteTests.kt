@@ -562,12 +562,7 @@ class ModeSiteTests {
             fresh.run(100.0)
             assertEquals(StampOrigin.RELAY, fresh.mode.prefsStamp?.origin)
             assertEquals("Plan · Careful", fresh.mode.label)
-            // Written in turn after the stream's own snapshot write, which
-            // left without the style; a write that waits could land first
-            // and be overwritten by it. The empty write after both is a
-            // barrier: the writer takes one at a time, in order.
-            fresh.site.persistNow()
-            files.writeLater("barrier", ByteArray(0))?.get()
+            fresh.site.persistNow(wait = true)
             fresh.site.destroy()
 
             val kept = assertNotNull(files.readJson("home-s1")?.get("prefs") as? JsonObject)

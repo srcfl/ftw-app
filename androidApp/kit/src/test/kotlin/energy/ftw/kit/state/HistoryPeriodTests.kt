@@ -490,8 +490,6 @@ class PeriodEnergyModelTests {
         assertEquals(7, said.size)
         first.site.suspend()
         first.site.destroy()
-        // The files the background wrote off this thread land first, as `KeptHome.drain`.
-        files.writeLater("drain", ByteArray(0))?.get()
 
         val second = ReturnRig(this, files, nowMs = first.scheduler.nowMs + 20 * 60_000)
         val m = second.home.nodes.periods

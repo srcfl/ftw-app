@@ -10,6 +10,7 @@ import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.store.SecureStoreUnavailable
 import energy.ftw.kit.store.SiteList
 import energy.ftw.kit.store.StoredSite
+import energy.ftw.kit.store.withWriterHeld
 import energy.ftw.kit.support.ManualScheduler
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.Freshness
@@ -207,6 +208,34 @@ class ReviewFixTests {
         w.site.suspend()
         assertNotNull(first)
         assertContentEquals(first, w.files.read("snapshot-s1"))
+    }
+
+    /**
+     * Not in Swift. The app leaves the screen as `AppPhase` has it: one
+     * write queued, then one waited for. What was shown last is on disk
+     * when the system may stop the app, and stays there.
+     */
+    @Test
+    fun theReadingShownLastIsTheOneKept() = runTest {
+        // The second reading of two waits for the next display frame, so the
+        // queued write has the first and the waited one the second.
+        for (readings in listOf(listOf(800), listOf(800, 900))) {
+            val w = CloudSite(this)
+            w.open()
+            w.site.connect(w.relay)
+            w.relay.open(w.scheduler.nowMs)
+            w.relay.helloOk(uptimeMs = w.uptime, cloud = null)
+            w.relay.snap(uptimeMs = w.uptime, gridW = 700)
+            w.run(40.0)
+            fun kept() = w.files.readJson("snapshot-s1")?.let(CachedSnapshot::decode)?.fields?.get(Contract.FID.GRID_W)
+            w.files.withWriterHeld {
+                for (gridW in readings) w.relay.snap(uptimeMs = w.uptime, gridW = gridW)
+                w.site.setVisible(false)
+                w.site.suspend()
+                assertEquals(readings.last().toDouble(), kept(), "on disk when suspend returns")
+            }
+            assertEquals(readings.last().toDouble(), kept(), "once the queue is empty")
+        }
     }
 
     /**

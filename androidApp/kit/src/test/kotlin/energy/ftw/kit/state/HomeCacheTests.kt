@@ -133,16 +133,6 @@ class KeptHome(private val test: TestScope) {
         test.runCurrent()
     }
 
-    /**
-     * Lets every write queued on the files' own thread land. The iPhone's
-     * rig yields to its writing tasks between steps; here they run on a
-     * thread of their own, and a waited write must not be overtaken by
-     * one queued before it.
-     */
-    fun drain() {
-        files.writeLater("drain", ByteArray(0))?.get()
-    }
-
     class Killed(val home: HomeModels, val nodes: List<EnergyNode>, val car: NodeReading)
 
     /**
@@ -159,7 +149,6 @@ class KeptHome(private val test: TestScope) {
         assertEquals(StampOrigin.RELAY, home.nodes.plan.stamped?.origin)
         val readings = NowFlow.readings(home.site, home.loadpoints)
         val car = assertNotNull(readings.firstOrNull { it.node == EnergyNode.CAR })
-        drain()
         home.site.suspend()
         home.site.destroy()
         return Killed(home, readings.map { it.node }, car)
@@ -386,7 +375,6 @@ class HomeCacheTests {
         home.site.connect(SimulatedBox.loopback(w.scheduler))
         w.look(home)
         w.run(3_000.0)
-        w.drain()
         home.site.persistNow(wait = true)
         val first = assertNotNull(w.files.read("home-home"))
         home.site.persistNow(wait = true)

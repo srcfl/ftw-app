@@ -223,7 +223,3 @@ intent extra. Tests opt in freely.
 or a phone. A change to `:wire`'s or `:shared`'s crypto also runs
 `./gradlew :devicecheck:connectedDebugAndroidTest` on an Android 13
 emulator or phone.
-
-`PriceHistoryTests.theDaysBehindArePaintedFromThePhoneOnTheNextLaunch`
-fails now and then in a full `verify` and passes on a rerun: the
-`SealedFiles` race in `HANDOVER.md`.

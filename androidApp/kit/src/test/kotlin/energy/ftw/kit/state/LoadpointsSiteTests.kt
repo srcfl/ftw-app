@@ -224,9 +224,6 @@ class LoadpointsSiteTests {
         assertFalse(live.stale)
         assertEquals(StampOrigin.RELAY, live.stamp?.origin)
         assertEquals(listOf(Loadpoint.Window(CarTextTests.t + 3_600_000, CarTextTests.t + 7_200_000, null, 7_400.0)), live.windows["garage"])
-        // Writes queued earlier land first, so none can follow this one
-        // with an older home: a waited write does not wait for them.
-        files.writeLater("drain", ByteArray(0))?.get()
         home.site.persistNow(wait = true)
 
         // Ten minutes later the app opens again, and nothing has connected.

@@ -36,7 +36,8 @@ import java.util.concurrent.Future
  * [clear] never touches what else is there. Opening the store removes the
  * temporary files a write cut short by a crash left behind, so keep one
  * instance per directory. Use it from one thread, the main one in the
- * app; [writeLater] alone works off it.
+ * app; [writeLater] alone works off it. [write], [remove] and [clear]
+ * wait for what it queued, so the last thing asked for is what stays.
  */
 public class SealedFiles(parent: File, private val store: SecureStore) {
     /** The `sealed/` subdirectory of the directory passed in. */
@@ -51,7 +52,7 @@ public class SealedFiles(parent: File, private val store: SecureStore) {
     private var cachedKey: ByteArray? = null
 
     /** Writes off the caller's thread, one at a time in the order asked for. */
-    private val writer: ExecutorService by lazy {
+    internal val writer: ExecutorService by lazy {
         Executors.newSingleThreadExecutor { r -> Thread(r, "ftw-sealed-files").apply { isDaemon = true } }
     }
 
@@ -86,6 +87,7 @@ public class SealedFiles(parent: File, private val store: SecureStore) {
 
     public fun write(name: String, plain: ByteArray) {
         val key = key ?: return
+        settle()
         seal(key, name, plain, file(name), directory)
     }
 
@@ -99,6 +101,11 @@ public class SealedFiles(parent: File, private val store: SecureStore) {
         val target = file(name)
         val copy = plain.copyOf()
         return writer.submit { seal(key, name, copy, target, directory) }
+    }
+
+    /** Wait until every write [writeLater] has queued is done. */
+    public fun settle() {
+        writer.submit {}.get()
     }
 
     public fun read(name: String): ByteArray? {
@@ -117,6 +124,7 @@ public class SealedFiles(parent: File, private val store: SecureStore) {
     }
 
     public fun remove(name: String) {
+        settle()
         file(name).delete()
     }
 
@@ -126,6 +134,7 @@ public class SealedFiles(parent: File, private val store: SecureStore) {
      * directory passed in stays.
      */
     public fun clear() {
+        settle()
         directory.deleteRecursively()
         store.remove(KEY_NAME)
         cachedKey = null
