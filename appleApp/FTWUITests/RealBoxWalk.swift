@@ -17,6 +17,7 @@ final class RealBoxWalk: XCTestCase {
     private var began = Date()
     private var shots = 0
     private var seen: [String: String] = [:]
+    private var lastWords = ""
 
     /// The processes iOS shows its own sheets in. One that this iOS does not
     /// have is simply never running.
@@ -33,6 +34,8 @@ final class RealBoxWalk: XCTestCase {
     private var yes: [String] {
         let wifi = ProcessInfo.processInfo.environment["FTW_WIFI_ANSWER"] ?? "Automatically Share"
         return ["Set Up", "Pair", "Connect", "Continue", wifi, "Share", "Share Wi-Fi", "Share Network", "Allow", "Allow Once", "OK", "Done"]
+            // Only with somebody there to look at the phone.
+            + (ProcessInfo.processInfo.environment["FTW_REAL_PASSKEY"] == "1" ? ["Add Passkey"] : [])
     }
 
     /// The other answers those sheets have: named in the log, never tapped.
@@ -47,7 +50,10 @@ final class RealBoxWalk: XCTestCase {
     func testFromANewBoxToThePowerFlow() throws {
         let app = XCUIApplication()
         app.terminate()
-        app.launchArguments = ["-FTWStartOver", "YES", "-FTWPasskey", "pretend", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        // `TEST_RUNNER_FTW_REAL_PASSKEY=1` asks for a real passkey: somebody
+        // has to be there with the face for it.
+        let passkey = ProcessInfo.processInfo.environment["FTW_REAL_PASSKEY"] == "1" ? [] : ["-FTWPasskey", "pretend"]
+        app.launchArguments = ["-FTWStartOver", "YES"] + passkey + ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         began = Date()
         say("the app is open")
@@ -65,7 +71,7 @@ final class RealBoxWalk: XCTestCase {
         let add = app.buttons["devices.add"]
         var tapped = Date()
         var retaps = 0
-        var reached = until(120) {
+        var reached = until(240) {
             answerSystem()
             // A question of iOS's own that came up under the finger (to send
             // notifications, say) takes the tap: the start screen is still
@@ -178,7 +184,7 @@ final class RealBoxWalk: XCTestCase {
             // The Home Screen's own buttons are not a sheet.
             if id == "com.apple.springboard", !system.alerts.firstMatch.exists, !buttons.contains(where: { yes.contains($0) }) { continue }
             let texts = system.staticTexts.allElementsBoundByIndex.prefix(12).filter { $0.exists }.map { $0.label }
-                .filter { text in ["FTW", "Accessor", "Wi-Fi", "Unable to connect", "Notifications"].contains { text.contains($0) } }
+                .filter { text in ["FTW", "Accessor", "Wi-Fi", "Unable to connect", "Notifications", "passkey"].contains { text.contains($0) } }
             let sight = "\(texts.joined(separator: " / ")) [\(buttons.joined(separator: ", "))]"
             if seen[id] != sight {
                 seen[id] = sight
@@ -190,11 +196,30 @@ final class RealBoxWalk: XCTestCase {
                 if button.exists, button.isHittable {
                     button.tap()
                     say("tap in iOS's sheet: \(want)")
-                    Thread.sleep(forTimeInterval: 1.5)
+                    follow(for: want.contains("Share") || want == "Ask Every Time" ? 14 : 1.5)
                     return
                 }
             }
         }
+    }
+
+    /// Watches the app's own words for a while, and keeps each change of
+    /// them with its time and a picture: what stands on the screen between
+    /// two steps is read here.
+    @MainActor
+    private func follow(for seconds: TimeInterval) {
+        let app = XCUIApplication()
+        let end = Date().addingTimeInterval(seconds)
+        repeat {
+            let now = words(app)
+            if !now.isEmpty, now != lastWords {
+                lastWords = now
+                say("the app says: \(now)")
+                if seconds > 2 { shoot("says") }
+            }
+            if seconds > 2, now.contains("Secure your box") { return }
+            Thread.sleep(forTimeInterval: 0.1)
+        } while Date() < end
     }
 
     @MainActor
