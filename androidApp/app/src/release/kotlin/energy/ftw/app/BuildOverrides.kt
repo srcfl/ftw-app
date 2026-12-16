@@ -1,5 +1,7 @@
 package energy.ftw.app
 
+import energy.ftw.kit.state.DeviceSetupBox
+import energy.ftw.kit.nearby.NearbyRadio
 import androidx.compose.runtime.Composable
 import energy.ftw.app.platform.OkHttpWebSocket
 import energy.ftw.kit.identity.PasskeyAuthenticator
@@ -17,6 +19,12 @@ internal object BuildOverrides {
     val cloudEndpoint: CloudEndpoint? get() = CloudEndpoint.current
 
     fun cloudClient(): OkHttpClient = OkHttpWebSocket.client()
+
+    /** No pretend box in a release: Bluetooth finds a real one. */
+    fun pretendRadio(options: LaunchOptions): NearbyRadio? = null
+
+    /** No pretend device setup in a release. */
+    fun pretendDevices(options: LaunchOptions): DeviceSetupBox? = null
 
     /** No chart gallery in a release. */
     val chartGallery: (@Composable (String) -> Unit)? = null

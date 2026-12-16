@@ -141,7 +141,7 @@ else
   identity="Apple Distribution: Sourceful Labs AB ($team)"
   security find-identity -v -p codesigning | grep -F "\"$identity\"" >/dev/null ||
     fail "no valid '$identity' with its private key in the keychain search list (security list-keychains). Restore it from the backup; never make a new one here (docs/deploy.md)."
-  bundles=(energy.ftw.app energy.ftw.app.widgets energy.ftw.app.notify energy.ftw.app.watchkitapp energy.ftw.app.watchkitapp.widgets)
+  bundles=(energy.ftw.app energy.ftw.app.widgets energy.ftw.app.notify energy.ftw.app.boxwifi energy.ftw.app.watchkitapp energy.ftw.app.watchkitapp.widgets)
   profiles_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
   now_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   have=
@@ -187,7 +187,7 @@ fi
 
 say "Version in the app, its extensions and the watch app"
 built=$archive/Products/Applications/FTW.app
-for plist in "$built/Info.plist" "$built"/PlugIns/*.appex/Info.plist "$built"/Watch/*.app/Info.plist "$built"/Watch/*.app/PlugIns/*.appex/Info.plist; do
+for plist in "$built/Info.plist" "$built"/PlugIns/*.appex/Info.plist "$built"/Extensions/*.appex/Info.plist "$built"/Watch/*.app/Info.plist "$built"/Watch/*.app/PlugIns/*.appex/Info.plist; do
   [[ -f $plist ]] || fail "missing $plist"
   got=$(plutil -extract CFBundleShortVersionString raw "$plist")/$(plutil -extract CFBundleVersion raw "$plist")
   echo "$got  ${plist#"$built"/}"
@@ -244,7 +244,7 @@ if [[ -n ${FTW_EXPORT_ONLY:-} ]]; then
   mkdir "$tmp/ipa"
   ditto -x -k "$ipa" "$tmp/ipa"
   app=$tmp/ipa/Payload/FTW.app
-  for bundle in "$app" "$app"/PlugIns/*.appex "$app"/Watch/*.app "$app"/Watch/*.app/PlugIns/*.appex; do
+  for bundle in "$app" "$app"/PlugIns/*.appex "$app"/Extensions/*.appex "$app"/Watch/*.app "$app"/Watch/*.app/PlugIns/*.appex; do
     [[ -d $bundle ]] || fail "missing ${bundle#"$tmp/ipa/"}"
     echo "${bundle#"$tmp/ipa/Payload/"}"
     codesign -dvv "$bundle" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier|Timestamp)=' | sed 's/^/  /'

@@ -58,7 +58,12 @@ alone, `:wire` uses `:shared`, `:kit` uses both and passes them on.
 Layout table below lists each module. The Android app pairs with a box or runs the simulated home: the app
 model starts the simulated box from `:demo`, as the iPhone's demo does.
 
-Two taps: scan the QR on the box, Face ID / biometrics, the house.
+A new box is set up over Bluetooth, with the phone beside it: Discover FTW
+box, the phone pairs with the box, the box gets the home's Wi-Fi (the iPhone
+shares its own in the EU; otherwise the network is typed), a passkey, then
+the devices on the home's network, and the home. The box's side is
+[docs/pairing.md](https://github.com/srcfl/ftw/blob/master/docs/pairing.md)
+in srcfl/ftw.
 
 The iPhone requires the Cloud home id from a v3 pairing QR or an earlier
 box session. A saved home without it needs a new QR from an updated box.

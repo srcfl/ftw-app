@@ -75,6 +75,12 @@ public data class StatusLine(
 
         public data object Connecting : Reach
 
+        /**
+         * Connected, and the box has not read one of its devices yet: what
+         * is on screen is nothing old, it is nothing at all.
+         */
+        public data object NoReading : Reach
+
         public data object CantReach : Reach
 
         /** The phone itself has no network. */
@@ -171,6 +177,10 @@ public data class StatusLine(
                         parts += ink(NodeWords.text("CONNECTING…"))
                         says = false
                     }
+                }
+                Reach.NoReading -> {
+                    parts += ink(NodeWords.text("NO READING YET"))
+                    says = false
                 }
                 Reach.CantReach -> {
                     parts += listOfNotNull(asOf, ink(NodeWords.text("CAN'T REACH THE BOX")))
@@ -296,7 +306,7 @@ public data class StatusLine(
                 Reach.Live
             } else {
                 when (site.freshness(noCarrier).tone) {
-                    Freshness.Tone.LIVE, Freshness.Tone.STALE -> Reach.Settled
+                    Freshness.Tone.LIVE, Freshness.Tone.STALE -> if (NowFlow.nothingReadYet(site)) Reach.NoReading else Reach.Settled
                     Freshness.Tone.REACHING -> Reach.Connecting
                     Freshness.Tone.LOST -> if (online) Reach.CantReach else Reach.Offline
                     Freshness.Tone.BUSY -> Reach.Busy

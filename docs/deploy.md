@@ -21,6 +21,14 @@ and password lives in that account.
   same language (`en-GB` takes `en-US.txt`); with neither, the deploy stops
   before it writes anything.
 
+## Go live
+
+Both stores review every release. The iPhone app then waits in App Store
+Connect as "Pending Developer Release" until somebody chooses **Release This
+Version**. Google Play waits only with **Publishing overview → Managed
+publishing** on; then **Publish changes** lets it out. A release that needs a
+newer FTW goes live after that FTW is published.
+
 ## Who may run it
 
 A member of the GitHub organization `srcfl` with admin
@@ -40,8 +48,8 @@ jobs run in the `production` environment, which accepts `main` alone.
 
 | Tick | Steps |
 |---|---|
-| `ios` | `appleApp/scripts/release.sh` with `FTW_SIGNING=distribution`: `swift test`, archive and export signed by hand with the Apple Distribution certificate and the `ftw-appstore-*` profiles (no Apple Development certificate, no `-allowProvisioningUpdates`), upload, then the build to TestFlight's `Pilot` group ([RELEASING.md](../appleApp/RELEASING.md)). Then `appleApp/scripts/appstore-submit.py`: waits for processing, finds or makes the App Store version for `MARKETING_VERSION` (it must be editable), attaches the build, sets it to release once approved, writes What's New in every language the version has, and submits it for App Review. |
-| `android` | `androidApp/scripts/play-release.sh`: `./gradlew verify`, then `:app:bundleRelease`, an AAB signed with the upload key, `versionName` = `MARKETING_VERSION`, `versionCode` from the UTC time (as `release.sh`). It refuses a bundle not signed by the upload key and prints its SHA-256. Then `androidApp/scripts/play-upload.py`: one Play edit that uploads the bundle and releases it on `production` to everyone (`completed`) with What's New in every listing language. A Play app that allows only drafts stops it. |
+| `ios` | `appleApp/scripts/release.sh` with `FTW_SIGNING=distribution`: `swift test`, archive and export signed by hand with the Apple Distribution certificate and the `ftw-appstore-*` profiles (no Apple Development certificate, no `-allowProvisioningUpdates`), upload, then the build to TestFlight's `Pilot` group ([RELEASING.md](../appleApp/RELEASING.md)). Then `appleApp/scripts/appstore-submit.py`: waits for processing, finds or makes the App Store version for `MARKETING_VERSION` (it must be editable), attaches the build, sets it to wait for our release once approved, writes What's New in every language the version has, and submits it for App Review. |
+| `android` | `androidApp/scripts/play-release.sh`: `./gradlew verify`, then `:app:bundleRelease`, an AAB signed with the upload key, `versionName` = `MARKETING_VERSION`, `versionCode` from the UTC time (as `release.sh`). It refuses a bundle not signed by the upload key and prints its SHA-256. Then `androidApp/scripts/play-upload.py`: one Play edit that uploads the bundle and releases it on `production` to everyone (`completed`) with What's New in every listing language. A Play app that allows only drafts stops it. With Managed publishing on in Play Console the approved release waits for us; with it off it goes live by itself. |
 | `webapp` | In `webApp/`: `npm ci`, `npm run verify`, `npx wrangler deploy` (worker `ftw-webapp`, [`webApp/wrangler.jsonc`](../webApp/wrangler.jsonc)). Stats and research are not deployed ([web-deployment.md](web-deployment.md)). |
 
 Each job first checks the files below
@@ -59,7 +67,7 @@ it. `FTW_DEPLOY_HOME` defaults to `~/.ftw/deploy`.
 | `~/.appstoreconnect/ftw.env` | `ASC_KEY_ID=RZ6SNUNYBN` and `ASC_ISSUER_ID=…` | ios |
 | `~/.appstoreconnect/private_keys/AuthKey_RZ6SNUNYBN.p8` (private) | App Store Connect API key, Admin | ios |
 | `~/Library/Keychains/mini-signing.keychain-db` | `Apple Distribution: Sourceful Labs AB (L66M368PZ6)` with its private key | ios |
-| `~/Library/Developer/Xcode/UserData/Provisioning Profiles/` | Five App Store profiles named `ftw-appstore-<bundle id>`: `energy.ftw.app`, `.widgets`, `.notify`, `.watchkitapp`, `.watchkitapp.widgets` | ios |
+| `~/Library/Developer/Xcode/UserData/Provisioning Profiles/` | Six App Store profiles named `ftw-appstore-<bundle id>`: `energy.ftw.app`, `.widgets`, `.notify`, `.boxwifi`, `.watchkitapp`, `.watchkitapp.widgets`. From 1.2 the app and `.boxwifi` need Wi-Fi Infrastructure in theirs, and `.boxwifi` Accessory Transport Extension too | ios |
 | `~/mini-signing/kc.pass` (private) | That keychain's password | ios |
 | Xcode in `/Applications`, `uv` in `/opt/homebrew/bin` | The newest Xcode is used | ios, android |
 | `~/.ftw/android/ftw-android-upload.p12` (`FTW_ANDROID_UPLOAD_KEYSTORE`) | Play upload key, PKCS12, alias `ftw-upload` | android |

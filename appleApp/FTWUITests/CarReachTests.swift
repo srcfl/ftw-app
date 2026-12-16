@@ -53,6 +53,34 @@ final class CarReachTests: XCTestCase {
         XCTAssertEqual(clock.frame.minY, before, accuracy: 2, "the page moved under a swipe up on the clock")
     }
 
+    /// The car on Home's ring opens Charging, and Home is still Home when
+    /// the menu goes back to it. Its link had pushed a page the tab's rule
+    /// turned away, and Home showed that empty page under a back button
+    /// (xorath, 14 Dec 2026).
+    @MainActor
+    func testTheCarOnHomeLeavesHomeAsItWas() throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-FTWDemo", "YES",
+            "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL",
+        ]
+        app.launch()
+        let car = app.buttons["now.node.car"]
+        XCTAssertTrue(car.waitForExistence(timeout: 15), "no car on Home")
+        // The chargers are read: a home with one opens the car on Charging.
+        Thread.sleep(forTimeInterval: 2)
+        for _ in 0..<2 {
+            car.tap()
+            XCTAssertTrue(app.buttons["car.control.plan"].waitForExistence(timeout: 5), "the car did not open on Charging")
+            XCTAssertTrue(app.buttons["tab.car"].isSelected, "Charging is not the chosen tab")
+            app.buttons["tab.now"].tap()
+            XCTAssertTrue(app.buttons["now.node.home"].waitForExistence(timeout: 5), "Home did not come back")
+            XCTAssertTrue(app.buttons["now.node.home"].isHittable, "Home is under another page")
+            XCTAssertFalse(app.buttons["BackButton"].exists, "Home has a back button")
+        }
+    }
+
     @MainActor
     func testTheGoalIsOnTheFirstScreen() throws {
         let app = launch()

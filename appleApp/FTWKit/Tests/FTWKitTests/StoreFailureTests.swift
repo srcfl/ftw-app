@@ -153,6 +153,28 @@ final class FlakyStore: SecureStore {
         #expect(passkeys.registrations == 0)
     }
 
+    /// The same failure with a link a box handed over beside the phone:
+    /// nothing was scanned, so the sentence does not say to scan again.
+    @Test func aNearbyLinkWithAnUnreadableKeychainSaysTryAgainNotScan() async throws {
+        let store = FlakyStore()
+        store.unreadable = true
+        let passkeys = FakePasskeys()
+        let app = Self.app(store, passkeys)
+        let radio = ScriptedRadio(link: EnrollmentTests.v3)
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio))
+        pair.lookNearby()
+        radio.send(.box(NearbyFinderTests.box))
+        for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
+        await pair.connectNearby()
+        #expect(radio.asked == ["radio-1"])
+        #expect(pair.message == NodeWords.text("That didn't work. Try again."))
+        #expect(pair.stage == .intro)
+        // Still on show, to ask again.
+        #expect(pair.nearby.phase == .found(NearbyFinderTests.box))
+        #expect(app.home == nil)
+        #expect(passkeys.registrations == 0 && passkeys.assertions.isEmpty)
+    }
+
     /// A home the store did not keep is not opened: pairing says to try
     /// again.
     @Test func pairingThatCouldNotKeepTheHomeSaysTryAgain() async throws {

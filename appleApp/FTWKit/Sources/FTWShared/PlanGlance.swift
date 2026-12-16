@@ -93,6 +93,10 @@ public struct PlanEntry: CacheValue {
     /// zones, and in a record from before it was kept.
     public var heat: [Heat]?
 
+    /// The box has sent no plan for the battery or a car: there is none to
+    /// speak of, nor a time it was made.
+    public var isUnplanned: Bool { battery == nil && charges.isEmpty }
+
     /// One heat zone's plan: the electricity the box expects it to draw,
     /// slot by slot. The plan sets no power; a slot's mean power is its
     /// energy over its length.
@@ -506,7 +510,7 @@ public enum PlanGlance {
         let backdrop = PriceStrip.summary(Prices(zone: "", currency: entry.currency, slots: under, stale: false), nowMs: t).bars
 
         var age: String?
-        if let readAtMs {
+        if let readAtMs, !entry.isUnplanned {
             // Only a widget sends the reader to the app for a newer plan.
             age = state == .old && !inApp ? PlanWord.planFrom.format(clock.at(readAtMs, asEnd: false, from: t)) : PlanWord.planned.format(clock.at(readAtMs, asEnd: false, from: t))
         }
@@ -525,7 +529,7 @@ public enum PlanGlance {
             summary = PlanWord.reading.text
             nextText = summary
         case .plan, .old:
-            if entry.battery == nil, entry.charges.isEmpty {
+            if entry.isUnplanned {
                 summary = PlanWord.noPlanYet.text
                 nextText = summary
             } else {

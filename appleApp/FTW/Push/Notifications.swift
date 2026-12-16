@@ -69,7 +69,27 @@ enum Notifications {
         }
     }
 
+    /// The question about notifications can wait
+    /// (`AppModel.notificationsCanWait`): the first setup is under way, or
+    /// the home is new and has nothing to notify about yet.
+    @MainActor static var canWait: () -> Bool = { false }
+    @MainActor private static var owed = false
+
+    /// The wait is over: the question is asked now, if something wanted
+    /// pushes meanwhile.
+    @MainActor static func waitIsOver() {
+        guard owed else { return }
+        owed = false
+        Task { await askAndRegister() }
+    }
+
     static func askAndRegister() async {
+        let waits = await MainActor.run { () -> Bool in
+            guard canWait() else { return false }
+            owed = true
+            return true
+        }
+        if waits { return }
         do {
             let allowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             log.info("push: notifications \(allowed ? "allowed" : "not allowed", privacy: .public)")

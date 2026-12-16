@@ -9,20 +9,25 @@ import {
   batteryHint,
   boostRefusal,
   boostStopped,
+  chargeTimes,
   carRefusal,
   durationText,
+  endsNote,
   failure,
   holdChoice,
+  leftS,
   measuresAsk,
   refusal,
   reserveStep,
+  runningNote,
   speedText,
+  startNote,
   stepReceipt,
   stepText,
   stepTone,
   surplusRefusal,
   tapSends,
-  timeLeft,
+  timeText,
   type Step,
 } from './car-command'
 import type { CmdResult } from '$lib/protocol/messages'
@@ -123,9 +128,6 @@ describe('the charging controls', () => {
     expect(speedText(charger, 10)).toBe('10 A · 6.9 kW')
     expect(durationText(1_800)).toBe('30 min')
     expect(durationText(14_400)).toBe('4 h')
-    expect(timeLeft(65 * 60_000 + 30_000, 0)).toBe('1 h 5 min')
-    expect(timeLeft(60 * 60_000 + 59_000, 0)).toBe('1 h')
-    expect(timeLeft(20_000, 0)).toBe('1 min')
     for (const reason of ['cancelled', 'expired', 'vehicle_unplugged', 'ev_target_reached', 'departure_reached', 'surplus_only',
       'site_safety_block', 'loadpoint_driver_unavailable', 'battery_unavailable', 'battery_reserve_reached',
       'battery_hold', 'core_mode', 'fuse_safety_block', 'import_limit_block', 'restart_lease_invalid']) {
@@ -148,10 +150,44 @@ describe('the charging controls', () => {
     expect(reserveStep(5, false)).toBe(5)
   })
 
-  it('rests Start while only spare solar is on, else says why it stopped last', () => {
+  it('rests the battery while only spare solar is on, else says why it stopped last unless the owner or the time did', () => {
+    const stopped = (reason: string) => batteryHint(lp({ plugged_in: true, battery_boost: { active: false, stop_reason: reason } }), false)
     expect(batteryHint(lp({ plugged_in: true }), true)).toEqual({ text: 'Turn off Only spare solar to use the home battery.', blocks: true })
-    expect(batteryHint(lp({ plugged_in: true, battery_boost: { active: false, stop_reason: 'expired' } }), false).text).toBe('Last time it stopped because its time was up.')
-    expect(batteryHint(lp({ plugged_in: true }), false)).toEqual({ text: 'Stops at the reserve, at the end of the time or when unplugged.', blocks: false })
+    expect(stopped('battery_reserve_reached')).toEqual({ text: 'Last time it stopped because the home battery reached what it keeps.', blocks: false })
+    expect(stopped('expired')).toBeNull()
+    expect(stopped('cancelled')).toBeNull()
+    expect(batteryHint(lp({ plugged_in: true }), false)).toBeNull()
+  })
+
+  it('offers the times the box takes, and none from a box that takes none', () => {
+    expect(chargeTimes(lp({ plugged_in: true }))).toEqual([])
+    expect(chargeTimes(lp({ plugged_in: true, manual_max_hold_s: 14_400 }))).toEqual([1_800, 3_600, 7_200, 14_400])
+    expect(chargeTimes(lp({ plugged_in: true, manual_max_hold_s: 3_600 }))).toEqual([1_800, 3_600])
+  })
+
+  it('says before Start what it will do, and while it runs what ends by itself', () => {
+    const at = (h: number, m = 0) => Date.UTC(2026, 6, 15, h, m)
+    const start = (durationS: number | null, reservePct: number | null) => startNote({ amps: 16, durationS, reservePct }, at(18, 30), 'UTC')
+    expect(start(null, null)).toBe('Runs until you go back to the plan or unplug.')
+    expect(start(3_600, 30)).toBe('Back to the plan at 19:30.')
+    expect(start(null, 30)).toBe('Runs until you go back to the plan or unplug. The home battery helps for 4\u00A0h at the most.')
+
+    const held = (w: object) => lp({ plugged_in: true, manual_active: true, manual_charge_w: 7_000, current_power_w: 7_000, manual_max_hold_s: 14_400, ...w })
+    const timed = held({ manual: { state: 'charging', expires_at_ms: at(19, 30) } })
+    const help = (ms: number) => ({ battery_boost: { active: true, expires_at_ms: ms, min_battery_soc: 0.3 } })
+    expect(timeText(timed, null, 'UTC')).toBe('Until 19:30')
+    expect(timeText(held({}), 3_600, 'UTC')).toBe('Until I stop it')
+    expect(timeText(lp({ plugged_in: true }), 3_600, 'UTC')).toBe('1\u00A0h')
+    expect(endsNote(timed, 'UTC')).toBe('Back to the plan at 19:30.')
+    expect(endsNote(held({ manual: { expires_at_ms: at(19, 30) }, ...help(at(19, 30) + 2_000) }), 'UTC')).toBe('Back to the plan at 19:30. The home battery helps until then.')
+    expect(endsNote(held(help(at(22, 30))), 'UTC')).toBe('The home battery helps until 22:30.')
+    expect(endsNote(held({}), 'UTC')).toBeNull()
+    expect(runningNote(held({}), 'UTC')).toBe('Runs until you go back to the plan or unplug.')
+
+    // A command that keeps the time sends what is left of it.
+    expect(leftS(timed, at(19))).toBe(1_800)
+    expect(leftS(timed, at(20))).toBe(1)
+    expect(leftS(held({}), at(19))).toBeNull()
   })
 
   it('keeps the earlier solar choice when the box could not, and says a refused car op', () => {

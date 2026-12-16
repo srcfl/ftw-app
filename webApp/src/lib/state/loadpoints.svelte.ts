@@ -98,7 +98,6 @@ export type Outcome =
   | 'hold'
   | 'release'
   | 'pause'
-  | 'boost'
   | 'unboost'
   | 'soc'
   | 'surplus_on'
@@ -173,7 +172,9 @@ export class LoadpointsStore {
   }
 
   /**
-   * Charge now: a persistent manual hold at a chosen current.
+   * Charge now at once, from the car row's menu: a persistent manual hold
+   * at a chosen current. The car page asks for a time and the home
+   * battery's help too (CarStore.start).
    *
    * The same body the box's own page posts to `manual_hold`: the watts for
    * the amps, `hold_s: 0` for a hold that only Stop or an unplug releases,
@@ -199,29 +200,18 @@ export class LoadpointsStore {
 
   async pauseCharging(lp: Loadpoint): Promise<void> {
     await this.#send(OP_LOADPOINT_HOLD, { id: lp.id, power_w: 0, hold_s: 0 }, 'hold', 'pause', commandHelp)
+    await this.#endHelp(lp)
   }
 
   /** Release the hold. The plan takes back over. */
   async stopCharging(lp: Loadpoint): Promise<void> {
     await this.#send(OP_LOADPOINT_HOLD, { id: lp.id, clear: true }, 'hold', 'release', commandHelp)
+    await this.#endHelp(lp)
   }
 
-  /**
-   * Boost: let the house battery push the car for a bounded while.
-   *
-   * The lease by the box's own names — a floor for the house battery in
-   * whole percent and a duration in seconds. The box caps a lease at four
-   * hours, and refuses one the live site cannot carry: a manual hold
-   * running, the charger on spare solar only, the battery out of reach.
-   */
-  async boost(lp: Loadpoint, reservePct: number, durationS: number): Promise<void> {
-    await this.#send(
-      OP_LOADPOINT_BOOST,
-      { id: lp.id, min_battery_soc_pct: reservePct, duration_s: durationS },
-      'boost',
-      'boost',
-      boostHelp
-    )
+  /** The home battery's help ends with Charge now, once the box has taken the command. */
+  async #endHelp(lp: Loadpoint): Promise<void> {
+    if (lp.boostActive && (this.command.kind === 'applied' || this.command.kind === 'unconfirmed')) await this.stopBoost(lp)
   }
 
   /** Withdraw the boost. The house battery is the plan's again. */

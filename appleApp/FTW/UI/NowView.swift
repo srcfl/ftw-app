@@ -420,7 +420,7 @@ private struct NodeList: View {
         VStack(spacing: 0) {
             ForEach(Array(ordered.enumerated()), id: \.element.id) { i, r in
                 if i > 0 { Divider().overlay(Theme.line) }
-                NavigationLink(value: HomeRoute.node(r.node)) {
+                RouteLink(route: .node(r.node)) {
                     row(r)
                 }
                 .buttonStyle(.plain)
@@ -578,7 +578,9 @@ private struct PlanSection: View {
 
     /// The pass as a card in the row, its label in the pass's colour.
     private func brief(_ pass: PlanPass?, moment: PlanGlance.Moment, grey: Bool) -> (card: HomeGlance.Card, hue: Color) {
-        let card = HomeGlance.pass(pass, next: moment.nextShorter.last ?? moment.nextText)
+        // The sentence for a home with no plan yet is too long for a card.
+        let none = (moment.state == .plan || moment.state == .old) && models.planShare.entry.isUnplanned
+        let card = HomeGlance.pass(pass, next: none ? NodeWords.text("not told yet") : moment.nextShorter.last ?? moment.nextText)
         guard let pass, !grey else { return (card, Theme.ink2) }
         switch pass.kind {
         case .gives: return (card, Theme.gives)

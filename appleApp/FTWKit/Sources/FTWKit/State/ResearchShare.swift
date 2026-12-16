@@ -167,9 +167,10 @@ public final class ResearchShare {
         return status.allowed || status.sharing
     }
 
-    /// Now's card, until this phone has answered it.
+    /// Now's card, until this phone has answered it. Not the first thing a
+    /// new home sees: it comes some hours later.
     public var asks: Bool {
-        !answered && Self.asks(status, owner: canChange && site.heardFromBox)
+        !answered && !site.isNew && Self.asks(status, owner: canChange && site.heardFromBox)
     }
 
     /// The one rule for the card: an owner, a home that may share and does

@@ -9,7 +9,7 @@ import { SiteStore } from '$lib/state/site.svelte'
 import { LoopbackCarrier } from '$lib/carrier/loopback'
 import { SimBox } from '$lib/sim/box'
 import { SIM_ZOE, twoCars, type SimCar } from '$lib/sim/cars'
-import { OP_CAR_GOAL_SET, OP_LOADPOINT_HOLD, OP_LOADPOINT_SOC_SET, OP_SESSION_CAR_SET } from '$lib/protocol/messages'
+import { OP_CAR_GOAL_SET, OP_LOADPOINT_BOOST, OP_LOADPOINT_HOLD, OP_LOADPOINT_SOC_SET, OP_SESSION_CAR_SET } from '$lib/protocol/messages'
 
 vi.mock('$lib/identity/stepup', () => ({
   stepUp: vi.fn(async () => 'done'),
@@ -62,11 +62,10 @@ describe('the car page', () => {
     // The bar: one three-way control, the box's choice in ink.
     expect(button(/^\s*Plan\s*$/).getAttribute('aria-pressed')).toBe('true')
     expect(button(/Charge now/).getAttribute('aria-pressed')).toBe('false')
-    expect(document.body.textContent).toContain('Runs until you go back to the plan or unplug.')
-    // The iPhone's words, shortened.
+    // Speed, time and the battery's help wait in Charge now's own sheet.
     const all = document.body.textContent ?? ''
-    expect(all).toContain('Charging speed')
-    expect(all).toContain('Home battery')
+    expect(document.querySelector('[data-testid="car-speed"]')).toBeNull()
+    expect(all).not.toContain('Home battery')
     expect(all).not.toMatch(/Pause charging|Charging current|house battery|Solar timing/)
     site.destroy()
   })
@@ -87,7 +86,16 @@ describe('the car page', () => {
     site.destroy()
   })
 
-  it('sends Charge now from the bar, and the box\u2019s choice moves to it', async () => {
+  /** The sheet, opened from the bar, with the box kept ticking for a while. */
+  async function run(box: SimBox, ms: number) {
+    for (let t = 0; t < ms; t += 50) {
+      box.tick(50)
+      await vi.advanceTimersByTimeAsync(50)
+    }
+  }
+  const el = <T extends HTMLElement>(id: string) => document.querySelector<T>(`[data-testid="${id}"]`)
+
+  it('asks for speed, time and the battery in one sheet, and Start starts the car', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(CHARGING_EVENING)
     const { site, box } = await open()
@@ -95,13 +103,56 @@ describe('the car page', () => {
 
     button(/Charge now/).click()
     await vi.advanceTimersByTimeAsync(10)
-    expect(sent.mock.calls[0]?.[0]).toBe(OP_LOADPOINT_HOLD)
-    for (let i = 0; i < 40; i++) {
-      box.tick(50)
-      await vi.advanceTimersByTimeAsync(50)
-    }
+    // The tap opens the sheet; nothing starts before Start.
+    expect(sent).not.toHaveBeenCalled()
+    const sheet = el('charge-sheet')!
+    expect(text('[data-testid="car-speed"]')).toBe('16 A · 11 kW')
+    expect(sheet.textContent).toContain('Runs until you go back to the plan or unplug.')
+
+    const time = el<HTMLSelectElement>('charge-time')!
+    expect([...time.options].map((o) => o.textContent)).toEqual(['Until I stop it', '30\u00A0min', '1\u00A0h', '2\u00A0h', '4\u00A0h'])
+    time.value = '3600'
+    time.dispatchEvent(new Event('change', { bubbles: true }))
+    el<HTMLInputElement>('car-battery')!.click()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(sheet.textContent).toContain('Keep at least')
+    expect(sheet.textContent).toMatch(/Back to the plan at \d\d:\d\d\./)
+    expect(sent).not.toHaveBeenCalled()
+
+    el('charge-start')!.click()
+    await run(box, 2_000)
+    expect(el('charge-sheet')).toBeNull()
+    expect(sent.mock.calls.map(([op, args]) => [op, args])).toEqual([
+      [OP_LOADPOINT_HOLD, { id: 'carport', power_w: 11_000, hold_s: 3_600, phase_mode: '3p' }],
+      [OP_LOADPOINT_BOOST, { id: 'carport', duration_s: 3_600, min_battery_soc_pct: 30 }],
+    ])
     expect(button(/Charge now/).getAttribute('aria-pressed')).toBe('true')
     expect(document.body.textContent).toMatch(/CONFIRMED/)
+    expect(text('.bar .hint')).toMatch(/^Back to the plan at \d\d:\d\d\. The home battery helps until then\.$/)
+
+    // Open again while it runs: the same rows, and the way back.
+    button(/Charge now/).click()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(el<HTMLSelectElement>('charge-time')!.selectedOptions[0]!.textContent).toMatch(/^Until \d\d:\d\d$/)
+    expect(el<HTMLInputElement>('car-battery')!.checked).toBe(true)
+    expect(el('charge-start')).toBeNull()
+    sent.mockClear()
+    el('charge-back')!.click()
+    await run(box, 2_000)
+    expect(sent.mock.calls.map(([op]) => op)).toEqual([OP_LOADPOINT_HOLD, OP_LOADPOINT_BOOST])
+    expect(button(/^\s*Plan\s*$/).getAttribute('aria-pressed')).toBe('true')
+    site.destroy()
+  })
+
+  it('opens on Charge now from the older panel\u2019s door, once', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(CHARGING_EVENING)
+    const { site } = await open(undefined, '#/car?charger=carport&charge=now')
+    expect(el('charge-sheet')).not.toBeNull()
+    expect(location.hash).toBe('#/car?charger=carport')
+    ;(el('charge-sheet')!.querySelector('.close') as HTMLButtonElement).click()
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(el('charge-sheet')).toBeNull()
     site.destroy()
   })
 

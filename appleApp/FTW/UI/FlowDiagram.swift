@@ -82,7 +82,8 @@ struct FlowDiagram: View {
     }
 
     private func door<Label: View>(_ r: NodeReading, @ViewBuilder label: () -> Label) -> some View {
-        NavigationLink(value: HomeRoute.node(r.node)) { label() }
+        let label = label()
+        return RouteLink(route: .node(r.node)) { label }
             .buttonStyle(LockOnPress())
             .modifier(CarMenu(actions: r.node == .car ? car : nil))
             .accessibilityIdentifier("now.node.\(r.node.rawValue)")
