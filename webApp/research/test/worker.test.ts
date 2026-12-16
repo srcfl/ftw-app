@@ -345,6 +345,29 @@ describe('POST /v1', () => {
     expect(await storedKeys(id)).toEqual([])
   })
 
+  it('refuses an episode whose start_ms is not near the date in its episode_id', async () => {
+    const key = newKey()
+    const id = idFor(key)
+    for (const date of ['20261107', '20261113', '20990101', '20261399']) {
+      const body = upload(id, [10])
+      body.episodes[0]!.episode_id = `ftw-${id.slice(0, 8)}-d${date}`
+      const response = await send(key, body)
+      expect(response.status, date).toBe(400)
+      expect(await errorOf(response)).toBe('start_ms is not near the date in episode_id')
+    }
+    expect(await storedKeys(id)).toEqual([])
+  })
+
+  it('takes every start a box can send for a date', async () => {
+    const key = newKey()
+    const body = upload(idFor(key), [10, 11, 12])
+    // UTC+14, UTC-12, and Havana on the day its clocks skip midnight.
+    body.episodes[0]!.start_ms = Date.UTC(2026, 10, 10) - 14 * 3_600_000
+    body.episodes[1]!.start_ms = Date.UTC(2026, 10, 11) + 12 * 3_600_000
+    body.episodes[2]!.start_ms = Date.UTC(2026, 10, 12) + 28 * 3_600_000
+    expect((await send(key, body)).status).toBe(200)
+  })
+
   it('refuses the same episode twice in one upload', async () => {
     const key = newKey()
     const id = idFor(key)

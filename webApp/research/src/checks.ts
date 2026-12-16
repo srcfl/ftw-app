@@ -168,3 +168,15 @@ export function schemaError(value: unknown): string | null {
 export function episodePrefix(researchId: string): string {
   return `ftw-${researchId.slice(0, 8)}-`
 }
+
+/**
+ * Whether start_ms lies within two days of the date in episode_id. Time zones
+ * move local midnight up to 14 hours from UTC. Where the clocks skip midnight,
+ * the box names the day by the date before, up to 28 hours off. A box skips a
+ * refused upload for good, so the limit leaves room for both. A date that does
+ * not exist gives NaN, which fails the comparison.
+ */
+export function startsNearItsDate(episode: Episode): boolean {
+  const date = episode.episode_id.slice(-8).replace(/(....)(..)(..)/, '$1-$2-$3')
+  return Math.abs(episode.start_ms - Date.parse(date)) <= 2 * 24 * 3_600_000
+}
