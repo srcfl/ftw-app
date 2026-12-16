@@ -49,8 +49,9 @@ strictly, keeps the latest copy and shows the newest public day and the sum
 over the public days of the last 30. These are reports, not homes; never add
 them to the hourly usage cells.
 
-The relay's ingest route is gone. What it stored stays, read-only, until
-the retention rules below remove it.
+The relay's ingest route is gone. Its daily reports stay, read-only, until
+the retention rules below remove them. Nothing reads its room, socket and
+traffic counts any more; the same rules remove the last of them.
 
 ## Set up
 
@@ -127,10 +128,6 @@ queries.
 - Fleet reports are daily reports, not users or unique installs. Public version
   and device integration names show which broad labels appeared in those
   reports. A device integration is a type, not a count of physical devices.
-- The API keeps its legacy relay activity bands for compatibility. The public
-  page does not render them. The private view shows current room and socket
-  counts plus frame and byte deltas over the current relay process, capped to
-  the last 24 hours. These counts do not measure FTW Cloud.
 
 ## Cloud usage
 

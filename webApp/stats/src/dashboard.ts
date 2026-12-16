@@ -149,18 +149,6 @@ export function dashboardDocument(privateView: boolean): DashboardDocument {
       <p id="fleet-dimension-note" class="footnote">Versions and device integrations describe aggregate reports, not physical device counts.</p>
     </section>
 
-    <section id="relay-section" class="panel" aria-labelledby="relay-title" hidden>
-      <div class="panel-head"><div><p class="eyebrow">LEGACY RELAY · PRIVATE</p><h2 id="relay-title">Relay activity</h2></div><span id="relay-age" class="muted"></span></div>
-      <div class="mini-grid">
-        <div><span id="relay-rooms-label">Rooms now</span><strong id="relay-rooms">—</strong></div>
-        <div><span id="relay-sockets-label">Sockets now</span><strong id="relay-sockets">—</strong></div>
-        <div><span id="relay-frames-label">Frames in window</span><strong id="relay-frames">—</strong></div>
-        <div><span id="relay-bytes-label">Data in window</span><strong id="relay-bytes">—</strong></div>
-      </div>
-      <div id="relay-chart" class="bars compact" role="img" aria-label="Relay rooms over time"></div>
-      <p id="relay-note" class="footnote">Aggregate ranges only. The stats service never receives handles, addresses or routed frames.</p>
-    </section>
-
 ${privateView ? opsSection : ''}    <section id="private-grid" class="two-col" hidden>
       <article class="panel">
         <div class="panel-head"><div><p class="eyebrow">DISCOVERY</p><h2>Top referrers</h2></div></div>
@@ -506,24 +494,6 @@ ${privateView ? opsSection : ''}    <section id="private-grid" class="two-col" h
     return names[label] || label.replaceAll('_', ' ');
   }
 
-  function renderRelay(relay) {
-    if (!relay) return;
-    $('relay-section').hidden = false;
-    if (relay.state !== 'visible' || !relay.latest) {
-      setText('relay-age', 'not collected');
-      renderBars('relay-chart', [], number);
-      return;
-    }
-    setText('relay-title', 'Legacy relay load');
-    setText('relay-age', age(relay.latest.observed_at));
-    setText('relay-rooms', number(relay.latest.rooms));
-    setText('relay-sockets', number(relay.latest.sockets));
-    setText('relay-frames', number(relay.window && relay.window.frames));
-    setText('relay-bytes', bytes(relay.window && relay.window.bytes));
-    setText('relay-note', 'The separate relay is retired. These archived counters do not measure FTW Cloud. No handles, addresses or routed frames reach this dashboard.');
-    renderBars('relay-chart', (relay.series || []).slice(-48).map((point) => ({ date: point.observed_at, value: point.rooms })), number);
-  }
-
 ${privateView ? opsScript : ''}  function renderPrivate(data) {
     $('private-grid').hidden = false;
     const refs = $('referrers');
@@ -560,7 +530,6 @@ ${privateView ? opsScript : ''}  function renderPrivate(data) {
       renderTraffic(data.github && data.github.traffic, data.github && data.github.repositories);
       renderSite(data.site);
       renderFleet(data.fleet, data.mode === 'private');
-      if (data.mode === 'private') renderRelay(data.relay);
       ${privateView ? "if (data.mode === 'private') renderOps(data.cloud_ops);" : ''}
       if (data.mode === 'private') renderPrivate(data);
     } catch (error) {

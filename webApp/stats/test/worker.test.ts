@@ -49,18 +49,6 @@ describe('project stats Worker', () => {
       minimum: 5,
       observed: { ftw_versions: [], drivers: [] },
     })
-    expect(data.relay_status).toEqual({
-      state: 'empty',
-      observed_at: null,
-      meaning: 'export heartbeat only; no relay load or user counts',
-    })
-    expect(data.relay_activity).toMatchObject({
-      state: 'empty',
-      rooms_band: null,
-      sockets_band: null,
-      frames_band: null,
-      bytes_band: null,
-    })
   })
 
   it('fails the private view closed without a verified Access token', async () => {
@@ -116,7 +104,7 @@ describe('project stats Worker', () => {
     const data = await response.json<Record<string, unknown>>()
     expect(response.status).toBe(200)
     expect(data['mode']).toBe('private')
-    expect(data).toHaveProperty('relay')
+    expect(data).toHaveProperty('cloud_ops')
     expect(data).toHaveProperty('collectors')
   })
 
