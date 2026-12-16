@@ -103,7 +103,7 @@ public final class PairModel {
         case .network: return .network
         case .joining: return nearby.asking ? .asking : .joining(cable: nearby.byCable)
         case .connecting: return .securing
-        case .found: return showingFound || connectingNearby ? .found : .waiting
+        case .found(let box): return showingFound || connectingNearby || goesOn(box) ? .found : .waiting
         }
     }
     /// Boxes this phone has gone on with by itself: iOS's card is where the
@@ -416,6 +416,13 @@ public final class PairModel {
             guard nearby.phase == .found(box) else { return }
         }
         await connectNearby()
+    }
+
+    /// The box was just found and is about to go on by itself
+    /// (`connectFoundBox`): between the two there is a frame or more, and
+    /// Connect must not show in it only to go again.
+    private func goesOn(_ box: NearbyBox) -> Bool {
+        noBoxYet && offeredFingerprint == nil && !justPaired && triedNearby[box.id] == nil
     }
 
     /// The found box went on by itself and stopped: Connect tries again.

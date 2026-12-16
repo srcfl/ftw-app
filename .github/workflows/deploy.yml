@@ -1,0 +1,189 @@
+name: Deploy
+
+# A production deploy from Sourceful's office Mac mini, started by hand:
+# Actions → Deploy → Run workflow on main, with a tick per platform.
+# docs/deploy.md says who may run it, what each platform does, and which
+# files the runner's account (builder) must hold. No GitHub secret is used:
+# every key and password is read on the Mac mini, by the job that needs it.
+#
+# The repository is public; what keeps this safe is that only a person can
+# start it (no push, pull request or schedule triggers it), the access job
+# lets through only srcfl members with admin on this repository, and the
+# platform jobs run in the production environment, which takes main alone.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: iPhone app to the App Store (review, then released)
+        type: boolean
+        default: false
+      android:
+        description: Android app to Google Play production
+        type: boolean
+        default: false
+      webapp:
+        description: Web app to app.ftw.energy (Cloudflare Workers)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never one cancelled half-way through a store.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+jobs:
+  access:
+    name: Who, what and where
+    runs-on: [self-hosted, macOS, mac-mini]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Main's head, a platform, and a srcfl admin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_IOS: ${{ inputs.ios }}
+          DEPLOY_ANDROID: ${{ inputs.android }}
+          DEPLOY_WEBAPP: ${{ inputs.webapp }}
+        run: .github/scripts/deploy-access.sh
+      - name: What's New fits both stores
+        run: scripts/check-whats-new.sh
+
+  ios:
+    name: iPhone app to the App Store
+    needs: access
+    if: inputs.ios
+    runs-on: [self-hosted, macOS, mac-mini]
+    environment: production
+    # Apple's processing and TestFlight's wait take most of it.
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Tools on the PATH
+        run: if [[ -d /opt/homebrew/bin ]]; then echo /opt/homebrew/bin >> "$GITHUB_PATH"; fi
+      - name: Open the signing keychain for this job
+        run: .github/scripts/signing-keychain.sh open
+      - name: What the Mac mini must hold
+        run: .github/scripts/deploy-preflight.sh ios
+      # The machine is shared, so the job never runs xcode-select.
+      - name: Use the newest Xcode on the Mac mini
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$latest/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$latest/Contents/Developer" xcodebuild -version
+      # release.sh's own formula, fixed here once so the submit step names
+      # the same build (release.sh takes it as FTW_BUILD).
+      - name: Version and build
+        id: v
+        working-directory: appleApp
+        run: |
+          version=$(sed -n 's/^MARKETING_VERSION *= *//p' FTW.xcconfig)
+          now=$(date +%Y%m%d.%H%M)
+          build=${now%.*}.$((10#${now#*.}))
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "FTW $version ($build)"
+      # Signed by hand with the Apple Distribution certificate and the
+      # ftw-appstore-* profiles; never a new certificate (release.sh).
+      - name: Test, archive, upload, and give it to Pilot
+        env:
+          FTW_BUILD: ${{ steps.v.outputs.build }}
+          FTW_SIGNING: distribution
+        run: appleApp/scripts/release.sh
+      - name: Submit it for App Review
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          BUILD: ${{ steps.v.outputs.build }}
+        run: |
+          while IFS='=' read -r name value; do
+            case $name in ASC_KEY_ID|ASC_ISSUER_ID) export "$name=$value" ;; esac
+          done < "$HOME/.appstoreconnect/ftw.env"
+          export ASC_KEY_PATH=$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+          uv run --quiet --with pyjwt --with cryptography python appleApp/scripts/appstore-submit.py "$VERSION" "$BUILD"
+      - name: Close the signing keychain
+        if: always()
+        run: .github/scripts/signing-keychain.sh close
+
+  android:
+    name: Android app to Google Play
+    needs: access
+    if: inputs.android
+    runs-on: [self-hosted, macOS, mac-mini]
+    environment: production
+    timeout-minutes: 60
+    # The JDK and SDK for this job's steps alone; nothing global changes.
+    env:
+      JAVA_HOME: /Users/builder/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home
+      ANDROID_HOME: /Users/builder/Library/Android/sdk
+      ANDROID_SDK_ROOT: /Users/builder/Library/Android/sdk
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Tools on the PATH
+        run: if [[ -d /opt/homebrew/bin ]]; then echo /opt/homebrew/bin >> "$GITHUB_PATH"; fi
+      - name: What the Mac mini must hold
+        run: .github/scripts/deploy-preflight.sh android
+      - name: Verify, then build and sign the bundle
+        id: bundle
+        run: androidApp/scripts/play-release.sh
+      - name: Release it on the production track
+        env:
+          AAB: ${{ steps.bundle.outputs.aab }}
+          CODE: ${{ steps.bundle.outputs.code }}
+        run: uv run --quiet --with pyjwt --with cryptography python androidApp/scripts/play-upload.py "$AAB" "$CODE"
+
+  webapp:
+    name: Web app to Cloudflare
+    needs: access
+    if: inputs.webapp
+    runs-on: [self-hosted, macOS, mac-mini]
+    environment: production
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: webApp
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: What the Mac mini must hold
+        working-directory: .
+        run: .github/scripts/deploy-preflight.sh webapp
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: webApp/package-lock.json
+      - run: npm ci
+      # Types, tests and the production build into dist/. Vite reads the
+      # commit from GITHUB_SHA, which Actions sets, so the source link in the
+      # build names this revision. Stats and research only build here.
+      - run: npm run verify
+      - name: Deploy the static site (worker ftw-webapp)
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          env_file=${FTW_DEPLOY_HOME:-$HOME/.ftw/deploy}/cloudflare.env
+          while IFS='=' read -r name value || [[ -n $name ]]; do
+            value=${value%$'\r'}
+            case $name in
+              CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID)
+                echo "::add-mask::$value"
+                export "$name=$value" ;;
+            esac
+          done < "$env_file"
+          [[ -n ${CLOUDFLARE_API_TOKEN:-} && -n ${CLOUDFLARE_ACCOUNT_ID:-} ]] ||
+            { echo "::error::$env_file needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          npx wrangler deploy

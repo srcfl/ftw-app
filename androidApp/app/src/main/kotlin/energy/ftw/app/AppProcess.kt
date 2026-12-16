@@ -29,6 +29,7 @@ import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.support.LiveScheduler
 import kotlinx.coroutines.MainScope
 import java.lang.ref.WeakReference
+import java.util.Locale
 
 /**
  * The process's one app model, made by the first activity and kept across
@@ -103,8 +104,12 @@ internal object AppProcess {
     /** The devices step of a home just paired, kept across a rotation with what it found and added. */
     private var devices: Pair<HomeModels, DeviceSetupModel>? = null
 
+    /** Where the phone is, by its clock: its language may be another country's. */
+    private val country: String
+        get() = Locale.Builder().setRegion(android.icu.util.TimeZone.getRegion(java.util.TimeZone.getDefault().id)).build().getDisplayCountry(Locale.ENGLISH)
+
     fun deviceSetup(home: HomeModels): DeviceSetupModel =
-        devices?.takeIf { it.first === home }?.second ?: DeviceSetupModel(home.site).also { devices = home to it }
+        devices?.takeIf { it.first === home }?.second ?: DeviceSetupModel(home.site, country).also { devices = home to it }
 
     fun deviceSetupEnded() {
         devices = null
@@ -122,7 +127,7 @@ internal object AppProcess {
         pretendDevices?.let { return it }
         val scope = scope ?: return null
         val box = BuildOverrides.pretendDevices(launched) ?: return null
-        return DeviceSetupModel(box, scope) { delay(DeviceSetupModel.LOOK_TICK_MS.toLong()) }.also { pretendDevices = it }
+        return DeviceSetupModel(box, scope, { delay(DeviceSetupModel.LOOK_TICK_MS.toLong()) }, country).also { pretendDevices = it }
     }
 
     fun pretendDeviceSetupEnded() {

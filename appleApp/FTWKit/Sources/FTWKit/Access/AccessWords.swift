@@ -145,6 +145,7 @@ public enum AccessWords {
         "site.mode.set": "Change how the home is run",
         "battery.goal.set": "Change the battery charge goal",
         "battery.reserve.set": "Change the backup reserve",
+        "battery.soc_band.set": "Keep the battery's level within limits",
         "planner.prefs.set": "Change the plan's settings",
         "loadpoint.hold": "Charge the car now",
         "loadpoint.boost": "Let the battery help charge the car",
@@ -178,7 +179,7 @@ public enum AccessWords {
             if v.bool != nil { return true }
             if let s = v.string { return !s.isEmpty && s.utf8.count <= 64 }
             return v.double.map { $0.isFinite && abs($0) < 1e12 } ?? false
-        case "mode", "loadpoint", "car", "source", "control":
+        case "mode", "loadpoint", "car", "source", "control", "text":
             return v.string.map { !$0.isEmpty && $0.utf8.count <= 64 } ?? false
         case "enum":
             return v.string.map(def.values.contains) ?? false
@@ -189,9 +190,14 @@ public enum AccessWords {
             if let min = def.min, d < min { return false }
             if let max = def.max, d > max { return false }
             if def.name == "ready_by_min" || def.name == "days" { return whole(d) != nil }
-            if def.name == "by_ms" { return d.rounded() == d && d < 1e13 }
+            if isMoment(def) { return d.rounded() == d && d < 1e13 }
             return abs(d) < 1e12
         }
+    }
+
+    /// A time the box sends in Unix milliseconds. It shows as a date.
+    static func isMoment(_ def: Contract.AgentArg) -> Bool {
+        def.kind == "number" && def.name.hasSuffix("_ms")
     }
 
     /// The word an owner reads for an argument: its registry label, but a
@@ -229,7 +235,7 @@ public enum AccessWords {
     }
 
     static func value(_ v: CBOR, _ def: Contract.AgentArg, modes: [ModeInfo]) -> String {
-        if def.name == "by_ms", fits(v, def), let ms = v.double {
+        if isMoment(def), fits(v, def), let ms = v.double {
             return Date(timeIntervalSince1970: ms / 1000).formatted(date: .abbreviated, time: .standard)
         }
         // A number from outside that is no number here is shown as sent.
@@ -263,7 +269,7 @@ public enum AccessWords {
         case "control_value":
             if let b = v.bool { return text(b ? "Yes" : "No") }
             return v.double.map { AppWords.decimal(whole($0).map(String.init) ?? String($0)) } ?? raw(v)
-        case "loadpoint", "car", "source", "control":
+        case "loadpoint", "car", "source", "control", "text":
             // The agent's own id for it. Only the box can tell which one.
             return raw(v)
         default:
@@ -723,6 +729,14 @@ public enum AccessWords {
         "Change how the home is run": "Ändra hur hemmet körs",
         "Change the battery charge goal": "Ändra batteriets laddmål",
         "Change the backup reserve": "Ändra batterireserven",
+        "Keep the battery's level within limits": "Håll batteriets nivå inom gränser",
+        "Minimum charge": "Lägsta nivå",
+        "Maximum charge": "Högsta nivå",
+        "From": "Från",
+        "Until": "Till",
+        "Band": "Gräns",
+        "Remove this band": "Ta bort gränsen",
+        "Remove every band": "Ta bort alla gränser",
         "Charge level to reach": "Laddmål",
         "Deadline": "Klart senast",
         "Clear the goal": "Ta bort målet",

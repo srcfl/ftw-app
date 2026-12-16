@@ -38,6 +38,8 @@ public final class DeviceSetupModel {
         case trying
         /// Adding it.
         case adding
+        /// Leaving it out.
+        case skipping
         /// Nothing more to offer.
         case done
         /// The box could not look, with `message` saying why.
@@ -77,6 +79,9 @@ public final class DeviceSetupModel {
     /// Devices with a Modbus port nobody recognised: the box's page can set
     /// them up by hand.
     public private(set) var unrecognised = 0
+    /// What follows the devices: turning on the plan, where there is one to
+    /// turn on.
+    public let plan: PlanSetupModel
     /// The home has a device that measures it whole.
     public private(set) var homeMeasured = false
     /// The device on offer measures the whole home: on for the first meter
@@ -104,6 +109,7 @@ public final class DeviceSetupModel {
     public init(box: any DeviceSetupBox, tick: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: DeviceSetupModel.lookTick) }) {
         self.box = box
         self.tick = tick
+        plan = PlanSetupModel(box: box, tick: tick)
     }
 
     public var current: Offer? { offers.indices.contains(index) ? offers[index] : nil }
@@ -146,7 +152,7 @@ public final class DeviceSetupModel {
             }
             switch look?["state"]?.string {
             case "done":
-                take(look)
+                await take(look)
                 return
             case "failed":
                 phase = .failed
@@ -160,7 +166,7 @@ public final class DeviceSetupModel {
         message = NodeWords.text("Your box took too long to look. Try again.")
     }
 
-    private func take(_ look: JSON?) {
+    private func take(_ look: JSON?) async {
         homeMeasured = look?["site_meter"]?.bool ?? false
         var fresh: [Offer] = []
         var before: [Offer] = []
@@ -188,6 +194,15 @@ public final class DeviceSetupModel {
         unrecognised = nobody
         index = 0
         outcomes = [:]
+        if fresh.isEmpty { await plan.load() }
+        show()
+    }
+
+    /// The device on offer is done with: the next one, or the end.
+    private func goOn(_ offer: Offer, _ outcome: Outcome) async {
+        if index + 1 == offers.count { await plan.load() }
+        outcomes[offer.id] = outcome
+        index += 1
         show()
     }
 
@@ -233,18 +248,15 @@ public final class DeviceSetupModel {
             return
         }
         if measuresHome { homeMeasured = true }
-        outcomes[offer.id] = .added(reading: read)
-        index += 1
-        show()
+        await goOn(offer, .added(reading: read))
     }
 
     /// Leaves the device on offer out.
-    public func skip() {
+    public func skip() async {
         guard let offer = current, phase == .offering else { return }
         message = nil
-        outcomes[offer.id] = .skipped
-        index += 1
-        show()
+        phase = .skipping
+        await goOn(offer, .skipped)
     }
 
     /// What to say of an Add that did not go through. A Face ID the owner

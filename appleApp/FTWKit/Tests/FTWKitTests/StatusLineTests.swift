@@ -38,6 +38,10 @@ import FTWShared
             // Nothing on screen yet: connecting says only that.
             #expect(line(.connecting, asOf: nil).text == "CONNECTING…")
             #expect(line(.settled, asOf: nil).text == "CONNECTING…")
+            // Connected to a box that has not read its first device yet:
+            // nothing is old, and no clock time says it is.
+            #expect(line(.noReading, asOf: Self.t).text == "NO READING YET")
+            #expect(line(.noReading, asOf: Self.t).dot == .hollow)
         }
     }
 

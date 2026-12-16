@@ -187,6 +187,10 @@ intent extra. Tests opt in freely.
 
 ## Builds
 
+- **Google Play.** The Deploy workflow builds an AAB with the upload key
+  (`scripts/play-release.sh`) and releases it on production
+  (`scripts/play-upload.py`), from the office Mac mini
+  ([docs/deploy.md](../docs/deploy.md)).
 - **Test builds.** `androidApp/scripts/release.sh <version> <folder> [ref]`
   builds a signed APK from a clean checkout at `ref` (`origin/main` by
   default). It signs with the test key that

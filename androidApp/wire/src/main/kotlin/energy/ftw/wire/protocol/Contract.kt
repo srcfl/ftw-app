@@ -166,6 +166,12 @@ public object Contract {
     public const val OP_SET_MODE: String = "site.mode.set"
     public const val OP_BATTERY_GOAL_SET: String = "battery.goal.set"
     public const val OP_BATTERY_RESERVE_SET: String = "battery.reserve.set"
+
+    /**
+     * Keep the battery's level inside a range, over a time or at one
+     * moment. An assistant's alone today, like the ops below.
+     */
+    public const val OP_BATTERY_SOC_BAND_SET: String = "battery.soc_band.set"
     public const val OP_PLANNER_PREFS_SET: String = "planner.prefs.set"
 
     /**
@@ -199,7 +205,7 @@ public object Contract {
     public const val OP_CAR_REMOVE: String = "car.remove"
 
     public val OPS: List<String> = listOf(
-        OP_SET_MODE, OP_PLANNER_PREFS_SET, OP_SITE_TIME_ZONE_PROPOSE, OP_BATTERY_GOAL_SET, OP_BATTERY_RESERVE_SET, OP_BATTERY_HOLD,
+        OP_SET_MODE, OP_PLANNER_PREFS_SET, OP_SITE_TIME_ZONE_PROPOSE, OP_BATTERY_GOAL_SET, OP_BATTERY_RESERVE_SET, OP_BATTERY_SOC_BAND_SET, OP_BATTERY_HOLD,
         OP_BATTERY_SELF_TEST_START, OP_PV_HOLD, OP_SITE_LIMITS_SET, OP_DRIVER_CONTROL, OP_LOADPOINT_HOLD, OP_LOADPOINT_BOOST,
         OP_LOADPOINT_SOC_SET, OP_LOADPOINT_SURPLUS_ONLY_SET,
         OP_CAR_GOAL_SET, OP_CAR_SOC_SET, OP_SESSION_CAR_SET, OP_CAR_ADD, OP_CAR_UPDATE, OP_CAR_REMOVE,
@@ -215,6 +221,7 @@ public object Contract {
         OP_SET_MODE to "ftw.goals.request",
         OP_BATTERY_GOAL_SET to "ftw.goals.request",
         OP_BATTERY_RESERVE_SET to "ftw.goals.request",
+        OP_BATTERY_SOC_BAND_SET to "ftw.goals.request",
         OP_PLANNER_PREFS_SET to "ftw.goals.request",
         OP_LOADPOINT_HOLD to "ftw.dispatch.hold",
         OP_LOADPOINT_SOC_SET to "ftw.goals.request",
@@ -242,6 +249,7 @@ public object Contract {
         OP_SET_MODE to "Change the site operating mode",
         OP_BATTERY_GOAL_SET to "Set or clear a timed battery charge goal",
         OP_BATTERY_RESERVE_SET to "Set or turn off the backup reserve",
+        OP_BATTERY_SOC_BAND_SET to "Set or clear a battery state-of-charge band",
         OP_PLANNER_PREFS_SET to "Set household planner preferences",
         OP_SITE_TIME_ZONE_PROPOSE to "Offer the phone's time zone to a box that keeps none",
         OP_BATTERY_HOLD to "Hold the battery at a fixed setpoint",
@@ -321,6 +329,15 @@ public object Contract {
         OP_BATTERY_RESERVE_SET to listOf(
             AgentArg("kind", "enum", values = listOf("percent", "hours", "off"), required = true, label = "Reserve unit"),
             AgentArg("value", "number", min = 0.0, max = 100.0, label = "Percent or hours to keep"),
+        ),
+        OP_BATTERY_SOC_BAND_SET to listOf(
+            AgentArg("min_soc", "ratio", min = 0.0, max = 1.0, label = "Minimum charge"),
+            AgentArg("max_soc", "ratio", min = 0.0, max = 1.0, label = "Maximum charge"),
+            AgentArg("from_ms", "number", min = 1.0, label = "From"),
+            AgentArg("until_ms", "number", min = 1.0, label = "Until"),
+            AgentArg("id", "text", label = "Band"),
+            AgentArg("clear", "bool", label = "Remove this band"),
+            AgentArg("clear_all", "bool", label = "Remove every band"),
         ),
         OP_PLANNER_PREFS_SET to listOf(
             AgentArg("safety_k", "number", min = 0.0, max = 2.0, label = "How cautious the plan is"),

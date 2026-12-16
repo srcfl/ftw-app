@@ -231,9 +231,11 @@ private struct PlanBody: View {
     }
 
     /// "PLAN FROM 14:05" for a plan gone old, or that the box could not
-    /// plan; nil while the plan is fresh.
+    /// plan; nil while the plan is fresh, and where there is none.
     private func planned(_ moment: PlanGlance.Moment) -> String? {
-        moment.state == .boxStale || moment.state == .old ? plannedLine(moment, zone: moment.timeZone) : nil
+        if moment.state == .boxStale { return plannedLine(moment, zone: moment.timeZone) }
+        // With no plan there is no time it was made.
+        return moment.state == .old && !models.planShare.entry.isUnplanned ? plannedLine(moment, zone: moment.timeZone) : nil
     }
 
     /// The price now in whole units, for the strip's header.

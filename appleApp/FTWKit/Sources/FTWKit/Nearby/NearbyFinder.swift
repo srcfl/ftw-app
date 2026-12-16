@@ -35,6 +35,9 @@ public enum NearbySighting: Equatable, Sendable {
     case chosen
     /// iOS's card could not set the box up: no link to it held.
     case failed
+    /// The owner answered iOS's question about sharing the Wi-Fi. iOS takes
+    /// some seconds more to say what the answer was.
+    case answered
 }
 
 /// How sharing this iPhone's Wi-Fi with a box went.
@@ -182,6 +185,10 @@ public final class NearbyFinder {
     /// iOS is asking the owner whether to share this iPhone's Wi-Fi: the
     /// box is not joining anything yet.
     public private(set) var asking = false
+    /// The owner has answered that question, and iOS has not said what the
+    /// answer was: it takes some five seconds, for a yes and for a no. The
+    /// screen neither asks again nor says that the box is joining.
+    public private(set) var answered = false
     /// The look ended because a box the owner chose could not be reached:
     /// iOS's card could not set it up, or its link dropped and did not
     /// come back. The screen says so; a look with no box at all says nothing.
@@ -313,6 +320,8 @@ public final class NearbyFinder {
             waiting = nil
             lost = true
             phase = .nothing
+        case .answered:
+            if asking { answered = true }
         case .chosen:
             // Reaching a box just set up takes a moment or two; twice a
             // look's patience, then the screen offers to look again.
@@ -450,8 +459,10 @@ public final class NearbyFinder {
             return true
         }
         asking = true
+        answered = false
         let answer = await radio.shareWifi(box)
         asking = false
+        answered = false
         // The owner may have gone back while iOS asked.
         guard phase == .joining(box) else { return false }
         switch answer {
