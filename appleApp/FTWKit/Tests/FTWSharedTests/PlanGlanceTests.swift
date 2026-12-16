@@ -175,6 +175,18 @@ import Testing
         #expect(PlanGlance.range(again, from: at(12, 20), clock: Clock(calendar: calendar), ongoingIsNow: true) == "tomorrow 20–22")
     }
 
+    /// A box that has sent no plan is not said to have made one at any time,
+    /// new or old.
+    @Test func whereThereIsNoPlanNoTimeIsGiven() {
+        let made = at(12, 20)
+        var none = night()
+        none.battery = nil
+        none.charges = []
+        let moments = PlanGlance.moments(read(none, readAtMs: made), nowMs: at(12, 20, 5), calendar: calendar)
+        #expect(moments.contains { $0.state == .old })
+        #expect(moments.allSatisfy { $0.ageText == nil && $0.summary == "No plan from your box yet" })
+    }
+
     /// The widget never shows an old plan as if it held now: an hour after
     /// the box made it, the moment goes grey, says how old it is, and stops
     /// naming what happens "now".

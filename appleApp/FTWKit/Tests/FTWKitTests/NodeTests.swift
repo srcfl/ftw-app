@@ -661,6 +661,8 @@ import FTWShared
         #expect(said(none, new: false) == "Your box couldn't plan ahead · it runs on safe defaults")
         #expect(said(old, new: true) == "Your box couldn't plan ahead · it runs on safe defaults")
         #expect(said(old, new: false) == "Your box couldn't plan ahead · it runs on safe defaults")
+        #expect(PlanEntry.live(plan: none, points: [], windows: [:], prices: nil, newHome: true).isUnplanned)
+        #expect(!PlanEntry.live(plan: none, points: [], windows: [:], prices: nil, newHome: false).isUnplanned)
     }
 
     /// A home is new for some hours from when this phone added it.

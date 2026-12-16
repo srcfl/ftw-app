@@ -695,7 +695,8 @@ class PlanTests {
         val old = Plan(rev = 1uL, uptimeMs = 0.0, slots = listOf(slot), stale = true, ceilingW = null)
         fun entry(plan: Plan, new: Boolean) = PlanEntry.live(plan = plan, points = emptyList(), windows = emptyMap(), prices = null, newHome = new)
         assertFalse(entry(none, true).boxStale)
-        assertNull(entry(none, true).battery)
+        assertTrue(entry(none, true).isUnplanned)
+        assertFalse(entry(none, false).isUnplanned)
         for (e in listOf(entry(none, false), entry(old, true), entry(old, false))) assertTrue(e.boxStale)
     }
 
