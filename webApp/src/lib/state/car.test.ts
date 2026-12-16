@@ -46,17 +46,17 @@ describe('a box without cars: the charger is the car', () => {
     const done = store.setLevel(lp, null, 60)
     // The tap shows at once, before the box has said anything.
     expect(store.levelWanted).toEqual({ carport: 60 })
-    expect(marks(stepReceipt(store.steps.level!.step, lp)).map((m) => m.state)).toEqual(['lit', 'waiting', 'waiting'])
+    expect(marks(stepReceipt(store.standing('level', lp.id)!, lp)).map((m) => m.state)).toEqual(['lit', 'waiting', 'waiting'])
     await settle(done)
     expect(sent.mock.calls[0]?.[0]).toBe(OP_LOADPOINT_SOC_SET)
     expect(sent.mock.calls[0]?.[1]).toEqual({ id: 'carport', soc: 0.6 })
-    expect(receiptLine(stepReceipt(store.steps.level!.step, lp))).toBe('SENT ▸ ACCEPTED ▸ CONFIRMED')
+    expect(receiptLine(stepReceipt(store.standing('level', lp.id)!, lp))).toBe('SENT ▸ ACCEPTED ▸ CONFIRMED')
     expect(store.level(store.loadpoints.points[0]!, null, Date.now())?.pct).toBe(60)
     expect(store.levelWanted).toEqual({})
 
     // A success leaves on its own.
     await vi.advanceTimersByTimeAsync(DONE_SHOWN_MS + 1_000)
-    expect(store.steps.level).toBeUndefined()
+    expect(store.standing('level', lp.id)).toBeNull()
     store.destroy()
   })
 
@@ -71,11 +71,11 @@ describe('a box without cars: the charger is the car', () => {
     // Lane 0 says the car draws, but the box has not taken the command yet.
     const done = store.start(lp, { amps: 16, durationS: null, reservePct: null })
     store.notice(7_400, true, Date.now())
-    expect(store.steps.hold!.step.measured).toBe(false)
+    expect(store.standing('hold', lp.id)!.measured).toBe(false)
     await settle(done)
-    expect(store.steps.hold!.step.result?.kind).toBe('applied')
+    expect(store.standing('hold', lp.id)!.result?.kind).toBe('applied')
     store.notice(7_400, true, Date.now())
-    expect(receiptLine(stepReceipt(store.steps.hold!.step, lp))).toBe('SENT ▸ ACCEPTED ▸ MEASURED ▸ CONFIRMED')
+    expect(receiptLine(stepReceipt(store.standing('hold', lp.id)!, lp))).toBe('SENT ▸ ACCEPTED ▸ MEASURED ▸ CONFIRMED')
     store.destroy()
   })
 
@@ -88,7 +88,7 @@ describe('a box without cars: the charger is the car', () => {
     const away = store.loadpoints.points[0]!
     expect(away.pluggedIn).toBe(false)
     await settle(store.setLevel(away, null, 60))
-    const log = stepReceipt(store.steps.level!.step, away)
+    const log = stepReceipt(store.standing('level', away.id)!, away)
     expect(receiptLine(log)).toBe('SENT ▸ ACCEPTED ▸ REFUSED')
     expect(log.refused).toBe('Plug the car in first. FTW takes a level only while the car is plugged in.')
     store.destroy()
@@ -180,14 +180,14 @@ describe('a box without cars: the charger is the car', () => {
     box.faults = { ...box.faults, failPreconditions: true }
     await settle(store.start(lp, { amps: 16, durationS: null, reservePct: 30 }))
     expect(sent.mock.calls.map(([op]) => op)).toEqual([OP_LOADPOINT_HOLD])
-    expect(store.steps.hold!.step.result?.kind).toBe('refused')
+    expect(store.standing('hold', lp.id)!.result?.kind).toBe('refused')
 
     // Only spare solar: the box lets the battery help no charge.
     box.faults = { ...box.faults, failPreconditions: false }
     await settle(store.setSurplusOnly(lp, null, true))
     await settle(store.start(lp, { amps: 16, durationS: null, reservePct: 30 }))
-    expect(store.steps.hold!.step.result?.kind).toBe('applied')
-    expect(store.steps.boost!.step.result).toEqual({ kind: 'refused', why: 'The home battery cannot charge the car right now.' })
+    expect(store.standing('hold', lp.id)!.result?.kind).toBe('applied')
+    expect(store.standing('boost', lp.id)!.result).toEqual({ kind: 'refused', why: 'The home battery cannot charge the car right now.' })
     expect(store.loadpoints.points[0]!).toMatchObject({ manualActive: true, boostActive: false })
     store.destroy()
   })
@@ -285,7 +285,7 @@ describe('a box that keeps cars (der.car)', () => {
 
     await settle(store.setLevel(lp, car, 60))
     expect(sent).toHaveBeenCalledWith(OP_CAR_SOC_SET, { id: car.id, soc: 0.6 })
-    expect(receiptLine(stepReceipt(store.steps.level!.step, lp))).toBe('SENT ▸ ACCEPTED ▸ CONFIRMED')
+    expect(receiptLine(stepReceipt(store.standing('level', car.id)!, lp))).toBe('SENT ▸ ACCEPTED ▸ CONFIRMED')
 
     await settle(store.setSurplusOnly(lp, car, true))
     expect(sent).toHaveBeenCalledWith(OP_CAR_GOAL_SET, { id: car.id, surplus_only: true })

@@ -180,6 +180,8 @@ describe('a box that keeps several cars', () => {
     expect(store.standing('level', SIM_ZOE)?.result?.kind).toBe('applied')
     expect(box.cars!.list.find((c) => c.id === SIM_ZOE)!.socPermille).toBe(800)
     await settle(first, 40_000)
+    // The first car's answer is still under its own control.
+    expect(store.standing('level', SIM_MODEL_Y)?.result?.kind).toBe('unconfirmed')
     expect(sent.mock.calls.map(([, args]) => args)).toEqual([{ id: SIM_MODEL_Y, soc: 0.6 }, { id: SIM_ZOE, soc: 0.8 }])
     expect(store.levelWanted).toEqual({})
     store.destroy()
