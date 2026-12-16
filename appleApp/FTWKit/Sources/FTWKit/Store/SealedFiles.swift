@@ -28,16 +28,21 @@ public final class SealedFiles {
     /// queue is empty makes what is left itself, and waits on a lock for the
     /// one write that may be under way. A write touches nothing but its file.
     private final class Queue: Sendable {
-        private let waiting = Mutex<[@Sendable () -> Void]>([])
+        private let waiting = Mutex<[@Sendable () -> Bool]>([])
         private let turn = Mutex(())
+        /// A write did not land since `takeLost` was last asked.
+        let lost = Mutex(false)
 
-        func add(_ write: @escaping @Sendable () -> Void) {
+        /// `write` says whether the file landed.
+        func add(_ write: @escaping @Sendable () -> Bool) {
             waiting.withLock { $0.append(write) }
         }
 
         func empty() {
             turn.withLock { _ in
-                while let write = waiting.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) { write() }
+                while let write = waiting.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) {
+                    if !write() { lost.withLock { $0 = true } }
+                }
             }
         }
     }
@@ -79,19 +84,26 @@ public final class SealedFiles {
     }
 
     public func write(_ name: String, _ plain: Bytes) {
-        guard let key else { return }
-        settle()
-        Self.seal(key: key, name: name, plain: plain, to: url(name), in: directory)
+        if add(name, plain) { settle() }
     }
 
     /// Seal and write off the main actor, in the order asked for. Returns
     /// the write, for a caller that must not end before it lands.
     @discardableResult
     public func writeLater(_ name: String, _ plain: Bytes) -> Task<Void, Never>? {
-        guard let key else { return nil }
+        guard add(name, plain) else { return nil }
+        return Task { @concurrent [queue] in queue.empty() }
+    }
+
+    /// Last in the queue; false, and lost, when there is no key.
+    private func add(_ name: String, _ plain: Bytes) -> Bool {
+        guard let key else {
+            queue.lost.withLock { $0 = true }
+            return false
+        }
         let target = url(name), directory = directory
         queue.add { Self.seal(key: key, name: name, plain: plain, to: target, in: directory) }
-        return Task { @concurrent [queue] in queue.empty() }
+        return true
     }
 
     /// Every write `writeLater` has queued is done when this returns.
@@ -99,7 +111,18 @@ public final class SealedFiles {
         queue.empty()
     }
 
-    private nonisolated static func seal(key: Bytes, name: String, plain: Bytes, to target: URL, in directory: URL) {
+    /// Whether a write did not land since this was last asked. It does not
+    /// say which, so a caller that keeps count of what it wrote starts over.
+    public func takeLost() -> Bool {
+        queue.lost.withLock { lost in
+            defer { lost = false }
+            return lost
+        }
+    }
+
+    /// Whether the file landed. A cache that could not be written costs a
+    /// slower next start, so nothing is thrown.
+    private nonisolated static func seal(key: Bytes, name: String, plain: Bytes, to target: URL, in directory: URL) -> Bool {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let nonce = randomBytes(12)
@@ -109,8 +132,9 @@ public final class SealedFiles {
             options.insert(.completeFileProtectionUntilFirstUserAuthentication)
             #endif
             try Data(sealed).write(to: target, options: options)
+            return true
         } catch {
-            // A cache that could not be written costs a slower next start.
+            return false
         }
     }
 

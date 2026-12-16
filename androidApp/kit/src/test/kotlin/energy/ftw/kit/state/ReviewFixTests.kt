@@ -1,5 +1,6 @@
 package energy.ftw.kit.state
 
+import energy.ftw.kit.FlakyStore
 import energy.ftw.kit.LockedStore
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.identity.Vault
@@ -17,9 +18,12 @@ import energy.ftw.shared.Freshness
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
 import energy.ftw.shared.Words.Language
+import energy.ftw.wire.carrier.FakeCloudBox
+import energy.ftw.wire.identity.CloudIdentity
 import energy.ftw.wire.protocol.Cbor
 import energy.ftw.wire.protocol.Contract
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.io.path.createTempDirectory
 import kotlin.math.abs
 import kotlin.test.Test
@@ -235,6 +239,42 @@ class ReviewFixTests {
                 assertEquals(readings.last().toDouble(), kept(), "on disk when suspend returns")
             }
             assertEquals(readings.last().toDouble(), kept(), "once the queue is empty")
+        }
+    }
+
+    /**
+     * A disk that takes nothing, or a store with no key to give yet, loses
+     * what is written. Once writes land again every file is written, though
+     * nothing on screen has changed since.
+     */
+    @Test
+    fun aWriteThatDidNotLandIsMadeAgain() = runTest {
+        for (fault in listOf("disk", "store")) {
+            val dir = createTempDirectory("ftw-lost-").toFile()
+            val store = FlakyStore()
+            val files = SealedFiles(dir, store)
+            // A file where the directory goes: no write can land.
+            val inTheWay = dir.resolve("sealed")
+            if (fault == "disk") inTheWay.writeText("") else store.unreadable = true
+
+            val scheduler = ManualScheduler()
+            val site = SiteModel("s1", "t", "t", scheduler, backgroundScope, files)
+            site.keepFile("own") { JsonPrimitive("kept") }
+            site.start()
+            val relay = ScriptedBox()
+            site.connect(relay)
+            relay.open(scheduler.nowMs)
+            relay.helloOk(uptimeMs = 60_000, cloud = FakeCloudBox(1).let { CloudIdentity(it.pk, it.boot) })
+            relay.snap(uptimeMs = 60_000, gridW = 500)
+            scheduler.advance(20.0)
+            site.persistNow()
+            site.persistNow(wait = true)
+            val names = listOf("cloud-s1", "home-s1", "own-s1", "snapshot-s1")
+            assertTrue(names.all { files.read(it) == null }, fault)
+
+            if (fault == "disk") inTheWay.delete() else store.unreadable = false
+            site.persistNow(wait = true)
+            assertEquals(names, names.filter { files.read(it) != null }, fault)
         }
     }
 

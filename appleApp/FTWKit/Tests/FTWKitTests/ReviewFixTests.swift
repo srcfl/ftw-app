@@ -15,6 +15,21 @@ final class LockedStore: SecureStore {
     func remove(_ key: String) {}
 }
 
+/// A keychain that cannot answer until the phone is unlocked.
+@MainActor
+private final class UnlockingStore: SecureStore {
+    var locked = false
+    private let held = MemoryStore()
+
+    func get(_ key: String) -> Bytes? { locked ? nil : held.get(key) }
+    func read(_ key: String) throws -> Bytes? {
+        if locked { throw SecureStoreUnavailable(status: -25308) }
+        return held.get(key)
+    }
+    func put(_ key: String, _ value: Bytes) { if !locked { held.put(key, value) } }
+    func remove(_ key: String) { held.remove(key) }
+}
+
 @MainActor
 @Suite struct ReviewFixTests {
     /// Every open used to say "Reconnecting to your box", because a carrier
@@ -201,6 +216,37 @@ final class LockedStore: SecureStore {
             await w.files.writeLater("after", [])?.value
             #expect(kept() == readings.last.map(Double.init), "once the queue is empty")
         }
+    }
+
+    /// A disk that takes nothing, or a keychain with no key to give yet,
+    /// loses what is written. Once writes land again every file is written,
+    /// though nothing on screen has changed since.
+    @Test(arguments: ["disk", "store"]) func aWriteThatDidNotLandIsMadeAgain(fault: String) throws {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-lost-\(UUID().uuidString)")
+        let store = UnlockingStore()
+        let files = SealedFiles(directory: directory, store: store)
+        // A file where the directory goes: no write can land.
+        if fault == "disk" { try Data().write(to: directory) } else { store.locked = true }
+
+        let scheduler = ManualScheduler()
+        let site = SiteModel(siteId: "s1", build: "t", ua: "t", scheduler: scheduler, files: files)
+        site.keepFile("own") { ["kept"] }
+        site.start()
+        let relay = ScriptedBox()
+        site.connect(relay)
+        relay.open(scheduler.nowMs)
+        let box = try FakeCloudBox(boot: 1)
+        relay.helloOk(uptimeMs: 60_000, cloud: CloudIdentity(pk: box.pk, boot: box.boot))
+        relay.snap(uptimeMs: 60_000, gridW: 500)
+        scheduler.advance(20)
+        site.persistNow()
+        site.persistNow(wait: true)
+        let names = ["cloud-s1", "home-s1", "own-s1", "snapshot-s1"]
+        #expect(names.allSatisfy { files.read($0) == nil })
+
+        if fault == "disk" { try FileManager.default.removeItem(at: directory) } else { store.locked = false }
+        site.persistNow(wait: true)
+        #expect(names.filter { files.read($0) != nil } == names)
     }
 
     /// What was asked for last is what stays, whoever writes it.

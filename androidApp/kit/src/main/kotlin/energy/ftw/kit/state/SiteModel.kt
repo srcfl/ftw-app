@@ -802,6 +802,14 @@ public class SiteModel(
         val files = files ?: return
         if (destroyed) return
         if (wait) files.settle()
+        // A write was lost, on a full disk or before the store had a key:
+        // what is marked as written may not be, so all of it goes again.
+        if (files.takeLost()) {
+            cloudDirty = true
+            lastHome = null
+            lastSnapshot = null
+            for (keeper in fileKeepers) keeper.last = null
+        }
         val identity = cloudIdentity
         if (cloudDirty && identity != null) {
             cloudDirty = false
