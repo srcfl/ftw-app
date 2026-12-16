@@ -14,7 +14,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.util.Locale
 
 /**
  * "Turn on the plan": the end of a home's first setup, when the box has a
@@ -31,8 +30,8 @@ public class PlanSetupModel(
     private val box: DeviceSetupBox,
     private val scope: CoroutineScope,
     private val tick: suspend () -> Unit,
-    /** The phone's country, which comes first among the price areas. */
-    private val country: String = Locale.getDefault().getDisplayCountry(Locale.ENGLISH),
+    /** The phone's country in English, which comes first among the price areas. */
+    private val country: String,
 ) {
     /** A price area; [code] is empty for a home outside them all. */
     public data class Area(val code: String, val country: String, val place: String) {

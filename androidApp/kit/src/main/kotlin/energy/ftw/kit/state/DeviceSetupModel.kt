@@ -63,9 +63,11 @@ public class DeviceSetupModel(
     private val box: DeviceSetupBox,
     private val scope: CoroutineScope,
     private val tick: suspend () -> Unit,
+    /** The phone's country in English, for [plan]. */
+    country: String = "",
 ) {
     /** A home's device setup: its box, its owner's scope, and a tick of [LOOK_TICK_MS] on its clock. */
-    public constructor(site: SiteModel) : this(site.asDeviceSetupBox(), site.scope, { site.scheduler.pause(LOOK_TICK_MS) })
+    public constructor(site: SiteModel, country: String) : this(site.asDeviceSetupBox(), site.scope, { site.scheduler.pause(LOOK_TICK_MS) }, country)
 
     public enum class Phase {
         /** Asking the box to look. */
@@ -140,7 +142,7 @@ public class DeviceSetupModel(
         private set
 
     /** What follows the devices: turning on the plan, where there is one to turn on. */
-    public val plan: PlanSetupModel = PlanSetupModel(box, scope, tick)
+    public val plan: PlanSetupModel = PlanSetupModel(box, scope, tick, country)
 
     /** The home has a device that measures it whole. */
     public var homeMeasured: Boolean by mutableStateOf(false)

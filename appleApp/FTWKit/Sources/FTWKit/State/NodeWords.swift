@@ -597,6 +597,22 @@ public enum NodeWords {
         "Your box found no devices it knows on your network. You can set them up on the box's page.": "Boxen hittade inga enheter den känner igen i ditt nätverk. Du kan lägga till dem på boxens sida.",
         "%@ more answered that FTW does not know yet.": "%@ till svarade som FTW inte känner till än.",
         "Your home is set up.": "Ditt hem är klart.",
+        "Turn on the plan": "Slå på planen",
+        "FTW charges your battery when power is cheap and uses it when power costs more.":
+            "FTW laddar batteriet när elen är billig och använder det när elen kostar mer.",
+        "Price area": "Elområde",
+        "Main fuse": "Huvudsäkring",
+        "Choose": "Välj",
+        "Not in the list": "Finns inte i listan",
+        "%@ A, 3 phases": "%@ A, 3 faser",
+        "%@ A, 1 phase": "%@ A, 1 fas",
+        "Your network contract says which fuse you have. FTW never sells from the battery unless you allow it.":
+            "Säkringen står i ditt elnätsavtal. FTW säljer aldrig från batteriet om du inte tillåter det.",
+        "Turning on…": "Slår på…",
+        "The box saves this and restarts. It takes about half a minute.": "Boxen sparar och startar om. Det tar ungefär en halv minut.",
+        "The box could not read your meter, so it only measures for now. Try again.":
+            "Boxen kunde inte läsa din mätare, så den bara mäter tills vidare. Försök igen.",
+        "Your box took too long. Try again.": "Boxen tog för lång tid på sig. Försök igen.",
         "Look for devices": "Leta efter enheter",
         "Share Wi-Fi": "Dela Wi-Fi",
         "Type a network": "Skriv ett nätverk",

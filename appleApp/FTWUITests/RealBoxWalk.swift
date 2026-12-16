@@ -125,9 +125,10 @@ final class RealBoxWalk: XCTestCase {
         // The devices on the box's network.
         let done = app.buttons["devices.done"]
         let again = app.buttons["devices.again"]
+        let turnOn = app.buttons["plan.turnOn"]
         var offered = 0
         _ = until(300) {
-            if done.exists || again.exists { return true }
+            if done.exists || again.exists || turnOn.exists { return true }
             // Read once: the button goes when its device is added, and to
             // ask a button that is gone whether it is enabled fails the test.
             if let button = try? add.snapshot(), button.isEnabled, add.isHittable {
@@ -142,12 +143,29 @@ final class RealBoxWalk: XCTestCase {
             return false
         }
         shoot("devices-end")
-        guard done.exists, offered > 0 else { return fail("no device was found and added (offered \(offered))", app) }
+        guard done.exists || turnOn.exists, offered > 0 else { return fail("no device was found and added (offered \(offered))", app) }
         say("devices added: \(offered)")
-        // The button is gone once tapped: its words are read first.
-        let toHome = done.label
-        done.tap()
-        say("tap: \(toHome)")
+        if turnOn.exists {
+            // A battery FTW can control: the setup ends with its plan.
+            for (row, answer) in [("plan.area", "SE3 · Stockholm"), ("plan.fuse", "20 A, 3 phases")] {
+                app.buttons[row].tap()
+                guard app.buttons[answer].waitForExistence(timeout: 5) else { return fail("\(answer) is not offered", app) }
+                app.buttons[answer].tap()
+            }
+            app.textFields["plan.size"].tap()
+            app.textFields["plan.size"].typeText("9.6")
+            say("three answers given")
+            shoot("plan-answered")
+            turnOn.tap()
+            say("tap: Turn on the plan")
+            guard turnOn.waitForNonExistence(timeout: 200) else { return fail("the plan did not turn on (\(trouble(app)))", app) }
+            say("the plan is on")
+        } else {
+            // The button is gone once tapped: its words are read first.
+            let toHome = done.label
+            done.tap()
+            say("tap: \(toHome)")
+        }
 
         // The home: its power flow, with a reading from the device. The
         // question about notifications comes now that the setup is over,
@@ -174,6 +192,7 @@ final class RealBoxWalk: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         shoot("power-flow")
         say("power flow: \(reading)")
+        say("status: \(app.descendants(matching: .any)["status.line"].firstMatch.label)")
         guard read else { return fail("the power flow never went live", app) }
         if app.descendants(matching: .any)["now.nothingYet"].firstMatch.exists { return fail("the home says it has nothing yet", app) }
         say("PASSED: from a new box to the power flow")
@@ -239,8 +258,7 @@ final class RealBoxWalk: XCTestCase {
 
     @MainActor
     private func trouble(_ app: XCUIApplication) -> String {
-        let line = app.descendants(matching: .any)["pair.trouble"].firstMatch
-        return line.exists ? line.label : ""
+        ["pair.trouble", "plan.problem"].map { app.descendants(matching: .any)[$0].firstMatch }.first { $0.exists }?.label ?? ""
     }
 
     @MainActor
