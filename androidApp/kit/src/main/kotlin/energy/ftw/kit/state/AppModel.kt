@@ -57,9 +57,7 @@ import kotlinx.coroutines.launch
  */
 public class HomeModels internal constructor(public val site: SiteModel, scope: CoroutineScope) {
     public val prices: PriceModel = PriceModel(site, scope)
-    public val status: StatusWatch = StatusWatch(site, scope)
-    public val charging: ChargingWatch = ChargingWatch(site, scope)
-    public val loadpoints: LoadpointsModel = LoadpointsModel(site, scope, charging)
+    public val loadpoints: LoadpointsModel = LoadpointsModel(site, scope)
 
     /** The owner's cars, from a box that keeps them apart from chargers. */
     public val cars: CarsModel = CarsModel(site, loadpoints, scope)

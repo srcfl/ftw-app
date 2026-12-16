@@ -76,7 +76,6 @@ import kotlin.math.min
  *
  * [scope] is the owner's, for the reads [LiveAsk] starts and for each
  * command, goal and read of the chargers, which run to their end there.
- * `charging` is taken and not read, as on iPhone.
  *
  * Left out, each with the step that brings it: the Live Activity and the
  * Control (`ChargeNowHost`, `chargeNowHost`, `sharedChargeNowHost`,
@@ -92,7 +91,6 @@ import kotlin.math.min
 public class LoadpointsModel(
     private val site: SiteModel,
     private val scope: CoroutineScope,
-    @Suppress("UNUSED_PARAMETER") charging: ChargingWatch?,
 ) : Activatable {
     public sealed interface GoalSave {
         public data object Saving : GoalSave

@@ -6,7 +6,6 @@ import energy.ftw.kit.state.NodeReading
 import energy.ftw.kit.swiftOrder
 import energy.ftw.shared.EnergyFormat
 import energy.ftw.wire.protocol.Contract
-import energy.ftw.wire.support.array
 import energy.ftw.wire.support.bool
 import energy.ftw.wire.support.get
 import energy.ftw.wire.support.number
@@ -687,60 +686,4 @@ public object Flow {
         /** How far the newest reading's swell has run, 0 to 1; null when none runs. */
         val swell: Double?,
     )
-
-    // The fuse
-
-    /** One phase against the main fuse. */
-    public data class Phase(
-        val label: String,
-        val amps: Double,
-        val watts: Double,
-        val pct: Double,
-        val exporting: Boolean,
-    ) {
-        public val id: String get() = label
-    }
-
-    /** One bar when the meter reports no phases: the current and its share of the fuse. */
-    public data class Fallback(val amps: Double, val pct: Double)
-
-    /** The main fuse and what each phase draws against it. */
-    public data class Fuse(
-        val maxAmps: Double,
-        val phases: List<Phase>,
-        val fallback: Fallback?,
-    ) {
-        // As on iPhone, the fallback's share follows from its amps.
-        override fun equals(other: Any?): Boolean = other is Fuse &&
-            maxAmps == other.maxAmps && phases == other.phases && fallback?.amps == other.fallback?.amps
-
-        override fun hashCode(): Int = listOf(maxAmps, phases, fallback?.amps).hashCode()
-    }
-
-    /**
-     * Per phase when the meter reports amps; otherwise one bar from grid, PV
-     * and battery throughput, as the box page does.
-     */
-    public fun fuse(status: JsonElement): Fuse? {
-        val f = status["fuse"] ?: return null
-        val maxAmps = f["max_amps"]?.number ?: return null
-        if (maxAmps <= 0) return null
-        val n = max(1, min(3, (f["phases"]?.number ?: 3.0).rounded().toInt()))
-        val voltage = f["voltage"]?.number ?: 230.0
-        val amps = (status["phase_amps"]?.array ?: emptyList()).map { it.number ?: 0.0 }
-        val watts = (status["phase_powers"]?.array ?: emptyList()).map { it.number ?: 0.0 }
-        if (amps.isNotEmpty()) {
-            val phases = (0 until n).map { i ->
-                val a = amps.getOrElse(i) { 0.0 }
-                Phase("L${i + 1}", a, watts.getOrElse(i) { 0.0 }, min(100.0, abs(a) / maxAmps * 100), a < -0.1)
-            }
-            return Fuse(maxAmps, phases, null)
-        }
-        val grid = abs(status["grid_w"]?.number ?: 0.0)
-        val pv = abs(status["pv_w"]?.number ?: 0.0)
-        val bat = status["bat_w"]?.number ?: 0.0
-        val throughput = max(grid, pv + if (bat < 0) -bat else 0.0)
-        val a = throughput / voltage / n
-        return Fuse(maxAmps, emptyList(), Fallback(a, min(100.0, a / maxAmps * 100)))
-    }
 }

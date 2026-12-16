@@ -28,7 +28,6 @@ import energy.ftw.kit.carrier.WebSocketFactory
 import energy.ftw.kit.carrier.holdsKey
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.Explanation
-import energy.ftw.kit.format.Flow
 import energy.ftw.kit.identity.CloudConsent
 import energy.ftw.kit.identity.Enrollment
 import energy.ftw.kit.identity.Vault
@@ -126,16 +125,13 @@ class DemoHomeTests {
     }
 
     @Test
-    fun pricesSavingsAndStatusFill() = runTest {
+    fun pricesAndSavingsFill() = runTest {
         val d = demo()
         d.home.prices.activate()
         d.home.savings.activate()
-        d.home.status.activate()
         run(d.scheduler, 3_000.0)
         assertEquals("SEK", d.home.prices.prices?.currency)
         assertEquals(true, d.home.savings.week?.value?.totals?.priced)
-        assertTrue(d.home.status.fresh)
-        assertNotNull(Flow.fuse(status = checkNotNull(d.home.status.status)))
     }
 
     @Test
