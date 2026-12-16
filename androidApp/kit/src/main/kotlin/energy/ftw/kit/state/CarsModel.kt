@@ -173,8 +173,10 @@ public class CarsModel(
     /** FTW Cloud's cars as last taken, so they are taken once. */
     private var cloudTaken: Stamped<List<Car>>? = null
 
-    /** The id of a car being added, kept until the box confirms it. */
-    private var addingId: String? = null
+    private class Adding(val id: String, val asked: List<Pair<String, Cbor>>)
+
+    /** The add the box has not confirmed, and its id. */
+    private var adding: Adding? = null
 
     /** The cars the cloud table lacked when hello was last asked for again. */
     private var askedTableFor: List<String> = emptyList()
@@ -739,17 +741,17 @@ public class CarsModel(
     // The list
 
     /**
-     * Add a car with the id this phone mints. A try after one the box did
-     * not confirm keeps the id, so it updates that car rather than adding
-     * a second.
+     * Add a car with the id this phone mints. The same add after one the
+     * box did not confirm keeps the id, so it updates that car rather than
+     * adding a second. Another car gets its own.
      */
     public suspend fun add(name: String, capacityWh: Double, charge: CarCharge = CarCharge.unset): Unit = scope.runToEnd {
-        val id = addingId ?: Car.mintId()
-        addingId = id
-        val args = mutableListOf<Pair<String, Cbor>>("id" to Cbor.Text(id), "name" to Cbor.Text(name.trim()))
+        val args = mutableListOf<Pair<String, Cbor>>("name" to Cbor.Text(name.trim()))
         if (capacityWh > 0) args += "capacity_wh" to Cbor.int(capacityWh.rounded().toLong())
         if (charge != CarCharge.unset) args += chargeArgs(charge)
-        listOp(NEW_CAR_KEY, Contract.OP_CAR_ADD, args, removing = false)
+        val id = adding?.takeIf { it.asked == args }?.id ?: Car.mintId()
+        adding = Adding(id, args)
+        listOp(NEW_CAR_KEY, Contract.OP_CAR_ADD, listOf("id" to Cbor.Text(id)) + args, removing = false)
     }
 
     /** Change what the box knows about a car: what is null stays. */
@@ -789,7 +791,7 @@ public class CarsModel(
             when (r.state) {
                 CmdResult.State.APPLIED -> {
                     edit = edit + (key to if (removing) Edit.Removed else Edit.Saved)
-                    if (key == NEW_CAR_KEY) addingId = null
+                    if (key == NEW_CAR_KEY) adding = null
                     val s = stamp
                     if (removing && s != null) stamp = s.copy(value = s.value.filter { it.id != key })
                     fadeLater("edit $key") { edit = edit - key }
