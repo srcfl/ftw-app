@@ -358,6 +358,18 @@ describe('POST /v1', () => {
     expect(await storedKeys(id)).toEqual([])
   })
 
+  it('refuses a day that does not exist, which Date.parse moves into March', async () => {
+    const key = newKey()
+    const id = idFor(key)
+    for (const date of ['20260229', '20260230', '20260231']) {
+      const body = upload(id, [10])
+      body.episodes[0]!.episode_id = `ftw-${id.slice(0, 8)}-d${date}`
+      body.episodes[0]!.start_ms = Date.UTC(2026, 2, 1)
+      expect((await send(key, body)).status, date).toBe(400)
+    }
+    expect(await storedKeys(id)).toEqual([])
+  })
+
   it('takes every start a box can send for a date', async () => {
     const key = newKey()
     const body = upload(idFor(key), [10, 11, 12])
