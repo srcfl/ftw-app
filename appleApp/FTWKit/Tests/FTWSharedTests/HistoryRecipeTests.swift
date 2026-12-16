@@ -39,6 +39,22 @@ import Testing
         #expect(!series.readouts.landmarks.contains(4) && !series.readouts.landmarks.contains(12))
     }
 
+    @Test func noEstimateWithoutAMeasuredSlotOnEachSide() {
+        let (from, to) = Self.day(13)
+        func series(missing: Range<Int>, fetching: Range<Int>) -> ChartSeries {
+            let samples = (0..<288).map {
+                ChartSample(startMs: from + Double($0) * 300_000, value: missing.contains($0) || fetching.contains($0) ? nil : 500, fetching: fetching.contains($0))
+            }
+            return ChartSeries.history(samples, fromMs: from, toMs: to, nowMs: to, size: Self.size, clock: Self.clock, words: Self.words)
+        }
+        let head = series(missing: 0..<0, fetching: 0..<12), tail = series(missing: 0..<0, fetching: 276..<288)
+        #expect(head.fetching == [0...1] && head.estimate.isEmpty)
+        #expect(tail.fetching == [46...47] && tail.estimate.isEmpty)
+        // Nor from across a hole the box has no record for.
+        let afterHole = series(missing: 24..<36, fetching: 36..<48)
+        #expect(afterHole.missing == [4...5] && afterHole.fetching == [6...7] && afterHole.estimate.isEmpty)
+    }
+
     @Test func slotsAfterNowAreNeitherHolesNorData() {
         let (from, to) = Self.day(13)
         let now = from + 9 * 3_600_000 + 10 * 60_000

@@ -3,6 +3,11 @@ package energy.ftw.kit.state
 import energy.ftw.kit.carrier.Rig
 import energy.ftw.kit.format.CarTextTests
 import energy.ftw.shared.SessionPhase
+import energy.ftw.shared.charts.CGSize
+import energy.ftw.shared.charts.ChartSample
+import energy.ftw.shared.charts.ChartSeries
+import energy.ftw.shared.charts.ReadoutWords
+import energy.ftw.shared.charts.ZoneClock
 import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.protocol.HeldTile
 import energy.ftw.wire.protocol.HistChunk
@@ -14,11 +19,11 @@ import energy.ftw.wire.protocol.Resolution
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -123,57 +128,11 @@ class RingBufferTests {
     }
 }
 
-class HistoryPlotTests {
-    private val step = 300_000.0
-
-    private fun sample(i: Int, w: Double?, fetching: Boolean = false) = HistorySample(startMs = i * step, stepMs = step, watts = w, fetching = fetching)
-
-    @Test
-    fun everyPointSitsOnTheGrid() {
-        val points = HistoryPlot.points(listOf(sample(0, 100.0), sample(1, 200.0), sample(2, 300.0)), fromMs = 0.0)
-        assertEquals(listOf(0.0, step, 2 * step), points.map { it.id })
-        assertEquals(listOf(step / 2, step * 1.5, step * 2.5), points.map { it.t })
-        assertEquals(1, points.map { it.run }.toSet().size)
-        assertTrue(points.all { it.kind == HistoryPlot.Point.Kind.MEASURED })
-    }
-
-    @Test
-    fun aStretchBeingFetchedIsAStraightEstimate() {
-        val points = HistoryPlot.points(listOf(sample(0, 100.0), sample(1, null, fetching = true), sample(2, null, fetching = true), sample(3, 400.0)), fromMs = 0.0)
-        val estimates = points.filter { it.kind == HistoryPlot.Point.Kind.ESTIMATE }
-        assertEquals(listOf(step, 2 * step), estimates.map { it.id })
-        assertEquals(listOf(200.0, 300.0), estimates.map { it.v })
-        // The measured line breaks under the bridge: it never claims a value
-        // there.
-        val measured = points.filter { it.kind == HistoryPlot.Point.Kind.MEASURED }
-        assertEquals(2, measured.size)
-        assertNotEquals(measured[0].run, measured[1].run)
-        // Once the data arrives, the same points are measured: an estimate
-        // grows into its value.
-        val arrived = HistoryPlot.points(listOf(sample(0, 100.0), sample(1, 150.0), sample(2, 380.0), sample(3, 400.0)), fromMs = 0.0)
-        assertEquals(points.map { it.id }, arrived.map { it.id })
-        assertTrue(arrived.all { it.kind == HistoryPlot.Point.Kind.MEASURED })
-        assertEquals(1, arrived.map { it.run }.toSet().size)
-    }
-
-    @Test
-    fun aHoleTheBoxConfirmsIsABreak() {
-        val points = HistoryPlot.points(listOf(sample(0, 100.0), sample(1, null), sample(2, null), sample(3, 400.0)), fromMs = 0.0)
-        assertEquals(listOf(0.0, 3 * step), points.map { it.id })
-        assertTrue(points.all { it.kind == HistoryPlot.Point.Kind.MEASURED })
-        assertNotEquals(points[0].run, points[1].run)
-    }
-
-    @Test
-    fun noBridgeWithoutAMeasuredPointOnEachSide() {
-        val tail = HistoryPlot.points(listOf(sample(0, 100.0), sample(1, null, fetching = true)), fromMs = 0.0)
-        assertEquals(listOf(HistoryPlot.Point.Kind.MEASURED), tail.map { it.kind })
-        val head = HistoryPlot.points(listOf(sample(0, null, fetching = true), sample(1, 100.0)), fromMs = 0.0)
-        assertEquals(listOf(HistoryPlot.Point.Kind.MEASURED), head.map { it.kind })
-        val afterHole = HistoryPlot.points(listOf(sample(0, 100.0), sample(1, null), sample(2, null, fetching = true), sample(3, 300.0)), fromMs = 0.0)
-        assertTrue(afterHole.none { it.kind == HistoryPlot.Point.Kind.ESTIMATE })
-    }
-
+/**
+ * A tile on its way, end to end: the model says which steps wait for it, and
+ * the chart bridges them with an estimate until they are measured.
+ */
+class HistoryGapTests {
     /**
      * A tile that has not arrived is on its way while the model loads; a
      * hole in a tile that arrived is the box saying it has nothing.
@@ -181,7 +140,7 @@ class HistoryPlotTests {
     @Test
     fun onlyATileNotYetHereIsFetching() {
         val frame = HistoryGeometry.Frame(
-            startMs = 0.0, stepMs = step, points = 4, names = listOf("pv_w"),
+            startMs = 0.0, stepMs = 300_000.0, points = 4, names = listOf("pv_w"),
             columns = listOf(listOf(100, MISSING_SAMPLE, MISSING_SAMPLE, 400)),
             arrived = listOf(true, true, false, true),
         )
@@ -190,13 +149,7 @@ class HistoryPlotTests {
         val settled = HistoryModel.samples(frame, EnergyNode.SOLAR, fromMs = 0.0, fetching = false)
         assertTrue(settled.none { it.fetching })
     }
-}
 
-/**
- * The demo's slow tile, end to end: while it is on its way the chart has
- * an estimate there; once it lands the same points are measured.
- */
-class HistoryGapTests {
     @Test
     fun aTileHeldBackIsBridgedThenFilled() = runTest {
         val rig = DemoRig(this)
@@ -206,21 +159,24 @@ class HistoryGapTests {
         val history = assertNotNull(rig.app.home).nodes.history
         history.activate()
         rig.run(1_000.0)
-        val from = rig.scheduler.nowMs - HistoryModel.SPAN_MS
-        val waiting = history.samples(EnergyNode.HOME, fromMs = from)
+        val to = rig.scheduler.nowMs
+        val from = to - HistoryModel.SPAN_MS
+        fun chart(): ChartSeries = ChartSeries.history(
+            history.samples(EnergyNode.HOME, fromMs = from).map { ChartSample(it.startMs, it.watts, fetching = it.fetching) },
+            fromMs = from, toMs = to, nowMs = to, size = CGSize(350.0, 240.0), clock = ZoneClock.of(ZoneId.of("UTC")),
+            displayStepMs = 300_000.0, words = ReadoutWords(value = { "" }, range = { _, _ -> "" }, none = ""),
+        )
         assertTrue(history.loading)
-        assertTrue(waiting.any { it.fetching })
-        val bridged = HistoryPlot.points(waiting, fromMs = from)
-        val estimates = bridged.filter { it.kind == HistoryPlot.Point.Kind.ESTIMATE }
-        assertTrue(estimates.isNotEmpty())
+        val bridged = chart()
+        val held = assertNotNull(bridged.fetching.firstOrNull())
+        assertFalse(bridged.estimate.isEmpty)
+        assertTrue(held.all { bridged.points[it] == null })
         rig.run(2_500.0)
         assertFalse(history.loading)
-        val filled = HistoryPlot.points(history.samples(EnergyNode.HOME, fromMs = from), fromMs = from)
-        assertTrue(filled.all { it.kind == HistoryPlot.Point.Kind.MEASURED })
-        // The points that were estimates are now measured, with the same
-        // identity.
-        val ids = filled.map { it.id }.toSet()
-        assertTrue(estimates.all { it.id in ids })
+        val filled = chart()
+        assertTrue(filled.estimate.isEmpty)
+        // The steps the estimate crossed are now measured.
+        assertTrue(held.all { filled.points[it] != null })
     }
 }
 
