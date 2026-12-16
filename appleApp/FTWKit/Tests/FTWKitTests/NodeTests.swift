@@ -179,6 +179,41 @@ import FTWShared
         }
     }
 
+    /// The box sends 0 for a device it has not read once, as for the first
+    /// seconds after it was added: no reading, never 0 W.
+    @Test func aDeviceNeverReadIsNoReadingAndNotZero() {
+        typealias F = Contract.FID
+        func at(_ state: SourceState) -> NodeFreshness { NodeFreshness(carrier: .relay, srcState: state, ageMs: nil, sourceName: nil) }
+        func drawn(_ fields: [Int: Double], _ states: [Int: SourceState]) -> [EnergyNode: NodeReading] {
+            AppWords.$language.withValue(.en) {
+                Dictionary(uniqueKeysWithValues: NowFlow.readings(fields: fields) { at(states[$0] ?? .never) }.map { ($0.node, $0) })
+            }
+        }
+        let zeros: [Int: Double] = [F.gridW: 0, F.pvW: 0, F.batteryW: 0, F.batterySoc: 0]
+        let new = drawn(zeros, [:])
+        for node in [EnergyNode.solar, .battery, .grid] {
+            #expect(new[node]?.watts == nil, "\(node)")
+            #expect(new[node]?.word == "no reading", "\(node)")
+            #expect(new[node]?.levelPct == nil, "\(node)")
+        }
+        #expect(NowFlow.nothingReadYet(fields: zeros) { _ in at(.never) })
+        // A 0 that was read is 0 W, also once its device has gone quiet.
+        for state in [SourceState.live, .lagging, .stale, .down] {
+            let read = drawn(zeros, [F.gridW: state, F.pvW: state, F.batteryW: state])
+            #expect(read[.solar]?.watts == 0 && read[.battery]?.word == "resting" && read[.grid]?.word == "balanced", "\(state)")
+            #expect(!NowFlow.nothingReadYet(fields: zeros) { _ in at(state) })
+        }
+        // One device read is a home with readings; the other says it has none.
+        let one = drawn(zeros, [F.gridW: .live])
+        #expect(one[.grid]?.watts == 0 && one[.solar]?.watts == nil)
+        #expect(!NowFlow.nothingReadYet(fields: zeros) { at($0 == F.gridW ? .live : .never) })
+        // A figure the box did send is shown, whatever it says of its source,
+        // and the home's own use, which has no device.
+        let figures = drawn([F.gridW: 700, F.loadW: 0], [:])
+        #expect(figures[.grid]?.watts == 700 && figures[.home]?.watts == 0)
+        #expect(!NowFlow.nothingReadYet(fields: [:]) { _ in at(.never) })
+    }
+
     @Test func nowDrawsEachNodeWithItsOwnFreshness() {
         let s = Self.session(state: .stale, lastOkAgo: 40_000)
         let readings = AppWords.$language.withValue(.en) {

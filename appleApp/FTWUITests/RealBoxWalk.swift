@@ -50,6 +50,9 @@ final class RealBoxWalk: XCTestCase {
     func testFromANewBoxToThePowerFlow() throws {
         let app = XCUIApplication()
         app.terminate()
+        // A running test keeps the phone from locking: it may start while
+        // the box is still being made new.
+        if let hold = ProcessInfo.processInfo.environment["FTW_HOLD_SECONDS"].flatMap(Double.init) { Thread.sleep(forTimeInterval: hold) }
         // `TEST_RUNNER_FTW_REAL_PASSKEY=1` asks for a real passkey: somebody
         // has to be there with the face for it.
         let passkey = ProcessInfo.processInfo.environment["FTW_REAL_PASSKEY"] == "1" ? [] : ["-FTWPasskey", "pretend"]
@@ -125,7 +128,9 @@ final class RealBoxWalk: XCTestCase {
         var offered = 0
         _ = until(300) {
             if done.exists || again.exists { return true }
-            if add.exists, add.isEnabled, add.isHittable {
+            // Read once: the button goes when its device is added, and to
+            // ask a button that is gone whether it is enabled fails the test.
+            if let button = try? add.snapshot(), button.isEnabled, add.isHittable {
                 offered += 1
                 shoot("device-\(offered)")
                 let offer = app.descendants(matching: .any)["devices.offer"].firstMatch
@@ -150,22 +155,26 @@ final class RealBoxWalk: XCTestCase {
         let grid = app.descendants(matching: .any)["now.node.grid"].firstMatch
         _ = until(60) { answerSystem(); return grid.exists }
         guard grid.exists else { return fail("no power flow on the home screen", app) }
-        var reading = ""
+        // Live is what counts: a home that has just opened can say 0 W with
+        // no reading behind it. What it says until then is logged.
+        var reading = "", first = true
         let read = until(90) {
             answerSystem()
             // A node's name is its label; its reading is the text in it.
             let nodes = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'now.node.'")).allElementsBoundByIndex
-            reading = nodes.map { node in
-                let inside = node.staticTexts.allElementsBoundByIndex.map { $0.label }.filter { !$0.isEmpty }
-                let said = ([node.label, node.value as? String ?? ""] + inside).filter { !$0.isEmpty }
-                return "\(node.identifier.replacingOccurrences(of: "now.node.", with: "")): \(said.joined(separator: " "))"
-            }.joined(separator: " | ")
-            return reading.range(of: #"\d"#, options: .regularExpression) != nil
+            let now = nodes.compactMap { try? $0.snapshot() }.map { "\($0.identifier.replacingOccurrences(of: "now.node.", with: "")): \($0.value as? String ?? "")" }
+            let said = now.joined(separator: " | ")
+            if said != reading {
+                reading = said
+                say("the home says: \(said)")
+                if first { first = false; shoot("home-opens") }
+            }
+            return now.contains { $0.contains(#/[1-9]/#) && $0.hasSuffix("live") }
         }
         Thread.sleep(forTimeInterval: 1)
         shoot("power-flow")
         say("power flow: \(reading)")
-        guard read else { return fail("the power flow shows no reading", app) }
+        guard read else { return fail("the power flow never went live", app) }
         if app.descendants(matching: .any)["now.nothingYet"].firstMatch.exists { return fail("the home says it has nothing yet", app) }
         say("PASSED: from a new box to the power flow")
     }
