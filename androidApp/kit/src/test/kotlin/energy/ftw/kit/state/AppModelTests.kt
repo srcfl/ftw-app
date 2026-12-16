@@ -989,13 +989,13 @@ class ShellTests {
         val pair = choosing(world, app, radio)
         assertEquals(PairModel.Back.START, pair.back)
         pair.typingNetwork = true
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         assertEquals(PairModel.Back.CHOICES, pair.back)
         pair.goBack()
         assertEquals(PairModel.Chapter.Network, pair.chapter)
         assertFalse(pair.typingNetwork)
         // What was typed is there when the form opens again.
-        assertEquals("Orion", pair.wifiName)
+        assertEquals("Fjord", pair.wifiName)
 
         pair.goBack()
         assertEquals(PairModel.Chapter.Start, pair.chapter)
@@ -1050,13 +1050,13 @@ class ShellTests {
         assertFalse(pair.canJoinTyped)
         pair.wifiName = "   "
         assertFalse(pair.canJoinTyped)
-        pair.wifiName = "  Orion "
+        pair.wifiName = "  Fjord "
         pair.wifiPassword = "it’s—“ok”"
         assertTrue(pair.canJoinTyped)
         radio.says(NearbyFinderTests.offline("joining"), NearbyFinderTests.online)
         pair.joinTypedNetwork()
-        assertEquals(listOf(NearbyNetwork.bytes(name = "Orion", password = "it's--\"ok\"").toList()), radio.networks.map { it.toList() })
-        assertEquals("Orion", pair.wifiName)
+        assertEquals(listOf(NearbyNetwork.bytes(name = "Fjord", password = "it's--\"ok\"").toList()), radio.networks.map { it.toList() })
+        assertEquals("Fjord", pair.wifiName)
     }
 
     /**
@@ -1070,7 +1070,7 @@ class ShellTests {
         val app = world.app()
         val pair = choosing(world, app, radio)
         pair.typingNetwork = true
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         pair.wifiPassword = "kort"
         pair.joinTypedNetwork()
         assertEquals(NodeWords.text("A Wi-Fi password is 8 to 63 characters."), pair.message)
@@ -1090,7 +1090,7 @@ class ShellTests {
         assertEquals(NetworkTrouble.PASSWORD.help, pair.message)
         assertEquals(PairModel.NetworkField.PASSWORD, pair.faultyField)
         assertEquals("a wrong one", pair.wifiPassword)
-        assertEquals("Orion", pair.wifiName)
+        assertEquals("Fjord", pair.wifiName)
         assertFalse(pair.offersHidden)
     }
 
@@ -1134,7 +1134,7 @@ class ShellTests {
         val app = world.app()
         val pair = choosing(world, app, radio)
         pair.typingNetwork = true
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         pair.wifiPassword = "correct horse"
         radio.says(NearbyFinderTests.offline("joining"), NearbyFinderTests.offline("notfound"))
         pair.joinTypedNetwork()
@@ -1145,7 +1145,7 @@ class ShellTests {
         radio.says(NearbyFinderTests.offline("joining"), NearbyFinderTests.online)
         pair.joinTypedNetwork(hidden = true)
         assertEquals(
-            NearbyNetwork.bytes(name = "Orion", password = "correct horse", hidden = true).toList(),
+            NearbyNetwork.bytes(name = "Fjord", password = "correct horse", hidden = true).toList(),
             radio.networks.lastOrNull()?.toList(),
         )
         assertFalse(pair.offersHidden)
@@ -1164,7 +1164,7 @@ class ShellTests {
         val app = world.app()
         val pair = choosing(world, app, radio)
         pair.typingNetwork = true
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         pair.wifiPassword = "correct ho"
         radio.send(NearbySighting.Gone(NearbyFinderTests.box.id))
         radio.send(NearbySighting.Chosen)
@@ -1176,7 +1176,7 @@ class ShellTests {
         pair.connectFoundBox()
         assertEquals(PairModel.Chapter.Network, pair.chapter)
         assertTrue(pair.typingNetwork)
-        assertEquals("Orion", pair.wifiName)
+        assertEquals("Fjord", pair.wifiName)
         assertEquals("correct ho", pair.wifiPassword)
         assertEquals(1, radio.sharesAsked)
         assertNull(pair.message)
@@ -1193,7 +1193,7 @@ class ShellTests {
         val app = world.app()
         val pair = choosing(world, app, radio, joinLook = { world.scheduler.sleep(15.0) })
         pair.typingNetwork = true
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         pair.wifiPassword = "correct horse"
         radio.says(NearbyFinderTests.offline("joining"))
         val joining = task { pair.joinTypedNetwork() }
@@ -1258,7 +1258,7 @@ class ShellTests {
         val switching = NearbyWire.Info(name = "FTW-7K2P", state = "new", online = true, wifi = "joining")
         radio.says(switching, switching, onOld)
         pair.typingNetwork = true
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         pair.wifiPassword = "correct horse"
         val joining = task { pair.joinTypedNetwork() }
         until(world) { radio.asked.size > asked }
@@ -1415,7 +1415,7 @@ class ShellTests {
         assertTrue(pair.typingNetwork)
         assertNull(pair.message)
 
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         pair.wifiPassword = "short"
         pair.joinTypedNetwork()
         assertEquals(NearbyNetwork.Trouble.PASSWORD.help, pair.message)
@@ -1494,7 +1494,7 @@ class ShellTests {
         val pair = nearbyPair(world, app, radio)
         show(pair, radio)
         pair.connectFoundBox()
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         pair.wifiPassword = "correct horse"
         // A phone that shares no Wi-Fi has no choices to go back to.
         assertEquals(PairModel.Back.START, pair.back)

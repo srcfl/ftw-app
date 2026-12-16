@@ -58,7 +58,7 @@ final class NetworkStepTests: XCTestCase {
         XCTAssertEqual(join.label, "Anslut till nätverket")
         XCTAssertFalse(join.isEnabled, "a network with no name can be joined")
         XCTAssertEqual(app.buttons["pair.shareInstead"].label, "Dela iPhonens Wi-Fi")
-        name.typeText("Orion")
+        name.typeText("Fjord")
         let password = app.textFields["pair.wifiPassword"]
         password.tap()
         password.typeText("wrong password")
@@ -70,7 +70,7 @@ final class NetworkStepTests: XCTestCase {
         // The form stays, with the name kept, for another try, and iOS does
         // not take the network's password for a login to save.
         XCTAssertTrue(app.textFields["pair.wifiName"].exists)
-        XCTAssertEqual(app.textFields["pair.wifiName"].value as? String, "Orion")
+        XCTAssertEqual(app.textFields["pair.wifiName"].value as? String, "Fjord")
         XCTAssertFalse(app.staticTexts["Save Password?"].exists)
         XCTAssertFalse(app.staticTexts["Spara lösenord?"].exists)
         // The cursor is in the password, which is the thing to mend, and
@@ -134,7 +134,7 @@ final class NetworkStepTests: XCTestCase {
         shoot(app, "back-choices")
 
         let fields = form(app)
-        fields.name.typeText("Orion")
+        fields.name.typeText("Fjord")
         XCTAssertTrue(back.isHittable, "Back is under the keyboard or the form")
         shoot(app, "back-form")
         back.tap()
@@ -143,7 +143,7 @@ final class NetworkStepTests: XCTestCase {
         // What was typed is there when the form opens again.
         app.buttons["pair.typeWifi"].tap()
         XCTAssertTrue(fields.name.waitForExistence(timeout: 5))
-        XCTAssertEqual(fields.name.value as? String, "Orion")
+        XCTAssertEqual(fields.name.value as? String, "Fjord")
         back.tap()
         XCTAssertTrue(share.waitForExistence(timeout: 5))
 
@@ -164,14 +164,14 @@ final class NetworkStepTests: XCTestCase {
     /// What is typed is what the box gets: the name without the spaces
     /// around it, and a password with quotes and hyphens as it was typed,
     /// whatever iOS's keyboard makes of them. The pretend box joins only
-    /// the network "Orion's" with the password it's--"ok" 1.
+    /// the network "Fjord's" with the password it's--"ok" 1.
     @MainActor
     func testATypedNetworkGoesAsItWasTyped() throws {
         // Percent-encoded here: a launch argument loses its quotes on the way.
-        let app = launch(share: "declined", ["-FTWNearbyNetwork", "Orion%27s", "-FTWNearbyPassword", "it%27s--%22ok%22%201"])
+        let app = launch(share: "declined", ["-FTWNearbyNetwork", "Fjord%27s", "-FTWNearbyPassword", "it%27s--%22ok%22%201"])
         try connect(app)
         let fields = form(app)
-        fields.name.typeText(" Orion's ")
+        fields.name.typeText(" Fjord's ")
         fields.password.tap()
         fields.password.typeText("it's--\"ok\" 1")
         // What iOS made of it, for the record.
@@ -195,14 +195,14 @@ final class NetworkStepTests: XCTestCase {
         // Only spaces is no name.
         fields.name.typeText("  ")
         XCTAssertFalse(fields.join.isEnabled, "a name of spaces can be joined")
-        fields.name.typeText("Orion")
+        fields.name.typeText("Fjord")
         XCTAssertTrue(fields.join.isEnabled)
         fields.password.tap()
         fields.password.typeText("kort")
         fields.join.tap()
         XCTAssertTrue(app.staticTexts["Ett Wi-Fi-lösenord är 8 till 63 tecken."].waitForExistence(timeout: 5))
         XCTAssertTrue(fields.name.exists, "the form went away")
-        XCTAssertEqual(fields.name.value as? String, "Orion")
+        XCTAssertEqual(fields.name.value as? String, "Fjord")
         shoot(app, "typed-short-password")
         // The cursor is in the password: typing mends it.
         fields.password.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
@@ -218,7 +218,7 @@ final class NetworkStepTests: XCTestCase {
         let app = launch(share: "declined", ["-FTWNearbyHidden", "YES"])
         try connect(app)
         let fields = form(app)
-        fields.name.typeText("Orion")
+        fields.name.typeText("Fjord")
         fields.password.tap()
         fields.password.typeText("correct horse")
         fields.join.tap()
@@ -227,7 +227,7 @@ final class NetworkStepTests: XCTestCase {
         let hidden = app.buttons["pair.hidden"]
         XCTAssertTrue(hidden.waitForExistence(timeout: 5))
         XCTAssertEqual(hidden.label, "Prova som dolt nätverk")
-        XCTAssertEqual(fields.name.value as? String, "Orion")
+        XCTAssertEqual(fields.name.value as? String, "Fjord")
         XCTAssertEqual(fields.password.value as? String, "correct horse")
         XCTAssertTrue(fields.join.isHittable, "Join is under the keyboard")
         shoot(app, "typed-not-found")

@@ -8,7 +8,7 @@ import Testing
     /// The box reads these bytes (TestANetworkIsTheBytesThePhoneWrites in
     /// srcfl/ftw, go/internal/nearby/wire_test.go).
     @Test func writesTheBytesTheBoxReads() throws {
-        #expect(hex(try NearbyNetwork.bytes(name: "Orion", password: "correct horse")) == "0100054f72696f6e636f727265637420686f727365")
+        #expect(hex(try NearbyNetwork.bytes(name: "Fjord", password: "correct horse")) == "010005466a6f7264636f727265637420686f727365")
         #expect(hex(try NearbyNetwork.bytes(name: Data("Café".utf8), password: "", hidden: true, wpa3Only: true)) == "010305436166c3a9")
     }
 

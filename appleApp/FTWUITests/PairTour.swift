@@ -44,7 +44,7 @@ final class PairTour: XCTestCase {
         type.tap()
         let name = app.textFields["pair.wifiName"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
-        name.typeText("Orion")
+        name.typeText("Fjord")
         let password = app.textFields["pair.wifiPassword"]
         password.tap()
         password.typeText("wrong password")

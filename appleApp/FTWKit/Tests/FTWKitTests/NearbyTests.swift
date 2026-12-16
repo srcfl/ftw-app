@@ -165,16 +165,16 @@ import Testing
         radio.says(Self.offline(), Self.offline("joining"), Self.offline("password"))
         let finder = try await found(radio)
         _ = try await finder.ready()
-        #expect(try await finder.give(name: "Orion", password: "a wrong one") == false)
-        #expect(radio.networks == [try NearbyNetwork.bytes(name: "Orion", password: "a wrong one")])
+        #expect(try await finder.give(name: "Fjord", password: "a wrong one") == false)
+        #expect(radio.networks == [try NearbyNetwork.bytes(name: "Fjord", password: "a wrong one")])
         #expect(finder.networkTrouble == .password)
         #expect(finder.phase == .network(Self.box))
         // A password Wi-Fi could not have never leaves the phone.
-        await #expect(throws: NearbyNetwork.Trouble.password) { try await finder.give(name: "Orion", password: "short") }
+        await #expect(throws: NearbyNetwork.Trouble.password) { try await finder.give(name: "Fjord", password: "short") }
         #expect(radio.networks.count == 1)
 
         radio.says(Self.offline("joining"), Self.online)
-        #expect(try await finder.give(name: "Orion", password: "correct horse"))
+        #expect(try await finder.give(name: "Fjord", password: "correct horse"))
         #expect(finder.phase == .found(Self.box))
     }
 
@@ -373,10 +373,10 @@ import Testing
         #expect(finder.phase == .network(Self.box))
         look.reset()
 
-        // Still joining Guest twice, then refused there; then Orion, joined.
+        // Still joining Guest twice, then refused there; then Fjord, joined.
         radio.says(Self.offline("joining"), Self.offline("joining"), Self.offline("password"),
                    Self.offline("joining"), Self.online)
-        let second = Task { try await finder.give(name: "Orion", password: "correct horse") }
+        let second = Task { try await finder.give(name: "Fjord", password: "correct horse") }
         for _ in 0..<400 where radio.networks.count < 2 {
             look.runOut()
             try await Task.sleep(for: .milliseconds(3))
@@ -403,7 +403,7 @@ import Testing
         finder.look()
         try await settle { finder.phase == .found(Self.box) }
         _ = try await finder.ready()
-        let first = Task { try await finder.give(name: "Orion", password: "correct horse") }
+        let first = Task { try await finder.give(name: "Fjord", password: "correct horse") }
         try await settle { finder.phase == .joining(Self.box) && radio.networks.count == 1 }
         finder.stopWaiting()
         look.runOut()
@@ -431,7 +431,7 @@ import Testing
         // Typed: the box says joining from the write on.
         radio.says(switching, switching, onOld)
         let before = radio.reads
-        #expect(try await finder.give(name: "Orion", password: "correct horse"))
+        #expect(try await finder.give(name: "Fjord", password: "correct horse"))
         #expect(radio.reads == before + 3)
         #expect(finder.phase == .found(Self.box))
 
@@ -467,11 +467,11 @@ import Testing
     }
 
     @Test func aTypedNetworkIsMadeFitForTheBox() throws {
-        #expect(NearbyNetwork.tidied("  Orion \n") == "Orion")
+        #expect(NearbyNetwork.tidied("  Fjord \n") == "Fjord")
         // 32 bytes is all Wi-Fi has room for, cut between characters.
         #expect(NearbyNetwork.clipped(String(repeating: "a", count: 40)).utf8.count == 32)
         #expect(NearbyNetwork.clipped(String(repeating: "å", count: 20)) == String(repeating: "å", count: 16))
-        #expect(NearbyNetwork.clipped("Orion") == "Orion")
+        #expect(NearbyNetwork.clipped("Fjord") == "Fjord")
         // iOS's dash and curly quotes, back as they were typed.
         #expect(NearbyNetwork.plain("it\u{2019}s\u{2014}\u{201C}ok\u{201D}") == "it's--\"ok\"")
         #expect(NearbyNetwork.plain("correct horse") == "correct horse")
@@ -481,11 +481,11 @@ import Testing
         // The other apostrophe, either way; none without one.
         #expect(NearbyNetwork.otherSpelling("Anna's") == "Anna\u{2019}s")
         #expect(NearbyNetwork.otherSpelling("Anna\u{2019}s") == "Anna's")
-        #expect(NearbyNetwork.otherSpelling("Orion") == nil)
+        #expect(NearbyNetwork.otherSpelling("Fjord") == nil)
         // A network that does not say its name carries the flag for it.
-        #expect(try NearbyNetwork.bytes(name: "Orion", password: "", hidden: true)[1] == 1)
+        #expect(try NearbyNetwork.bytes(name: "Fjord", password: "", hidden: true)[1] == 1)
         // An open network has no password, and none is sent.
-        #expect(try NearbyNetwork.bytes(name: "Orion", password: "") == Data([1, 0, 5]) + Data("Orion".utf8))
+        #expect(try NearbyNetwork.bytes(name: "Fjord", password: "") == Data([1, 0, 5]) + Data("Fjord".utf8))
     }
 
     @Test func aBoxWithAnOwnerIsNotReady() async throws {

@@ -336,13 +336,13 @@ import FTWDemo
         let pair = try await choosing(app, radio)
         #expect(pair.back == .start)
         pair.typingNetwork = true
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         #expect(pair.back == .choices)
         pair.goBack()
         #expect(pair.chapter == .network)
         #expect(!pair.typingNetwork)
         // What was typed is there when the form opens again.
-        #expect(pair.wifiName == "Orion")
+        #expect(pair.wifiName == "Fjord")
 
         pair.goBack()
         #expect(pair.chapter == .start)
@@ -392,13 +392,13 @@ import FTWDemo
         #expect(!pair.canJoinTyped)
         pair.wifiName = "   "
         #expect(!pair.canJoinTyped)
-        pair.wifiName = "  Orion "
+        pair.wifiName = "  Fjord "
         pair.wifiPassword = "it\u{2019}s\u{2014}\u{201C}ok\u{201D}"
         #expect(pair.canJoinTyped)
         radio.says(NearbyFinderTests.offline("joining"), NearbyFinderTests.online)
         await pair.joinTypedNetwork()
-        #expect(radio.networks == [try NearbyNetwork.bytes(name: "Orion", password: "it's--\"ok\"")])
-        #expect(pair.wifiName == "Orion")
+        #expect(radio.networks == [try NearbyNetwork.bytes(name: "Fjord", password: "it's--\"ok\"")])
+        #expect(pair.wifiName == "Fjord")
     }
 
     /// A password Wi-Fi cannot have never leaves the phone, and the
@@ -409,7 +409,7 @@ import FTWDemo
         let app = world.app()
         let pair = try await choosing(app, radio)
         pair.typingNetwork = true
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         pair.wifiPassword = "kort"
         await pair.joinTypedNetwork()
         #expect(pair.message == "A Wi-Fi password is 8 to 63 characters.")
@@ -429,7 +429,7 @@ import FTWDemo
         #expect(pair.message == NetworkTrouble.password.help)
         #expect(pair.faultyField == .password)
         #expect(pair.wifiPassword == "a wrong one")
-        #expect(pair.wifiName == "Orion")
+        #expect(pair.wifiName == "Fjord")
         #expect(!pair.offersHidden)
     }
 
@@ -460,7 +460,7 @@ import FTWDemo
         let app = world.app()
         let pair = try await choosing(app, radio)
         pair.typingNetwork = true
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         pair.wifiPassword = "correct horse"
         radio.says(NearbyFinderTests.offline("joining"), NearbyFinderTests.offline("notfound"))
         await pair.joinTypedNetwork()
@@ -470,7 +470,7 @@ import FTWDemo
         #expect(pair.chapter == .network)
         radio.says(NearbyFinderTests.offline("joining"), NearbyFinderTests.online)
         await pair.joinTypedNetwork(hidden: true)
-        #expect(radio.networks.last == (try NearbyNetwork.bytes(name: "Orion", password: "correct horse", hidden: true)))
+        #expect(radio.networks.last == (try NearbyNetwork.bytes(name: "Fjord", password: "correct horse", hidden: true)))
         #expect(!pair.offersHidden)
         #expect(radio.networks.count == 2)
     }
@@ -484,7 +484,7 @@ import FTWDemo
         let app = world.app()
         let pair = try await choosing(app, radio)
         pair.typingNetwork = true
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         pair.wifiPassword = "correct ho"
         radio.send(.gone(NearbyFinderTests.box.id))
         radio.send(.chosen)
@@ -496,7 +496,7 @@ import FTWDemo
         await pair.connectFoundBox()
         #expect(pair.chapter == .network)
         #expect(pair.typingNetwork)
-        #expect(pair.wifiName == "Orion")
+        #expect(pair.wifiName == "Fjord")
         #expect(pair.wifiPassword == "correct ho")
         #expect(radio.sharesAsked == 1)
         #expect(pair.message == nil)
@@ -510,7 +510,7 @@ import FTWDemo
         let app = world.app()
         let pair = try await choosing(app, radio, joinLook: { try? await Task.sleep(for: .milliseconds(15)) })
         pair.typingNetwork = true
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         pair.wifiPassword = "correct horse"
         radio.says(NearbyFinderTests.offline("joining"))
         let joining = Task { await pair.joinTypedNetwork() }
@@ -571,7 +571,7 @@ import FTWDemo
         let switching = NearbyWire.Info(name: "FTW-7K2P", state: "new", online: true, wifi: "joining")
         radio.says(switching, switching, onOld)
         pair.typingNetwork = true
-        pair.wifiName = "Orion"
+        pair.wifiName = "Fjord"
         pair.wifiPassword = "correct horse"
         let joining = Task { await pair.joinTypedNetwork() }
         try await until { radio.asked.count > asked }

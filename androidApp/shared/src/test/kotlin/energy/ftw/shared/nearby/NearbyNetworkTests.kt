@@ -16,7 +16,7 @@ class NearbyNetworkTests {
      */
     @Test
     fun writesTheBytesTheBoxReads() {
-        assertEquals("0100054f72696f6e636f727265637420686f727365", hex(NearbyNetwork.bytes(name = "Orion", password = "correct horse")))
+        assertEquals("010005466a6f7264636f727265637420686f727365", hex(NearbyNetwork.bytes(name = "Fjord", password = "correct horse")))
         assertEquals(
             "010305436166c3a9",
             hex(NearbyNetwork.bytes(name = "Café".toByteArray(Charsets.UTF_8), password = "", hidden = true, wpa3Only = true)),

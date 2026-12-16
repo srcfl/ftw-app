@@ -144,20 +144,20 @@ class NearbyFinderTests {
         radio.says(offline(), offline("joining"), offline("password"))
         val finder = found(radio)
         finder.ready()
-        assertFalse(finder.give(name = "Orion", password = "a wrong one"))
+        assertFalse(finder.give(name = "Fjord", password = "a wrong one"))
         assertEquals(1, radio.networks.size)
-        assertContentEquals(NearbyNetwork.bytes(name = "Orion", password = "a wrong one"), radio.networks[0])
+        assertContentEquals(NearbyNetwork.bytes(name = "Fjord", password = "a wrong one"), radio.networks[0])
         assertEquals(NetworkTrouble.PASSWORD, finder.networkTrouble)
         assertEquals(NearbyFinder.Phase.Network(box), finder.phase)
         // A password Wi-Fi could not have never leaves the phone.
         assertEquals(
             NearbyNetwork.Trouble.PASSWORD,
-            assertFailsWith<NearbyNetwork.TroubleException> { finder.give(name = "Orion", password = "short") }.trouble,
+            assertFailsWith<NearbyNetwork.TroubleException> { finder.give(name = "Fjord", password = "short") }.trouble,
         )
         assertEquals(1, radio.networks.size)
 
         radio.says(offline("joining"), online)
-        assertTrue(finder.give(name = "Orion", password = "correct horse"))
+        assertTrue(finder.give(name = "Fjord", password = "correct horse"))
         assertEquals(NearbyFinder.Phase.Found(box), finder.phase)
     }
 
@@ -391,9 +391,9 @@ class NearbyFinderTests {
         assertEquals(NearbyFinder.Phase.Network(box), finder.phase)
         look.reset()
 
-        // Still joining Guest twice, then refused there; then Orion, joined.
+        // Still joining Guest twice, then refused there; then Fjord, joined.
         radio.says(offline("joining"), offline("joining"), offline("password"), offline("joining"), online)
-        val second = task { finder.give(name = "Orion", password = "correct horse") }
+        val second = task { finder.give(name = "Fjord", password = "correct horse") }
         for (turn in 0 until 400) {
             if (radio.networks.size >= 2) break
             look.runOut()
@@ -426,7 +426,7 @@ class NearbyFinderTests {
         settle()
         assertEquals(NearbyFinder.Phase.Found(box), finder.phase)
         finder.ready()
-        val first = task { finder.give(name = "Orion", password = "correct horse") }
+        val first = task { finder.give(name = "Fjord", password = "correct horse") }
         settle()
         assertTrue(finder.phase == NearbyFinder.Phase.Joining(box) && radio.networks.size == 1)
         finder.stopWaiting()
@@ -462,7 +462,7 @@ class NearbyFinderTests {
         // Typed: the box says joining from the write on.
         radio.says(switching, switching, onOld)
         val before = radio.reads
-        assertTrue(finder.give(name = "Orion", password = "correct horse"))
+        assertTrue(finder.give(name = "Fjord", password = "correct horse"))
         assertEquals(before + 3, radio.reads)
         assertEquals(NearbyFinder.Phase.Found(box), finder.phase)
 
@@ -509,11 +509,11 @@ class NearbyFinderTests {
 
     @Test
     fun aTypedNetworkIsMadeFitForTheBox() {
-        assertEquals("Orion", NearbyNetwork.tidied("  Orion \n"))
+        assertEquals("Fjord", NearbyNetwork.tidied("  Fjord \n"))
         // 32 bytes is all Wi-Fi has room for, cut between characters.
         assertEquals(32, NearbyNetwork.clipped("a".repeat(40)).toByteArray(Charsets.UTF_8).size)
         assertEquals("å".repeat(16), NearbyNetwork.clipped("å".repeat(20)))
-        assertEquals("Orion", NearbyNetwork.clipped("Orion"))
+        assertEquals("Fjord", NearbyNetwork.clipped("Fjord"))
         // Android's own check: a letter with its ring apart is one character,
         // and is kept whole or left out, as on iPhone.
         assertEquals("a\u030A".repeat(10), NearbyNetwork.clipped("a\u030A".repeat(20)))
@@ -526,11 +526,11 @@ class NearbyFinderTests {
         // The other apostrophe, either way; none without one.
         assertEquals("Anna\u2019s", NearbyNetwork.otherSpelling("Anna's"))
         assertEquals("Anna's", NearbyNetwork.otherSpelling("Anna\u2019s"))
-        assertNull(NearbyNetwork.otherSpelling("Orion"))
+        assertNull(NearbyNetwork.otherSpelling("Fjord"))
         // A network that does not say its name carries the flag for it.
-        assertEquals(1.toByte(), NearbyNetwork.bytes(name = "Orion", password = "", hidden = true)[1])
+        assertEquals(1.toByte(), NearbyNetwork.bytes(name = "Fjord", password = "", hidden = true)[1])
         // An open network has no password, and none is sent.
-        assertContentEquals(byteArrayOf(1, 0, 5) + "Orion".toByteArray(Charsets.UTF_8), NearbyNetwork.bytes(name = "Orion", password = ""))
+        assertContentEquals(byteArrayOf(1, 0, 5) + "Fjord".toByteArray(Charsets.UTF_8), NearbyNetwork.bytes(name = "Fjord", password = ""))
     }
 
     @Test
