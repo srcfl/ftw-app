@@ -41,6 +41,12 @@ public data class PlanEntry(
 ) : CacheValue {
     override val cacheVersion: Int get() = VERSION
 
+    /**
+     * The box has sent no plan for the battery or a car: there is none to
+     * speak of, nor a time it was made.
+     */
+    val isUnplanned: Boolean get() = battery == null && charges.isEmpty()
+
     /** One slot of the box's plan for the battery. */
     public data class Slot(
         val startMs: Double,
@@ -493,7 +499,7 @@ public object PlanGlance {
         val under = entry.prices.filter { it.startMs + it.durationMs > t && it.startMs < end }
         val backdrop = PriceStrip.summary(Prices(zone = "", currency = entry.currency, slots = under, stale = false), nowMs = t).bars
 
-        val age = readAtMs?.let {
+        val age = readAtMs?.takeUnless { entry.isUnplanned }?.let {
             // Only a widget sends the reader to the app for a newer plan.
             if (state == State.OLD && !inApp) PlanWord.PLAN_FROM.format(clock.at(it, asEnd = false, from = t)) else PlanWord.PLANNED.format(clock.at(it, asEnd = false, from = t))
         }
@@ -515,7 +521,7 @@ public object PlanGlance {
                 nextText = summary
             }
             State.PLAN, State.OLD -> {
-                if (entry.battery == null && entry.charges.isEmpty()) {
+                if (entry.isUnplanned) {
                     summary = PlanWord.NO_PLAN_YET.text
                     nextText = summary
                 } else {

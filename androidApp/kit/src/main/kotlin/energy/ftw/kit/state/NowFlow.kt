@@ -57,6 +57,23 @@ public object NowFlow {
                 (node == EnergyNode.CAR && hasCar) || node in known
         }
 
+    /**
+     * Whether [value] is the 0 the box sends for a device it has not read
+     * once since it started, as one just added: no reading, not 0 W.
+     */
+    internal fun isPlaceholder(value: Double, f: NodeFreshness): Boolean = value == 0.0 && f.srcState == SourceState.NEVER
+
+    /**
+     * The box answers and has not read one of its devices yet, as for the
+     * first seconds after the first was added.
+     */
+    public fun nothingReadYet(site: SiteModel): Boolean = nothingReadYet(site.session.fields) { site.freshness(it) }
+
+    internal fun nothingReadYet(fields: Map<Int, Double>, freshness: (Int) -> NodeFreshness): Boolean {
+        val nodes = EnergyNode.entries.filter { it != EnergyNode.HOME && fields[it.fid] != null }
+        return nodes.isNotEmpty() && nodes.all { isPlaceholder(fields[it.fid] ?: 0.0, freshness(it.fid)) }
+    }
+
     /** One reading per node the home has. A node with no reading says so. */
     public fun readings(
         fields: Map<Int, Double>,
@@ -65,7 +82,10 @@ public object NowFlow {
         hasCar: Boolean = false,
         known: List<EnergyNode> = emptyList(),
     ): List<NodeReading> = nodes(fields, hasCar, known).map { node ->
-        val raw = fields[node.fid]
+        val fresh = freshness(node.fid)
+        // The home's use is calculated and has no device of its own.
+        val unread = node != EnergyNode.HOME && fields[node.fid]?.let { isPlaceholder(it, fresh) } == true
+        val raw = if (unread) null else fields[node.fid]
         val w = raw ?: 0.0
         val shown = abs(node.shown(w))
         val idle = abs(w) <= Flow.IDLE_W
@@ -88,7 +108,7 @@ public object NowFlow {
                 }
                 tone = Flow.tone(Flow.Role.BATTERY, w)
                 toward = w < 0
-                level = fields[Contract.FID.BATTERY_SOC]?.let { (it / 10).rounded() }
+                level = if (unread) null else fields[Contract.FID.BATTERY_SOC]?.let { (it / 10).rounded() }
             }
             EnergyNode.HOME -> {
                 word = NodeWords.text("using")
@@ -125,7 +145,7 @@ public object NowFlow {
             towardHome = toward,
             levelPct = level,
             levelAssumed = node == EnergyNode.CAR && (carLevel?.assumed ?: false),
-            freshness = freshness(node.fid),
+            freshness = fresh,
         )
     }
 
