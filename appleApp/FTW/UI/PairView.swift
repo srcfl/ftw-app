@@ -171,7 +171,8 @@ struct PairView: View {
         switch chapter {
         case .found: L("Paired with this iPhone.")
         case .network: typingNetwork ? L("Type the network's name and its password.") : L("Share this iPhone's Wi-Fi with it.")
-        case .asking: L("Share this iPhone's Wi-Fi with it.")
+        // Answered, and iOS has not said how: nothing is asked for twice.
+        case .asking: model.nearby.answered ? L("One moment…") : L("Share this iPhone's Wi-Fi with it.")
         case .joining(let cable): cable ? L("The box connects by itself.") : L("This takes a few seconds.")
         // A box that cannot reach FTW Cloud yet is waited for, and said so.
         case .securing: model.reachingCloud ? L("Waiting for your box to reach FTW Cloud…") : L("A passkey lets only this iPhone in.")

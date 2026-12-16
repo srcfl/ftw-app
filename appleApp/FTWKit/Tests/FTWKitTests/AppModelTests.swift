@@ -243,7 +243,8 @@ import FTWDemo
     }
 
     /// Once the owner has answered iOS, the screen no longer asks them to
-    /// share: the box is joining, for the seconds iOS takes to say so.
+    /// share. Nor does it say that the box is joining: iOS takes seconds to
+    /// say whether the answer was yes.
     @Test func theScreenStopsAskingWhenTheOwnerHasAnsweredIOS() async throws {
         let world = World()
         let app = world.app()
@@ -259,10 +260,11 @@ import FTWDemo
         for _ in 0..<200 where pair.nearby.box == nil { try await Task.sleep(for: .milliseconds(5)) }
         let going = Task { await pair.connectFoundBox() }
         for _ in 0..<400 where pair.chapter != .asking { try await Task.sleep(for: .milliseconds(2)) }
-        #expect(pair.chapter == .asking)
+        #expect(pair.chapter == .asking && !pair.nearby.answered)
         radio.send(.answered)
-        for _ in 0..<60 where pair.chapter == .asking { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(pair.chapter == .joining(cable: false))
+        for _ in 0..<400 where !pair.nearby.answered { try await Task.sleep(for: .milliseconds(2)) }
+        #expect(pair.nearby.answered)
+        #expect(pair.chapter == .asking)
         pair.stopWaiting()
         going.cancel()
         await going.value

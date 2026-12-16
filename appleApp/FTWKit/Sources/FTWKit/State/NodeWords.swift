@@ -579,6 +579,7 @@ public enum NodeWords {
         "Your devices": "Dina enheter",
         "Looking for devices on your network…": "Letar efter enheter i ditt nätverk…",
         "This can take up to a minute.": "Det kan ta upp till en minut.",
+        "One moment…": "Ett ögonblick…",
         "Found on your network": "Hittad i ditt nätverk",
         "%@ of %@": "%@ av %@",
         "Add": "Lägg till",

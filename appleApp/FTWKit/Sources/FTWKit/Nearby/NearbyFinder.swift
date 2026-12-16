@@ -185,6 +185,10 @@ public final class NearbyFinder {
     /// iOS is asking the owner whether to share this iPhone's Wi-Fi: the
     /// box is not joining anything yet.
     public private(set) var asking = false
+    /// The owner has answered that question, and iOS has not said what the
+    /// answer was: it takes some five seconds, for a yes and for a no. The
+    /// screen neither asks again nor says that the box is joining.
+    public private(set) var answered = false
     /// The look ended because a box the owner chose could not be reached:
     /// iOS's card could not set it up, or its link dropped and did not
     /// come back. The screen says so; a look with no box at all says nothing.
@@ -317,9 +321,7 @@ public final class NearbyFinder {
             lost = true
             phase = .nothing
         case .answered:
-            // The question is gone from the screen, and so are the words
-            // that asked for it. A no comes back as one when iOS says so.
-            asking = false
+            if asking { answered = true }
         case .chosen:
             // Reaching a box just set up takes a moment or two; twice a
             // look's patience, then the screen offers to look again.
@@ -457,8 +459,10 @@ public final class NearbyFinder {
             return true
         }
         asking = true
+        answered = false
         let answer = await radio.shareWifi(box)
         asking = false
+        answered = false
         // The owner may have gone back while iOS asked.
         guard phase == .joining(box) else { return false }
         switch answer {
