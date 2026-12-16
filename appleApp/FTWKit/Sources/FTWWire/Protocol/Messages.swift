@@ -196,7 +196,9 @@ public struct Delta: Sendable {
         uptimeMs = c["uptimeMs"]?.double ?? 0
         fields = decodeFields(c["fields"])
         sources = c["sources"].map { decodeSources($0) }
-        dispatchBlockedBy = c["dispatchBlockedBy"]?.stringArray
+        // The two travel together, and a box leaves out an empty list: with
+        // the sources and no list, nothing stops dispatch any more.
+        dispatchBlockedBy = c["dispatchBlockedBy"]?.stringArray ?? (sources == nil ? nil : [])
     }
 }
 
