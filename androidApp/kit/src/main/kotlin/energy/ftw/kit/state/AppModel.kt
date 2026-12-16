@@ -447,6 +447,11 @@ public class AppModel(
     public var settingUpDevices: Boolean by mutableStateOf(false)
         private set
 
+    /** The owner looks for devices again, from Settings. */
+    public fun setUpDevices() {
+        settingUpDevices = true
+    }
+
     /** The owner is done with the devices, for now. */
     public fun doneSettingUpDevices() {
         settingUpDevices = false

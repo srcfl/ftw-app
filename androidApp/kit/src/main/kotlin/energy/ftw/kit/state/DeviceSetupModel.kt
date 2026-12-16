@@ -83,6 +83,9 @@ public class DeviceSetupModel(
         /** Adding it. */
         ADDING,
 
+        /** Leaving it out. */
+        SKIPPING,
+
         /** Nothing more to offer. */
         DONE,
 
@@ -135,6 +138,9 @@ public class DeviceSetupModel(
      */
     public var unrecognised: Int by mutableIntStateOf(0)
         private set
+
+    /** What follows the devices: turning on the plan, where there is one to turn on. */
+    public val plan: PlanSetupModel = PlanSetupModel(box, scope, tick)
 
     /** The home has a device that measures it whole. */
     public var homeMeasured: Boolean by mutableStateOf(false)
@@ -228,7 +234,7 @@ public class DeviceSetupModel(
         message = NodeWords.text("Your box took too long to look. Try again.")
     }
 
-    private fun take(look: JsonElement?) {
+    private suspend fun take(look: JsonElement?) {
         homeMeasured = look?.get("site_meter")?.bool ?: false
         val fresh = mutableListOf<Offer>()
         val before = mutableListOf<Offer>()
@@ -258,6 +264,15 @@ public class DeviceSetupModel(
         unrecognised = nobody
         index = 0
         outcomes = emptyMap()
+        if (fresh.isEmpty()) plan.load()
+        show()
+    }
+
+    /** The device on offer is done with: the next one, or the end. */
+    private suspend fun goOn(offer: Offer, outcome: Outcome) {
+        if (index + 1 == offers.size) plan.load()
+        outcomes = outcomes + (offer.id to outcome)
+        index += 1
         show()
     }
 
@@ -307,19 +322,16 @@ public class DeviceSetupModel(
             }
         }
         if (measuresHome) homeMeasured = true
-        outcomes = outcomes + (offer.id to Outcome.Added(read))
-        index += 1
-        show()
+        goOn(offer, Outcome.Added(read))
     }
 
     /** Leaves the device on offer out. */
-    public fun skip() {
+    public suspend fun skip(): Unit = scope.runToEnd skip@{
         val offer = current
-        if (offer == null || phase != Phase.OFFERING) return
+        if (offer == null || phase != Phase.OFFERING) return@skip
         message = null
-        outcomes = outcomes + (offer.id to Outcome.Skipped)
-        index += 1
-        show()
+        phase = Phase.SKIPPING
+        goOn(offer, Outcome.Skipped)
     }
 
     /**

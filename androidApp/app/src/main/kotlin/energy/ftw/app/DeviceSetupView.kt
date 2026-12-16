@@ -125,46 +125,60 @@ import java.util.Locale
 internal fun DeviceSetupView(model: DeviceSetupModel, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(model) { if (model.phase == Phase.STARTING) model.start() }
+    if (model.phase == Phase.DONE && model.plan.offered) {
+        PlanSetupView(model.plan, onDone)
+        return
+    }
     // The box is looking for devices: nothing to read yet.
     val searching = model.phase == Phase.STARTING || model.phase == Phase.LOOKING
     val part = partOf(model)
+    SetupPage(
+        title = L("Your devices"),
+        // The search stands in the middle of the page; what it finds is
+        // read from the top.
+        middle = searching,
+        foot = { Foot(model, onDone) { work -> scope.launch { work() } } },
+    ) {
+        // One part at a time: the last goes before the next comes in, so
+        // the two never show over each other.
+        AnimatedContent(
+            targetState = part,
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = { handOver() },
+            contentKey = { (it as? Part.Offering)?.offer?.id ?: it },
+            label = "devices",
+        ) { shown ->
+            when (shown) {
+                Part.Looking -> Looking()
+                is Part.Offering -> OfferCard(model, shown.offer, shown.place)
+                Part.Summary -> Summary(model)
+                Part.Nothing -> Unit
+            }
+        }
+        model.message?.let { Problem(it, Modifier.padding(top = if (part == Part.Nothing) 0.dp else 20.dp)) }
+    }
+}
+
+/** A step of the setup: its headline, its one part, and the actions at the foot. */
+@Composable
+internal fun SetupPage(title: String, middle: Boolean = false, foot: @Composable () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().background(Theme.ground).windowInsetsPadding(WindowInsets.safeDrawing)) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
-                    .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = PAGE)
+                    .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = SETUP_PAGE)
                     .padding(horizontal = 20.dp).padding(top = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Text(
-                    L("Your devices"),
+                    title,
                     style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                     color = Theme.ink,
                     modifier = Modifier.fillMaxWidth().semantics { heading() },
                 )
-                // The search stands in the middle of the page; what it
-                // finds is read from the top.
-                if (searching) Spacer(Modifier.weight(1f))
-                Column(Modifier.fillMaxWidth()) {
-                    // One part at a time: the last goes before the next
-                    // comes in, so the two never show over each other.
-                    AnimatedContent(
-                        targetState = part,
-                        modifier = Modifier.fillMaxWidth(),
-                        transitionSpec = { handOver() },
-                        contentKey = { (it as? Part.Offering)?.offer?.id ?: it },
-                        label = "devices",
-                    ) { shown ->
-                        when (shown) {
-                            Part.Looking -> Looking()
-                            is Part.Offering -> OfferCard(model, shown.offer, shown.place)
-                            Part.Summary -> Summary(model)
-                            Part.Nothing -> Unit
-                        }
-                    }
-                    model.message?.let { Problem(it, Modifier.padding(top = if (part == Part.Nothing) 0.dp else 20.dp)) }
-                }
-                if (searching) {
+                if (middle) Spacer(Modifier.weight(1f))
+                Column(Modifier.fillMaxWidth()) { content() }
+                if (middle) {
                     Spacer(Modifier.weight(1f))
                     // The headline's height again, so the middle is the
                     // page's and not what is left under it.
@@ -174,12 +188,12 @@ internal fun DeviceSetupView(model: DeviceSetupModel, onDone: () -> Unit) {
         }
         // The actions swap at once: two sets never cross on the bar.
         Column(
-            Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = PAGE)
+            Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = SETUP_PAGE)
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TextCap(FOOT_MOST) { Foot(model, onDone) { work -> scope.launch { work() } } }
+            TextCap(FOOT_MOST) { foot() }
         }
     }
 }
@@ -201,7 +215,7 @@ private sealed interface Part {
 
 private fun partOf(model: DeviceSetupModel): Part = when (model.phase) {
     Phase.STARTING, Phase.LOOKING -> Part.Looking
-    Phase.OFFERING, Phase.TRYING, Phase.ADDING -> model.current?.let { Part.Offering(it, model.index) } ?: Part.Nothing
+    Phase.OFFERING, Phase.TRYING, Phase.ADDING, Phase.SKIPPING -> model.current?.let { Part.Offering(it, model.index) } ?: Part.Nothing
     Phase.DONE -> Part.Summary
     Phase.FAILED -> Part.Nothing
 }
@@ -390,7 +404,7 @@ private fun DeviceRow(offer: Offer, outcome: Outcome?, already: Boolean = false)
 
 /** Something that did not work, in the alarm's colour. */
 @Composable
-private fun Problem(text: String, modifier: Modifier = Modifier) {
+internal fun Problem(text: String, modifier: Modifier = Modifier) {
     Text(text, style = CALLOUT, color = Theme.alarm, modifier = modifier.testTag("devices.problem"))
 }
 
@@ -400,26 +414,26 @@ private fun Problem(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -> Unit) -> Unit) {
     when (model.phase) {
-        Phase.STARTING, Phase.LOOKING -> Quiet(L("Set up later"), "devices.later", action = onDone)
-        Phase.OFFERING, Phase.TRYING, Phase.ADDING -> {
+        Phase.STARTING, Phase.LOOKING -> SetupQuiet(L("Set up later"), "devices.later", action = onDone)
+        Phase.OFFERING, Phase.TRYING, Phase.ADDING, Phase.SKIPPING -> {
             val label = when (model.phase) {
                 Phase.TRYING -> L("Trying…")
                 Phase.ADDING -> L("Adding…")
                 else -> L("Add")
             }
-            Prominent(label, "devices.add", enabled = model.phase == Phase.OFFERING) { run { model.add() } }
-            Quiet(L("Skip"), "devices.skip", enabled = model.phase == Phase.OFFERING) { model.skip() }
+            SetupProminent(label, "devices.add", enabled = model.phase == Phase.OFFERING) { run { model.add() } }
+            SetupQuiet(L("Skip"), "devices.skip", enabled = model.phase == Phase.OFFERING) { run { model.skip() } }
         }
-        Phase.DONE -> Prominent(L("Go to my home"), "devices.done", action = onDone)
+        Phase.DONE -> SetupProminent(L("Go to my home"), "devices.done", action = onDone)
         Phase.FAILED -> {
-            Prominent(L("Try again"), "devices.again") { run { model.start() } }
-            Quiet(L("Set up later"), "devices.later", action = onDone)
+            SetupProminent(L("Try again"), "devices.again") { run { model.start() } }
+            SetupQuiet(L("Set up later"), "devices.later", action = onDone)
         }
     }
 }
 
 @Composable
-private fun Prominent(words: String, tag: String, enabled: Boolean = true, action: () -> Unit) {
+internal fun SetupProminent(words: String, tag: String, enabled: Boolean = true, action: () -> Unit) {
     GlassButton(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag), prominent = true, enabled = enabled) {
         // The words change in place: Add, Trying…, Adding….
         AnimatedContent(words, transitionSpec = { fadeIn(tween(LABEL_MS)) togetherWith fadeOut(tween(LABEL_MS)) }, contentAlignment = Alignment.Center, label = "action") { shown ->
@@ -429,7 +443,7 @@ private fun Prominent(words: String, tag: String, enabled: Boolean = true, actio
 }
 
 @Composable
-private fun Quiet(label: String, tag: String, enabled: Boolean = true, action: () -> Unit) {
+internal fun SetupQuiet(label: String, tag: String, enabled: Boolean = true, action: () -> Unit) {
     TextButton(
         onClick = action,
         enabled = enabled,
@@ -540,6 +554,7 @@ internal class PretendSetupBox : DeviceSetupBox {
     private var lookedAtMs: Long? = null
     private var tries = 0
     private val added = mutableListOf<String>()
+    private var turnedOnAtMs: Long? = null
 
     override suspend fun call(method: ApiMethod, path: String, body: JsonElement?): JsonElement? {
         delay(300)
@@ -581,6 +596,39 @@ internal class PretendSetupBox : DeviceSetupBox {
             method == ApiMethod.POST && path == "/api/devices/add" -> {
                 added += body?.get("driver")?.get("name")?.string ?: ""
                 buildJsonObject { put("status", "ok") }
+            }
+            path == "/api/setup/plan" -> {
+                if (method == ApiMethod.POST) turnedOnAtMs = SystemClock.elapsedRealtime()
+                val since = turnedOnAtMs?.let { SystemClock.elapsedRealtime() - it }
+                buildJsonObject {
+                    put("state", if (since == null) "off" else if (since < 4_000) "working" else "on")
+                    put("site_meter", true)
+                    putJsonArray("devices") {
+                        // The hybrid is the one FTW can control.
+                        if ("hybrid" in added) {
+                            add(
+                                buildJsonObject {
+                                    put("driver", "hybrid")
+                                    put("name", "Hybrid inverter")
+                                    put("capacity_wh", 0)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            path == "/api/prices/zones" -> buildJsonObject {
+                putJsonArray("zones") {
+                    for ((code, country, place) in listOf(Triple("FI", "Finland", ""), Triple("NO1", "Norway", "Oslo"), Triple("SE3", "Sweden", "Stockholm"), Triple("SE4", "Sweden", "Malmö"))) {
+                        add(
+                            buildJsonObject {
+                                put("code", code)
+                                put("country", country)
+                                put("name", if (place.isEmpty()) country else "$country — $place")
+                            },
+                        )
+                    }
+                }
             }
             else -> null
         }
@@ -626,10 +674,10 @@ internal class PretendSetupBox : DeviceSetupBox {
 }
 
 /** As wide as the iPhone's page reads, its padding counted. */
-private val PAGE = 520.dp
+private val SETUP_PAGE = 520.dp
 
 /** iOS's callout at its default size, which [Type] has no reader for but this screen. */
-private val CALLOUT: TextStyle = Type.subheadline.copy(fontSize = 16.sp)
+internal val CALLOUT: TextStyle = Type.subheadline.copy(fontSize = 16.sp)
 
 /** The foot's text grows to about the iPhone's accessibility 1: 1.65 times. */
 private const val FOOT_MOST = 1.65f
