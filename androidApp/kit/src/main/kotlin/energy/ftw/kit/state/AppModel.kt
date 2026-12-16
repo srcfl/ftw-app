@@ -154,10 +154,6 @@ public class AppModel(
     /** The pairing screen, opened from a home that has lost its way in. */
     public var recovering: Boolean by mutableStateOf(false)
 
-    /** The last sign-out could not clear the disk; the home was put back. */
-    public var leaveFailed: Boolean by mutableStateOf(false)
-        private set
-
     /** A pairing link that arrived from outside, shown before it is trusted. */
     public var offeredLink: String? by mutableStateOf(null)
 
@@ -519,7 +515,6 @@ public class AppModel(
         sites.clear()
         files?.clear()
         connectHelp = null
-        leaveFailed = false
         recovering = false
     }
 

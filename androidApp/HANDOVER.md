@@ -310,7 +310,7 @@ it unless the line says otherwise:
 - `AppModel.open` from the demo calls `exitDemo`, which opens the saved
   home first: two connects, and `cloudPaused` takes the saved home's value.
   `startDemo` and `leave` do not move the connect generation, so a slow
-  connect can set its help text afterwards. `leaveFailed` is never set.
+  connect can set its help text afterwards.
 - A mode change refused because the stream never came sets no
   `settledAtMs`, so the status line says REFUSED until the next change.
 - `LoadpointsModel.readChargers` traps on two chargers with one id.

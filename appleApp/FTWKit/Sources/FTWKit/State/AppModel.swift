@@ -88,8 +88,6 @@ public final class AppModel {
     public private(set) var connectHelp: String?
     /// The pairing screen, opened from a home that has lost its way in.
     public var recovering = false
-    /// The last sign-out could not clear the disk; the home was put back.
-    public private(set) var leaveFailed = false
     /// A pairing link that arrived from outside, shown before it is trusted.
     public var offeredLink: String?
     public private(set) var isDemo = false
@@ -495,7 +493,6 @@ public final class AppModel {
         shared?.removeAll()
         sharedWritten?()
         connectHelp = nil
-        leaveFailed = false
         recovering = false
     }
 }
