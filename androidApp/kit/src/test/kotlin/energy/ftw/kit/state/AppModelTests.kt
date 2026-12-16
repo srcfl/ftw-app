@@ -862,6 +862,9 @@ class ShellTests {
         assertEquals(PairModel.Chapter.Looking, pair.chapter)
         radio.send(NearbySighting.Box(NearbyFinderTests.box))
         runCurrent()
+        // Before the box has gone on by itself it is found, not stopped: no
+        // Connect shows for a frame.
+        assertEquals(PairModel.Chapter.Found, pair.chapter)
         val going = task { pair.connectFoundBox() }
         runCurrent()
         // Found, for a moment of its own, with nothing asked of the box yet.

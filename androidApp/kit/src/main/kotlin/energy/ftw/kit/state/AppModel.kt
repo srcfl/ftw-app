@@ -255,7 +255,7 @@ public class AppModel(
         cloudChoiceHelp = null
         exitDemo()
         home?.site?.destroy()
-        val site = SiteModel(siteId, build, ua, scheduler, scope, files)
+        val site = SiteModel(siteId, build, ua, scheduler, scope, files, addedAtMs = sites.get(siteId)?.addedAtMs)
         site.stepUp = { stepUp() }
         // The box names its home at every hello, so one not kept is learned again.
         site.learnedHome = { home -> updateSite(siteId) { it.copy(cloudHome = home) } }
@@ -446,6 +446,11 @@ public class AppModel(
      */
     public var settingUpDevices: Boolean by mutableStateOf(false)
         private set
+
+    /** The owner looks for devices again, from Settings. */
+    public fun setUpDevices() {
+        settingUpDevices = true
+    }
 
     /** The owner is done with the devices, for now. */
     public fun doneSettingUpDevices() {

@@ -228,7 +228,9 @@ public data class Delta(
             uptimeMs = c["uptimeMs"]?.double ?: 0.0,
             fields = decodeFields(c["fields"]),
             sources = c["sources"]?.let { decodeSources(it) },
-            dispatchBlockedBy = c["dispatchBlockedBy"]?.stringArray,
+            // The two travel together, and a box leaves out an empty list:
+            // with the sources and no list, nothing stops dispatch any more.
+            dispatchBlockedBy = c["dispatchBlockedBy"]?.stringArray ?: if (c["sources"] == null) null else emptyList(),
         )
     }
 }

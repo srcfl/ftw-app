@@ -47,7 +47,7 @@ final class PairingTests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["pair.nearby"].firstMatch.exists, "a box came on show before Discover")
         XCTAssertFalse(app.descendants(matching: .any)["pair.looking"].firstMatch.exists, "the app looked before Discover")
         XCTAssertTrue(discover.exists)
-        checkNothingElseIsOffered(app)
+        checkNothingElseIsOffered(app, atTheStart: true)
         shoot(app, "pair-start")
     }
 
@@ -97,7 +97,7 @@ final class PairingTests: XCTestCase {
         XCTAssertTrue(discover.waitForExistence(timeout: 15))
         XCTAssertFalse(app.staticTexts["Ingen box hittad"].exists)
         XCTAssertFalse(app.buttons["pair.primary"].exists)
-        checkNothingElseIsOffered(app)
+        checkNothingElseIsOffered(app, atTheStart: true)
 
         // The pretend box turns up a moment into the second look, and goes
         // on by itself.
@@ -137,16 +137,18 @@ final class PairingTests: XCTestCase {
         shoot(app, "pair-found-\(appearance)-\(text)")
     }
 
-    /// No QR, no pairing code, no picture, no demo and no guide: the search
-    /// is the whole screen, over the line that leads to About FTW.
+    /// No QR, no pairing code, no picture and no guide: the search is the
+    /// whole screen, over the line that leads to About FTW. The start alone
+    /// offers the demo, for whoever has no box; past it the demo is gone.
     @MainActor
-    private func checkNothingElseIsOffered(_ app: XCUIApplication) {
-        for gone in ["pair.enterCode", "pair.picture", "pair.demo", "pair.start", "pair.code", "pair.address"] {
+    private func checkNothingElseIsOffered(_ app: XCUIApplication, atTheStart: Bool = false) {
+        for gone in ["pair.enterCode", "pair.picture", "pair.start", "pair.code", "pair.address"] {
             XCTAssertFalse(app.descendants(matching: .any)[gone].exists, "\(gone) is still on the pairing screen")
         }
-        for label in ["Skanna QR-koden", "Ange parkod", "Prova demon"] {
+        for label in ["Skanna QR-koden", "Ange parkod"] {
             XCTAssertFalse(app.buttons[label].exists, "\(label) is still on the pairing screen")
         }
+        XCTAssertEqual(app.buttons["pair.demo"].exists, atTheStart, "the demo belongs on the start screen and nowhere else")
         XCTAssertTrue(app.buttons["Om FTW"].exists, "the way to About FTW is gone")
     }
 
@@ -168,5 +170,22 @@ final class PairingTests: XCTestCase {
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
+    }
+
+    /// The way in without a box: the stores' reviewers have none, and
+    /// `store/review-notes.txt` sends them here.
+    @MainActor
+    func testTheStartOffersTheDemoAndItOpensOnThePowerFlow() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FTWStartOver", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(app.buttons["pair.discover"].waitForExistence(timeout: 20))
+        let demo = app.buttons["pair.demo"]
+        XCTAssertTrue(demo.waitForExistence(timeout: 5), "no demo on the start screen")
+        XCTAssertEqual(demo.label, "Try the live demo")
+        let start = XCTAttachment(screenshot: app.screenshot()); start.name = "start"; start.lifetime = .keepAlways; add(start)
+        demo.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["now.node.grid"].firstMatch.waitForExistence(timeout: 30), "the demo did not open on the power flow")
+        let home = XCTAttachment(screenshot: app.screenshot()); home.name = "demo"; home.lifetime = .keepAlways; add(home)
     }
 }

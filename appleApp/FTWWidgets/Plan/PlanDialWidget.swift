@@ -69,7 +69,7 @@ struct PlanDialTimeline: TimelineProvider {
                 date: Date(timeIntervalSince1970: t / 1000),
                 dial: read.map { PlanDial(plan: $0.value, prices: nil, nowMs: t) },
                 moment: PlanGlance.moment(read, atMs: t),
-                plannedAtMs: read?.record.readAtMs
+                plannedAtMs: read.flatMap { $0.value.isUnplanned ? nil : $0.record.readAtMs }
             )
         }
     }

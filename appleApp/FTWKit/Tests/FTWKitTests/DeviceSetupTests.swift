@@ -94,7 +94,7 @@ final class ScriptedSetupBox: DeviceSetupBox {
         #expect(setup.current?.name == "Inverter")
         #expect(!setup.measuresHome)
 
-        setup.skip()
+        await setup.skip()
         #expect(setup.phase == .done)
         #expect(setup.added.map(\.name) == ["Meter"])
         #expect(setup.outcomes["192.168.1.20:502"] == .skipped)
@@ -140,7 +140,7 @@ final class ScriptedSetupBox: DeviceSetupBox {
         let setup = DeviceSetupModel(box: box, tick: {})
         await setup.start()
         #expect(!setup.leftAllOut)
-        while setup.phase == .offering { setup.skip() }
+        while setup.phase == .offering { await setup.skip() }
         #expect(setup.phase == .done)
         #expect(setup.leftAllOut)
         #expect(!setup.offers.isEmpty)

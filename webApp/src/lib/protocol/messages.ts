@@ -508,6 +508,7 @@ export const OP_SITE_TIME_ZONE_PROPOSE = 'site.time_zone.propose'
 export const OP_BATTERY_GOAL_SET = 'battery.goal.set'
 export const OP_BATTERY_RESERVE_SET = 'battery.reserve.set'
 /** An assistant's alone today: the app asks for none of these itself. */
+export const OP_BATTERY_SOC_BAND_SET = 'battery.soc_band.set'
 export const OP_BATTERY_HOLD = 'battery.hold'
 export const OP_BATTERY_SELFTEST_START = 'battery.selftest.start'
 export const OP_PV_HOLD = 'pv.hold'
