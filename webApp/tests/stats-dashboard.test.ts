@@ -64,9 +64,9 @@ describe('stats dashboard coverage', () => {
     expect(items.find((item) => item.textContent!.startsWith('Repo traffic'))!.querySelector('.dot.ok')).not.toBeNull()
     // A stale source falls to ink2, as freshness does in the app.
     expect(items.find((item) => item.textContent!.startsWith('GitHub'))!.querySelector('.dot.stale')).not.toBeNull()
-    // The hourly usage feed and the daily energy feed each have their own dot.
+    // The hourly usage feed is the only energy feed, with its own dot.
     expect(items.find((item) => item.textContent!.startsWith('Hourly energy'))!.querySelector('.dot.idle')).not.toBeNull()
-    expect(items.find((item) => item.textContent!.startsWith('Daily energy'))!.querySelector('.dot.idle')).not.toBeNull()
+    expect(items.some((item) => item.textContent!.startsWith('Daily energy'))).toBe(false)
     expect(items.some(item => item.textContent!.includes('Legacy'))).toBe(false)
   })
 
