@@ -47,7 +47,12 @@ internal val DEMO_MODES: List<ModeInfo> = listOf(
     ModeInfo("self_consumption", "Self (manual)", "Manual self-consumption — PI chases grid target, no plan.", "advanced"),
     ModeInfo("peak_shaving", "Peak", "Limit grid import to the configured peak limit.", "advanced"),
     ModeInfo("charge", "Charge", "Force full charge regardless of price.", "advanced"),
+)
+
+/** [DEMO_MODES] as a box lists them from before srcfl/ftw#802, which removed two. */
+private val OLDER_MODES: List<ModeInfo> = DEMO_MODES + listOf(
     ModeInfo("planner_self", "Planner (self)", "Forecast-driven self-consumption.", "hidden"),
+    ModeInfo("planner_cheap", "Planner (cheap)", "Grid-charges during cheap hours.", "hidden"),
 )
 
 /**
@@ -175,9 +180,9 @@ internal class ModeHome(val test: TestScope, val files: SealedFiles? = null) {
     }
 
     /** The carrier opens, the box says hello and a first snap. */
-    fun stream() {
+    fun stream(modes: List<ModeInfo> = DEMO_MODES) {
         box.inner.open(scheduler.nowMs)
-        box.inner.helloWithModes(uptimeMs = uptime)
+        box.inner.helloWithModes(uptimeMs = uptime, modes = modes)
         frame()
     }
 
@@ -606,11 +611,23 @@ class ModeSiteTests {
         val home = ModeHome(this)
         home.stream()
         val mode = home.mode
-        assertEquals(DEMO_MODES.filter { it.tier != "hidden" }, mode.modes)
+        assertEquals(DEMO_MODES, mode.modes)
         assertEquals(listOf("idle", "self_consumption", "peak_shaving", "charge"), mode.manualModes.map { it.key })
         assertEquals("planner_passive_arbitrage", ModeModel.planFallback)
         assertEquals(DEMO_MODES[2], mode.info("idle"))
         assertNull(mode.info(null))
+    }
+
+    /** An older box may run a mode Core has since removed: the app uses the box's own words for it and never offers it. */
+    @Test
+    fun anOlderBoxMayRunAModeThisAppDoesNotKnow() = runTest {
+        val home = ModeHome(this)
+        home.modeIndex = OLDER_MODES.indexOfFirst { it.key == "planner_self" }
+        home.stream(OLDER_MODES)
+        assertEquals("planner_self", home.mode.actual)
+        assertEquals("Planner (self)", ModeWords.name(home.mode.info(home.mode.actual)))
+        assertTrue(ModeWords.isPlan(home.mode.actual))
+        assertEquals(DEMO_MODES, home.mode.modes)
     }
 
     @Test

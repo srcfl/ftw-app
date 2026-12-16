@@ -93,8 +93,6 @@ public enum NodeWords {
         // Modes, by the registry's keys
         "Plan": "Plan",
         "Plan, selling too": "Plan, säljer också",
-        "Plan for own use": "Plan för egen förbrukning",
-        "Plan for cheap hours": "Plan för billiga timmar",
         "Own use": "Egen förbrukning",
         "Peak shaving": "Kapa toppar",
         "Charge the battery": "Ladda batteriet",
@@ -746,8 +744,6 @@ public enum ModeWords {
     static let names: [String: String] = [
         "planner_passive_arbitrage": "Plan",
         "planner_arbitrage": "Plan, selling too",
-        "planner_self": "Plan for own use",
-        "planner_cheap": "Plan for cheap hours",
         "self_consumption": "Own use",
         "peak_shaving": "Peak shaving",
         "charge": "Charge the battery",

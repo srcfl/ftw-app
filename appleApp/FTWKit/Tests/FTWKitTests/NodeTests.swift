@@ -731,6 +731,30 @@ import FTWShared
         }
     }
 
+    /// A box from before srcfl/ftw#802 may run a mode Core has since
+    /// removed: the app uses the box's own words for it and never offers it.
+    @MainActor
+    @Test func anOlderBoxMayRunAModeThisAppDoesNotKnow() async throws {
+        let rig = DemoRig()
+        let site = SiteModel(siteId: "home", build: "test", ua: "test", scheduler: rig.scheduler, files: nil, shared: nil)
+        site.start()
+        let mode = ModeModel(site: site)
+        let box = ScriptedBox()
+        site.connect(box)
+        box.open(rig.scheduler.nowMs)
+        box.helloOk(uptimeMs: 60_000, cloud: nil, modes: SimulatedBox.modes + [
+            ModeInfo(key: "planner_self", label: "Planner (self)", tooltip: "Forecast-driven self-consumption.", tier: "hidden"),
+            ModeInfo(key: "planner_cheap", label: "Planner (cheap)", tooltip: "Grid-charges during cheap hours.", tier: "hidden"),
+        ])
+        box.snap(uptimeMs: 60_000, gridW: 500, mode: SimulatedBox.modes.count)
+        await rig.run(100)
+        #expect(mode.actual == "planner_self")
+        #expect(mode.label == "Planner (self)")
+        #expect(ModeWords.isPlan(mode.actual))
+        #expect(mode.modes.map(\.key) == SimulatedBox.modes.map(\.key))
+        site.destroy()
+    }
+
     /// A change of the person's own sets the new plan beside the one
     /// before it, until the next plan; the stops of the style's scale sit
     /// at even steps.

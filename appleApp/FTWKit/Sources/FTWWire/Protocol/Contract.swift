@@ -386,8 +386,6 @@ public enum Contract {
         ("self_consumption", "advanced"),
         ("peak_shaving", "advanced"),
         ("charge", "advanced"),
-        ("planner_self", "hidden"),
-        ("planner_cheap", "hidden"),
     ]
 
     /// Field ids frozen permanently as of v1.

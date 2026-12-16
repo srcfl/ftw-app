@@ -1331,7 +1331,6 @@ public class SimulatedBox(
             ModeInfo("self_consumption", "Self (manual)", "Manual self-consumption — PI chases grid target, no plan.", "advanced"),
             ModeInfo("peak_shaving", "Peak", "Limit grid import to the configured peak limit.", "advanced"),
             ModeInfo("charge", "Charge", "Force full charge regardless of price.", "advanced"),
-            ModeInfo("planner_self", "Planner (self)", "Forecast-driven self-consumption.", "hidden"),
         )
 
         /**

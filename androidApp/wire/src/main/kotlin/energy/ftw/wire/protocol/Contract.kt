@@ -425,8 +425,6 @@ public object Contract {
         Mode("self_consumption", "advanced"),
         Mode("peak_shaving", "advanced"),
         Mode("charge", "advanced"),
-        Mode("planner_self", "hidden"),
-        Mode("planner_cheap", "hidden"),
     )
 
     /** Field ids frozen permanently as of v1. */

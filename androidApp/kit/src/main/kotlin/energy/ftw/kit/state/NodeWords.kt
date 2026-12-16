@@ -303,8 +303,6 @@ public object NodeWords {
         // Modes, by the registry's keys
         "Plan" to "Plan",
         "Plan, selling too" to "Plan, säljer också",
-        "Plan for own use" to "Plan för egen förbrukning",
-        "Plan for cheap hours" to "Plan för billiga timmar",
         "Own use" to "Egen förbrukning",
         "Peak shaving" to "Kapa toppar",
         "Charge the battery" to "Ladda batteriet",
@@ -731,8 +729,6 @@ public object ModeWords {
     internal val names: Map<String, String> = mapOf(
         "planner_passive_arbitrage" to "Plan",
         "planner_arbitrage" to "Plan, selling too",
-        "planner_self" to "Plan for own use",
-        "planner_cheap" to "Plan for cheap hours",
         "self_consumption" to "Own use",
         "peak_shaving" to "Peak shaving",
         "charge" to "Charge the battery",

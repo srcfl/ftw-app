@@ -236,18 +236,6 @@ const MODE_CATALOG: ModeInfo[] = [
     tooltip: 'Force full charge regardless of price.',
     tier: 'advanced',
   },
-  {
-    key: 'planner_self',
-    label: 'Planner (self)',
-    tooltip: 'Forecast-driven self-consumption \u2014 never grid-charges, never exports.',
-    tier: 'hidden',
-  },
-  {
-    key: 'planner_cheap',
-    label: 'Planner (cheap)',
-    tooltip: 'Forecast-driven \u2014 grid-charges during cheap hours, never exports.',
-    tier: 'hidden',
-  },
 ]
 
 const MODE_KEYS = MODE_CATALOG.map((m) => m.key)

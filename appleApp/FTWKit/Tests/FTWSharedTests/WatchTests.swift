@@ -72,7 +72,7 @@ import Testing
             prices: CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: prices()),
             plan: CacheRecord(siteId: "s1", carrier: .relay, srcState: .live, readAtMs: t, value: plan()),
             now: now(readAtMs: t),
-            modes: WatchModes(modes: [.init(key: "planner_self", name: "Plan", isPlan: true)], shown: "planner_self", label: "Plan · Balanced", mayControl: true),
+            modes: WatchModes(modes: [.init(key: "planner_passive_arbitrage", name: "Plan", isPlan: true)], shown: "planner_passive_arbitrage", label: "Plan · Balanced", mayControl: true),
             sentAtMs: t
         )
         let packed = try ctx.packed()
@@ -517,7 +517,7 @@ import Testing
             prices: prices ? CacheRecord(siteId: home, carrier: .relay, srcState: .live, readAtMs: t, value: self.prices()) : nil,
             plan: plan ? CacheRecord(siteId: home, carrier: .relay, srcState: .live, readAtMs: t, value: self.plan()) : nil,
             now: now ? self.now(readAtMs: t) : nil,
-            modes: WatchModes(modes: [.init(key: "planner_self", name: "Plan", isPlan: true)], shown: "planner_self", label: "Plan · Balanced", mayControl: true),
+            modes: WatchModes(modes: [.init(key: "planner_passive_arbitrage", name: "Plan", isPlan: true)], shown: "planner_passive_arbitrage", label: "Plan · Balanced", mayControl: true),
             sentAtMs: t
         )
     }

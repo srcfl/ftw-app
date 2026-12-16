@@ -13,6 +13,7 @@ import { SiteStore } from './site.svelte'
 import { PlanStore } from './plan.svelte'
 import { LoopbackCarrier } from '$lib/carrier/loopback'
 import { SimBox } from '$lib/sim/box'
+import { FID } from '$lib/format/explanation'
 import { OP_SET_MODE } from '$lib/protocol/messages'
 import { MOVE_HOLD_MS } from './plan.svelte'
 
@@ -30,7 +31,7 @@ describe('a replan this phone never asked for', () => {
     // A mode change straight over the wire — as another phone's would land —
     // never touching this store's load(). The box replans and pushes the
     // result with no pending id to claim it.
-    const result = await site.command(OP_SET_MODE, { mode: 'planner_self' })
+    const result = await site.command(OP_SET_MODE, { mode: 'planner_arbitrage' })
     expect(result.state, 'the mode change failed, so no replan is coming').toBe('applied')
 
     await vi.waitFor(() => expect(store.plan).not.toBeNull(), { timeout: 2_000 })
@@ -66,8 +67,22 @@ describe('the mode the Plan store offers a way back from', () => {
     expect(store.inManual).toBe(false)
     expect(store.manualModes.every((m) => !m.key.startsWith('planner_'))).toBe(true)
     expect(store.manualModes.some((m) => m.key === 'self_consumption')).toBe(true)
-    expect(store.manualModes.some((m) => m.key === 'planner_self')).toBe(false)
     store.destroy()
+  })
+
+  it('names a mode only an older box runs by the box, and never offers it', async () => {
+    const { store, site } = await connected()
+    const { session } = site
+    // planner_self, as a box lists it from before srcfl/ftw#802.
+    const modes = [...session.modes, { key: 'planner_self', label: 'Planner (self)', tooltip: '', tier: 'hidden' as const }]
+    const fields = new Map(session.fields).set(FID.MODE, modes.length - 1)
+    vi.spyOn(site, 'session', 'get').mockReturnValue({ ...session, modes, fields })
+    expect(store.actualMode).toBe('planner_self')
+    expect(store.label).toBe('Planner (self)')
+    expect(store.inManual).toBe(false)
+    expect(store.modes.map((m) => m.key)).toEqual(session.modes.map((m) => m.key))
+    store.destroy()
+    site.destroy()
   })
 
   it('follows mapped_mode when handing the house back to the plan', async () => {

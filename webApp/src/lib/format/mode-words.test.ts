@@ -5,6 +5,8 @@ describe('a mode in words', () => {
   it('gives the registry keys the iPhone names, and a new mode the box label', () => {
     expect(modeName('self_consumption', 'Self (manual)')).toBe('Own use')
     expect(modeName('something_new', 'Something new')).toBe('Something new')
+    // An older box may still run a mode Core has since removed.
+    expect(modeLabel('planner_self', 'Planner (self)', null)).toBe('Planner (self)')
     expect(modeLabel('planner_passive_arbitrage', 'Passive arbitrage', 0.3)).toBe('Plan · Balanced')
     expect(modeLabel('planner_arbitrage', 'Arbitrage', null)).toBe('Plan, selling too')
     expect(modeLabel(null, null, null)).toBeNull()
@@ -14,7 +16,7 @@ describe('a mode in words', () => {
     expect(modeHelp({ key: 'idle', tooltip: 'box words' })).toBe('Every battery holds at 0 W. Fuse protection and car charging carry on.')
     expect(modeHelp({ key: 'planner_passive_arbitrage', tooltip: '' })).toBe('Charges when cheap, covers the home when dear, and never sells from the battery.')
     expect(modeHelp({ key: 'future', tooltip: 'The box says.' })).toBe('The box says.')
-    expect(isPlan('planner_cheap') && !isPlan('charge') && !isPlan(null)).toBe(true)
+    expect(isPlan('planner_arbitrage') && !isPlan('charge') && !isPlan(null)).toBe(true)
   })
 })
 
