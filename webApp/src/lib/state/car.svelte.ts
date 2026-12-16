@@ -101,8 +101,8 @@ export class CarStore {
   #fades = new Map<Control, ReturnType<typeof setTimeout>>()
   #clears = new Map<string, ReturnType<typeof setTimeout>>()
   #levelSending = new Set<string>()
-  /** The id of a car being added, kept until the box confirms it, so a retry updates rather than adds a second. */
-  #addingId: string | null = null
+  /** The add the box has not confirmed, and its id, so the same add again updates that car rather than adds a second. */
+  #adding: { id: string; asked: string } | null = null
 
   constructor(site: SiteStore) {
     this.#site = site
@@ -496,14 +496,14 @@ export class CarStore {
 
   // ---------- the owner's list ----------
 
-  /** Add a car with the id this phone mints. A try after one the box did not confirm keeps the id. */
+  /** Add a car with the id this phone mints. The same add after one the box did not confirm keeps the id; another car gets its own. */
   async add(name: string, capacityWh: number, charge: CarCharge = CHARGE_UNSET): Promise<void> {
-    const id = this.#addingId ?? mintCarId()
-    this.#addingId = id
-    const args: Record<string, unknown> = { id, name: name.trim() }
+    const args: Record<string, unknown> = { name: name.trim() }
     if (capacityWh > 0) args['capacity_wh'] = Math.round(capacityWh)
     if (charge.maxW > 0 || charge.phases > 0) Object.assign(args, { max_w: charge.maxW, phases: charge.phases })
-    await this.#listOp(NEW_CAR, OP_CAR_ADD, args, false)
+    const asked = JSON.stringify(args)
+    if (this.#adding?.asked !== asked) this.#adding = { id: mintCarId(), asked }
+    await this.#listOp(NEW_CAR, OP_CAR_ADD, { id: this.#adding.id, ...args }, false)
   }
 
   /** Change what the box knows about a car: what is left out stays. */
@@ -530,7 +530,7 @@ export class CarStore {
       const r = await this.#site.command(op, args)
       if (r.state === 'applied') {
         next = { kind: removing ? 'removed' : 'saved' }
-        if (key === NEW_CAR) this.#addingId = null
+        if (key === NEW_CAR) this.#adding = null
         if (removing) this.cars = this.cars.filter((c) => c.id !== key)
       } else {
         next = r.state === 'unconfirmed'

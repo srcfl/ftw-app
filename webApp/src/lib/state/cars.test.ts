@@ -11,7 +11,7 @@ import { SIM_MODEL_Y, SIM_ZOE, twoCars, type SimCar } from '$lib/sim/cars'
 import { carLevel, carName, carOrigin } from '$lib/format/car'
 import { NEW_CAR, choiceReceipt, choiceText, choicesFor, isCarId, shownCar, sourceChoices } from '$lib/format/cars'
 import { receiptLine } from '$lib/format/receipt-log'
-import { OP_CAR_GOAL_SET, OP_CAR_REMOVE, OP_CAR_SOC_SET, OP_SESSION_CAR_SET } from '$lib/protocol/messages'
+import { OP_CAR_ADD, OP_CAR_GOAL_SET, OP_CAR_REMOVE, OP_CAR_SOC_SET, OP_SESSION_CAR_SET } from '$lib/protocol/messages'
 import { ROLE_VIEWER } from '$lib/protocol/messages'
 
 /** Half past six in the evening UTC: the sim's cable is in. */
@@ -248,6 +248,22 @@ describe('a box that keeps several cars', () => {
     await settle(store.add('Zoe', 52_000))
     expect(store.cars.filter((c) => c.name === 'Zoe')).toHaveLength(1)
     expect(box.cars!.list.filter((c) => c.name === 'Zoe')).toHaveLength(1)
+    store.destroy()
+  })
+
+  it('gives another car its own id after an add the box never confirmed', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(EVENING)
+    const { box, site, store } = await open([twoCars(Date.now())[0]!])
+    const sent = vi.spyOn(site, 'command')
+    box.faults = { ...box.faults, neverConfirm: true }
+    await settle(store.add('Volvo', 70_000), 40_000)
+    expect(store.edit[NEW_CAR]?.kind).toBe('failed')
+    // The box had added it; only its answer was lost.
+    box.cars!.act(OP_CAR_ADD, sent.mock.calls[0]![1], Date.now())
+    box.faults = { ...box.faults, neverConfirm: false }
+    await settle(store.add('Zoe', 52_000))
+    expect(box.cars!.list.map((c) => [c.name, c.capacityWh]).slice(1)).toEqual([['Volvo', 70_000], ['Zoe', 52_000]])
     store.destroy()
   })
 
