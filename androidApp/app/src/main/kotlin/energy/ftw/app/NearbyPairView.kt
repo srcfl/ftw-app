@@ -240,6 +240,11 @@ internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
                     chapter == Chapter.Network -> Prominent(L("Join this network"), "pair.joinWifi", enabled = model.canJoinTyped) { join(false) }
                     // The box went on by itself and stopped: Connect tries again.
                     chapter == Chapter.Waiting -> Prominent(L("Connect this box"), "pair.primary") { run { connectNearby() } }
+                    // The way in without a box: a home that runs in the app,
+                    // for the curious and for the stores' reviewers.
+                    chapter == Chapter.Start && model.canDemo -> TextButton(onClick = model::tryDemo, modifier = Modifier.heightIn(min = 48.dp).testTag("pair.demo")) {
+                        Text(L("Try the live demo"), style = MaterialTheme.typography.bodyMedium, color = Theme.ink2)
+                    }
                 }
             }
         }

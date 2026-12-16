@@ -81,6 +81,14 @@ public final class SiteModel {
     /// The current minute. Text that needs no finer clock reads this and
     /// redraws once a minute.
     public private(set) var minuteMs: Double
+
+    /// When this phone added the home. Nil in the demo.
+    private let addedAtMs: Double?
+    /// The home came to this phone within the last few hours: its first
+    /// look is at the power flow, and what can wait, waits. (David, 16 Dec
+    /// 2026: "kanske några timmar".)
+    public var isNew: Bool { addedAtMs.map { minuteMs - $0 < Self.newForMs } ?? false }
+    nonisolated static let newForMs: Double = 3 * 3_600_000
     /// When each value on screen was read, by the phone clock. A view can
     /// glide from one value to the next over the time between them.
     public private(set) var fieldAtMs: [Int: Double] = [:]
@@ -236,8 +244,9 @@ public final class SiteModel {
     /// `demoShares` lets a demo leave its records for the widgets. Only a
     /// Debug build asks for it, to photograph them; the demo otherwise
     /// writes nothing.
-    public init(siteId: String?, build: String, ua: String, scheduler: Scheduler, files: SealedFiles?, shared: AppGroupFiles? = nil, isDemo: Bool = false, demoShares: Bool = false) {
+    public init(siteId: String?, build: String, ua: String, scheduler: Scheduler, files: SealedFiles?, shared: AppGroupFiles? = nil, isDemo: Bool = false, demoShares: Bool = false, addedAtMs: Double? = nil) {
         self.siteId = siteId
+        self.addedAtMs = addedAtMs
         self.scheduler = scheduler
         self.files = files
         self.shared = isDemo && !demoShares ? nil : shared

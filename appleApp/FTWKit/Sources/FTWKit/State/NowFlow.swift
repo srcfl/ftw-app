@@ -47,6 +47,12 @@ public enum NowFlow {
         }
     }
 
+    /// Whether `value` is the 0 the box sends for a device it has not read
+    /// once since it started, as one just added: no reading, not 0 W.
+    static func isPlaceholder(_ value: Double, _ f: NodeFreshness) -> Bool {
+        value == 0 && f.srcState == .never
+    }
+
     /// One reading per node the home has. A node with no reading says so.
     public static func readings(
         fields: [Int: Double],
@@ -57,7 +63,10 @@ public enum NowFlow {
     ) -> [NodeReading] {
         var out = [NodeReading]()
         for node in nodes(fields: fields, hasCar: hasCar, known: known) {
-            let raw = fields[node.fid]
+            let fresh = freshness(node.fid)
+            // The home's use is calculated and has no device of its own.
+            let unread = node != .home && fields[node.fid].map { isPlaceholder($0, fresh) } ?? false
+            let raw = unread ? nil : fields[node.fid]
             let w = raw ?? 0
             let shown = abs(node.shown(w))
             let idle = abs(w) <= Flow.idleW
@@ -73,7 +82,7 @@ public enum NowFlow {
                 word = idle ? NodeWords.text("resting") : (w > 0 ? NodeWords.text("charging") : NodeWords.text("discharging"))
                 tone = Flow.tone(.battery, w)
                 toward = w < 0
-                level = fields[Contract.FID.batterySoc].map { ($0 / 10).rounded() }
+                level = unread ? nil : fields[Contract.FID.batterySoc].map { ($0 / 10).rounded() }
             case .home:
                 word = NodeWords.text("using")
                 tone = .house
@@ -97,7 +106,7 @@ public enum NowFlow {
             if node == .solar, raw != nil, let rated = fields[Contract.FID.pvRatedW], rated > 0 {
                 meter = min(1, shown / rated) * 100
             }
-            if node == .grid, let phases = GridPhases.read(fields: fields, live: freshness(node.fid).live) {
+            if node == .grid, let phases = GridPhases.read(fields: fields, live: fresh.live) {
                 meter = phases.phases.compactMap(\.ofFuse).max().map { min(1, $0) * 100 }
             }
             out.append(NodeReading(
@@ -108,7 +117,7 @@ public enum NowFlow {
                 towardHome: toward,
                 levelPct: level,
                 levelAssumed: node == .car && (carLevel?.assumed ?? false),
-                freshness: freshness(node.fid),
+                freshness: fresh,
                 meterPct: meter
             ))
         }
@@ -125,6 +134,18 @@ extension NowFlow {
             node: node, watts: nil, word: "", tone: .muted, towardHome: true, levelPct: nil, levelAssumed: false,
             freshness: NodeFreshness(carrier: .none, srcState: .never, ageMs: nil, sourceName: nil)
         )
+    }
+
+    /// The box answers and has not read one of its devices yet, as for the
+    /// first seconds after the first was added.
+    @MainActor
+    public static func nothingReadYet(_ site: SiteModel) -> Bool {
+        nothingReadYet(fields: site.session.fields) { site.freshness(fid: $0) }
+    }
+
+    static func nothingReadYet(fields: [Int: Double], freshness: (Int) -> NodeFreshness) -> Bool {
+        let nodes = EnergyNode.allCases.filter { $0 != .home && fields[$0.fid] != nil }
+        return !nodes.isEmpty && nodes.allSatisfy { isPlaceholder(fields[$0.fid] ?? 0, freshness($0.fid)) }
     }
 
     /// Now's nodes from the stream, with the car's charger watts where the

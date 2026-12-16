@@ -669,7 +669,7 @@ public object NodeWords {
         "Charger" to "Laddare",
         "Your devices" to "Dina enheter",
         "Looking for devices on your network…" to "Letar efter enheter i ditt nätverk…",
-        "This takes about 20 seconds." to "Det tar ungefär 20 sekunder.",
+        "This can take up to a minute." to "Det kan ta upp till en minut.",
         "Found on your network" to "Hittad i ditt nätverk",
         "%@ of %@" to "%@ av %@",
         "Add" to "Lägg till",
@@ -688,6 +688,23 @@ public object NodeWords {
             "Boxen hittade inga enheter den känner igen i ditt nätverk. Du kan lägga till dem på boxens sida.",
         "%@ more answered that FTW does not know yet." to "%@ till svarade som FTW inte känner till än.",
         "Your home is set up." to "Ditt hem är klart.",
+        "Turn on the plan" to "Slå på planen",
+        "FTW charges your battery when power is cheap and uses it when power costs more." to
+            "FTW laddar batteriet när elen är billig och använder det när elen kostar mer.",
+        "Price area" to "Elområde",
+        "Main fuse" to "Huvudsäkring",
+        "Choose" to "Välj",
+        "Not in the list" to "Finns inte i listan",
+        "%@ A, 3 phases" to "%@ A, 3 faser",
+        "%@ A, 1 phase" to "%@ A, 1 fas",
+        "Your network contract says which fuse you have. FTW never sells from the battery unless you allow it." to
+            "Säkringen står i ditt elnätsavtal. FTW säljer aldrig från batteriet om du inte tillåter det.",
+        "Turning on…" to "Slår på…",
+        "The box saves this and restarts. It takes about half a minute." to "Boxen sparar och startar om. Det tar ungefär en halv minut.",
+        "Later" to "Senare",
+        "The box could not read your meter, so it only measures for now. Try again." to
+            "Boxen kunde inte läsa din mätare, så den bara mäter tills vidare. Försök igen.",
+        "Your box took too long. Try again." to "Boxen tog för lång tid på sig. Försök igen.",
         "Look for devices" to "Leta efter enheter",
         // The months, as History names them
         "January" to "januari",

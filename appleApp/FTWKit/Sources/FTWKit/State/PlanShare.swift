@@ -9,13 +9,18 @@ extension PlanEntry {
     /// plan's own slots.
     /// `levels` stands in for a box that sends no level on its plan: the
     /// planner's own document's levels, by the slot they end.
-    public static func live(plan: Plan?, points: [Loadpoint], windows: [String: [Loadpoint.Window]], prices: Prices?, timeZone: String? = nil, daylight: Daylight? = nil, levels: [(startMs: Double, endMs: Double, pct: Double)] = []) -> PlanEntry {
+    public static func live(plan: Plan?, points: [Loadpoint], windows: [String: [Loadpoint.Window]], prices: Prices?, timeZone: String? = nil, daylight: Daylight? = nil, levels: [(startMs: Double, endMs: Double, pct: Double)] = [], newHome: Bool = false) -> PlanEntry {
         func level(_ s: PlanSlot) -> Double? {
             if let pm = s.socPermille, pm.isFinite, pm >= 0, pm <= 1000 { return pm / 10 }
             let end = s.startMs + s.durationMs
             return levels.first { $0.startMs < end && end <= $0.endMs + 1 }?.pct
         }
-        let battery = plan.map { p in p.slots.map { Slot(startMs: $0.startMs, durationMs: $0.durationMs, batteryW: $0.batteryW, reason: $0.reason, levelPct: level($0), gridW: $0.gridW) } }
+        // A box that has never planned says its plan is stale and sends none.
+        // In a home some hours old that is the first plan on its way, not a
+        // fault; in an older one, and whenever there is a plan and it is too
+        // old, it stays what the box says it is.
+        let first = newHome && plan.map { $0.stale && $0.slots.isEmpty } ?? false
+        let battery = first ? nil : plan.map { p in p.slots.map { Slot(startMs: $0.startMs, durationMs: $0.durationMs, batteryW: $0.batteryW, reason: $0.reason, levelPct: level($0), gridW: $0.gridW) } }
         var charges = [Charge]()
         for lp in points {
             for w in windows[lp.id] ?? lp.planWindows {
@@ -27,7 +32,7 @@ extension PlanEntry {
             slots = plan.slots.compactMap { s in s.priceMinor.map { PriceSlot(startMs: s.startMs, durationMs: s.durationMs, spotMinor: $0, totalMinor: $0) } }
         }
         let heat = plan?.heat?.map { Heat(id: $0.id, write: $0.write, startMs: $0.startMs, slotMs: $0.slotMs, elecWh: $0.elecWh) }
-        return PlanEntry(battery: battery, charges: charges, prices: slots, currency: prices?.currency ?? "SEK", boxStale: plan?.stale ?? false, timeZone: timeZone, daylight: daylight, heat: heat)
+        return PlanEntry(battery: battery, charges: charges, prices: slots, currency: prices?.currency ?? "SEK", boxStale: !first && plan?.stale ?? false, timeZone: timeZone, daylight: daylight, heat: heat)
     }
 
     /// Only what lies ahead, for the widget's record: from an hour back to a
@@ -76,7 +81,7 @@ public final class PlanShare {
     /// forecasts once the app has read the forecast.
     public var entry: PlanEntry {
         PlanEntry.live(plan: plan.plan, points: loadpoints.points, windows: loadpoints.windows, prices: prices.prices, timeZone: loadpoints.zone.identifier, daylight: daylight,
-                       levels: plan.forecast.compactMap { f in f.levelPct.map { (f.startMs, f.startMs + f.durationMs, $0) } })
+                       levels: plan.forecast.compactMap { f in f.levelPct.map { (f.startMs, f.startMs + f.durationMs, $0) } }, newHome: site.isNew)
     }
 
     /// The box's solar forecast as the dial's sky, from the box's latest
@@ -140,7 +145,7 @@ public final class PlanShare {
         let p = prices.prices.map { "\($0.slots.count)@\($0.slots.first?.startMs ?? 0)" } ?? "-"
         let plan = self.plan.plan
         let sun = self.plan.forecast.first.map { "\(self.plan.forecast.count)@\($0.startMs)" } ?? "-"
-        return "\(plan?.rev ?? 0)|\(plan?.slots.first?.startMs ?? 0)|\(plan?.slots.count ?? 0)|\(plan?.stale ?? false)|\(w.joined(separator: ";"))|\(p)|\(sun)"
+        return "\(plan?.rev ?? 0)|\(plan?.slots.first?.startMs ?? 0)|\(plan?.slots.count ?? 0)|\(plan?.stale ?? false)|\(w.joined(separator: ";"))|\(p)|\(sun)|\(site.isNew)"
     }
 
     func check() {

@@ -97,6 +97,8 @@ private fun ThisHome(app: AppModel, home: HomeModels, open: (HomeRoute) -> Unit)
                 null
             },
             { BoxVersionRow(home.version) { open(HomeRoute.Version) } },
+            // The step after pairing, again whenever a device is new.
+            if (app.isDemo) null else ({ ListRow(L("Look for devices"), symbol = Symbol.WAVES, modifier = Modifier.testTag("settings.devices")) { app.setUpDevices() } }),
         ),
     )
 }

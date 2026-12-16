@@ -204,6 +204,18 @@ class PlanGlanceTests {
         assertEquals("tomorrow 20–22", PlanGlance.range(again, at(12, 20), Clock(zone), ongoingIsNow = true))
     }
 
+    /** A box that has sent no plan is not said to have made one at any time, new or old. */
+    @Test
+    fun whereThereIsNoPlanNoTimeIsGiven() = Words.withLanguage(Language.EN) {
+        val none = night().copy(battery = null, charges = emptyList())
+        val moments = PlanGlance.moments(read(none, readAtMs = at(12, 20)), nowMs = at(12, 20, 5), zone = zone)
+        assertTrue(moments.any { it.state == PlanGlance.State.OLD })
+        for (m in moments) {
+            assertNull(m.ageText)
+            assertEquals("No plan from your box yet", m.summary)
+        }
+    }
+
     /**
      * The widget never shows an old plan as if it held now: an hour after
      * the box made it, the moment goes grey, says how old it is, and stops
