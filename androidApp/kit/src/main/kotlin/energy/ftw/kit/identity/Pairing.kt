@@ -34,8 +34,11 @@ public class Pairing(
         val enrollment = Enrollment.parseScanned(scanned)
         if (enrollment.home == null) throw EnrollmentError("E_QR_HOME", "Cloud home missing", EnrollmentError.BOX_TOO_OLD)
 
-        val wrapping = if (vault.isEnrolled) vault.unlockWrappingKey(passkeys) else vault.enrollWrappingKey(passkeys)
+        val enrolled = vault.isEnrolled
+        val wrapping = if (enrolled) vault.unlockWrappingKey(passkeys) else vault.enrollWrappingKey(passkeys)
         vault.deviceKey(wrapping)
+        // A phone paired again that knows no passkey gets one now.
+        if (enrolled) vault.addPasskey(passkeys, wrapping)
         // The last prompt reading ever costs. PRF keeps guarding enrollment
         // and privileged writes; looking at your own house is not one.
         vault.ensureLocalCopy(wrapping)

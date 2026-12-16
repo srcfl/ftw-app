@@ -54,7 +54,8 @@ class PasskeysOnDeviceTest {
         if (registered.exceptionOrNull() is PasskeyCancelled) return
 
         // What the person sees: pairing goes on under the local key, and a
-        // step-up says this phone cannot confirm it is the owner's.
+        // step-up, which asks for any passkey for FTW and gets none, says
+        // to pair this phone again.
         val vault = Vault(MemoryStore())
         val wrapping = screen.onMain { vault.enrollWrappingKey(passkeys) }.getOrThrow()
         assertEquals(WrappingSource.LOCAL, wrapping.source)

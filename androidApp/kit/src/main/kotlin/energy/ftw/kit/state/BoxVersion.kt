@@ -845,7 +845,7 @@ public object UpdateWords {
         // The ceremony's own words, from `StepUpOutcome`.
         "That needs your face or fingerprint. Try again when you are ready." to
             "Det kräver ditt ansikte eller fingeravtryck. Försök igen när du är redo.",
-        "This phone cannot confirm it is yours. Changes have to be made on your box." to
-            "Telefonen kan inte bekräfta att den är din. Ändringar måste göras på boxen.",
+        "This phone found no passkey for FTW. On the box's page, open Settings → FTW app, choose Show pairing code and pair this phone again. Keep the passkey it makes." to
+            "Telefonen hittade ingen passkey för FTW. Öppna Settings → FTW app på boxens sida, välj ”Show pairing code” och para telefonen igen. Behåll den passkey som skapas.",
     )
 }
