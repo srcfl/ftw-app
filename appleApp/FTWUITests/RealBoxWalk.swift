@@ -56,7 +56,7 @@ final class RealBoxWalk: XCTestCase {
         // `TEST_RUNNER_FTW_REAL_PASSKEY=1` asks for a real passkey: somebody
         // has to be there with the face for it.
         let passkey = ProcessInfo.processInfo.environment["FTW_REAL_PASSKEY"] == "1" ? [] : ["-FTWPasskey", "pretend"]
-        app.launchArguments = ["-FTWStartOver", "YES"] + passkey + ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments = ["-FTWStartOver", "YES"] + passkey + ["-AppleLanguages", "(en)", "-AppleLocale", "en_SE"]
         app.launch()
         began = Date()
         say("the app is open")
