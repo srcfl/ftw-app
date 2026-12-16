@@ -708,34 +708,6 @@ enum HomeSheet: Hashable, Identifiable {
     var id: Self { self }
 }
 
-/// One page that fits the screen it is on. While everything fits, nothing
-/// scrolls and the parts that can grow (`fill` is true) take the room
-/// there is. Only when it cannot fit, at the largest text sizes, does the
-/// same page scroll, with each part at its own natural height.
-struct FitScreen<Content: View>: View {
-    var spacing: CGFloat = 12
-    @ViewBuilder var content: (_ fill: Bool) -> Content
-
-    var body: some View {
-        ViewThatFits(in: .vertical) {
-            page(fill: true)
-            ScrollView {
-                page(fill: false)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .background(Theme.surface)
-    }
-
-    private func page(fill: Bool) -> some View {
-        VStack(alignment: .leading, spacing: spacing) { content(fill) }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(maxWidth: 640, alignment: .topLeading)
-            .frame(maxWidth: .infinity, maxHeight: fill ? .infinity : nil, alignment: .top)
-    }
-}
-
 /// Holds a part of a fixed page at `cap` while the page has to fit the
 /// screen, and lets it grow freely at the accessibility sizes, where the
 /// page scrolls instead.

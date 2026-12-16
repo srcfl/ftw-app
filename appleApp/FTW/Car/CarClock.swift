@@ -324,10 +324,9 @@ private final class CarFinger {
 /// on the battery's track, and inside it the level ring with what the box
 /// expects dashed on from it. Still paths; a finger never redraws them.
 struct CarDialFace: View, Equatable {
-    /// The level ring's middle and width, in the drawing's 420 units: over
-    /// the sun's track, which the car's clock leaves empty.
+    /// The level ring's middle, in the drawing's 420 units: over the sun's
+    /// track, which the car's clock leaves empty.
     static let level: CGFloat = 113
-    static let levelWidth: CGFloat = 10
 
     let dial: CarDial
     var otherDial: CarDial? = nil
@@ -473,35 +472,6 @@ private struct CarTurnFade: View {
     }
 }
 
-/// The level ring's glow while the box confirms the car draws power live:
-/// in the dark a blurred copy of the lit arc that breathes, still under
-/// Reduce Motion; none in light, with Reduce Transparency, or once the
-/// stream goes quiet.
-private struct LevelGlow: View {
-    let pct: Double
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    var body: some View {
-        if scheme == .dark, !reduceTransparency {
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { t in
-                let phase = reduceMotion ? 1 : 0.65 + 0.35 * sin(t.date.timeIntervalSinceReferenceDate * .pi)
-                GeometryReader { geo in
-                    let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: .app)
-                    g.arc(from: 0, to: max(0.02, min(1, pct / 100)) * 2 * .pi, radius: CarDialFace.level * g.u)
-                        .stroke(Theme.car.opacity(0.8 * phase), style: StrokeStyle(lineWidth: CarDialFace.levelWidth * g.u * 1.6, lineCap: .round, lineJoin: .round))
-                        .blur(radius: 6 * g.u)
-                        .frame(width: g.side, height: g.side)
-                        .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-                }
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-    }
-}
-
 /// The blue pulse in the middle while the car charges live (HannesB's
 /// design): a soft disc of the battery's blue starts small at the centre,
 /// swells out over three seconds and fades, and begins again. It is faint
@@ -554,33 +524,6 @@ private struct CentrePulse: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-    }
-}
-
-/// The goal's mark on the level ring: its figure in a small pill, larger
-/// while a finger drags it.
-private struct GoalBadge: View {
-    let pct: Double
-    let dragging: Bool
-
-    var body: some View {
-        GeometryReader { geo in
-            let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: .app)
-            Text(verbatim: "\(Int(pct.rounded()))")
-                .font(.system(size: g.label * 0.95, weight: .bold, design: .monospaced))
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 5 * g.u)
-                .padding(.vertical, 2 * g.u)
-                .background(Capsule().fill(Theme.ground))
-                .overlay(Capsule().stroke(Theme.ink, lineWidth: max(1, 1.5 * g.u)))
-                .fixedSize()
-                .scaleEffect(dragging ? 1.25 : 1)
-                .position(g.point(pct / 100 * 2 * .pi, CarDialFace.level * g.u))
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-                .animation(Theme.spring, value: dragging)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 

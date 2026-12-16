@@ -984,27 +984,6 @@ private struct CarLevelBar: View {
     }
 }
 
-/// The sentence under the bar, and to its right what the plan expects the
-/// charge to cost: a small block with a solid edge (the drawing's, where the
-/// app had a dashed one).
-private struct GoalNote: View {
-    let text: String
-    let total: (total: String, detail: String)?
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text(text)
-                .font(.system(size: 14))
-                .foregroundStyle(Theme.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 190, alignment: .leading)
-            Spacer(minLength: 0)
-            // The total keeps its words whole; the sentence beside it wraps.
-            if let total { EstimatedTotal(total: total.total, detail: total.detail).fixedSize().layoutPriority(1) }
-        }
-    }
-}
-
 /// What the plan expects the charge to cost, as the box counts it:
 /// "ESTIMATED TOTAL", the sum and its basis, right-aligned.
 private struct EstimatedTotal: View {

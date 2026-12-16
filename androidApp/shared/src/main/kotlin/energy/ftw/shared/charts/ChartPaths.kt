@@ -228,21 +228,6 @@ public data class ChartPath(val elements: List<Element> = emptyList()) {
         }
 
         /**
-         * The same curve closed on [baseline], so the body and the line
-         * always agree. A signed series fills it twice, clipped above and
-         * below zero.
-         */
-        public fun addMonotoneBody(pts: List<CGPoint>, baseline: Double) {
-            if (pts.size <= 1) return
-            val first = pts.first()
-            val last = pts.last()
-            addMonotone(pts)
-            out.add(Element.Line(CGPoint(last.x, baseline)))
-            out.add(Element.Line(CGPoint(first.x, baseline)))
-            out.add(Element.Close)
-        }
-
-        /**
          * A band between two curves at the same x: Steffen through [highs]
          * left to right, then back along Steffen through [lows], closed.
          * Each edge is exactly the monotone curve of its own points, so the
