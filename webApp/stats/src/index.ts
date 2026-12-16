@@ -1,6 +1,5 @@
 import { accessIdentity } from './access.ts'
 import { dashboardDocument } from './dashboard.ts'
-import { collectEnergy } from './energy.ts'
 import { collectFleet } from './fleet.ts'
 import { collectOps } from './ops.ts'
 import { collectUsage } from './usage.ts'
@@ -83,7 +82,6 @@ export default {
       }
       try { await collectUsage(env) } catch { failures.push('cloud:usage') }
       try { await collectFleet(env) } catch { failures.push('cloud:fleet') }
-      try { await collectEnergy(env) } catch { failures.push('cloud:energy') }
       try { await collectOps(env) } catch { failures.push('cloud:ops') }
     } else { throw new Error('unknown collection schedule') }
     await pruneStoredData(env.DB, controller.scheduledTime)

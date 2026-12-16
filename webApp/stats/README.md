@@ -40,14 +40,13 @@ FTW Cloud on sends them; a box without Cloud sends nothing. Its daily fleet
 report carries no box id and goes straight to FTW Cloud's `/v1/fleet`, which
 sees the box's address while the request is open.
 
-Energy comes from FTW Cloud's daily energy reports, at `/v1/energy/public`:
-one report per box and closed UTC day, the date and six whole-kWh sums, with
-no box id. No box sends them yet, so the feed lists days with no values.
-Cloud lists a day only once no report may still name it, four days after it
-ends, and only with at least five reports. The Worker parses that feed
-strictly, keeps the latest copy and shows the newest public day and the sum
-over the public days of the last 30. These are reports, not homes; never add
-them to the hourly usage cells.
+Energy comes only from the hourly usage cells (see "Cloud usage"). The daily
+energy report is retired: Cloud answers the boxes that still send it, stores
+nothing of it and no longer publishes `/v1/energy/public`. The table
+`cloud_energy_view` and the column `cloud_ops_days.energy_json` held its
+totals. Nothing reads them. The next pull from Cloud empties the column, and
+the table's last row goes after 90 days. An owner can then drop both in a
+migration.
 
 The relay's ingest route is gone. Its daily reports stay, read-only, until
 the retention rules below remove them. Nothing reads its room, socket and
@@ -106,7 +105,7 @@ The hourly cleanup keeps only the data each dashboard window needs:
   collector results;
 - only the latest thresholded Cloud daily-report view, removed if over 90 days old;
 - 90 days of FTW Cloud's service hours, and only the latest exact view of
-  closed fleet and energy report days, removed if over 90 days old;
+  closed fleet report days, removed if over 90 days old;
 - 30 UTC days of GitHub traffic, referrers and popular paths;
 - the last 7 complete UTC days of site traffic.
 
@@ -165,9 +164,9 @@ each hour the Worker reads `https://cloud.ftw.energy/v1/ops` with
   p99 of the day, and each deploy's drain and the box handshakes that
   followed.
 - **Exact daily reports** (`cloud_ops_days`, the latest view only). The
-  fleet and energy report totals as FTW Cloud holds them, below the public
-  group size of 5 too, but only for closed days: a fleet day once it ends,
-  an energy date four days after. Two pulls never differ by one report.
+  fleet report totals as FTW Cloud holds them, below the public group size
+  of 5 too, but only for days that have ended. Two pulls never differ by one
+  report.
   Fleet days from `ftw.fleet/2` reports also count how the boxes ran: the
   slowest plan and fallback plans of each box's last day, the share of
   failed driver reads, and the newest update of its last week, each a few
@@ -177,7 +176,8 @@ Each pull asks from an hour before the newest hour kept, so a restart's late
 part of an hour replaces the row. A Cloud without a key answers 404, which
 the collector records as waiting. The parser takes only the fields
 `ftw.cloud-ops/1` names, at every level, and refuses the whole answer
-otherwise.
+otherwise. A Cloud from before the daily energy report ended also sends
+`energy_days`; the parser drops that list unread.
 
 None of it names a home, a device or an address. The limit, plainly: while
 the fleet is a handful of homes, a small count can still describe one of

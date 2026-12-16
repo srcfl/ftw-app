@@ -44,22 +44,20 @@ function feed(nowMs: number, hours = [hour(nowMs - 3 * HOUR), hour(nowMs - 2 * H
     shard: 's1', observed_at: new Date(nowMs).toISOString().replace(/\.\d{3}Z$/, 'Z'), hours,
     fleet_days: [{ date: daysBack(nowMs, 1), reports: 2, ftw_versions: { 'v0.155.1-beta.1': 2 }, channels: { beta: 2 }, drivers: { sungrow: 2, easee_cloud: 1 },
       battery_kwh: { '5-15': 2 }, price_zones: { SE3: 2 }, install_age: { '1-6m': 2 } }],
-    energy_days: [{ date: daysBack(nowMs, 4), reports: 2, pv_generation_kwh: 15, grid_import_kwh: 40, grid_export_kwh: 4, battery_charge_kwh: 9, battery_discharge_kwh: 8, vehicle_charge_kwh: 7 }],
     ...over,
   }
 }
 
 describe('FTW Cloud ops feed', () => {
   // The fixture is ftwcloudd's own answer (srcfl/ftw-cloud internal/ops),
-  // with test series renamed: two hours, a closed fleet day of two reports,
-  // one of them ftw.fleet/2 with health, and an energy date of two reports.
+  // with test series renamed: two hours, and a closed fleet day of two
+  // reports, one of them ftw.fleet/2 with health.
   it('takes a feed ftwcloudd wrote', () => {
     const now = Date.parse(written.observed_at)
     expect(parseOps(written, now)).toEqual(written)
     expect(written.hours[0]!.latency_ms['example_slow_seconds']).toEqual({ n: 1, p50: null, p95: null, p99: null })
     expect(written.fleet_days[0]!.reports).toBe(2)
     expect((written.fleet_days[0] as Record<string, unknown>)['update']).toEqual({ ok: 1 })
-    expect(written.energy_days[0]!.grid_import_kwh).toBe(40)
   })
 
   it('takes exactly the fields ftwcloudd writes and refuses anything that could name a home', () => {
@@ -93,13 +91,6 @@ describe('FTW Cloud ops feed', () => {
       ['a fleet label of zero', f => { f.fleet_days[0].drivers.sungrow = 0 }],
       ['a fleet day in the future', f => { f.fleet_days[0].date = '2026-10-25' }],
       ['a fleet day still open', f => { f.fleet_days[0].date = '2026-10-24' }],
-      ['an energy date still open', f => { f.energy_days[0].date = '2026-10-21' }],
-      ['a home on an energy day', f => { f.energy_days[0].home = 'x' }],
-      ['an energy sum above a report\'s most', f => { f.energy_days[0].pv_generation_kwh = 2001 }],
-      ['an energy day without reports', f => { f.energy_days[0].reports = 0 }],
-      // The public feed may withhold a sum few reports had (null); the exact
-      // internal feed never does.
-      ['a withheld energy sum', f => { f.energy_days[0].vehicle_charge_kwh = null }],
       ['an array for counters', f => { f.hours[0].counters = [] }],
       ['a health field alone', f => { f.fleet_days[0].plan_solve = { '0-1s': 2 } }],
       ['health with a word off the list', f => { Object.assign(f.fleet_days[0], health(), { update: { 'v0.155.0': 1 } }) }],
@@ -111,6 +102,21 @@ describe('FTW Cloud ops feed', () => {
       change(f)
       expect(() => parseOps(f, now), what).toThrow()
     }
+  })
+
+  it('takes a feed from a Cloud that still sends the daily energy days, and drops them', async () => {
+    const now = Date.UTC(2026, 9, 24, 6, 23)
+    const older = { ...feed(now), energy_days: [{ date: daysBack(now, 4), reports: 2, pv_generation_kwh: 15, grid_import_kwh: 40, grid_export_kwh: 4, battery_charge_kwh: 9, battery_discharge_kwh: 8, vehicle_charge_kwh: 7 }] }
+    expect(parseOps(older, now)).toEqual(feed(now))
+
+    // A row from the version that kept them is cleared by the next pull.
+    await env.DB.prepare('INSERT INTO cloud_ops_days (id, observed_at, fleet_json, energy_json) VALUES (1, ?, ?, ?)').bind(new Date(now - HOUR).toISOString(), '[]', JSON.stringify(older.energy_days)).run()
+    vi.stubGlobal('fetch', async () => Response.json(older))
+    await collectOps({ ...env, CLOUD_OPS_KEY: key }, now)
+    const row = await env.DB.prepare('SELECT fleet_json, energy_json FROM cloud_ops_days WHERE id=1').first<{ fleet_json: string; energy_json: string }>()
+    expect(row!.energy_json).toBe('[]')
+    expect(JSON.parse(row!.fleet_json)).toEqual(feed(now).fleet_days)
+    expect((await dashboardData(env, true, now))['cloud_ops']).not.toHaveProperty('energy')
   })
 
   it('takes the health counts of reports that carry them', () => {
@@ -206,7 +212,7 @@ describe('FTW Cloud ops feed', () => {
     expect(ops.week.mcp.outcomes).toEqual([{ name: 'ok', count: 60 }, { name: 'tool_error', count: 4 }, { name: 'refused', count: 2 }])
     expect(ops.deploys).toEqual([expect.objectContaining({ starts: 1, drains: 1, drained_sockets: 9, left_open: 1, box_handshakes: 4, box_handshake_p99_ms: 25 })])
     expect(ops.fleet.days).toEqual([expect.objectContaining({ date: '2026-10-23', reports: 2, drivers: { sungrow: 2, easee_cloud: 1 } })])
-    expect(ops.energy.days).toEqual([expect.objectContaining({ date: '2026-10-20', reports: 2, pv_generation_kwh: 15, vehicle_charge_kwh: 7 })])
+    expect(ops).not.toHaveProperty('energy')
 
     const { privateKey, publicKey } = await generateKeyPair('RS256', { extractable: true })
     const jwk = await exportJWK(publicKey)
@@ -260,7 +266,6 @@ describe('the private view of FTW Cloud', () => {
     await env.DB.prepare("UPDATE cloud_ops_days SET observed_at='2026-10-20T00:00:00Z'").run()
     const days = (await dashboardData(env, true, now))['cloud_ops'] as Record<string, any>
     expect(days.fleet.state).toBe('stale')
-    expect(days.energy.state).toBe('stale')
   })
 
   it('adds the shards of an hour together', async () => {
@@ -274,7 +279,7 @@ describe('the private view of FTW Cloud', () => {
 
   it('leaves the public page as it was: no panel, copy or script of it', async () => {
     const html = await (await worker.fetch(new Request('https://stats.ftw.energy/'), env)).text()
-    for (const word of ['ops-section', 'Service operations', 'group size of 5 too', 'renderOps', 'listInto', 'Energy reports, exact', 'CLOUD_OPS']) {
+    for (const word of ['ops-section', 'Service operations', 'group size of 5 too', 'renderOps', 'listInto', 'CLOUD_OPS']) {
       expect(html, word).not.toContain(word)
     }
     const page = dashboardDocument(true).html
