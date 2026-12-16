@@ -626,6 +626,16 @@ import FTWDemo
         #expect(AccessWords.arguments(goal).last?.value != "1810000000000")
         #expect(AccessWords.approvable(request("battery.reserve.set", .map([("kind", .text("hours")), ("value", .unsigned(4))]))))
         #expect(!AccessWords.approvable(request("battery.goal.set", .map([("by_ms", .double(1e300))]))))
+        // A band's times show as dates, like a deadline, and its id as sent.
+        let band = request("battery.soc_band.set", .map([
+            ("min_soc", .double(0.3)), ("from_ms", .unsigned(1_810_000_000_000)), ("until_ms", .unsigned(1_810_003_600_000)), ("id", .text("storm")),
+        ]))
+        #expect(AccessWords.approvable(band))
+        let lines = AccessWords.arguments(band).map(\.value)
+        #expect(lines.count == 4 && lines.last == "storm")
+        #expect(!lines.contains { $0.hasPrefix("18100") })
+        #expect(!AccessWords.approvable(request("battery.soc_band.set", .map([("until_ms", .double(1e300))]))))
+        #expect(!AccessWords.approvable(request("battery.soc_band.set", .map([("id", .unsigned(3))]))))
         // Never a crash on a number too large to mean anything.
         let huge = request("car.goal.set", .map([("ready_by_min", .double(1e300)), ("days", .double(-.infinity)), ("target", .double(.nan))]))
         #expect(AccessWords.arguments(huge).count == 3)

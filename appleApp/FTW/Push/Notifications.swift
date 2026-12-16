@@ -69,15 +69,15 @@ enum Notifications {
         }
     }
 
-    /// The first setup is under way. The question about notifications
-    /// waits for its end: among the devices it has nothing to do with what
-    /// is on the screen, and it costs a tap there.
-    @MainActor static var settingUp: () -> Bool = { false }
+    /// The question about notifications can wait
+    /// (`AppModel.notificationsCanWait`): the first setup is under way, or
+    /// the home is new and has nothing to notify about yet.
+    @MainActor static var canWait: () -> Bool = { false }
     @MainActor private static var owed = false
 
-    /// The first setup ended: the question is asked now, if something
-    /// wanted pushes meanwhile.
-    @MainActor static func setupEnded() {
+    /// The wait is over: the question is asked now, if something wanted
+    /// pushes meanwhile.
+    @MainActor static func waitIsOver() {
         guard owed else { return }
         owed = false
         Task { await askAndRegister() }
@@ -85,7 +85,7 @@ enum Notifications {
 
     static func askAndRegister() async {
         let waits = await MainActor.run { () -> Bool in
-            guard settingUp() else { return false }
+            guard canWait() else { return false }
             owed = true
             return true
         }

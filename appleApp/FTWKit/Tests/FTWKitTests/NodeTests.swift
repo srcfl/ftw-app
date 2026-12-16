@@ -179,6 +179,41 @@ import FTWShared
         }
     }
 
+    /// The box sends 0 for a device it has not read once, as for the first
+    /// seconds after it was added: no reading, never 0 W.
+    @Test func aDeviceNeverReadIsNoReadingAndNotZero() {
+        typealias F = Contract.FID
+        func at(_ state: SourceState) -> NodeFreshness { NodeFreshness(carrier: .relay, srcState: state, ageMs: nil, sourceName: nil) }
+        func drawn(_ fields: [Int: Double], _ states: [Int: SourceState]) -> [EnergyNode: NodeReading] {
+            AppWords.$language.withValue(.en) {
+                Dictionary(uniqueKeysWithValues: NowFlow.readings(fields: fields) { at(states[$0] ?? .never) }.map { ($0.node, $0) })
+            }
+        }
+        let zeros: [Int: Double] = [F.gridW: 0, F.pvW: 0, F.batteryW: 0, F.batterySoc: 0]
+        let new = drawn(zeros, [:])
+        for node in [EnergyNode.solar, .battery, .grid] {
+            #expect(new[node]?.watts == nil, "\(node)")
+            #expect(new[node]?.word == "no reading", "\(node)")
+            #expect(new[node]?.levelPct == nil, "\(node)")
+        }
+        #expect(NowFlow.nothingReadYet(fields: zeros) { _ in at(.never) })
+        // A 0 that was read is 0 W, also once its device has gone quiet.
+        for state in [SourceState.live, .lagging, .stale, .down] {
+            let read = drawn(zeros, [F.gridW: state, F.pvW: state, F.batteryW: state])
+            #expect(read[.solar]?.watts == 0 && read[.battery]?.word == "resting" && read[.grid]?.word == "balanced", "\(state)")
+            #expect(!NowFlow.nothingReadYet(fields: zeros) { _ in at(state) })
+        }
+        // One device read is a home with readings; the other says it has none.
+        let one = drawn(zeros, [F.gridW: .live])
+        #expect(one[.grid]?.watts == 0 && one[.solar]?.watts == nil)
+        #expect(!NowFlow.nothingReadYet(fields: zeros) { at($0 == F.gridW ? .live : .never) })
+        // A figure the box did send is shown, whatever it says of its source,
+        // and the home's own use, which has no device.
+        let figures = drawn([F.gridW: 700, F.loadW: 0], [:])
+        #expect(figures[.grid]?.watts == 700 && figures[.home]?.watts == 0)
+        #expect(!NowFlow.nothingReadYet(fields: [:]) { _ in at(.never) })
+    }
+
     @Test func nowDrawsEachNodeWithItsOwnFreshness() {
         let s = Self.session(state: .stale, lastOkAgo: 40_000)
         let readings = AppWords.$language.withValue(.en) {
@@ -644,6 +679,38 @@ import FTWShared
         let entry = PlanEntry.live(plan: plan, points: [], windows: [:], prices: nil, levels: [(startMs: 900_000, endMs: 1_800_000, pct: 58)])
         #expect(entry.battery?.map(\.levelPct) == [62.4, 58])
         #expect(PlanEntry.live(plan: plan, points: [], windows: [:], prices: nil).battery?.map(\.levelPct) == [62.4, nil])
+    }
+
+    /// A box that has never planned says stale and sends no plan. In a new
+    /// home that is a plan on its way; everywhere else the box's word that
+    /// it could not plan stands, word for word.
+    @Test func onlyANewHomeWithNoPlanIsSpokenOfAsWaitingForOne() {
+        let none = Plan(rev: 1, uptimeMs: 0, slots: [], stale: true, ceilingW: nil)
+        let slot = PlanSlot(startMs: 0, durationMs: 900_000, batteryW: 0, gridW: 0, priceMinor: 160, reason: "idle")
+        let old = Plan(rev: 1, uptimeMs: 0, slots: [slot], stale: true, ceilingW: nil)
+        func said(_ plan: Plan, new: Bool) -> String {
+            let entry = PlanEntry.live(plan: plan, points: [], windows: [:], prices: nil, newHome: new)
+            return PlanGlance.live(entry, nowMs: 0).summary
+        }
+        #expect(said(none, new: true) == "No plan from your box yet")
+        #expect(said(none, new: false) == "Your box couldn't plan ahead · it runs on safe defaults")
+        #expect(said(old, new: true) == "Your box couldn't plan ahead · it runs on safe defaults")
+        #expect(said(old, new: false) == "Your box couldn't plan ahead · it runs on safe defaults")
+        #expect(PlanEntry.live(plan: none, points: [], windows: [:], prices: nil, newHome: true).isUnplanned)
+        #expect(!PlanEntry.live(plan: none, points: [], windows: [:], prices: nil, newHome: false).isUnplanned)
+    }
+
+    /// A home is new for some hours from when this phone added it.
+    @Test @MainActor func aHomeIsNewForSomeHours() {
+        let clock = ManualScheduler()
+        func site(_ addedHoursAgo: Double?) -> SiteModel {
+            SiteModel(siteId: "home", build: "test", ua: "test", scheduler: clock, files: nil, addedAtMs: addedHoursAgo.map { clock.nowMs - $0 * 3_600_000 })
+        }
+        #expect(site(0).isNew)
+        #expect(site(2.9).isNew)
+        #expect(!site(3.1).isNew)
+        #expect(!site(24 * 30).isNew)
+        #expect(!site(nil).isNew, "the demo is never new")
     }
 
     @Test func theBatteryInOneSentence() {

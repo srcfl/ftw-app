@@ -93,6 +93,8 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
     private var picking = false
     /// iOS's card said it could not set the box up, before it closed.
     private var setupFailed = false
+    /// iOS is asking the owner whether the box may have the phone's Wi-Fi.
+    private var sharing = false
     /// The last look showed the box iOS set up. When it did not, the next
     /// look also opens iOS's card, for another box, while it keeps trying.
     private var reached = true
@@ -154,6 +156,10 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
             begin()
         case .accessoryAdded, .accessoryChanged:
             if let added = event.accessory, Self.ours(added) { accessory = added }
+            // What iOS may tell the box of the phone's Wi-Fi is kept on the
+            // accessory: it changes as the owner answers, five seconds or
+            // so before `requestAuthorization` returns.
+            if sharing { out?.yield(.answered) }
         case .accessoryRemoved:
             if event.accessory?.bluetoothIdentifier == accessory?.bluetoothIdentifier { drop() }
         case .pickerSetupFailed:
@@ -368,12 +374,14 @@ final class BluetoothRadio: NSObject, NearbyRadio, @unchecked Sendable {
         }
         guard let accessory else { return .unavailable }
         do {
-            let sharing = try await WINetworkSharingController(for: accessory)
-            switch try await sharing.requestAuthorization() {
+            let controller = try await WINetworkSharingController(for: accessory)
+            queue.async { self.sharing = true }
+            defer { queue.async { self.sharing = false } }
+            switch try await controller.requestAuthorization() {
             case .automatic:
                 return .shared
             case .askToShare:
-                return try await sharing.askToShare() == .approved ? .shared : .declined
+                return try await controller.askToShare() == .approved ? .shared : .declined
             case .denied, .undetermined:
                 return .declined
             @unknown default:

@@ -16,47 +16,22 @@ struct DeviceSetupView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            GeometryReader { geo in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        Text(L("Your devices"))
-                            .font(.largeTitle.weight(.bold))
-                            .foregroundStyle(Theme.fg)
-                            .accessibilityAddTraits(.isHeader)
-                        // The search stands in the middle of the page; what
-                        // it finds is read from the top.
-                        if searching { Spacer(minLength: 0) }
-                        content
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            // What a tried device read, and a sentence, come in
-                            // softly; the parts hand over by their transitions.
-                            .animation(.easeOut(duration: 0.25), value: model.reading)
-                        if let message = model.message {
-                            Problem(message).accessibilityIdentifier("devices.problem")
-                        }
-                        if searching {
-                            Spacer(minLength: 0)
-                            // The headline's height again, so the middle is
-                            // the page's and not what is left under it.
-                            Color.clear.frame(height: 64)
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 24)
-                    .frame(maxWidth: 520)
-                    .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+        if model.phase == .done, model.plan.offered {
+            PlanSetupView(plan: model.plan, done: done)
+        } else {
+            // The search stands in the middle of the page; what it finds is
+            // read from the top.
+            SetupPage(title: L("Your devices"), middle: searching) {
+                content
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // What a tried device read, and a sentence, come in
+                    // softly; the parts hand over by their transitions.
+                    .animation(.easeOut(duration: 0.25), value: model.reading)
+                if let message = model.message {
+                    Problem(message).accessibilityIdentifier("devices.problem")
                 }
-                .scrollBounceBehavior(.basedOnSize)
-            }
-            .background(Theme.surface)
-            .safeAreaBar(edge: .bottom) {
-                // The actions swap at once: two sets never cross on the bar.
-                VStack(spacing: 8) { foot }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: 520)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            } foot: {
+                foot
             }
             .task { if model.phase == .starting { await model.start() } }
         }
@@ -70,7 +45,7 @@ struct DeviceSetupView: View {
         switch model.phase {
         case .starting, .looking:
             looking.transition(Self.handOver)
-        case .offering, .trying, .adding:
+        case .offering, .trying, .adding, .skipping:
             if let offer = model.current { offerCard(offer) }
         case .done:
             summary.transition(Self.handOver)
@@ -96,7 +71,7 @@ struct DeviceSetupView: View {
                 Text(L("Looking for devices on your network…"))
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Theme.fg)
-                Text(L("This takes about 20 seconds."))
+                Text(L("This can take up to a minute."))
                     .font(.callout)
                     .foregroundStyle(Theme.fgDim)
             }
@@ -239,21 +214,21 @@ struct DeviceSetupView: View {
             Button(L("Set up later")) { done() }
                 .buttonStyle(.quiet)
                 .accessibilityIdentifier("devices.later")
-        case .offering, .trying, .adding:
-            prominent(model.phase == .trying ? L("Trying…") : model.phase == .adding ? L("Adding…") : L("Add")) {
+        case .offering, .trying, .adding, .skipping:
+            SetupButton(model.phase == .trying ? L("Trying…") : model.phase == .adding ? L("Adding…") : L("Add")) {
                 Task { await model.add() }
             }
             .disabled(model.phase != .offering)
             .accessibilityIdentifier("devices.add")
-            Button(L("Skip")) { model.skip() }
+            Button(L("Skip")) { Task { await model.skip() } }
                 .buttonStyle(.quiet)
                 .disabled(model.phase != .offering)
                 .accessibilityIdentifier("devices.skip")
         case .done:
-            prominent(L("Go to my home")) { done() }
+            SetupButton(L("Go to my home")) { done() }
                 .accessibilityIdentifier("devices.done")
         case .failed:
-            prominent(L("Try again")) { Task { await model.start() } }
+            SetupButton(L("Try again")) { Task { await model.start() } }
                 .accessibilityIdentifier("devices.again")
             Button(L("Set up later")) { done() }
                 .buttonStyle(.quiet)
@@ -261,7 +236,73 @@ struct DeviceSetupView: View {
         }
     }
 
-    private func prominent(_ label: String, _ action: @escaping () -> Void) -> some View {
+    /// The picture for what a device reads, by what matters most.
+    static func symbol(_ reads: [String]) -> String {
+        if reads.contains("pv") { return "sun.max.fill" }
+        if reads.contains("battery") { return "battery.75percent" }
+        if reads.contains("ev") { return "ev.charger.fill" }
+        if reads.contains("meter") { return "gauge.with.dots.needle.67percent" }
+        return "cpu"
+    }
+}
+
+/// A step of the setup: its headline, its one part, and the actions at the
+/// foot.
+struct SetupPage<Content: View, Foot: View>: View {
+    let title: String
+    var middle = false
+    @ViewBuilder let content: Content
+    @ViewBuilder let foot: Foot
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { geo in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        Text(title)
+                            .font(.largeTitle.weight(.bold))
+                            .foregroundStyle(Theme.fg)
+                            .accessibilityAddTraits(.isHeader)
+                        if middle { Spacer(minLength: 0) }
+                        content
+                        if middle {
+                            Spacer(minLength: 0)
+                            // The headline's height again, so the middle is
+                            // the page's and not what is left under it.
+                            Color.clear.frame(height: 64)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 24)
+                    .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            .background(Theme.surface)
+            .safeAreaBar(edge: .bottom) {
+                // The actions swap at once: two sets never cross on the bar.
+                VStack(spacing: 8) { foot }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: 520)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            }
+        }
+    }
+}
+
+/// The one prominent action of a setup step.
+struct SetupButton: View {
+    let label: String
+    let action: () -> Void
+
+    init(_ label: String, _ action: @escaping () -> Void) {
+        self.label = label
+        self.action = action
+    }
+
+    var body: some View {
         Button(action: action) {
             Text(label)
                 .font(.body.weight(.semibold))
@@ -272,15 +313,6 @@ struct DeviceSetupView: View {
         .controlSize(.large)
         .tint(Theme.accentFill)
         .foregroundStyle(Theme.onAccent)
-    }
-
-    /// The picture for what a device reads, by what matters most.
-    static func symbol(_ reads: [String]) -> String {
-        if reads.contains("pv") { return "sun.max.fill" }
-        if reads.contains("battery") { return "battery.75percent" }
-        if reads.contains("ev") { return "ev.charger.fill" }
-        if reads.contains("meter") { return "gauge.with.dots.needle.67percent" }
-        return "cpu"
     }
 }
 
@@ -321,6 +353,7 @@ final class PretendSetupBox: DeviceSetupBox {
     private var looked: Date?
     private var tries = 0
     private var added: [String] = []
+    private var turnedOn: Date?
 
     static func fromLaunch() -> PretendSetupBox? {
         UserDefaults.standard.string(forKey: "FTWDeviceSetup") == "pretend" ? PretendSetupBox() : nil
@@ -352,6 +385,17 @@ final class PretendSetupBox: DeviceSetupBox {
         case (.post, "/api/devices/add"):
             added.append(body?["driver"]?["name"]?.string ?? "")
             return .object([("status", .string("ok"))])
+        case (_, "/api/setup/plan"):
+            if method == .post { turnedOn = Date() }
+            let since = turnedOn.map { Date().timeIntervalSince($0) }
+            // The hybrid is the one FTW can control.
+            return .object([
+                ("state", .string(since == nil ? "off" : since! < 4 ? "working" : "on")), ("site_meter", .bool(true)),
+                ("devices", .array(added.contains("hybrid") ? [.object([("driver", .string("hybrid")), ("name", .string("Hybrid inverter"))])] : [])),
+            ])
+        case (.get, "/api/prices/zones"):
+            let zones = [("FI", "Finland", "Finland"), ("NO1", "Norway", "Norway — Oslo"), ("SE3", "Sweden", "Sweden — Stockholm"), ("SE4", "Sweden", "Sweden — Malmö")]
+            return .object([("zones", .array(zones.map { .object([("code", .string($0.0)), ("country", .string($0.1)), ("name", .string($0.2))]) }))])
         default:
             return nil
         }

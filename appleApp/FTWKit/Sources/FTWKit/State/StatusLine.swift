@@ -60,6 +60,9 @@ public struct StatusLine: Equatable, Sendable {
         /// device that stopped, or a cache the box has not replaced yet.
         case settled
         case connecting
+        /// Connected, and the box has not read one of its devices yet: what
+        /// is on screen is nothing old, it is nothing at all.
+        case noReading
         case cantReach
         /// The phone itself has no network.
         case offline
@@ -145,6 +148,9 @@ public struct StatusLine: Equatable, Sendable {
                 parts.append(ink(NodeWords.text("CONNECTING…")))
                 says = false
             }
+        case .noReading:
+            parts.append(ink(NodeWords.text("NO READING YET")))
+            says = false
         case .connecting:
             // With a cache on screen, the cache is the news; the handshake
             // is normal and needs no word.
@@ -251,7 +257,7 @@ extension StatusLine {
             reach = .live
         } else {
             switch site.freshness(noCarrier: noCarrier).tone {
-            case .live, .stale: reach = .settled
+            case .live, .stale: reach = NowFlow.nothingReadYet(site) ? .noReading : .settled
             case .reaching: reach = .connecting
             case .lost: reach = online ? .cantReach : .offline
             case .busy: reach = .busy

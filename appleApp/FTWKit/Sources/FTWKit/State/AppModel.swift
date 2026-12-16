@@ -222,7 +222,8 @@ public final class AppModel {
         cloudChoiceHelp = nil
         exitDemo()
         home?.site.destroy()
-        let site = SiteModel(siteId: siteId, build: build, ua: ua, scheduler: scheduler, files: files, shared: shared)
+        let site = SiteModel(siteId: siteId, build: build, ua: ua, scheduler: scheduler, files: files, shared: shared,
+                             addedAtMs: sites.get(siteId)?.addedAtMs)
         site.stepUp = { [weak self] in await self?.stepUp() ?? .unavailable }
         site.sharedWritten = sharedWritten
         // The box names its home at every hello, so one not kept is learned
@@ -415,6 +416,13 @@ public final class AppModel {
     /// The last step of a new box's first minute is under way: the devices
     /// on the home's network (`DeviceSetupModel`).
     public private(set) var settingUpDevices = false
+
+    /// The question about notifications has nothing to do with what is on
+    /// the screen yet: the devices are being set up, or the home is new and
+    /// has no charger, whose car is what most notifications are about.
+    public var notificationsCanWait: Bool {
+        settingUpDevices || home.map { $0.site.isNew && $0.loadpoints.points.isEmpty } ?? false
+    }
 
     /// The owner is done with the devices, for now.
     public func doneSettingUpDevices() {
