@@ -335,8 +335,7 @@ export interface Prices {
    * 06:00-24:00 of a day the app asked for from midnight. Saying so beats
    * drawing a cliff the market did not have.
    *
-   * Which shape it is has to be read off `slots` — see `hasHole` in
-   * `$lib/state/price`, which covers the first two. A day missing its own
+   * Which shape it is has to be read off `slots`. A day missing its own
    * morning is not a day waiting for tomorrow, and the flag cannot tell them
    * apart.
    */

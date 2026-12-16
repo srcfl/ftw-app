@@ -260,7 +260,6 @@ describe('the Now screen', () => {
     expect(text).not.toMatch(/What FTW does next/)
     expect(text).not.toMatch(/\bLast totals\b|\bSaved\b/)
     expect(document.querySelector('.card.fuse')).toBeNull()
-    expect(document.querySelector('ftw-price-chart')).toBeNull()
   })
 
   it('puts the car under the ring, with its goal and a level FTW only estimates', async () => {

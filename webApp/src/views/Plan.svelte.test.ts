@@ -77,7 +77,6 @@ describe('the plan on the page', () => {
     expect(dial.querySelector('.time')!.textContent).toMatch(/^\d\d:\d\d$/)
     expect(dial.querySelector('.doing')!.textContent).toMatch(/CHARGES|DISCHARGES|WAITS/)
     // What the iPhone dropped from Plan is gone.
-    expect(document.querySelector('ftw-price-chart')).toBeNull()
     expect(document.body.textContent).not.toMatch(/Fine-tune|Safety limits are the same|FTW used to sell from the battery|Next 12 hours/)
   })
 

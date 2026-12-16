@@ -1,12 +1,7 @@
 /* The vendored components are copies, and this is what keeps them copies.
  *
  * Every file under src/vendor/ftw carries a header saying to change it
- * upstream and re-copy, never here. Nothing enforced that, and one file had
- * already drifted: price-summary.js kept a coercion the box had since fixed,
- * so it read a slot's `total: null` as a supplied 0 where the box's own
- * dashboard recomputed it. Inert in this app today — the compact card is
- * never rendered here — and exactly the divergence the vendoring exists to
- * prevent.
+ * upstream and re-copy, never here. This test enforces it.
  *
  * A recorded digest per file, because the box repo is not checked out beside
  * this one in CI and there is nothing to diff against. The digest covers the

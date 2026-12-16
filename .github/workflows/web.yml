@@ -171,8 +171,7 @@ jobs:
       # The Plan tab (the dial, the lanes, the lines and the mode sheet) is
       # the rest of a glance, not the path to a reading. Plan.svelte fetches
       # PlanPage.svelte on demand; this is what makes that comment true rather
-      # than a hope. It replaced the price chart's guard when the iPhone's
-      # Plan retired the <ftw-price-chart> element from the tab.
+      # than a hope.
       - name: Plan page stays out of the launch bundle
         run: |
           if ! ls dist/assets/PlanPage-*.js >/dev/null 2>&1; then

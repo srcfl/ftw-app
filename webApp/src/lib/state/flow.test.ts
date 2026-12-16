@@ -10,9 +10,7 @@ import {
 } from './flow'
 import { FID } from '$lib/format/explanation'
 
-// The mapping between frozen fields and the vendored hero component. The
-// component itself is the box's file and is not under test here — what is
-// under test is every decision the app makes before speaking to it: signs,
+// The mapping from frozen fields to what Now's ring draws: signs,
 // directions, colours, and above all which nodes exist.
 
 const fields = (entries: [number, number][]) => new Map<number, number>(entries)
@@ -85,9 +83,9 @@ describe('flowReadings', () => {
     expect(grid.sub).toBe('no data')
   })
 
-  it('never hands the component a negative number to draw', () => {
+  it('never hands the ring a negative number to draw', () => {
     // The wire's sign is direction — positive into the site, negative out —
-    // and the hero renders kw as text, so a sign passed through here is a raw
+    // and the screen prints kw as text, so a sign passed through here is a raw
     // minus on screen: "-3.40 kW" over "exporting". Direction travels as
     // toHub and as the sub line's word, never as the number's sign.
     const everythingOutward = flowReadings(
@@ -104,7 +102,7 @@ describe('flowReadings', () => {
     }
   })
 
-  it('says which way the battery is moving, in the component’s own words', () => {
+  it('says which way the battery is moving, in the box page’s own words', () => {
     // A battery moves power both ways, so unlike solar the magnitude alone
     // cannot say which. Without the word, "2.00 kW" is a battery doing
     // something unstated.
