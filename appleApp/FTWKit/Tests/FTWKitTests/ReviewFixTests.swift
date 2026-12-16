@@ -179,6 +179,53 @@ final class LockedStore: SecureStore {
         #expect(w.files.read("snapshot-s1") == first)
     }
 
+    /// The app leaves the screen: one write queued, then one waited for.
+    /// What was shown last is on disk when iOS may freeze the app, and
+    /// stays there.
+    @Test func theReadingShownLastIsTheOneKept() async throws {
+        // The second reading of two waits for the next display frame, so the
+        // queued write has the first and the waited one the second.
+        for readings in [[800], [800, 900]] {
+            let w = try CloudSite()
+            w.open()
+            w.site.connect(w.relay)
+            w.relay.open(w.scheduler.nowMs)
+            w.relay.helloOk(uptimeMs: w.uptime, cloud: nil)
+            w.relay.snap(uptimeMs: w.uptime, gridW: 700)
+            await w.run(40)
+            func kept() -> Double? { w.files.readJSON(CachedSnapshot.self, "snapshot-s1")?.fields[Contract.FID.gridW] }
+            for gridW in readings { w.relay.snap(uptimeMs: w.uptime, gridW: gridW) }
+            w.site.setVisible(false)
+            w.site.suspend()
+            #expect(kept() == readings.last.map(Double.init), "on disk when suspend returns")
+            await w.files.writeLater("after", [])?.value
+            #expect(kept() == readings.last.map(Double.init), "once the queue is empty")
+        }
+    }
+
+    /// What was asked for last is what stays, whoever writes it.
+    @Test func aQueuedWriteNeverLandsOnWhatCameAfterIt() async {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-order-\(UUID().uuidString)")
+        let files = SealedFiles(directory: directory, store: MemoryStore())
+        /// Two queued writes, the first long enough that the second waits.
+        func queue(_ byte: UInt8) -> Task<Void, Never>? {
+            files.writeLater("ahead", Bytes(repeating: 0, count: 4_000_000))
+            return files.writeLater("last", [byte])
+        }
+        var queued = queue(1)
+        files.write("last", [2])
+        await queued?.value
+        #expect(files.read("last") == [2])
+        queued = queue(3)
+        files.remove("last")
+        await queued?.value
+        #expect(files.read("last") == nil)
+        queued = queue(4)
+        files.clear()
+        await queued?.value
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+    }
+
     /// Numbers never step back: a cloud copy older than the cache on screen
     /// waits until the cloud has something newer.
     @Test func anOlderCopyNeverReplacesANewerOne() async throws {

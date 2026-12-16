@@ -211,9 +211,9 @@ class ReviewFixTests {
     }
 
     /**
-     * Not in Swift. The app leaves the screen as `AppPhase` has it: one
-     * write queued, then one waited for. What was shown last is on disk
-     * when the system may stop the app, and stays there.
+     * The app leaves the screen as `AppPhase` has it: one write queued,
+     * then one waited for. What was shown last is on disk when the system
+     * may stop the app, and stays there.
      */
     @Test
     fun theReadingShownLastIsTheOneKept() = runTest {

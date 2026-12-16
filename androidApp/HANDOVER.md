@@ -302,12 +302,6 @@ it says so.
 The A2 ports found more that holds on both sides, ported as the Swift has
 it unless the line says otherwise:
 
-- `SealedFiles.write` does not wait for writes queued by `writeLater`, so
-  an older snapshot or home file can land after the newer one written as
-  the app leaves the screen, and after `leave()` clears the files. Android
-  has the fix (`settle`, `theReadingShownLastIsTheOneKept`); the iPhone
-  owes it. Its queued writes start on the main actor, so a wait there would
-  never end: it needs a queue of its own.
 - `AppModel.open` from the demo calls `exitDemo`, which opens the saved
   home first: two connects, and `cloudPaused` takes the saved home's value.
   `startDemo` and `leave` do not move the connect generation, so a slow

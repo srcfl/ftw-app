@@ -248,7 +248,7 @@ class StoreTest {
         assertNull(SealedFiles(dir, LockedStore()).writeLater("x", byteArrayOf(1)))
     }
 
-    /** What was asked for last is what stays, whichever thread writes it. */
+    /** What was asked for last is what stays, whichever thread writes it. Swift has it in ReviewFixTests. */
     @Test
     fun aQueuedWriteNeverLandsOnWhatCameAfterIt() {
         val dir = Files.createTempDirectory("ftw-sealed-").toFile()

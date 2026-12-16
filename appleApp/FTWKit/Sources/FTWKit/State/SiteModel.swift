@@ -670,9 +670,11 @@ public final class SiteModel {
 
     /// Write what is on screen, unless it is what was written last. The seal
     /// and the file write run off the main actor; `wait` keeps them on it,
-    /// for the moment before iOS freezes the app.
+    /// for the moment before iOS freezes the app, and lands what was queued
+    /// first: a file queued unchanged is not written again here.
     public func persistNow(wait: Bool = false) {
         guard let siteId, let files, !destroyed else { return }
+        if wait { files.settle() }
         if cloudDirty, let identity = cloudIdentity {
             cloudDirty = false
             files.writeJSON("cloud-\(siteId)", CloudCache(identity: identity, offset: ruleU), wait: wait)
