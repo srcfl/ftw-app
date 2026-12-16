@@ -220,7 +220,11 @@ intent extra. Tests opt in freely.
 ## Tests on Android
 
 `./gradlew verify` in `androidApp/`, then the change seen on the emulator
-or a phone. A change to `:wire`'s or `:shared`'s crypto also runs
+or a phone. `.github/workflows/android.yml` runs `./gradlew verify` on
+Sourceful's office Mac mini (org runner `mac-mini-m4`, never GitHub's
+machines) for each push to main and each pull request while the
+repository is private, as `apple.yml` does for the iPhone; it signs
+nothing and packages no release. A change to `:wire`'s or `:shared`'s crypto also runs
 `./gradlew :devicecheck:connectedDebugAndroidTest` on an Android 13
 emulator or phone.
 

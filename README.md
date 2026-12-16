@@ -4,7 +4,10 @@ Your home's energy on iOS, Android and the web.
 
 The [installable web app](webApp/README.md) uses Svelte and TypeScript.
 From `webApp/`, run `npm ci` and `npm run verify` with Node 24.
-All clients share [protocol/](protocol/). See [web deployment](docs/web-deployment.md).
+All clients share [protocol/](protocol/).
+The native apps' checks run on Sourceful's office Mac mini while the
+repository is private: `.github/workflows/apple.yml` for the iPhone and
+`.github/workflows/android.yml` (`./gradlew verify`) for Android. See [web deployment](docs/web-deployment.md).
 
 Two native apps. The iPhone app is pure Swift in `appleApp/` and carries
 pairing, passkeys, Noise, the relay and the session. The Android app is pure
