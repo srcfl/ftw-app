@@ -728,8 +728,13 @@ import FTWDemo
         let asked = world.passkeys.assertions.count
         #expect(await app.stepUp() == .done)
         #expect(world.passkeys.assertions.count == asked)
+        #expect(app.notificationsCanWait)
         app.doneSettingUpDevices()
         #expect(!app.settingUpDevices)
+        // The home opens on its power flow: with no charger there is
+        // nothing to notify about yet, and the question waits.
+        #expect(app.home?.site.isNew == true)
+        #expect(app.notificationsCanWait == (app.home?.loadpoints.points.isEmpty ?? true))
 
         let other = World()
         let scanned = other.app()

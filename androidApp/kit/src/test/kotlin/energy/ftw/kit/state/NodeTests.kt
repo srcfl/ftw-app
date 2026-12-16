@@ -683,6 +683,36 @@ class PlanTests {
         assertEquals(listOf(62.4, null), PlanEntry.live(plan = plan, points = emptyList(), windows = emptyMap(), prices = null).battery?.map { it.levelPct })
     }
 
+    /**
+     * A box that has never planned says stale and sends no plan. In a new
+     * home that is a plan on its way; everywhere else the box's word that
+     * it could not plan stands, word for word.
+     */
+    @Test
+    fun onlyANewHomeWithNoPlanIsSpokenOfAsWaitingForOne() {
+        val none = Plan(rev = 1uL, uptimeMs = 0.0, slots = emptyList(), stale = true, ceilingW = null)
+        val slot = PlanSlot(startMs = 0.0, durationMs = 900_000.0, batteryW = 0.0, gridW = 0.0, priceMinor = 160.0, reason = "idle")
+        val old = Plan(rev = 1uL, uptimeMs = 0.0, slots = listOf(slot), stale = true, ceilingW = null)
+        fun entry(plan: Plan, new: Boolean) = PlanEntry.live(plan = plan, points = emptyList(), windows = emptyMap(), prices = null, newHome = new)
+        assertFalse(entry(none, true).boxStale)
+        assertNull(entry(none, true).battery)
+        for (e in listOf(entry(none, false), entry(old, true), entry(old, false))) assertTrue(e.boxStale)
+    }
+
+    /** A home is new for some hours from when this phone added it. */
+    @Test
+    fun aHomeIsNewForSomeHours() = kotlinx.coroutines.test.runTest {
+        val clock = energy.ftw.kit.support.ManualScheduler()
+        fun site(addedHoursAgo: Double?) = SiteModel(
+            "home", "test", "test", clock, backgroundScope, files = null,
+            addedAtMs = addedHoursAgo?.let { (clock.nowMs - it * 3_600_000).toLong() },
+        )
+        assertTrue(site(0.0).isNew)
+        assertTrue(site(2.9).isNew)
+        assertFalse(site(3.1).isNew)
+        assertFalse(site(null).isNew, "the demo is never new")
+    }
+
     @Test
     fun theBatteryInOneSentence() {
         val h = 3_600_000.0

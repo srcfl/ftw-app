@@ -239,6 +239,9 @@ public class PairModel(
         public data object Waiting : Chapter
     }
 
+    /** The app has a simulated home to show. */
+    public val canDemo: Boolean get() = app.canDemo
+
     public val chapter: Chapter
         get() {
             if (justPaired) return Chapter.Connected

@@ -405,6 +405,16 @@ struct PairView: View {
                     .id(box.id)
                     .accessibilityIdentifier("pair.primary")
             }
+        case .start:
+            // The way in without a box: a home that runs in the app, for
+            // the curious and for the stores' reviewers.
+            Button(L("Try the live demo")) { model.tryDemo() }
+                .font(.subheadline)
+                .foregroundStyle(Theme.ink2)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("pair.demo")
         default:
             EmptyView()
         }

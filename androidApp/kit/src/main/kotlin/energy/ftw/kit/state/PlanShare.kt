@@ -28,14 +28,20 @@ public fun PlanEntry.Companion.live(
     timeZone: String? = null,
     daylight: PlanEntry.Daylight? = null,
     levels: List<PlanLevel> = emptyList(),
+    newHome: Boolean = false,
 ): PlanEntry {
+    // A box that has never planned says its plan is stale and sends none. In
+    // a home some hours old that is the first plan on its way, not a fault;
+    // in an older one, and whenever there is a plan and it is too old, it
+    // stays what the box says it is.
+    val first = newHome && plan != null && plan.stale && plan.slots.isEmpty()
     fun level(s: PlanSlot): Double? {
         val pm = s.socPermille
         if (pm != null && pm.isFinite() && pm >= 0 && pm <= 1000) return pm / 10
         val end = s.startMs + s.durationMs
         return levels.firstOrNull { it.startMs < end && end <= it.endMs + 1 }?.pct
     }
-    val battery = plan?.slots?.map { PlanEntry.Slot(startMs = it.startMs, durationMs = it.durationMs, batteryW = it.batteryW, reason = it.reason, levelPct = level(it), gridW = it.gridW) }
+    val battery = plan?.takeUnless { first }?.slots?.map { PlanEntry.Slot(startMs = it.startMs, durationMs = it.durationMs, batteryW = it.batteryW, reason = it.reason, levelPct = level(it), gridW = it.gridW) }
     val charges = ArrayList<PlanEntry.Charge>()
     for (lp in points) {
         for (w in windows[lp.id] ?: lp.planWindows) {
@@ -46,7 +52,7 @@ public fun PlanEntry.Companion.live(
     if (slots.isEmpty() && plan != null) {
         slots = plan.slots.mapNotNull { s -> s.priceMinor?.let { PriceSlot(startMs = s.startMs, durationMs = s.durationMs, spotMinor = it, totalMinor = it) } }
     }
-    return PlanEntry(battery = battery, charges = charges, prices = slots, currency = prices?.currency ?: "SEK", boxStale = plan?.stale ?: false, timeZone = timeZone, daylight = daylight)
+    return PlanEntry(battery = battery, charges = charges, prices = slots, currency = prices?.currency ?: "SEK", boxStale = !first && plan?.stale ?: false, timeZone = timeZone, daylight = daylight)
 }
 
 /**
@@ -82,6 +88,7 @@ public class PlanShare(
             timeZone = loadpoints.zone.id,
             daylight = daylight,
             levels = plan.forecast.mapNotNull { f -> f.levelPct?.let { PlanLevel(f.startMs, f.startMs + f.durationMs, it) } },
+            newHome = site.isNew,
         )
 
     /**

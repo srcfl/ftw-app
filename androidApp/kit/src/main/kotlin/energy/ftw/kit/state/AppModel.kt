@@ -255,7 +255,7 @@ public class AppModel(
         cloudChoiceHelp = null
         exitDemo()
         home?.site?.destroy()
-        val site = SiteModel(siteId, build, ua, scheduler, scope, files)
+        val site = SiteModel(siteId, build, ua, scheduler, scope, files, addedAtMs = sites.get(siteId)?.addedAtMs)
         site.stepUp = { stepUp() }
         // The box names its home at every hello, so one not kept is learned again.
         site.learnedHome = { home -> updateSite(siteId) { it.copy(cloudHome = home) } }

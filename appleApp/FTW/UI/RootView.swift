@@ -45,7 +45,6 @@ struct RootView: View {
                     // A new box's first minute ends with its devices.
                     DeviceSetupView(model: DeviceSetupModel(box: home.site)) {
                         app.doneSettingUpDevices()
-                        Notifications.setupEnded()
                     }
                         .id(ObjectIdentifier(home))
                         .transition(.opacity)
@@ -58,6 +57,11 @@ struct RootView: View {
             }
         }
         .animation(Theme.spring, value: app.settingUpDevices)
+        // A new home is looked at first: the question about notifications
+        // comes with its charger, or some hours on.
+        .onChange(of: app.notificationsCanWait) { _, waits in
+            if !waits { Notifications.waitIsOver() }
+        }
     }
 }
 

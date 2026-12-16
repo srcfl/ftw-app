@@ -646,6 +646,36 @@ import FTWShared
         #expect(PlanEntry.live(plan: plan, points: [], windows: [:], prices: nil).battery?.map(\.levelPct) == [62.4, nil])
     }
 
+    /// A box that has never planned says stale and sends no plan. In a new
+    /// home that is a plan on its way; everywhere else the box's word that
+    /// it could not plan stands, word for word.
+    @Test func onlyANewHomeWithNoPlanIsSpokenOfAsWaitingForOne() {
+        let none = Plan(rev: 1, uptimeMs: 0, slots: [], stale: true, ceilingW: nil)
+        let slot = PlanSlot(startMs: 0, durationMs: 900_000, batteryW: 0, gridW: 0, priceMinor: 160, reason: "idle")
+        let old = Plan(rev: 1, uptimeMs: 0, slots: [slot], stale: true, ceilingW: nil)
+        func said(_ plan: Plan, new: Bool) -> String {
+            let entry = PlanEntry.live(plan: plan, points: [], windows: [:], prices: nil, newHome: new)
+            return PlanGlance.live(entry, nowMs: 0).summary
+        }
+        #expect(said(none, new: true) == "No plan from your box yet")
+        #expect(said(none, new: false) == "Your box couldn't plan ahead · it runs on safe defaults")
+        #expect(said(old, new: true) == "Your box couldn't plan ahead · it runs on safe defaults")
+        #expect(said(old, new: false) == "Your box couldn't plan ahead · it runs on safe defaults")
+    }
+
+    /// A home is new for some hours from when this phone added it.
+    @Test @MainActor func aHomeIsNewForSomeHours() {
+        let clock = ManualScheduler()
+        func site(_ addedHoursAgo: Double?) -> SiteModel {
+            SiteModel(siteId: "home", build: "test", ua: "test", scheduler: clock, files: nil, addedAtMs: addedHoursAgo.map { clock.nowMs - $0 * 3_600_000 })
+        }
+        #expect(site(0).isNew)
+        #expect(site(2.9).isNew)
+        #expect(!site(3.1).isNew)
+        #expect(!site(24 * 30).isNew)
+        #expect(!site(nil).isNew, "the demo is never new")
+    }
+
     @Test func theBatteryInOneSentence() {
         let h = 3_600_000.0
         let t = 1_791_799_200_000.0

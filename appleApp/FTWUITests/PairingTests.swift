@@ -169,4 +169,21 @@ final class PairingTests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
     }
+
+    /// The way in without a box: the stores' reviewers have none, and
+    /// `store/review-notes.txt` sends them here.
+    @MainActor
+    func testTheStartOffersTheDemoAndItOpensOnThePowerFlow() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FTWStartOver", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(app.buttons["pair.discover"].waitForExistence(timeout: 20))
+        let demo = app.buttons["pair.demo"]
+        XCTAssertTrue(demo.waitForExistence(timeout: 5), "no demo on the start screen")
+        XCTAssertEqual(demo.label, "Try the live demo")
+        let start = XCTAttachment(screenshot: app.screenshot()); start.name = "start"; start.lifetime = .keepAlways; add(start)
+        demo.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["now.node.grid"].firstMatch.waitForExistence(timeout: 30), "the demo did not open on the power flow")
+        let home = XCTAttachment(screenshot: app.screenshot()); home.name = "demo"; home.lifetime = .keepAlways; add(home)
+    }
 }
