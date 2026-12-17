@@ -21,6 +21,24 @@ and password lives in that account.
   same language (`en-GB` takes `en-US.txt`); with neither, the deploy stops
   before it writes anything.
 
+## Dry run
+
+Tick **`dry_run`** as well to rehearse the deploy without shipping anything,
+for example after a change on the Mac mini. The run is named
+"Deploy (dry run, nothing shipped)" and its summary says DRY RUN. The same
+gates apply (`access`, `main`'s head, an admin, the `production`
+environment), and for each ticked platform:
+
+| Tick | Runs | Skipped |
+|---|---|---|
+| `ios` | Preflight, `release.sh` with `FTW_SIGNING=distribution FTW_EXPORT_ONLY=1`: `swift test`, archive, and a signed `.ipa` exported on the Mac mini (signer, profiles and `aps-environment` checked) | Upload to App Store Connect, TestFlight `Pilot`, `appstore-submit.py` |
+| `android` | Preflight, `play-release.sh`: `./gradlew verify` and the release AAB signed with the upload key (`ftw-upload`) | `play-upload.py` |
+| `webapp` | Preflight, `npm ci`, `npm run verify`, `npx wrangler deploy --dry-run` with no Cloudflare credentials loaded | `npx wrangler deploy` |
+
+The preflight still checks every file in the table below, the upload
+credentials too, so a dry run that passes says a real deploy would find
+them. Unticked, the default, the deploy runs exactly as described below.
+
 ## Go live
 
 Both stores review every release. The iPhone app then waits in App Store
