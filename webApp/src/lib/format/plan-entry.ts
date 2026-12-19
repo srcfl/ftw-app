@@ -207,6 +207,8 @@ export interface LiveInput {
   /** Stand-ins for a box that sends no level on its plan: the planner's own
    *  levels, by the slot they end. */
   forecast?: readonly Forecast[]
+  /** The home came to this phone within the last three hours (`SiteStore.isNew`). */
+  newHome?: boolean
 }
 
 /**
@@ -222,7 +224,12 @@ export function livePlanEntry(input: LiveInput): PlanEntry {
     const end = startMs + durationMs
     return levels.find((f) => f.startMs < end && end <= f.startMs + f.durationMs + 1)?.levelPct ?? null
   }
-  const battery = plan
+  // A box that has never planned says its plan is stale and sends none. In a
+  // home some hours old that is the first plan on its way, not a fault; in an
+  // older one, and whenever there is a plan and it is too old, it stays what
+  // the box says it is. The iPhone's `PlanEntry.live`.
+  const first = (input.newHome ?? false) && plan !== null && plan.stale && plan.slots.length === 0
+  const battery = plan && !first
     ? plan.slots.map((s) => ({
         startMs: s.startMs,
         durationMs: s.durationMs,
@@ -248,7 +255,7 @@ export function livePlanEntry(input: LiveInput): PlanEntry {
     charges,
     prices,
     currency: input.currency || 'SEK',
-    boxStale: plan?.stale ?? false,
+    boxStale: !first && (plan?.stale ?? false),
     timeZone: input.timeZone ?? null,
     daylight: input.daylight ?? null,
   }

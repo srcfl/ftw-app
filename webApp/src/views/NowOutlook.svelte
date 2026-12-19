@@ -145,7 +145,7 @@
   // The price this device chose to show, in the strip and its header.
   const shown = $derived(prices ? choosePrices(prices, priceShown.choice) : null)
   const currency = $derived(prices?.currency || 'SEK')
-  const entry = $derived(livePlanEntry({ plan: sessionPlan, cars, prices: shown?.slots ?? null, currency, forecast }))
+  const entry = $derived(livePlanEntry({ plan: sessionPlan, cars, prices: shown?.slots ?? null, currency, forecast, newHome: site.isNew }))
 
   // A box out of reach may have planned again since: what is on screen is
   // the last plan known, dated and grey. A reconnect still under way is not
