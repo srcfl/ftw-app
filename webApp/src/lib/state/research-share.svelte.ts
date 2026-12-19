@@ -2,7 +2,8 @@
  *
  * Off until the owner says yes. The box keeps the answer, and either answer
  * marks the home as asked, so the card at the top of Now comes once and
- * never again; the switch in Settings stays. A free choice: nothing ticked
+ * never again; the switch in Settings stays. A home this phone added less
+ * than three hours ago is not asked yet (ftw-app#327). A free choice: nothing ticked
  * beforehand, two buttons of equal weight, no second ask (Fredrik, 1 Dec
  * 2026). The words and the rule are the iPhone app's (srcfl/ftw-app).
  *
@@ -153,8 +154,10 @@ export class ResearchShareState {
     return this.site.heardFromBox && this.site.canConfigure
   }
 
+  /** Now's card, until this phone has answered it. Not the first thing a
+   *  new home sees: it comes three hours later, as on the iPhone. */
   get askShown(): boolean {
-    return !this.#answered && askShown(this.share, this.owner)
+    return !this.#answered && !this.site.isNew && askShown(this.share, this.owner)
   }
 
   get rowShown(): boolean {

@@ -282,3 +282,33 @@ describe('the household clock', () => {
     site.destroy()
   })
 })
+
+/* The iPhone's SiteModel.isNew: a home this phone added within three hours
+ * opens on the power flow, and what can wait, waits. */
+describe('a home new to this phone', () => {
+  it('is new for three hours after this phone added it, and not before its row is read', async () => {
+    const added = Date.UTC(2026, 11, 19, 12, 0)
+    vi.useFakeTimers({ now: added + 60_000, toFake: ['Date', 'setInterval', 'clearInterval'] })
+    const database = await db()
+    await database.put('sites', {
+      siteId: 'fresh', label: 'Home', boxStaticKey: new Uint8Array(32), pairingCode: new Uint8Array(16),
+      addedAtMs: added, lastSeenAtMs: added,
+    })
+    const site = new SiteStore('test')
+    expect(site.isNew).toBe(false)
+    await site.start('fresh')
+    await vi.waitFor(() => expect(site.isNew).toBe(true))
+
+    vi.advanceTimersByTime(3 * 3_600_000)
+    expect(site.isNew).toBe(false)
+    site.destroy()
+  })
+
+  it('is not new without a row: the demo, or a home whose row is gone', async () => {
+    const site = new SiteStore('test')
+    await site.start('no-row')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(site.isNew).toBe(false)
+    site.destroy()
+  })
+})
