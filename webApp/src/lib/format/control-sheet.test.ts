@@ -11,6 +11,13 @@ describe('the answer from the stream alone', () => {
     expect(inControl(base)).toEqual({ tone: 'ok', title: 'Yes, FTW is in control', detail: 'Nothing blocks it, and every device reports.' })
   })
 
+  it('says FTW only measures, and where control is turned on, on a box set up to measure', () => {
+    const answer = inControl({ ...base, measuring: true })
+    expect(answer.title).toBe('FTW only measures')
+    expect(answer.detail).toMatch(/Settings → Control/)
+    expect(answer.tone).toBe('neutral')
+  })
+
   it('is grey and dated from a cache', () => {
     expect(inControl({ ...base, streaming: false })).toEqual({ tone: 'stale', title: 'Not live right now', detail: 'Last known 10:00.' })
     expect(inControl({ ...base, streaming: false, lastKnownMs: null }).detail).toBe('Waiting for your box.')
