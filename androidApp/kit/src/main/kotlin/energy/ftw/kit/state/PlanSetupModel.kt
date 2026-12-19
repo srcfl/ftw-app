@@ -68,6 +68,13 @@ public class PlanSetupModel(
     public var message: String? by mutableStateOf(null)
         private set
 
+    /**
+     * Why the box still only measures when there is no plan to offer, so a
+     * setup does not end looking done while nothing is controlled.
+     */
+    public var onlyMeasures: String? by mutableStateOf(null)
+        private set
+
     /** The areas of the phone's country, then every other. */
     public var homeAreas: List<Area> by mutableStateOf(emptyList())
         private set
@@ -94,7 +101,17 @@ public class PlanSetupModel(
         val now = ask("/api/setup/plan")
         val state = now?.get("state")?.string
         val found = now?.get("devices")?.array ?: emptyList()
-        if ((state != "off" && state != "failed") || now["site_meter"]?.bool != true || found.isEmpty()) return
+        if (state != "off" && state != "failed") return
+        // Why the box still only measures when there is no plan to offer, so
+        // a setup does not end looking done while nothing is controlled.
+        if (now["site_meter"]?.bool != true) {
+            onlyMeasures = NodeWords.text("FTW only measures for now: none of your devices measures the whole home at the grid. Choose the device that does on the box's page, and FTW can run the plan.")
+            return
+        }
+        if (found.isEmpty()) {
+            onlyMeasures = NodeWords.text("FTW only measures for now: it found no battery it can control.")
+            return
+        }
         val areas = (ask("/api/prices/zones")?.get("zones")?.array ?: return).map {
             val name = it["name"]?.string ?: ""
             Area(it["code"]?.string ?: "", it["country"]?.string ?: "", name.substringAfter(" — ", ""))

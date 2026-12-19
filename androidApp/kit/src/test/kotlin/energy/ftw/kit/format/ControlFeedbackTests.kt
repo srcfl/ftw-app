@@ -649,6 +649,24 @@ class ControlFeedbackTests {
         }
     }
 
+    /**
+     * A box that only measures never says FTW is in control, even when a
+     * device row reads as following (Viktor's box, 19 December 2026).
+     */
+    @Test
+    fun aMeasuringBoxIsNotInControl() {
+        AppWords.withLanguage(Language.EN) {
+            val measuring = listOf(row(), row { it.copy(status = "not_controlled", reason = "setup_measurement_only") })
+            assertEquals("FTW only measures", ControlFeedback.summary(measuring).title)
+            assertEquals(ControlFeedback.Tone.NEUTRAL, ControlFeedback.summary(measuring).tone)
+            assertEquals("FTW is not in control", ControlFeedback.summary(listOf(row(), row { it.copy(reason = "setup_restart_required") })).title)
+            assertEquals(ControlFeedback.Tone.ALARM, ControlFeedback.summary(listOf(row { it.copy(severity = "alarm") }, row { it.copy(reason = "setup_measurement_only") })).tone)
+        }
+        AppWords.withLanguage(Language.SV) {
+            assertEquals("FTW mäter bara", ControlFeedback.summary(listOf(row { it.copy(reason = "setup_measurement_only") })).title)
+        }
+    }
+
     /** Numbers say direction in words, never with a bare sign. */
     @Test
     fun theNumbersHaveNoMinusSign() {

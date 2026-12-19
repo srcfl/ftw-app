@@ -53,6 +53,9 @@ public final class PlanSetupModel {
     public private(set) var isOn = false
     /// What went wrong, in a sentence.
     public private(set) var message: String?
+    /// Why the box still only measures when there is no plan to offer, so a
+    /// setup does not end looking done while nothing is controlled.
+    public private(set) var onlyMeasures: String?
 
     /// The areas of the phone's country, then every other.
     public private(set) var areas: [[Area]] = []
@@ -81,10 +84,18 @@ public final class PlanSetupModel {
     /// say has none to offer, and the setup ends as it did before.
     func load() async {
         guard let now = try? await box.call(.get, "/api/setup/plan", body: nil),
-              ["off", "failed"].contains(now["state"]?.string), now["site_meter"]?.bool == true,
-              let found = now["devices"]?.array, !found.isEmpty,
-              let zones = try? await box.call(.get, "/api/prices/zones", body: nil)
+              ["off", "failed"].contains(now["state"]?.string)
         else { return }
+        let found = now["devices"]?.array ?? []
+        guard now["site_meter"]?.bool == true else {
+            onlyMeasures = NodeWords.text("FTW only measures for now: none of your devices measures the whole home at the grid. Choose the device that does on the box's page, and FTW can run the plan.")
+            return
+        }
+        guard !found.isEmpty else {
+            onlyMeasures = NodeWords.text("FTW only measures for now: it found no battery it can control.")
+            return
+        }
+        guard let zones = try? await box.call(.get, "/api/prices/zones", body: nil) else { return }
         let all = (zones["zones"]?.array ?? []).map { zone in
             let name = (zone["name"]?.string ?? "").components(separatedBy: " — ")
             return Area(code: zone["code"]?.string ?? "", country: zone["country"]?.string ?? "", place: name.count > 1 ? name[1] : "")

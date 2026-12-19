@@ -107,6 +107,9 @@ public data class StatusLine(
         /** A manual mode: FTW does not plan meanwhile. */
         public data object You : Control
 
+        /** The box is set to measure only: nobody steers the equipment. */
+        public data object Measuring : Control
+
         /** The box stopped dispatch because the site meter went quiet. */
         public data object Paused : Control
 
@@ -222,6 +225,7 @@ public data class StatusLine(
         internal fun control(c: Control): List<Part> = when (c) {
             Control.Ftw -> listOf(ink(NodeWords.text("FTW IN CONTROL")))
             Control.You -> listOf(ink(NodeWords.text("YOU'RE IN CONTROL")))
+            Control.Measuring -> listOf(ink(NodeWords.text("FTW ONLY MEASURES")))
             Control.Paused -> listOf(alarm(NodeWords.text("▲ PAUSED")), alarm(NodeWords.text("METER STALE")))
             is Control.Quiet -> listOf(
                 alarm(if (c.count == 1) NodeWords.text("▲ 1 DEVICE QUIET") else NodeWords.format("▲ %@ DEVICES QUIET", c.count.toString())),
@@ -319,11 +323,11 @@ public data class StatusLine(
                 val age = site.ageMs
                 asOf = if (age != null && age.isFinite()) site.nowMs - age else site.readingAtMs ?: site.cachedAtMs
             }
-            return Facts(reach, control(site, mode, check?.attention ?: emptyList()), receipt, asOf, site.householdZone)
+            return Facts(reach, control(site, mode, check?.attention ?: emptyList(), check?.measuresOnly ?: false), receipt, asOf, site.householdZone)
         }
 
         /** Who controls the home, from the stream, the mode and the box's own answer. */
-        internal fun control(site: SiteModel, mode: ModeModel, attention: List<ControlRow> = emptyList()): Control {
+        internal fun control(site: SiteModel, mode: ModeModel, attention: List<ControlRow> = emptyList(), measuring: Boolean = false): Control {
             val s = site.session
             if (s.fields.isEmpty() && !site.heardFromBox) return Control.Unknown
             if (s.dispatchBlockedBy.isNotEmpty()) return Control.Paused
@@ -332,6 +336,8 @@ public data class StatusLine(
             // What the stream cannot say: a device that does not do what it
             // was told, in any mode.
             if (attention.isNotEmpty()) return Control.Attention(attention)
+            // Measuring only, the mode names what FTW would do, not what it does.
+            if (measuring) return Control.Measuring
             val actual = mode.actual
             if (actual != null && !ModeWords.isPlan(actual)) return Control.You
             return Control.Ftw

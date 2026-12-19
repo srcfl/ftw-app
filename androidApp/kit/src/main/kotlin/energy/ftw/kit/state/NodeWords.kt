@@ -293,6 +293,7 @@ public object NodeWords {
         "SIMULATED HOME" to "SIMULERAT HEM",
         "FTW IN CONTROL" to "FTW STYR",
         "YOU'RE IN CONTROL" to "DU STYR",
+        "FTW ONLY MEASURES" to "FTW MÄTER BARA",
         "▲ PAUSED" to "▲ PAUSAD",
         "METER STALE" to "MÄTAREN TYST",
         "▲ 1 DEVICE QUIET" to "▲ 1 ENHET TYST",
@@ -685,6 +686,8 @@ public object NodeWords {
         "Your box found no devices it knows on your network. You can set them up on the box's page." to
             "Boxen hittade inga enheter den känner igen i ditt nätverk. Du kan lägga till dem på boxens sida.",
         "%@ more answered that FTW does not know yet." to "%@ till svarade som FTW inte känner till än.",
+        "FTW only measures for now: none of your devices measures the whole home at the grid. Choose the device that does on the box's page, and FTW can run the plan." to "FTW mäter bara än så länge: ingen av dina enheter mäter hela hemmet vid elnätet. Välj enheten som gör det på boxens sida, så kan FTW köra planen.",
+        "FTW only measures for now: it found no battery it can control." to "FTW mäter bara än så länge: den hittade inget batteri som den kan styra.",
         "Your home is set up." to "Ditt hem är klart.",
         "Turn on the plan" to "Slå på planen",
         "FTW charges your battery when power is cheap and uses it when power costs more." to

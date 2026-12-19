@@ -104,6 +104,16 @@ public class ControlCheck(private val site: SiteModel, private val scope: Corout
             return rows.filter { it.severity == "warning" || it.severity == "alarm" }
         }
 
+    /** The box says it only measures, while the answer is current. */
+    public val measuresOnly: Boolean
+        get() {
+            if (!live) return false
+            val since = lookingSinceMs ?: return false
+            val at = readAtMs ?: return false
+            if (at < since - STANDS_MS) return false
+            return ControlFeedback.measuresOnly(rows)
+        }
+
     /** A home's bar came on screen. */
     public fun activate() {
         looking += 1

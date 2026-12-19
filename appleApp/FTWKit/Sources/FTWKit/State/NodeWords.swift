@@ -594,6 +594,8 @@ public enum NodeWords {
         "No devices found": "Inga enheter hittades",
         "Your box found no devices it knows on your network. You can set them up on the box's page.": "Boxen hittade inga enheter den känner igen i ditt nätverk. Du kan lägga till dem på boxens sida.",
         "%@ more answered that FTW does not know yet.": "%@ till svarade som FTW inte känner till än.",
+        "FTW only measures for now: none of your devices measures the whole home at the grid. Choose the device that does on the box's page, and FTW can run the plan.": "FTW mäter bara än så länge: ingen av dina enheter mäter hela hemmet vid elnätet. Välj enheten som gör det på boxens sida, så kan FTW köra planen.",
+        "FTW only measures for now: it found no battery it can control.": "FTW mäter bara än så länge: den hittade inget batteri som den kan styra.",
         "Your home is set up.": "Ditt hem är klart.",
         "Turn on the plan": "Slå på planen",
         "FTW charges your battery when power is cheap and uses it when power costs more.":
@@ -658,6 +660,7 @@ public enum NodeWords {
         "SIMULATED HOME": "SIMULERAT HEM",
         "FTW IN CONTROL": "FTW STYR",
         "YOU'RE IN CONTROL": "DU STYR",
+        "FTW ONLY MEASURES": "FTW MÄTER BARA",
         "▲ PAUSED": "▲ PAUSAD",
         "METER STALE": "MÄTAREN TYST",
         "▲ 1 DEVICE QUIET": "▲ 1 ENHET TYST",
