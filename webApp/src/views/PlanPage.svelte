@@ -201,7 +201,7 @@
   const currency = $derived(prices?.currency || 'SEK')
   const timeZone = $derived(site.session.box?.tz ?? null)
   const entryOf = (p: WirePlan | null) =>
-    livePlanEntry({ plan: p, cars, prices: chosen?.slots ?? null, currency, forecast, daylight, timeZone })
+    livePlanEntry({ plan: p, cars, prices: chosen?.slots ?? null, currency, forecast, daylight, timeZone, newHome: site.isNew })
   const entry = $derived(entryOf(sessionPlan))
 
   // A box out of reach may have planned again since: what is on screen is
@@ -247,15 +247,19 @@
   const savingText = $derived(savingLine(saving, currency, minute, timeZone))
   const boxStale = $derived(moment.state === 'boxStale')
   const readAt = $derived(planAt ?? moment.readAtMs)
+  // No time is given for a plan that does not exist, as on the iPhone.
+  const unplanned = $derived(entry.battery === null && entry.charges.length === 0)
   const planned = $derived(
     boxStale
       ? "Your box couldn't plan ahead just now, so it runs on safe defaults."
       : readAt === null
         ? 'Reading the plan from your box…'
-        : PlanDial.planned(readAt, moment.state === 'old', timeZone),
+        : unplanned
+          ? null
+          : PlanDial.planned(readAt, moment.state === 'old', timeZone),
   )
   const stateLine = $derived(
-    boxStale || readAt === null ? planned : `Planned ${new ZoneClock(timeZone).label(readAt)}`,
+    boxStale || readAt === null || unplanned ? planned : `Planned ${new ZoneClock(timeZone).label(readAt)}`,
   )
   const lean = $derived(styleLine(plan.prefs ? styleForK(plan.prefs.safetyK).style : null))
   const summary = $derived(
@@ -349,7 +353,7 @@
     <header class="lanes-head">
       <div class="summary">
         <p class="sum" class:grey={moment.grey} class:placeholder={moment.placeholder} data-testid="plan-summary">{summary}</p>
-        <p class="state" class:alarm={boxStale}>{stateLine}</p>
+        {#if stateLine}<p class="state" class:alarm={boxStale}>{stateLine}</p>{/if}
       </div>
       {@render switcher()}
     </header>
@@ -363,7 +367,7 @@
     <div class="lines">
       {#if style === 'dial' && dial.cheapestText}<p class="ink2">{dial.cheapestText}</p>{/if}
       {#if savingText}<p class="ink2">{savingText}</p>{/if}
-      {#if style === 'dial'}<p class="ink3" class:alarm={boxStale} data-testid="plan-planned">{planned}</p>{/if}
+      {#if style === 'dial' && planned}<p class="ink3" class:alarm={boxStale} data-testid="plan-planned">{planned}</p>{/if}
       {#if lean}<p class="ink3">{lean}</p>{/if}
     </div>
   </div>
