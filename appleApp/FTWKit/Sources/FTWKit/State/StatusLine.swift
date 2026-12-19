@@ -80,6 +80,8 @@ public struct StatusLine: Equatable, Sendable {
         case ftw
         /// A manual mode: FTW does not plan meanwhile.
         case you
+        /// The box is set to measure only: nobody steers the equipment.
+        case measuring
         /// The box stopped dispatch because the site meter went quiet.
         case paused
         /// Devices the box reads stopped reporting.
@@ -193,6 +195,7 @@ public struct StatusLine: Equatable, Sendable {
         switch c {
         case .ftw: return [ink(NodeWords.text("FTW IN CONTROL"))]
         case .you: return [ink(NodeWords.text("YOU'RE IN CONTROL"))]
+        case .measuring: return [ink(NodeWords.text("FTW ONLY MEASURES"))]
         case .paused: return [alarm(NodeWords.text("▲ PAUSED")), alarm(NodeWords.text("METER STALE"))]
         case .quiet(let n): return [alarm(n == 1 ? NodeWords.text("▲ 1 DEVICE QUIET") : NodeWords.format("▲ %@ DEVICES QUIET", String(n)))]
         case .attention(let rows):
@@ -273,11 +276,11 @@ extension StatusLine {
                 asOf = site.readingAtMs ?? site.cachedAtMs
             }
         }
-        return Facts(reach: reach, control: control(site: site, mode: mode, attention: check?.attention ?? []), receipt: receipt, asOfMs: asOf, zone: site.householdZone)
+        return Facts(reach: reach, control: control(site: site, mode: mode, attention: check?.attention ?? [], measuring: check?.measuresOnly ?? false), receipt: receipt, asOfMs: asOf, zone: site.householdZone)
     }
 
     @MainActor
-    static func control(site: SiteModel, mode: ModeModel, attention: [ControlRow] = []) -> Control {
+    static func control(site: SiteModel, mode: ModeModel, attention: [ControlRow] = [], measuring: Bool = false) -> Control {
         let s = site.standing
         guard s.hasReadings || site.heardFromBox else { return .unknown }
         if !s.dispatchBlockedBy.isEmpty { return .paused }
@@ -286,6 +289,8 @@ extension StatusLine {
         // What the stream cannot say: a device that does not do what it
         // was told, in any mode.
         if !attention.isEmpty { return .attention(attention) }
+        // Measuring only, the mode names what FTW would do, not what it does.
+        if measuring { return .measuring }
         if let actual = mode.actual, !ModeWords.isPlan(actual) { return .you }
         return .ftw
     }

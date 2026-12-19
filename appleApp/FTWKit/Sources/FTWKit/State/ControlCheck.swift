@@ -77,6 +77,12 @@ public final class ControlCheck {
         return rows.filter { $0.severity == "warning" || $0.severity == "alarm" }
     }
 
+    /// The box says it only measures, while the answer is current.
+    public var measuresOnly: Bool {
+        guard live, let since = lookingSinceMs, let at = readAtMs, at >= since - Self.standsMs else { return false }
+        return ControlFeedback.measuresOnly(rows)
+    }
+
     /// A home's bar came on screen.
     public func activate() {
         looking += 1

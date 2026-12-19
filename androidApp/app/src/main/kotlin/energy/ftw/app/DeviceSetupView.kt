@@ -372,6 +372,9 @@ private fun Summary(model: DeviceSetupModel) {
             for (offer in model.offers) DeviceRow(offer, model.outcomes[offer.id])
             for (offer in model.alreadySetUp) DeviceRow(offer, outcome = null, already = true)
         }
+        model.plan.onlyMeasures?.let { why ->
+            Text(why, color = Theme.ink, modifier = Modifier.testTag("devices.onlyMeasures"))
+        }
         if (model.unrecognised > 0) {
             Text(NodeWords.format("%@ more answered that FTW does not know yet.", "${model.unrecognised}"), style = Type.footnote, color = Theme.ink2)
         }

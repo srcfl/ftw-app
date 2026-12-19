@@ -644,8 +644,17 @@ public enum ControlFeedback {
         let warnings = rows.filter { $0.severity == "warning" }.count
         if alarms > 0 { return Summary(title: w.format(alarms == 1 ? "%@ device needs attention now" : "%@ devices need attention now", String(alarms)), tone: .alarm) }
         if warnings > 0 { return Summary(title: w.format(warnings == 1 ? "%@ device needs a look" : "%@ devices need a look", String(warnings)), tone: .warning) }
+        // A box that only measures controls nothing, whatever a device row
+        // says of itself; nor does one held back by its setup.
+        if measuresOnly(rows) { return Summary(title: w.text("FTW only measures"), tone: .neutral) }
+        if rows.contains(where: { $0.reason.hasPrefix("setup_") }) { return Summary(title: w.text("FTW is not in control"), tone: .neutral) }
         if !rows.contains(where: { $0.status != "not_controlled" }) { return Summary(title: w.text("FTW controls no device right now"), tone: .neutral) }
         return Summary(title: AppWords.text("Yes, FTW is in control"), tone: .ok)
+    }
+
+    /// The box is set to measure only: Core's `setup_measurement_only`.
+    public static func measuresOnly(_ rows: [ControlRow]) -> Bool {
+        rows.contains { $0.reason == "setup_measurement_only" }
     }
 }
 
@@ -679,6 +688,7 @@ public enum ControlWords {
         "%@ device needs a look": "%@ enhet behöver ses över",
         "%@ devices need a look": "%@ enheter behöver ses över",
         "FTW controls no device right now": "FTW styr ingen enhet just nu",
+        "FTW only measures": "FTW mäter bara",
 
         // Devices
         "battery": "batteri", "charger": "laddare", "solar": "sol", "device": "enhet",
