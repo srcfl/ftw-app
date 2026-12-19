@@ -161,7 +161,7 @@ class ShellTest {
         // four of them its own (Safari, this iPhone, Face ID), Paste, and
         // the reason for the camera, which iOS shows in its own prompt. The
         // iPhone's App Store button is Android's Google Play button.
-        assertEquals(47, said.toSet().size, "$said")
+        assertEquals(46, said.toSet().size, "$said")
         for (en in said) {
             AppWords.withLanguage(Words.Language.SV) { assertNotEquals(en, NodeWords.text(en), en) }
         }

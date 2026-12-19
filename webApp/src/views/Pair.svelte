@@ -11,7 +11,7 @@
   import { onDestroy } from 'svelte'
   import { canScan, scanForEnrollment, ScanError, type ScanHandle } from '$lib/identity/scan'
   import { currentEnvironment, isIosSafariTab } from '$lib/pwa/install'
-  import { boxFingerprint, pairWithBox, type PairedSite } from '$lib/identity/pairing'
+  import { pairWithBox, type PairedSite } from '$lib/identity/pairing'
   import { EnrollmentError } from '$lib/identity/enrollment'
   import { readPastedLink } from '$lib/identity/paste'
   import { APP_ORIGIN } from '$lib/identity/origin'
@@ -137,19 +137,21 @@
    * So the fragment is parsed and shown, and nothing is trusted until
    * someone says so. Scanning a code with the camera is a deliberate act
    * already, so that path still pairs on the spot.
+   *
+   * The offer names no box id. Six characters of the key's digest are
+   * printed nowhere the owner could compare them with (not on the box's
+   * label, not on its page), so they only made the owner ask which box
+   * that was. Whether to go on rests on having asked for the link.
    */
-  let offered = $state<{ fragment: string; fingerprint: string } | null>(null)
+  let offered = $state<{ fragment: string } | null>(null)
 
   $effect(() => {
     if (!fragment || stage !== 'intro') return
     void (async () => {
       const { parseEnrollmentFragment } = await import('$lib/identity/enrollment')
       try {
-        const enrollment = parseEnrollmentFragment(fragment)
-        // The same six characters the Box screen names a paired box by —
-        // one function, so the box being offered and the box you have
-        // cannot drift into being named two different ways.
-        offered = { fragment, fingerprint: await boxFingerprint(enrollment.boxStaticPublic) }
+        parseEnrollmentFragment(fragment)
+        offered = { fragment }
       } catch {
         stage = 'error'
         message = 'That link is not an FTW pairing code.'
@@ -161,20 +163,17 @@
    * The pairing link, pasted where a camera would have read it.
    *
    * It lands on the same offer as a link that opened the app: anyone can send
-   * a link to paste, so the box it names is shown before anything trusts it.
+   * a link to paste, so nothing trusts it before the owner says yes.
    * See $lib/identity/paste.
    */
   let pasted = $state('')
   let pasteProblem = $state('')
 
-  async function usePasted() {
+  function usePasted() {
     pasteProblem = ''
     try {
       const link = readPastedLink(pasted)
-      offered = {
-        fragment: link.fragment,
-        fingerprint: await boxFingerprint(link.enrollment.boxStaticPublic),
-      }
+      offered = { fragment: link.fragment }
       pasted = ''
       message = ''
     } catch (err) {
@@ -277,7 +276,7 @@
     class="paste"
     onsubmit={(event) => {
       event.preventDefault()
-      void usePasted()
+      usePasted()
     }}
   >
     <label for="pair-link">{label}</label>
@@ -373,15 +372,14 @@
     <h1>Starting the demo</h1>
     <p>Loading a simulated home.</p>
   {:else if offered}
-    <!-- A link arrived. What it points at is shown before anything is
-         trusted, and switching an already-paired app is named as what it is
+    <!-- A link arrived. Nothing is trusted before the owner says yes, and
+         switching an already-paired app is named as what it is
          rather than happening quietly underneath. -->
     <h1>{known ? 'Connect to a different box?' : 'Connect this box?'}</h1>
     <p>
-      This link points at box <span class="num">{offered.fingerprint}</span>.
       {#if known}
-        Connecting it replaces {known.label} as the home this app shows and
-        controls. Your key for {known.label} stays on this phone.
+        This link points at a different box. Connecting it replaces
+        {known.label} as the home this app shows and controls. Your key for {known.label} stays on this phone.
       {:else}
         Only continue if you asked for this link: from your assistant, or under
         Settings → FTW app on this box's page.
@@ -394,7 +392,7 @@
     {/if}
 
     <button class="primary" onclick={() => void pair(offered!.fragment)}>
-      {known ? `Connect ${offered.fingerprint}` : 'Connect this box'}
+      Connect this box
     </button>
     <button
       class="quiet"

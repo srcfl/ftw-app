@@ -63,21 +63,17 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import energy.ftw.app.platform.PreferencesDefaults
 import energy.ftw.app.platform.QRScanner
 import energy.ftw.app.platform.QRScannerView
-import energy.ftw.charts.FtwFonts
 import energy.ftw.charts.Theme
 import energy.ftw.kit.identity.CloudConsent
 import energy.ftw.kit.identity.CloudWords
@@ -214,8 +210,7 @@ private fun ColumnScope.Content(
             CircularProgressIndicator(color = Theme.ink)
         }
         Stage.INTRO -> {
-            val fingerprint = model.offeredFingerprint
-            if (fingerprint != null) Offer(model, fingerprint) else Intro(app, model, choosePicture)
+            if (model.offeredFingerprint != null) Offer(model) else Intro(app, model, choosePicture)
         }
     }
 }
@@ -269,38 +264,20 @@ private fun Code(model: PairModel, paste: (String) -> Unit) {
 }
 
 /**
- * A link that arrived from outside, shown with the box it names before
- * anything trusts it.
+ * A link that arrived from outside, shown before anything trusts it. It
+ * names no box id: six characters of the key's digest are on no label and
+ * no page of the box, so the owner could not check them against anything.
  */
 @Composable
-private fun Offer(model: PairModel, fingerprint: String) {
+private fun Offer(model: PairModel) {
     val known = model.known
     val sentence = if (known != null) {
-        NodeWords.format("This link points at box %@. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone.", fingerprint, known.label, known.label)
+        NodeWords.format("This link points at a different box. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone.", known.label, known.label)
     } else {
-        NodeWords.format("This link points at box %@. Only continue if you asked for this link: from your assistant, or under Settings → FTW app on this box's page.", fingerprint)
+        NodeWords.text("Only continue if you asked for this link: from your assistant, or under Settings → FTW app on this box's page.")
     }
-    Mono(sentence, fingerprint)
+    Text(sentence, style = MaterialTheme.typography.bodyLarge, color = Theme.ink, modifier = Modifier.testTag("pair.offer"))
     model.message?.let { Problem(it) }
-}
-
-/**
- * A sentence with the box's fingerprint set in mono, so it reads character
- * by character against the box's own page.
- */
-@Composable
-private fun Mono(sentence: String, code: String) {
-    val at = sentence.indexOf(code)
-    val text = buildAnnotatedString {
-        if (at < 0) {
-            append(sentence)
-        } else {
-            append(sentence, 0, at)
-            withStyle(SpanStyle(fontFamily = FtwFonts.mono, fontWeight = FontWeight.SemiBold)) { append(code) }
-            append(sentence, at + code.length, sentence.length)
-        }
-    }
-    Text(text, style = MaterialTheme.typography.bodyLarge, color = Theme.ink, modifier = Modifier.testTag("pair.offer"))
 }
 
 @Composable
@@ -417,11 +394,10 @@ private fun Actions(app: AppModel, model: PairModel, run: (suspend PairModel.() 
         Stage.SCANNING, Stage.PAIRING -> Quiet(NodeWords.text("Cancel"), "pair.cancel", model::cancel)
         Stage.DEMOING -> Unit
         Stage.INTRO -> {
-            val fingerprint = model.offeredFingerprint
             val known = model.known
             when {
-                fingerprint != null -> {
-                    Prominent(if (known != null) NodeWords.format("Connect %@", fingerprint) else NodeWords.text("Connect this box")) { run { acceptOffer() } }
+                model.offeredFingerprint != null -> {
+                    Prominent(NodeWords.text("Connect this box")) { run { acceptOffer() } }
                     Quiet(NodeWords.text("Not now"), "pair.notNow", model::declineOffer)
                     TermsNote()
                 }
