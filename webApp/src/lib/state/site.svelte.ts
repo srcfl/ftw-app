@@ -27,7 +27,7 @@ import {
   snapshotFromSession,
   SnapshotWriter,
 } from '$lib/store/snapshot'
-import { requestPersistence } from '$lib/store/db'
+import { db, requestPersistence } from '$lib/store/db'
 import { RECEIPT_SHOWN_MS, type Receipt } from './status-line'
 import { markLinkPhase } from '$lib/perf/link'
 
@@ -88,6 +88,13 @@ function nowSourceIds(s: SessionState): string[] {
   }
   return [...ids]
 }
+
+/**
+ * How long a home counts as new on this phone: its first look is at the
+ * power flow, and what can wait, waits. The iPhone's `SiteModel.newForMs`
+ * (David, 16 Dec 2026: "kanske några timmar").
+ */
+export const NEW_HOME_MS = 3 * 3_600_000
 
 export class SiteStore {
   #session: Session
@@ -215,7 +222,11 @@ export class SiteStore {
       this.cachedAtMs = null
       this.#markedLive = false
     }
-    if (this.#siteId !== siteId) this.#attemptStartedAtMs = Date.now()
+    if (this.#siteId !== siteId) {
+      this.#attemptStartedAtMs = Date.now()
+      this.addedAtMs = null
+      void this.#readAddedAt(siteId)
+    }
     this.#siteId = siteId
 
     // The inline boot read belongs to the home localStorage named when the
@@ -546,6 +557,29 @@ export class SiteStore {
    */
   #now = $state(Date.now())
   #ticker: ReturnType<typeof setInterval> | null = null
+
+  /** When this phone added the home, from its row. Null in the demo, and
+   *  until the row is read. */
+  addedAtMs = $state<number | null>(null)
+
+  /**
+   * The home came to this phone within the last three hours, as the
+   * iPhone's `SiteModel.isNew`. Derived, so a view that reads it redraws
+   * when it turns, not on every tick of the clock.
+   */
+  #isNew = $derived(this.addedAtMs !== null && this.#now - this.addedAtMs < NEW_HOME_MS)
+  get isNew(): boolean {
+    return this.#isNew
+  }
+
+  async #readAddedAt(siteId: string): Promise<void> {
+    try {
+      const row = await (await db()).get('sites', siteId)
+      if (this.#siteId === siteId) this.addedAtMs = row?.addedAtMs ?? null
+    } catch {
+      /* no row, no age: the home is not new */
+    }
+  }
 
   get explanation(): Explanation {
     return explain({
