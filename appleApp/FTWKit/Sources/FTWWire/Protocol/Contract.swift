@@ -162,7 +162,6 @@ public enum Contract {
     public static let opBatterySelfTestStart = "battery.selftest.start"
     public static let opPVHold = "pv.hold"
     public static let opSiteLimitsSet = "site.limits.set"
-    public static let opDriverControl = "driver.control"
     public static let opLoadpointHold = "loadpoint.hold"
     public static let opLoadpointBoost = "loadpoint.boost"
     public static let opLoadpointSocSet = "loadpoint.soc.set"
@@ -176,7 +175,7 @@ public enum Contract {
     public static let opCarRemove = "car.remove"
 
     public static let ops = [
-        opSetMode, opPlannerPrefsSet, opSiteTimeZonePropose, opBatteryGoalSet, opBatteryReserveSet, opBatterySocBandSet, opBatteryHold, opBatterySelfTestStart, opPVHold, opSiteLimitsSet, opDriverControl,
+        opSetMode, opPlannerPrefsSet, opSiteTimeZonePropose, opBatteryGoalSet, opBatteryReserveSet, opBatterySocBandSet, opBatteryHold, opBatterySelfTestStart, opPVHold, opSiteLimitsSet,
         opLoadpointHold, opLoadpointBoost, opLoadpointSocSet, opLoadpointSurplusOnlySet,
         opCarGoalSet, opCarSocSet, opSessionCarSet, opCarAdd, opCarUpdate, opCarRemove,
     ]
@@ -201,7 +200,6 @@ public enum Contract {
         opLoadpointBoost: "ftw.dispatch.hold",
         opBatterySelfTestStart: "ftw.goals.request",
         opSiteLimitsSet: "ftw.goals.request",
-        opDriverControl: "ftw.goals.request",
     ]
 
     /// The ops a grant may name on a box whose `agent.list` names none. A
@@ -222,7 +220,6 @@ public enum Contract {
         opBatterySelfTestStart: "Test one battery's response for about three minutes",
         opPVHold: "Limit solar power for a time",
         opSiteLimitsSet: "Set the site's import limits and grid target",
-        opDriverControl: "Set a control a driver declares for a time",
         opLoadpointHold: "Charge the car now at a fixed current",
         opLoadpointBoost: "Boost the car from the house battery",
         opLoadpointSocSet: "Correct the car's current charge level",
@@ -294,13 +291,6 @@ public enum Contract {
             AgentArg("import_ceiling_w", "power", unit: "W", min: 0, label: "Hourly import limit"),
             AgentArg("peak_limit_w", "power", unit: "W", min: 0, label: "Import limit in peak shaving"),
             AgentArg("grid_target_w", "power", unit: "W", label: "Grid power to aim for"),
-        ],
-        opDriverControl: [
-            AgentArg("id", "source", required: true, label: "Device"),
-            AgentArg("control", "control", label: "What to change"),
-            AgentArg("value", "control_value", label: "New value"),
-            AgentArg("hold_s", "duration", unit: "s", min: 60, max: 86_400, label: "For how long"),
-            AgentArg("release", "bool", label: "Hand the device back to its own control"),
         ],
         opBatteryReserveSet: [
             AgentArg("kind", "enum", values: ["percent", "hours", "off"], required: true, label: "Reserve unit"),

@@ -152,7 +152,6 @@ public enum AccessWords {
         "battery.hold": "Charge, discharge or pause the battery",
         "pv.hold": "Limit the solar",
         "site.limits.set": "Change the power limits",
-        "driver.control": "Adjust a heat pump or other device",
         "battery.selftest.start": "Test a battery for about three minutes",
         "loadpoint.soc.set": "Correct the car's level",
         "loadpoint.surplus_only.set": "Charge the car from solar only",
@@ -175,11 +174,7 @@ public enum AccessWords {
 
     static func fits(_ v: CBOR, _ def: Contract.AgentArg) -> Bool {
         switch def.kind {
-        case "control_value":
-            if v.bool != nil { return true }
-            if let s = v.string { return !s.isEmpty && s.utf8.count <= 64 }
-            return v.double.map { $0.isFinite && abs($0) < 1e12 } ?? false
-        case "mode", "loadpoint", "car", "source", "control", "text":
+        case "mode", "loadpoint", "car", "source", "text":
             return v.string.map { !$0.isEmpty && $0.utf8.count <= 64 } ?? false
         case "enum":
             return v.string.map(def.values.contains) ?? false
@@ -222,9 +217,9 @@ public enum AccessWords {
         return out
     }
 
-    /// The kinds whose value is the box's own id or a driver's word, so the
-    /// box may send a name for it beside the args.
-    static let namedKinds: Set<String> = ["loadpoint", "car", "source", "control", "control_value"]
+    /// The kinds whose value is the box's own id, so the box may send a
+    /// name for it beside the args.
+    static let namedKinds: Set<String> = ["loadpoint", "car", "source"]
 
     /// What the box calls an argument, or nil when it sent no name: then the
     /// id shows as it stands.
@@ -266,10 +261,7 @@ public enum AccessWords {
         case "duration":
             guard let d = v.double else { return raw(v) }
             return minutes(d)
-        case "control_value":
-            if let b = v.bool { return text(b ? "Yes" : "No") }
-            return v.double.map { AppWords.decimal(whole($0).map(String.init) ?? String($0)) } ?? raw(v)
-        case "loadpoint", "car", "source", "control", "text":
+        case "loadpoint", "car", "source", "text":
             // The agent's own id for it. Only the box can tell which one.
             return raw(v)
         default:
@@ -711,7 +703,6 @@ public enum AccessWords {
         "Charge, discharge or pause the battery": "Ladda, ladda ur eller pausa batteriet",
         "Limit the solar": "Begränsa solelen",
         "Change the power limits": "Ändra effektgränserna",
-        "Adjust a heat pump or other device": "Justera en värmepump eller annan enhet",
         "Test a battery for about three minutes": "Testa ett batteri i ungefär tre minuter",
         "The car's charge level": "Bilens laddnivå",
         "Charge from solar only": "Ladda bara med sol",
