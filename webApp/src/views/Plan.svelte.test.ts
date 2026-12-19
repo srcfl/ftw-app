@@ -4,7 +4,7 @@
  * and its prices, over a wire that drops and comes back.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { cleanup, render } from '@testing-library/svelte'
 import Plan from './Plan.svelte'
 import { SiteStore } from '$lib/state/site.svelte'
@@ -36,6 +36,13 @@ function stubStorage(): Storage {
     setItem: (k: string, v: string) => void map.set(k, v),
   }
 }
+
+// Plan.svelte imports PlanPage once it mounts. Load it here, so the first
+// test's two-second wait is for the box and the view, not for transforming
+// the page's modules while the rest of the suite holds every core.
+beforeAll(async () => {
+  await import('./PlanPage.svelte')
+}, 60_000)
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', stubStorage())
