@@ -101,6 +101,13 @@ public class PairModel(
         private set
 
     /**
+     * The link that arrived is for the home this phone already holds: the
+     * screen must not call it a different box.
+     */
+    public var offersKnownBox: Boolean by mutableStateOf(false)
+        private set
+
+    /**
      * This phone already holds a key and a home: something local went
      * missing, not a stranger arriving.
      */
@@ -222,6 +229,9 @@ public class PairModel(
         /** The box has no network and the owner chooses how it gets one. */
         public data object Network : Chapter
 
+        /** A link arrived from outside, and waits for the owner's yes. */
+        public data object Offer : Chapter
+
         /** The system asks whether to share this phone's Wi-Fi. */
         public data object Asking : Chapter
 
@@ -247,6 +257,7 @@ public class PairModel(
             if (justPaired) return Chapter.Connected
             if (stage == Stage.PAIRING || securing) return Chapter.Securing
             cameOnline?.let { return Chapter.Online(it) }
+            if (offeredFingerprint != null) return Chapter.Offer
             if (pairingLink) return Chapter.Pairing
             return when (nearby.phase) {
                 NearbyFinder.Phase.Off, NearbyFinder.Phase.Nothing -> Chapter.Start
@@ -291,7 +302,9 @@ public class PairModel(
         }
         app.offeredLink?.let { link ->
             try {
-                offeredFingerprint = SiteList.fingerprint(Enrollment.parseScanned(link).boxStaticPublic)
+                val box = Enrollment.parseScanned(link).boxStaticPublic
+                offeredFingerprint = SiteList.fingerprint(box)
+                offersKnownBox = known?.siteId == SiteList.siteID(box)
             } catch (_: Exception) {
                 say(NodeWords.text("That link is not an FTW pairing code."))
             }
@@ -531,15 +544,26 @@ public class PairModel(
 
         /** To the start, where Discover looks again. */
         START,
+
+        /** From the typed code to the camera. */
+        SCAN,
     }
 
     /**
+     * Android's own, for its two screens: the camera, the typed code, or the
+     * passkey one of them leads to is on show, not the search for a box.
+     */
+    public val byCode: Boolean
+        get() = stage == Stage.SCANNING || stage == Stage.ENTERING_CODE || stage == Stage.PAIRING && nearby.box == null
+
+    /**
      * Back is offered where the owner chooses and nothing is under way: the
-     * network step, a box that stopped, and a look Bluetooth cannot make.
-     * What is under way has Cancel, or is over in a moment.
+     * camera and the typed code, the network step, a box that stopped, and a
+     * look Bluetooth cannot make. What is under way has Cancel, or is over
+     * in a moment.
      */
     public val back: Back?
-        get() = when (chapter) {
+        get() = if (stage == Stage.SCANNING) Back.START else if (stage == Stage.ENTERING_CODE) Back.SCAN else when (chapter) {
             Chapter.Network -> if (typingNetwork && nearby.canShare) Back.CHOICES else Back.START
             Chapter.Waiting -> Back.START
             // Android's own: no system card stands over a look here, so
@@ -558,6 +582,7 @@ public class PairModel(
                 typingNetwork = false
             }
             Back.START -> startOver()
+            Back.SCAN -> scan()
             null -> Unit
         }
     }
@@ -644,6 +669,7 @@ public class PairModel(
      */
     private fun startOver() {
         attempt += 1
+        stage = Stage.INTRO
         say(null)
         typingNetwork = false
         wifiName = ""
@@ -727,10 +753,39 @@ public class PairModel(
     /** The typed network can be sent: it has a name. */
     public val canJoinTyped: Boolean get() = NearbyNetwork.tidied(wifiName).isNotEmpty()
 
+    /**
+     * The way in for a box that is already set up: its QR through the
+     * camera. From the typed code this is the way back, and ends a code on
+     * its way.
+     */
+    public fun scan() {
+        work?.cancel()
+        work = null
+        codeAttempt += 1
+        codeBusy = false
+        password = ""
+        needsPassword = false
+        say(null)
+        stage = Stage.SCANNING
+    }
+
     public fun enterCode() {
         say(null)
         stage = Stage.ENTERING_CODE
     }
+
+    /**
+     * What was typed or pasted says where the box is: a whole pairing link,
+     * or a code copied from the box's page with its address. The address is
+     * then not asked for.
+     */
+    public val codeHasAddress: Boolean
+        get() {
+            val typed = code.trim()
+            if (runCatching { Enrollment.parseScanned(typed) }.isSuccess) return true
+            val link = runCatching { java.net.URI(typed) }.getOrNull() ?: return false
+            return link.scheme != null && !link.rawFragment.isNullOrEmpty()
+        }
 
     /**
      * Redeem the short code with the box on the home network, then pair
@@ -770,6 +825,19 @@ public class PairModel(
     public fun declineOffer() {
         app.offeredLink = null
         offeredFingerprint = null
+        offersKnownBox = false
+    }
+
+    /**
+     * Android's own, where the start lives on while a link arrives: one that
+     * is no pairing code is let go, and the start says so.
+     */
+    public fun letGoOfBrokenLink() {
+        val link = app.offeredLink ?: return
+        if (reads(link)) return
+        cancel()
+        app.offeredLink = null
+        say(NodeWords.text("That link is not an FTW pairing code."))
     }
 
     public fun openKnown() {
@@ -777,30 +845,12 @@ public class PairModel(
         app.paired(known.siteId)
     }
 
-    /** A picture was read and held no pairing code. */
+    /**
+     * A picture was read and held no pairing code. The camera and the other
+     * ways stay where they are.
+     */
     public fun noCodeFound() {
-        stage = Stage.INTRO
         say(NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR."))
-    }
-
-    /**
-     * Android's own: the camera would not open, or the phone has none. The
-     * picture, a pasted link and the short code need no camera.
-     */
-    public fun cannotScan() {
-        stage = Stage.INTRO
-        say(NodeWords.text("This phone cannot scan a QR code right now. Choose a picture of the QR, paste the link or enter the pairing code."))
-    }
-
-    /**
-     * The camera was refused. Android asks again on the next scan unless
-     * the person chose not to be asked ([forGood]); then only Settings
-     * gives it, as on iPhone. Either way the other three ways are named.
-     */
-    public fun cameraRefused(forGood: Boolean) {
-        stage = Stage.INTRO
-        val others = NodeWords.text("Without the camera, choose a picture of the QR, paste the link or enter the pairing code.")
-        say(if (forGood) NodeWords.text("FTW needs the camera to read the pairing code. Allow it in Settings, then try again.") + " " + others else others)
     }
 
     /**
@@ -863,7 +913,10 @@ public class PairModel(
         app.recovering = false
     }
 
-    private companion object {
-        const val OWN_TRIES = 3
+    public companion object {
+        private const val OWN_TRIES = 3
+
+        /** [link] is a pairing link whole enough to ask about. */
+        public fun reads(link: String): Boolean = runCatching { Enrollment.parseScanned(link) }.isSuccess
     }
 }

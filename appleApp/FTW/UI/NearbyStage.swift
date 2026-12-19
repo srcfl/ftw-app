@@ -33,6 +33,9 @@ struct NearbyStage: View {
     var title = ""
     /// What the start's action accepts, under it, with where to read it.
     var terms: (words: String, page: URL)? = nil
+    /// A pairing link stands in for a box found: the same mark draws itself,
+    /// and the words carry no name, since a link has none to check.
+    var linked = false
 
     @Environment(\.accessibilityReduceMotion) private var still
     /// When the box came on show. The mark draws from this moment; the
@@ -47,8 +50,10 @@ struct NearbyStage: View {
 
     /// The point of light goes round: a look is under way and can see.
     private var searching: Bool { looking && trouble == nil }
+    /// A box is on show: one found, or the one a link is for.
+    private var shown: Bool { box != nil || linked }
     /// The start: no box, no look and nothing wrong. The mark waits, alive.
-    private var waiting: Bool { box == nil && !looking && trouble == nil }
+    private var waiting: Bool { !shown && !looking && trouble == nil }
 
     var body: some View {
         // At the start the button stands close under the ring; the light
@@ -58,7 +63,7 @@ struct NearbyStage: View {
                 born: born,
                 // Between the box coming on show and its first frame the
                 // point stays where it was.
-                looking: box == nil ? searching : born == nil && wasSearching,
+                looking: !shown ? searching : born == nil && wasSearching,
                 idle: waiting,
                 handsOver: wasSearching, connecting: connecting, still: still
             )
@@ -68,7 +73,7 @@ struct NearbyStage: View {
             .animation(still ? nil : Theme.spring, value: compact)
             ZStack(alignment: .top) {
                 found
-                if box == nil {
+                if !shown {
                     quiet
                         .id(wait)
                         .transition(.opacity)
@@ -83,9 +88,9 @@ struct NearbyStage: View {
         // One soft touch, as the ring closes.
         .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.8), trigger: closed) { _, now in now }
         .onChange(of: searching, initial: true) { _, now in
-            if box == nil { wasSearching = now }
+            if !shown { wasSearching = now }
         }
-        .task(id: box) { await arrive() }
+        .task(id: linked ? "link" : box?.id) { await arrive() }
     }
 
     /// How one line hands over to the next: out quickly, then in.
@@ -110,12 +115,14 @@ struct NearbyStage: View {
                 .opacity(worded ? 1 : 0)
                 .animation(still ? nil : .easeOut(duration: 0.9), value: worded)
                 .accessibilityAddTraits(.isHeader)
-            Text(box?.name ?? " ")
-                .font(Theme.mono(.footnote, weight: .medium))
-                .tracking(1.6)
-                .foregroundStyle(Theme.fgMuted)
-                .opacity(worded ? 1 : 0)
-                .animation(still ? nil : .easeOut(duration: 0.7).delay(0.35), value: worded)
+            if !linked {
+                Text(box?.name ?? " ")
+                    .font(Theme.mono(.footnote, weight: .medium))
+                    .tracking(1.6)
+                    .foregroundStyle(Theme.fgMuted)
+                    .opacity(worded ? 1 : 0)
+                    .animation(still ? nil : .easeOut(duration: 0.7).delay(0.35), value: worded)
+            }
             Text(note ?? " ")
                 .id(note ?? "")
                 .transition(Self.handOver)
@@ -127,8 +134,8 @@ struct NearbyStage: View {
                 .animation(still ? nil : .easeOut(duration: 0.7).delay(0.55), value: worded)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("pair.nearby")
-        .accessibilityHidden(box == nil)
+        .accessibilityIdentifier(linked ? "pair.offer" : "pair.nearby")
+        .accessibilityHidden(!shown)
     }
 
     /// What the screen says while there is no box: the start, a look
@@ -188,7 +195,7 @@ struct NearbyStage: View {
     /// The words follow the mark: they come as the ring is nearly round, and
     /// the touch lands as it closes. A box that leaves takes them with it.
     private func arrive() async {
-        guard box != nil else {
+        guard shown else {
             born = nil
             worded = false
             closed = false

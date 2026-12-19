@@ -92,7 +92,9 @@ import kotlinx.coroutines.CoroutineScope
  * opens as a start screen: the mark, alive, and one button under it,
  * Discover FTW box, in the middle of the screen; nothing looks before the
  * owner taps it. Then the phone finds a new box beside it over Bluetooth,
- * and the box found connects without another tap. A look that ends with no
+ * and the box found connects without another tap. A box that is already set
+ * up comes in by its QR: one row further down leads to the camera
+ * ([PairView]). A look that ends with no
  * box comes back to the start screen. A box with no network gets one first:
  * one the owner types, or a cable.
  *
@@ -109,7 +111,6 @@ import kotlinx.coroutines.CoroutineScope
 @Composable
 internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
     val still = rememberReduceMotion()
-    val uri = LocalUriHandler.current
     val focus = LocalFocusManager.current
     val chapter = model.chapter
     val run: (suspend PairModel.() -> Unit) -> Unit = { step -> model.start(scope, step) }
@@ -123,6 +124,11 @@ internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
     val discover = {
         NearbyTrace.say { "pair: Discover tapped" }
         allow.launch(BluetoothRadio.PERMISSIONS)
+    }
+
+    val scan = {
+        NearbyTrace.say { "pair: Scan the QR code tapped" }
+        model.scan()
     }
 
     // A look that saw no box is the start again.
@@ -170,19 +176,11 @@ internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
         // gesture does the same.
         AnimatedVisibility(
             model.back != null, enter = fadeIn(tween(if (still) 0 else 200)), exit = fadeOut(tween(if (still) 0 else 120)),
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 6.dp).zIndex(1f),
+            modifier = Modifier.align(Alignment.TopStart).zIndex(1f),
         ) {
-            Box(
-                Modifier.size(40.dp).clip(CircleShape).background(Theme.raised).border(1.dp, Theme.hairline, CircleShape)
-                    .clickable(onClickLabel = L("Back"), role = Role.Button) {
-                        focus.clearFocus()
-                        model.goBack()
-                    }
-                    .semantics { contentDescription = L("Back") }
-                    .testTag("pair.back"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Symbol.CHEVRON.vector, contentDescription = null, tint = Theme.ink, modifier = Modifier.size(16.dp).rotate(180f))
+            BackCircle {
+                focus.clearFocus()
+                model.goBack()
             }
         }
         Column(Modifier.fillMaxSize()) {
@@ -202,9 +200,12 @@ internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
                     title = headline(chapter),
                     note = note(chapter, model.message, model.reachingCloud),
                     compact = typing,
-                    discover = discover,
-                    // The first tap is where the terms are accepted.
-                    terms = Pair(CloudWords.text(CloudConsent.PAIRING_NOTE)) { runCatching { uri.openUri(Origin.termsURL()) } },
+                    start = if (model.nearby.canLook) {
+                        StageStart(L("Discover FTW box"), "pair.discover", discover)
+                    } else {
+                        // A phone without Bluetooth has the QR alone.
+                        StageStart(L("Scan the QR code"), "pair.scan", scan)
+                    },
                 )
                 // What went wrong sits under the box's words, above the choices.
                 model.message?.let {
@@ -228,23 +229,19 @@ internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
             // a box comes on show.
             Box(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).wrapContentWidth(Alignment.CenterHorizontally)
-                    .widthIn(max = PAGE).heightIn(min = 52.dp),
+                    .widthIn(max = PAGE).heightIn(min = if (chapter == Chapter.Start) 0.dp else 52.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 when {
                     // Waiting for the box to reach FTW Cloud can be stopped.
                     // Once the passkey is made the box has its owner, and
                     // nothing stops.
-                    chapter == Chapter.Securing && model.reachingCloud -> Soft(L("Cancel"), "pair.stopSecuring") { model.stopSecuring() }
-                    chapter is Chapter.Joining -> Soft(L("Cancel"), "pair.stopWaiting") { model.stopWaiting() }
-                    chapter == Chapter.Network -> Prominent(L("Join this network"), "pair.joinWifi", enabled = model.canJoinTyped) { join(false) }
+                    chapter == Chapter.Securing && model.reachingCloud -> PairSoft(L("Cancel"), "pair.stopSecuring") { model.stopSecuring() }
+                    chapter is Chapter.Joining -> PairSoft(L("Cancel"), "pair.stopWaiting") { model.stopWaiting() }
+                    chapter == Chapter.Network -> PairProminent(L("Join this network"), "pair.joinWifi", enabled = model.canJoinTyped) { join(false) }
                     // The box went on by itself and stopped: Connect tries again.
-                    chapter == Chapter.Waiting -> Prominent(L("Connect this box"), "pair.primary") { run { connectNearby() } }
-                    // The way in without a box: a home that runs in the app,
-                    // for the curious and for the stores' reviewers.
-                    chapter == Chapter.Start && model.canDemo -> TextButton(onClick = model::tryDemo, modifier = Modifier.heightIn(min = 48.dp).testTag("pair.demo")) {
-                        Text(L("Try the live demo"), style = MaterialTheme.typography.bodyMedium, color = Theme.ink2)
-                    }
+                    chapter == Chapter.Waiting -> PairProminent(L("Connect this box"), "pair.primary") { run { connectNearby() } }
+                    chapter == Chapter.Start -> StartFoot(model, scan)
                 }
             }
         }
@@ -252,11 +249,32 @@ internal fun NearbyPairView(model: PairModel, scope: CoroutineScope) {
 }
 
 /**
- * The room above the start: the mark and its button stand in the middle of
- * the page. What the eye sees is the ring (127 dp across, 58 below the
- * mark's top), the button under it and the terms under that.
+ * Under Discover: the way in for a box that is already set up, a row as wide
+ * as the page so nobody who has one misses it. Then the way in without a
+ * box, a home that runs in the app, for the curious and for the stores'
+ * reviewers.
  */
-private fun centred(room: Dp): Dp = maxOf(24.dp, room / 2 - 197.dp)
+@Composable
+private fun StartFoot(model: PairModel, scan: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (model.nearby.canLook) {
+            PairWays { PairWay(Symbol.QR.vector, L("Already have a box?"), L("Scan the QR code"), "pair.scan", scan) }
+        }
+        if (model.canDemo) {
+            TextButton(onClick = model::tryDemo, modifier = Modifier.heightIn(min = 48.dp).testTag("pair.demo")) {
+                Text(L("Try the live demo"), style = MaterialTheme.typography.bodyMedium, color = Theme.ink2)
+            }
+        }
+    }
+}
+
+/**
+ * The room above the start: the mark and its button stand in the middle of
+ * the room over the foot. What the eye sees is the ring (127 dp across, 58
+ * below the mark's top), the button under it and the terms under that, 272
+ * in all; the foot is the row, the demo and the space round them, 150.
+ */
+private fun centred(room: Dp): Dp = maxOf(0.dp, (room - 150.dp - 272.dp) / 2 - 58.dp)
 
 /** The headline over the box's name: each chapter has its own. */
 private fun headline(chapter: Chapter): String = when (chapter) {
@@ -266,6 +284,8 @@ private fun headline(chapter: Chapter): String = when (chapter) {
     is Chapter.Online -> if (chapter.how == CameOnline.CABLE) L("Connected by cable") else L("Connected to Wi-Fi")
     Chapter.Securing -> L("Secure your box")
     Chapter.Connected -> L("Your box is connected")
+    // A link asks on a screen of its own (PairView).
+    Chapter.Offer -> L("Connect this box?")
     Chapter.Start, Chapter.Looking, Chapter.Found, Chapter.Waiting -> L("FTW box found")
 }
 
@@ -280,7 +300,7 @@ private fun note(chapter: Chapter, message: String?, reachingCloud: Boolean): St
     Chapter.Securing -> if (reachingCloud) L("Waiting for your box to reach FTW Cloud…") else L("A passkey lets only this phone in.")
     // A box that stopped says why in the sentence under it.
     Chapter.Waiting -> if (message == null) L("Ready to connect.") else null
-    Chapter.Start, Chapter.Looking, is Chapter.Online, Chapter.Connected -> null
+    Chapter.Start, Chapter.Looking, Chapter.Offer, is Chapter.Online, Chapter.Connected -> null
 }
 
 /** The form for a typed network, and the other way: a cable. */
@@ -371,8 +391,36 @@ private fun Typed(
     )
 }
 
+/** Back, where the iPhone has it: a circle at the top's leading edge. */
 @Composable
-private fun Prominent(label: String, tag: String, enabled: Boolean = true, action: () -> Unit) {
+internal fun BackCircle(modifier: Modifier = Modifier, action: () -> Unit) {
+    Box(
+        modifier.padding(start = 12.dp, top = 6.dp).zIndex(1f).size(40.dp).clip(CircleShape).background(Theme.raised).border(1.dp, Theme.hairline, CircleShape)
+            .clickable(onClickLabel = L("Back"), role = Role.Button, onClick = action)
+            .semantics { contentDescription = L("Back") }
+            .testTag("pair.back"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Symbol.CHEVRON.vector, contentDescription = null, tint = Theme.ink, modifier = Modifier.size(16.dp).rotate(180f))
+    }
+}
+
+/** Pairing accepts the FTW Cloud terms; a tap opens them. */
+@Composable
+internal fun PairTerms() {
+    val uri = LocalUriHandler.current
+    Text(
+        CloudWords.text(CloudConsent.PAIRING_NOTE),
+        style = MaterialTheme.typography.bodySmall,
+        color = Theme.ink2,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.clickable { open(uri, Origin.termsURL()) }.padding(vertical = 6.dp).testTag("pair.terms"),
+    )
+}
+
+/** The one action for this moment, as wide as the page. */
+@Composable
+internal fun PairProminent(label: String, tag: String, enabled: Boolean = true, action: () -> Unit) {
     Button(
         onClick = action,
         enabled = enabled,
@@ -384,13 +432,21 @@ private fun Prominent(label: String, tag: String, enabled: Boolean = true, actio
 
 /** A quiet action in the foot's place: Cancel. */
 @Composable
-private fun Soft(label: String, tag: String, action: () -> Unit) {
+internal fun PairSoft(label: String, tag: String, action: () -> Unit) {
     OutlinedButton(
         onClick = action,
         shape = MaterialTheme.shapes.extraLarge,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = Theme.ink),
         modifier = Modifier.heightIn(min = 46.dp).testTag(tag),
     ) { Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 10.dp)) }
+}
+
+/** The second choice, in words alone. */
+@Composable
+internal fun PairQuiet(label: String, tag: String, action: () -> Unit) {
+    TextButton(onClick = action, modifier = Modifier.heightIn(min = 48.dp).testTag(tag)) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = Theme.ink)
+    }
 }
 
 private val PAGE = 520.dp

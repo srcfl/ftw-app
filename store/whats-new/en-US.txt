@@ -1,3 +1,5 @@
-Set up an FTW box from your phone. Plug it in, hold the phone beside it and tap Discover FTW box. Give it your Wi-Fi, add the devices it finds and turn on the plan. No cable and no code. Setting up a box this way needs FTW 0.198.
+Already have an FTW box? The start screen now has its own way in: scan the QR code on the box's page, enter a code, paste a link or choose a picture of it. This is how you connect a box in Home Assistant or Docker, and a second phone.
 
-Also new: a Home tab with the day's price and the battery's runs, a Charging tab with the car's plan, and a Plan clock. The app no longer says Paused when your meter is back, and shows a dash, not 0 W, for a device it has not read.
+A pairing link your camera opens now asks to connect the box.
+
+A new box is still set up the same way: tap Discover FTW box.

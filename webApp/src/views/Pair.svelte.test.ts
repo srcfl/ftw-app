@@ -51,15 +51,15 @@ describe('a pairing link that arrives on its own', () => {
     expect(await screen.findByRole('button', { name: /not now/i })).toBeTruthy()
   })
 
-  it('names the box it points at, so two boxes look different', async () => {
+  it('names no box id the owner has never seen', async () => {
     render(Pair, { props: { fragment: fragmentFor(ATTACKER_KEY), onPaired: vi.fn() } })
 
-    // Six hex characters of the key's digest. Nobody memorises it, but it is
-    // what makes "this is not the box on my wall" noticeable at all.
-    const body = document.body.textContent ?? ''
-    await vi.waitFor(() => expect(body.length).toBeGreaterThan(0))
-    await new Promise((r) => setTimeout(r, 50))
-    expect(document.body.textContent).toMatch(/[0-9A-F]{6}/)
+    // Six hex characters of the key's digest are on no label and no page of
+    // the box, so they could not be checked against anything. The owner
+    // goes on because they asked for the link.
+    expect(await screen.findByRole('heading', { name: /connect this box\?/i })).toBeTruthy()
+    expect(document.body.textContent).toMatch(/Only continue if you asked for this link/)
+    expect(document.body.textContent).not.toMatch(/\b[0-9A-F]{6}\b/)
   })
 
   it('refuses a link that is not an FTW code, without pairing anything', async () => {
@@ -408,9 +408,9 @@ describe('pairing without a camera', () => {
     await paste(link)
 
     // The same offer as a link that opened the app: anyone can send a link
-    // to paste, so the box it names is shown first.
+    // to paste, so it waits for a yes.
     expect(await screen.findByRole('heading', { name: /connect this box\?/i })).toBeTruthy()
-    expect(said()).toMatch(/This link points at box [0-9A-F]{6}/)
+    expect(said()).toMatch(/Only continue if you asked for this link/)
     expect(screen.getByRole('button', { name: /connect this box/i })).toBeTruthy()
     expect(onPaired).not.toHaveBeenCalled()
   })
@@ -561,7 +561,7 @@ describe('the FTW Cloud terms at pairing', () => {
       await fireEvent.submit(paste.closest('form')!)
       await screen.findByRole('heading', { name: /connect to a different box\?/i })
       expect(termsLinks()).toHaveLength(1)
-      ;(await screen.findByRole('button', { name: /^connect [0-9A-F]{6}$/i })).click()
+      ;(await screen.findByRole('button', { name: /^connect this box$/i })).click()
       await vi.waitFor(() => expect(onPaired).toHaveBeenCalledOnce())
 
       const { siteId } = onPaired.mock.calls[0]![0] as { siteId: string }

@@ -380,7 +380,9 @@ public final class AppModel {
 
     /// A pairing link arrived. It is an offer, never an instruction: anyone
     /// can send a link, so it is shown with the box it names first. A link
-    /// to a current pairing is dropped; an old pairing needs its replacement QR.
+    /// to a current pairing is dropped, unless that home no longer lets this
+    /// phone in: its new link is then the way back, and is asked about. An
+    /// old pairing needs its replacement QR.
     public func offer(_ link: String) {
         // An assistant's consent page, not a box: its own sheet.
         if let access = OfferLink(link) {
@@ -391,7 +393,7 @@ public final class AppModel {
             offeredLink = link
             return
         }
-        if let current = site?.siteId, SiteList.siteID(enrollment.boxStaticPublic) == current, let saved = sites.get(current), saved.cloudHome != nil {
+        if connectHelp == nil, !recovering, let current = site?.siteId, SiteList.siteID(enrollment.boxStaticPublic) == current, let saved = sites.get(current), saved.cloudHome != nil {
             return
         }
         offeredLink = link

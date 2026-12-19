@@ -397,8 +397,9 @@ public class AppModel(
     /**
      * A pairing link arrived. It is an offer, never an instruction: anyone
      * can send a link, so it is shown with the box it names first. A link
-     * to a current pairing is dropped; an old pairing needs its replacement
-     * QR.
+     * to a current pairing is dropped, unless that home no longer lets this
+     * phone in: its new link is then the way back, and is asked about. An
+     * old pairing needs its replacement QR.
      */
     public fun offer(link: String) {
         // An assistant's consent page, not a box: its own sheet.
@@ -414,7 +415,7 @@ public class AppModel(
             return
         }
         val current = site?.siteId
-        if (current != null && SiteList.siteID(enrollment.boxStaticPublic) == current && sites.get(current)?.cloudHome != null) return
+        if (connectHelp == null && !recovering && current != null && SiteList.siteID(enrollment.boxStaticPublic) == current && sites.get(current)?.cloudHome != null) return
         offeredLink = link
     }
 

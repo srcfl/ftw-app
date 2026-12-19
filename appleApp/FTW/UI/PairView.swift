@@ -8,8 +8,13 @@ import SwiftUI
 /// Bluetooth, and the box it hands over connects without another tap; the
 /// card's Set Up was the owner's yes. A look that ends with no box comes
 /// back to the start screen. A box with no network gets one first: the
-/// iPhone's Wi-Fi, one typed, or a cable. The screen holds the search, the
-/// box once found, and nothing about any other way in.
+/// iPhone's Wi-Fi, one typed, or a cable.
+///
+/// Discover is for a new box. One that is already set up, in Home Assistant
+/// or Docker, from before Bluetooth or on another phone, comes in by its QR:
+/// one row further down leads to the camera, and from there to the typed
+/// code, a pasted link and a picture (`PairByCode.swift`). A link the iPhone
+/// Camera opened asks first, "Connect this box?", and then for Face ID.
 ///
 /// Where the owner chooses and nothing is under way (the network step, a
 /// box that stopped, a look Bluetooth cannot make) Back stands at the top's
@@ -38,19 +43,31 @@ struct PairView: View {
             GeometryReader { geo in
                 ScrollView {
                     VStack(spacing: 16) {
-                        if model.noBoxYet {
+                        switch page {
+                        case .scan:
+                            PairScan(model: model, room: CGSize(width: geo.size.width - 40, height: geo.size.height - Self.underBack - 8))
+                                .padding(.top, Self.underBack)
+                                .transition(.opacity)
+                        case .code:
+                            PairCode(model: model, connect: connectCode)
+                                .padding(.top, Self.underBack)
+                                .transition(.opacity)
+                        case .search:
                             search
-                                .padding(.top, typingNetwork ? 8 : start ? Self.centred(geo) : Self.headroom(geo.size.height))
+                                .padding(.top, typingNetwork ? 8 : start ? Self.centred(geo.size.height) : Self.headroom(geo.size.height))
                                 // The mark glides up as iOS's card rises,
                                 // and back to the middle when it closes.
                                 .animation(Theme.spring, value: start)
-                        } else {
+                                .transition(.opacity)
+                        case .known:
                             known
                         }
                         Spacer(minLength: 0)
                         // With the keyboard up the page is short, and this
                         // row would lie under the action above the keys.
-                        if !typingNetwork { AboutLink(app: app) }
+                        // The start has it at its foot, and a link asks one
+                        // question alone.
+                        if page == .known || page == .search && !typingNetwork && !start && chapter != .offer { AboutLink(app: app) }
                     }
                     .padding(.horizontal, 20)
                     .padding(.bottom, 8)
@@ -63,10 +80,10 @@ struct PairView: View {
             // Back stands where iOS has it, at the top's leading edge, while
             // the owner chooses and nothing is under way.
             .overlay(alignment: .topLeading) {
-                if model.noBoxYet, model.back != nil {
+                if page != .known, model.back != nil {
                     Button {
                         typing = nil
-                        model.goBack()
+                        withAnimation(.easeOut(duration: 0.25)) { model.goBack() }
                     } label: {
                         Image(systemName: "chevron.left")
                             .font(.body.weight(.semibold))
@@ -85,7 +102,7 @@ struct PairView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.large)
             // The search carries its own headline.
-            .toolbar(model.noBoxYet ? .hidden : .automatic, for: .navigationBar)
+            .toolbar(page == .known ? .automatic : .hidden, for: .navigationBar)
             .safeAreaBar(edge: .bottom) {
                 // The foot stops growing at the first accessibility size,
                 // as the system's own bars do. The page above it follows
@@ -100,10 +117,14 @@ struct PairView: View {
                     .animation(Theme.spring, value: model.typingNetwork)
             }
             .task {
-                // Bluetooth is the one way in: a pairing link from outside
-                // is let go, not offered. The look waits for Discover.
-                model.declineOffer()
-                NearbyTrace.say("pair: start screen, waiting for Discover (phase \(model.nearby.phase))")
+                // Nothing looks before Discover. A link from outside stands
+                // here as an offer, and pairs nothing before its own yes.
+                NearbyTrace.say("pair: \(chapter == .offer ? "a link, waiting for Connect" : "start screen, waiting for Discover") (phase \(model.nearby.phase))")
+                #if DEBUG
+                // `-FTWPairScan YES` opens on the camera, for a screenshot
+                // of it on a phone nobody taps.
+                if UserDefaults.standard.bool(forKey: "FTWPairScan"), chapter == .start { model.scan() }
+                #endif
             }
             // A look that saw no box, or a card closed, is the start again.
             .onChange(of: model.nearby.phase) { _, now in
@@ -116,15 +137,31 @@ struct PairView: View {
         }
     }
 
+    /// What stands on the page.
+    private enum Page { case search, scan, code, known }
+
+    private var page: Page {
+        switch model.stage {
+        case .scanning: return .scan
+        case .enteringCode: return .code
+        default:
+            // A link, and the passkey it leads to, look the same on a phone
+            // that has a home already.
+            return model.noBoxYet || chapter == .offer || chapter == .securing ? .search : .known
+        }
+    }
+
+    /// Back stands above the camera and the code, so their words start
+    /// under it.
+    private static let underBack: CGFloat = 52
+
     /// The room above the start: the mark and its button stand in the
-    /// middle of the screen, the bars above and below counted in.
-    private static func centred(_ geo: GeometryProxy) -> CGFloat {
-        let insets = geo.safeAreaInsets
-        let middle = (geo.size.height + insets.top + insets.bottom) / 2 - insets.top
+    /// middle of the room over the foot.
+    private static func centred(_ height: CGFloat) -> CGFloat {
         // What the eye sees is the ring (127 points across, 58 below the
         // mark's top), the gap under it, the button and the terms under
         // that: 258 points in all.
-        return max(24, middle - 187)
+        max(0, (height - 258) / 2 - 58)
     }
 
     /// The room above the search: a sixth of the page, less on a short
@@ -162,6 +199,8 @@ struct PairView: View {
         case .online(let how): how == .cable ? L("Connected by cable") : L("Connected to Wi-Fi")
         case .securing: L("Secure your box")
         case .connected: L("Your box is connected")
+        case .offer:
+            model.offersKnownBox ? L("Connect this box again?") : model.known != nil ? L("Connect to a different box?") : L("Connect this box?")
         case .start, .looking, .found, .waiting: L("FTW box found")
         }
     }
@@ -178,8 +217,21 @@ struct PairView: View {
         case .securing: model.reachingCloud ? L("Waiting for your box to reach FTW Cloud…") : L("A passkey lets only this iPhone in.")
         // A box that stopped says why in the sentence under it.
         case .waiting: model.message == nil ? L("Ready to connect.") : nil
+        case .offer: offer
         case .start, .looking, .online, .connected: nil
         }
+    }
+
+    /// What the link would do. It names no box: six characters of a key are
+    /// on no label and no page of the box, so there is nothing to check them
+    /// against.
+    private var offer: String {
+        guard let known = model.known else {
+            return L("Only continue if you asked for this link: from your assistant, or under Settings → FTW app on this box's page.")
+        }
+        return model.offersKnownBox
+            ? L("This link is for the box this phone already has. Connect it again if the phone no longer gets in.")
+            : NodeWords.format("This link points at a different box. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone.", known.label, known.label)
     }
 
     /// A screen reached from a home says what this phone cannot do.
@@ -208,7 +260,8 @@ struct PairView: View {
                 },
                 title: headline,
                 // The first tap is where the terms are accepted.
-                terms: (CloudWords.text(CloudConsent.pairingNote), Origin.termsURL())
+                terms: (CloudWords.text(CloudConsent.pairingNote), Origin.termsURL()),
+                linked: model.nearby.box == nil && (chapter == .offer || chapter == .securing)
             )
             // What went wrong sits under the box's words, above the choices.
             if let message = model.message {
@@ -361,7 +414,26 @@ struct PairView: View {
     /// has no home it keeps the room of its tallest state, so the page
     /// above never moves when a box comes on show.
     @ViewBuilder private var foot: some View {
-        if model.noBoxYet {
+        if page == .scan {
+            PairScanWays(model: model)
+        } else if page == .code {
+            VStack(spacing: 8) {
+                prominent(model.codeBusy ? L("Connecting to your box…") : L("Connect"), connectCode)
+                    .disabled(model.codeBusy || model.code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("pair.connectCode")
+            }
+        } else if chapter == .offer {
+            VStack(spacing: 8) {
+                prominent(L("Connect this box")) { Task { await model.acceptOffer() } }
+                    .accessibilityIdentifier("pair.primary")
+                Button(L("Not now")) { model.declineOffer() }
+                    .buttonStyle(.quiet)
+                    .accessibilityIdentifier("pair.notNow")
+                termsNote
+            }
+        } else if model.noBoxYet, start {
+            startFoot
+        } else if page == .search {
             VStack(spacing: 8) {
                 prominent(L("Connect this box")) {}
             }
@@ -405,9 +477,28 @@ struct PairView: View {
                     .id(box.id)
                     .accessibilityIdentifier("pair.primary")
             }
-        case .start:
-            // The way in without a box: a home that runs in the app, for
-            // the curious and for the stores' reviewers.
+        default:
+            EmptyView()
+        }
+    }
+
+    /// Under Discover: the way in for a box that is already set up, a row as
+    /// wide as the page so nobody who has one misses it. Then the way in
+    /// without a box, a home that runs in the app, for the curious and for
+    /// the stores' reviewers; and About.
+    private var startFoot: some View {
+        VStack(spacing: 4) {
+            PairWays {
+                Button {
+                    NearbyTrace.say("pair: Scan the QR code tapped")
+                    withAnimation(.easeOut(duration: 0.25)) { model.scan() }
+                } label: {
+                    PairWayLabel(symbol: "qrcode.viewfinder", title: L("Already have a box?"), detail: L("Scan the QR code"))
+                }
+                .buttonStyle(PairWayStyle())
+                .accessibilityIdentifier("pair.scan")
+            }
+            .padding(.bottom, 6)
             Button(L("Try the live demo")) { model.tryDemo() }
                 .font(.subheadline)
                 .foregroundStyle(Theme.ink2)
@@ -415,18 +506,42 @@ struct PairView: View {
                 .contentShape(.rect)
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("pair.demo")
-        default:
-            EmptyView()
+            AboutLink(app: app)
         }
+    }
+
+    private func connectCode() {
+        guard !model.codeBusy, !model.code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        Task { await model.connectCode() }
+    }
+
+    /// Pairing accepts the FTW Cloud terms; a tap opens them.
+    private var termsNote: some View {
+        Link(CloudWords.text(CloudConsent.pairingNote), destination: Origin.termsURL())
+            .font(.footnote)
+            .foregroundStyle(Theme.fgDim)
+            .multilineTextAlignment(.center)
+            .accessibilityIdentifier("pair.terms")
     }
 
     @ViewBuilder private var knownActions: some View {
         if model.canOpen, let known = model.known {
             prominent(NodeWords.format("Open %@", known.label)) { model.openKnown() }
                 .accessibilityIdentifier("pair.primary")
-        } else if app.recovering {
-            Button(L("Not now")) { model.dismiss() }.buttonStyle(.quiet)
+            Button(L("Scan a new QR code")) { model.scan() }
+                .buttonStyle(.quiet)
+                .accessibilityIdentifier("pair.scan")
+        } else {
+            // A phone its box no longer lets in: a new QR is the way back.
+            prominent(L("Scan a new QR code")) { model.scan() }
+                .accessibilityIdentifier("pair.scan")
+            if app.recovering {
+                Button(L("Not now")) { model.dismiss() }
+                    .buttonStyle(.quiet)
+                    .accessibilityIdentifier("pair.notNow")
+            }
         }
+        termsNote
     }
 
     private func prominent(_ label: String, _ action: @escaping () -> Void) -> some View {

@@ -830,6 +830,102 @@ import FTWDemo
         app.offer(other)
         #expect(app.offeredLink == other)
         #expect(PairModel(app: app).offeredFingerprint != nil)
+        #expect(!PairModel(app: app).offersKnownBox)
+        #expect(PairModel(app: app).chapter == .offer)
+    }
+
+    /// A home that no longer lets this phone in gets a new link from the
+    /// same box: it is asked about, and not called a different box.
+    @Test func aNewLinkFromABoxThatShutThisPhoneOutIsAskedAbout() async throws {
+        let world = World()
+        let app = world.app()
+        let url = world.pairingURL
+        let first = PairModel(app: app)
+        let task = Task { await first.pair(url) }
+        await world.run(500)
+        await task.value
+        app.recovering = true
+        app.offer(url)
+        #expect(app.offeredLink == url)
+        let pair = PairModel(app: app)
+        #expect(pair.offersKnownBox)
+        #expect(pair.chapter == .offer)
+        // Not now leaves the link, and the phone where it was.
+        pair.declineOffer()
+        #expect(app.offeredLink == nil)
+        #expect(!pair.offersKnownBox)
+        #expect(app.recovering)
+    }
+
+    /// The start's second way in: the camera, from there the typed code, and
+    /// Back the same way out. Nothing typed for one try is held for the next.
+    @Test func theCameraAndTheCodeLeadBackToTheStart() async throws {
+        let app = World().app()
+        let pair = PairModel(app: app)
+        #expect(pair.back == nil)
+        pair.scan()
+        #expect(pair.stage == .scanning)
+        #expect(pair.back == .start)
+        pair.enterCode()
+        #expect(pair.back == .scan)
+        pair.code = "S2YE-9JGQ"
+        pair.password = "secret"
+        pair.goBack()
+        #expect(pair.stage == .scanning)
+        #expect(pair.password.isEmpty)
+        pair.goBack()
+        #expect(pair.stage == .intro)
+        #expect(pair.back == nil)
+        #expect(pair.chapter == .start)
+    }
+
+    /// Back while the box is asked about a code ends that ask: what it
+    /// answers later changes nothing on the screen.
+    @Test func backEndsACodeOnItsWay() async throws {
+        let app = World().app()
+        let pair = PairModel(app: app)
+        pair.scan()
+        pair.enterCode()
+        pair.code = "S2YE-9JGQ"
+        let gate = AsyncStream<Void>.makeStream()
+        let local = LocalPairing { _ in
+            for await _ in gate.stream { break }
+            throw LocalPairingError.unreachable
+        }
+        let asking = Task { await pair.connectCode(using: local) }
+        while !pair.codeBusy { await Task.yield() }
+        pair.goBack()
+        #expect(!pair.codeBusy)
+        gate.continuation.yield()
+        await asking.value
+        #expect(pair.stage == .scanning)
+        #expect(pair.message == nil)
+    }
+
+    /// A picture without a code says so where the other ways still are.
+    @Test func aPictureWithoutACodeLeavesTheCameraOpen() {
+        let pair = PairModel(app: World().app())
+        pair.scan()
+        pair.noCodeFound()
+        #expect(pair.stage == .scanning)
+        #expect(pair.message == NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR."))
+        pair.enterCode()
+        #expect(pair.message == nil)
+    }
+
+    /// A whole link, or a code copied with its address, says where the box
+    /// is; a code typed by hand does not.
+    @Test func aLinkSaysWhereItsBoxIs() {
+        let world = World()
+        let pair = PairModel(app: world.app())
+        for typed in [world.pairingURL, "  \(world.pairingURL)\n", "http://ftw.local:8080/#S2YE-9JGQ"] {
+            pair.code = typed
+            #expect(pair.codeHasAddress, "\(typed)")
+        }
+        for typed in ["", "S2YE-9JGQ", "s2ye 9jgq", "ftw.local:8080", "https://ftw.energy"] {
+            pair.code = typed
+            #expect(!pair.codeHasAddress, "\(typed)")
+        }
     }
 
     /// The pairing scanner reads an assistant's consent QR as its link: the

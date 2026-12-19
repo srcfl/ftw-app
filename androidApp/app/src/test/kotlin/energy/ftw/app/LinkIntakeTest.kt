@@ -71,6 +71,25 @@ class LinkIntakeTest {
         }
     }
 
+    /** The start that is already open lets a broken link go and says so; a whole one it leaves to be asked about. */
+    @Test
+    fun theOpenStartLetsABrokenLinkGo() {
+        AppWords.withLanguage(Words.Language.EN) {
+            val app = app()
+            val start = PairModel(app, MemoryDefaults())
+            start.scan()
+            offerLink(app, Intent.ACTION_VIEW, "https://app.ftw.energy/p#v3.not-a-code")
+            start.letGoOfBrokenLink()
+            assertNull(app.offeredLink)
+            assertEquals(PairModel.Stage.INTRO, start.stage)
+            assertEquals(NodeWords.text("That link is not an FTW pairing code."), start.message)
+            val whole = link(7)
+            offerLink(app, Intent.ACTION_VIEW, whole)
+            start.letGoOfBrokenLink()
+            assertEquals(whole, app.offeredLink)
+        }
+    }
+
     /** An assistant's consent link goes to its own notice, never to pairing. */
     @Test
     fun anAssistantsLinkIsNotAPairing() {

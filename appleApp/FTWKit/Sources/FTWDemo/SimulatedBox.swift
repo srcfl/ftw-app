@@ -1287,9 +1287,9 @@ extension SimulatedBox {
         // answers about agents as late as a box behind FTW Cloud.
         switch UserDefaults.standard.string(forKey: "FTWDemoAccess") {
         case "grok": box.access.seedGrokTries()
-        // Claude asks for a warmer house; with "refused" the box then says no.
-        case "heat": box.access.seedHeatRequest()
-        case "refused": box.access.seedHeatRequest(); box.access.refuseRunning = "E_UNAVAILABLE"
+        // Claude asks to test the battery; with "refused" the box then says no.
+        case "selftest": box.access.seedSelfTestRequest()
+        case "refused": box.access.seedSelfTestRequest(); box.access.refuseRunning = "E_UNAVAILABLE"
         default: break
         }
         if UserDefaults.standard.object(forKey: "FTWDemoAccessDelayMs") != nil { box.accessDelayMs = UserDefaults.standard.double(forKey: "FTWDemoAccessDelayMs") }

@@ -71,10 +71,10 @@ internal object AppProcess {
     val work: CoroutineScope get() = checkNotNull(scope) { "the app model comes first" }
 
     /**
-     * The first setup of a new box, for a phone with no home that can look
-     * for one: over Bluetooth, or in a debug build a pretend box a launch
-     * asked for. Null when this phone cannot look, or has a home or a link
-     * in hand; pairing then goes the other ways ([PairView]).
+     * The first setup of a phone with no home. It looks for a new box over
+     * Bluetooth, or in a debug build for a pretend box a launch asked for;
+     * one without Bluetooth has the QR alone. Null when this phone has a
+     * home ([PairView]).
      */
     fun firstSetup(app: AppModel, context: Context): PairModel? {
         firstSetup?.let { return it.takeIf { kept -> kept.noBoxYet } }
@@ -83,7 +83,6 @@ internal object AppProcess {
         val application = context.applicationContext
         val radio = BuildOverrides.pretendRadio(launched)
             ?: (if (BluetoothRadio.canLook(application)) BluetoothRadio(application) else null)
-            ?: return null
         // A scan takes its time to hear a box across a room, and no system
         // card looks on the app's behalf: a look lasts twenty seconds here.
         val finder = NearbyFinder(radio, scope, scheduler, patience = { delay(LOOK_MS) })

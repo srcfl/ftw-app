@@ -17,6 +17,7 @@ import energy.ftw.kit.nearby.sleep
 import energy.ftw.shared.nearby.NearbyNetwork
 import energy.ftw.demo.SimulatedBox
 import energy.ftw.kit.FakePasskeys
+import energy.ftw.kit.HttpSend
 import energy.ftw.kit.access.ApprovalKeyring
 import energy.ftw.kit.access.ApprovalUnlock
 import energy.ftw.kit.access.OfferKeys
@@ -30,6 +31,9 @@ import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.Explanation
 import energy.ftw.kit.identity.CloudConsent
 import energy.ftw.kit.identity.Enrollment
+import energy.ftw.kit.identity.LocalPairing
+import energy.ftw.kit.identity.LocalPairingError
+import energy.ftw.kit.identity.LocalPairingException
 import energy.ftw.kit.identity.Vault
 import energy.ftw.kit.store.MemoryDefaults
 import energy.ftw.kit.store.MemoryStore
@@ -366,23 +370,85 @@ class ShellTests {
     }
 
     /**
-     * Android's own: a refused camera goes back to the start and names the
-     * picture, the link and the code; refused for good, it first says
-     * where to allow it, in the iPhone scanner's words.
+     * The start's second way in: the camera, from there the typed code, and
+     * Back the same way out. Nothing typed for one try is held for the next.
      */
     @Test
-    fun aRefusedCameraNamesTheOtherWays() = runTest {
-        AppWords.withLanguage(Language.EN) {
-            val pair = PairModel(World(this).app(), MemoryDefaults())
-            val others = "Without the camera, choose a picture of the QR, paste the link or enter the pairing code."
-            pair.stage = PairModel.Stage.SCANNING
-            pair.cameraRefused(forGood = false)
-            assertEquals(PairModel.Stage.INTRO, pair.stage)
-            assertEquals(others, pair.message)
-            pair.stage = PairModel.Stage.SCANNING
-            pair.cameraRefused(forGood = true)
-            assertEquals(PairModel.Stage.INTRO, pair.stage)
-            assertEquals("FTW needs the camera to read the pairing code. Allow it in Settings, then try again. $others", pair.message)
+    fun theCameraAndTheCodeLeadBackToTheStart() = runTest {
+        val pair = PairModel(World(this).app(), MemoryDefaults())
+        assertNull(pair.back)
+        assertFalse(pair.byCode)
+        pair.scan()
+        assertEquals(PairModel.Stage.SCANNING, pair.stage)
+        assertTrue(pair.byCode)
+        assertEquals(PairModel.Back.START, pair.back)
+        pair.enterCode()
+        assertEquals(PairModel.Back.SCAN, pair.back)
+        pair.code = "S2YE-9JGQ"
+        pair.password = "secret"
+        pair.goBack()
+        assertEquals(PairModel.Stage.SCANNING, pair.stage)
+        assertEquals("", pair.password)
+        pair.goBack()
+        assertEquals(PairModel.Stage.INTRO, pair.stage)
+        assertNull(pair.back)
+        assertFalse(pair.byCode)
+        assertEquals(PairModel.Chapter.Start, pair.chapter)
+    }
+
+    /**
+     * Back while the box is asked about a code ends that ask: what it
+     * answers later changes nothing on the screen.
+     */
+    @Test
+    fun backEndsACodeOnItsWay() = runTest {
+        val pair = PairModel(World(this).app(), MemoryDefaults())
+        pair.scan()
+        pair.enterCode()
+        pair.code = "S2YE-9JGQ"
+        val gate = CompletableDeferred<Unit>()
+        val local = LocalPairing(HttpSend {
+            gate.await()
+            throw LocalPairingException(LocalPairingError.UNREACHABLE)
+        })
+        pair.start(backgroundScope) { connectCode(local) }
+        testScheduler.runCurrent()
+        assertTrue(pair.codeBusy)
+        pair.goBack()
+        assertFalse(pair.codeBusy)
+        gate.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(PairModel.Stage.SCANNING, pair.stage)
+        assertNull(pair.message)
+    }
+
+    /** A picture without a code says so where the other ways still are. */
+    @Test
+    fun aPictureWithoutACodeLeavesTheCameraOpen() = runTest {
+        val pair = PairModel(World(this).app(), MemoryDefaults())
+        pair.scan()
+        pair.noCodeFound()
+        assertEquals(PairModel.Stage.SCANNING, pair.stage)
+        assertEquals(NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR."), pair.message)
+        pair.enterCode()
+        assertNull(pair.message)
+    }
+
+    /**
+     * A whole link, or a code copied with its address, says where the box
+     * is; a code typed by hand does not.
+     */
+    @Test
+    fun aLinkSaysWhereItsBoxIs() = runTest {
+        val world = World(this)
+        val pair = PairModel(world.app(), MemoryDefaults())
+        for (typed in listOf(world.pairingURL, "  ${world.pairingURL}\n", "http://ftw.local:8080/#S2YE-9JGQ")) {
+            pair.code = typed
+            assertTrue(pair.codeHasAddress, typed)
+        }
+        for (typed in listOf("", "S2YE-9JGQ", "s2ye 9jgq", "ftw.local:8080", "https://ftw.energy")) {
+            pair.code = typed
+            assertFalse(pair.codeHasAddress, typed)
         }
     }
 
@@ -403,7 +469,7 @@ class ShellTests {
             assertEquals(PairModel.Stage.INTRO, pair.stage)
             assertTrue(pair.message!!.contains("newer version of the app"), pair.message)
             assertTrue(pair.appBehind)
-            pair.cameraRefused(forGood = false)
+            pair.scan()
             assertFalse(pair.appBehind)
             val older = task { pair.pair(link.replace("#v2.", "#v1.")) }
             world.run(5.0)
@@ -513,6 +579,31 @@ class ShellTests {
         app.offer(other)
         assertEquals(other, app.offeredLink)
         assertNotNull(PairModel(app, MemoryDefaults()).offeredFingerprint)
+        assertFalse(PairModel(app, MemoryDefaults()).offersKnownBox)
+        assertEquals(PairModel.Chapter.Offer, PairModel(app, MemoryDefaults()).chapter)
+    }
+
+    /**
+     * A home that no longer lets this phone in gets a new link from the
+     * same box: it is asked about, and not called a different box.
+     */
+    @Test
+    fun aNewLinkFromABoxThatShutThisPhoneOutIsAskedAbout() = runTest {
+        val world = World(this)
+        val app = world.app()
+        val url = world.pairingURL
+        world.pair(app, url)
+        app.recovering = true
+        app.offer(url)
+        assertEquals(url, app.offeredLink)
+        val pair = PairModel(app, MemoryDefaults())
+        assertTrue(pair.offersKnownBox)
+        assertEquals(PairModel.Chapter.Offer, pair.chapter)
+        // Not now leaves the link, and the phone where it was.
+        pair.declineOffer()
+        assertNull(app.offeredLink)
+        assertFalse(pair.offersKnownBox)
+        assertTrue(app.recovering)
     }
 
     /**

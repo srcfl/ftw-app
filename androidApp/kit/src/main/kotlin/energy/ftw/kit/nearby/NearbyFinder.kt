@@ -185,6 +185,9 @@ public class NearbyFinder(
     /** How long the box may take to come online on a network it was given. */
     private val joinWaitMs: Double = JOIN_WAIT_MS,
 ) {
+    /** This phone has a radio to look with. */
+    public val canLook: Boolean get() = radio != null
+
     public sealed interface Phase {
         /** Not looking: no radio, or not asked to. */
         public data object Off : Phase

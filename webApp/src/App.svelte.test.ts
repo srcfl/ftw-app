@@ -265,7 +265,7 @@ describe('switching homes while the first carrier is still being built', () => {
     await vi.waitFor(() => expect(pending.has(HOME_A)).toBe(true), { timeout: 4_000 })
 
     await screen.findByRole('heading', { name: /connect to a different box/i }, { timeout: 4_000 })
-    ;(await screen.findByRole('button', { name: /^connect [0-9a-f]{6}$/i })).click()
+    ;(await screen.findByRole('button', { name: /^connect this box$/i })).click()
 
     await vi.waitFor(() => expect(pending.size).toBe(2), { timeout: 4_000 })
     const homeB = [...pending.keys()].find((id) => id !== HOME_A)

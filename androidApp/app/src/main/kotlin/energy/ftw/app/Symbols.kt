@@ -72,6 +72,9 @@ internal enum class Symbol(val sfName: String) {
     XMARK("xmark"),
     SPARKLES("sparkles"),
     BUBBLES("bubble.left.and.bubble.right"),
+    KEYBOARD("keyboard"),
+    PICTURE("photo"),
+    CAMERA_OFF("video.slash"),
     ;
 
     val vector: ImageVector get() = built.getOrPut(this) { build(this) }
@@ -123,8 +126,9 @@ internal enum class Symbol(val sfName: String) {
             CHEVRON -> vector(stroke = listOf("M9.5,6l6,6l-6,6"), mirrored = true, width = 2f)
             UP_DOWN -> vector(stroke = listOf("M8,9.5l4,-4l4,4", "M8,14.5l4,4l4,-4"), width = 2f)
             QR -> vector(
-                fill = listOf("M7,7h4v4H7Z", "M13,7h4v4h-4Z", "M7,13h4v4H7Z", "M14,14h3v3h-3Z"),
-                stroke = listOf("M3,8V5a2,2 0 0 1 2,-2h3M16,3h3a2,2 0 0 1 2,2v3M21,16v3a2,2 0 0 1 -2,2h-3M8,21H5a2,2 0 0 1 -2,-2v-3"),
+                // A QR's three eyes and some of its dots, in the finder.
+                fill = listOf("M6.6,6.6h4.6v4.6h-4.6Z M7.6,7.6h2.6v2.6h-2.6Z M8.3,8.3h1.2v1.2h-1.2Z", "M12.8,6.6h4.6v4.6h-4.6Z M13.8,7.6h2.6v2.6h-2.6Z M14.5,8.3h1.2v1.2h-1.2Z", "M6.6,12.8h4.6v4.6h-4.6Z M7.6,13.8h2.6v2.6h-2.6Z M8.3,14.5h1.2v1.2h-1.2Z", "M12.8,12.8h1.3v1.3h-1.3Z M15.6,12.8h1.3v1.3h-1.3Z M14.2,14.2h1.3v1.3h-1.3Z M12.8,15.6h1.3v1.3h-1.3Z M16.1,15.6h1.3v1.3h-1.3Z"),
+                stroke = listOf("M2.8,7.6V5.3a2.5,2.5 0 0 1 2.5,-2.5h2.3M16.4,2.8h2.3a2.5,2.5 0 0 1 2.5,2.5v2.3M21.2,16.4v2.3a2.5,2.5 0 0 1 -2.5,2.5h-2.3M7.6,21.2H5.3a2.5,2.5 0 0 1 -2.5,-2.5v-2.3"),
             )
             PAUSE_FILL -> vector(fill = listOf("M6.5,4.5h3.6v15H6.5Z", "M13.9,4.5h3.6v15h-3.6Z"))
             PLAN_CLOCK -> vector(stroke = listOf("M13,20.5H5.5A2.5,2.5 0 0 1 3,18v-10.5A2.5,2.5 0 0 1 5.5,5h13A2.5,2.5 0 0 1 21,7.5V11", "M3,10h18", CALENDAR_RINGS, "M17.5,13.2a4,4 0 1 0 0.01,0Z", "M17.5,15.2v2l1.4,0.9"))
@@ -146,6 +150,9 @@ internal enum class Symbol(val sfName: String) {
             ELLIPSIS -> vector(fill = listOf(circle(7.8, 12.0, 1.2), circle(12.0, 12.0, 1.2), circle(16.2, 12.0, 1.2)), stroke = listOf(RING))
             BELL -> vector(stroke = listOf(BELL_PATH, "M10,20.5a2,2 0 0 0 4,0"))
             BELL_SLASH -> vector(stroke = listOf(BELL_PATH, "M10,20.5a2,2 0 0 0 4,0", "M4,3.5l16,17"))
+            KEYBOARD -> vector(stroke = listOf("M4.5,6h15a2,2 0 0 1 2,2v8a2,2 0 0 1 -2,2h-15a2,2 0 0 1 -2,-2V8a2,2 0 0 1 2,-2Z", "M6.2,9.6h0.01M9.1,9.6h0.01M12,9.6h0.01M14.9,9.6h0.01M17.8,9.6h0.01M6.2,12.4h0.01M9.1,12.4h0.01M12,12.4h0.01M14.9,12.4h0.01M17.8,12.4h0.01", "M8.5,15.2h7"))
+            PICTURE -> vector(stroke = listOf("M5,4.5h14a2,2 0 0 1 2,2v11a2,2 0 0 1 -2,2H5a2,2 0 0 1 -2,-2v-11a2,2 0 0 1 2,-2Z", "M3.4,17l4.8,-4.8a1.4,1.4 0 0 1 2,0l3.2,3.2l1.9,-1.9a1.4,1.4 0 0 1 2,0l3.4,3.4", circle(15.6, 9.0, 1.5)))
+            CAMERA_OFF -> vector(stroke = listOf("M4.5,6.5h9a2,2 0 0 1 2,2v7a2,2 0 0 1 -2,2h-9a2,2 0 0 1 -2,-2v-7a2,2 0 0 1 2,-2Z", "M15.5,11l5.5,-3.2v8.4L15.5,13", "M4,3.5l16,17"))
             XMARK -> vector(stroke = listOf("M6.5,6.5l11,11M17.5,6.5l-11,11"), width = 2f)
             SPARKLES -> vector(
                 stroke = listOf(
