@@ -8,6 +8,7 @@ import energy.ftw.shared.Words.Language
 import energy.ftw.wire.protocol.ApiMethod
 import energy.ftw.wire.support.bool
 import energy.ftw.wire.support.get
+import energy.ftw.wire.support.number
 import energy.ftw.wire.support.string
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -29,6 +30,7 @@ class ScriptedSetupBox(looks: List<JsonElement>, tests: List<JsonElement> = empt
     private val looks = looks.toMutableList()
     private val tests = tests.toMutableList()
     var startError: Exception? = null
+    var catalog: JsonElement? = null
 
     /** The first starts that find no box yet. */
     var startFailures = 0
@@ -61,6 +63,7 @@ class ScriptedSetupBox(looks: List<JsonElement>, tests: List<JsonElement> = empt
                 addError?.let { throw it }
                 obj("status" to JsonPrimitive("ok"))
             }
+            path == "/api/drivers/catalog" -> catalog
             else -> null
         }
     }
@@ -244,7 +247,8 @@ class DeviceSetupTests {
         val setup = DeviceSetupModel(box, this, tick = {})
         setup.start()
         assertEquals(Phase.FAILED, setup.phase)
-        assertEquals("Your box can't look for devices yet. You can set them up on the box's page.", setup.message)
+        assertEquals("Your box can't look for devices yet.", setup.message)
+        assertEquals("http://ftw.local:8080", setup.page)
     }
 
     @Test
@@ -270,6 +274,106 @@ class DeviceSetupTests {
         setup.start()
         assertEquals(Phase.DONE, setup.phase)
         assertTrue(setup.offers.isEmpty())
+        assertTrue(setup.nothingKnown)
+    }
+
+    /** The scan saw a device it does not know. The owner picks the Huawei dongle and the port it actually uses. */
+    @Test
+    fun aDeviceTheScanDoesNotKnowCanBeAddedByHand() = runTest {
+        val seen = obj(
+            "state" to JsonPrimitive("done"),
+            "devices" to JsonArray(listOf(obj("ip" to JsonPrimitive("192.168.1.50"), "port" to JsonPrimitive(502), "protocol" to JsonPrimitive("modbus")))),
+        )
+        val box = ScriptedSetupBox(looks = listOf(seen), tests = listOf(tried(false), tried(true, type = "battery", watts = -800.0)))
+        box.catalog = catalog()
+        val setup = DeviceSetupModel(box, this, tick = {}, pageHint = "10.0.0.2:8080")
+        setup.start()
+        assertTrue(setup.nothingKnown)
+        assertEquals(1, setup.unrecognised)
+        assertEquals("http://10.0.0.2:8080", setup.page)
+        setup.beginManual()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertEquals(listOf("huawei", "solis", "goodwe", "meter"), setup.matching("").map { it.catalogID })
+        assertEquals(listOf("huawei"), setup.matching("Huawei").map { it.catalogID })
+        assertEquals("192.168.1.50", setup.address)
+        val huawei = setup.catalog.first { it.catalogID == "huawei" }
+        setup.pick(huawei)
+        assertEquals("502", setup.portText)
+        assertEquals("1", setup.unitText)
+        assertEquals(6607, setup.note(huawei).otherPort)
+        assertTrue(setup.note(huawei).lines.any { "FusionSolar" in it })
+        setup.editAddress("8.8.8.8")
+        assertFalse(setup.confirmManual())
+        assertEquals("Enter an address on the home network, such as 192.168.1.50.", setup.message)
+        setup.editAddress("192.168.1.50")
+        setup.usePort(6607)
+        assertTrue(setup.confirmManual())
+        setup.add()
+        assertTrue(setup.message!!.contains("FusionSolar"))
+        assertTrue(setup.message!!.contains("6607"))
+        setup.add()
+        assertEquals(listOf("Huawei SUN2000 Hybrid Inverter"), setup.added.map { it.name })
+        // Added, it is known: nothing is left that FTW does not know, the
+        // next device's form starts empty, and the end still offers one.
+        assertEquals(0, setup.unrecognised)
+        assertEquals("", setup.address)
+        assertTrue(setup.offersByHand)
+        val driver = box.adds.first()["driver"]
+        assertEquals("huawei", driver?.get("name")?.string)
+        assertEquals("drivers/huawei.lua", driver?.get("lua")?.string)
+        assertEquals("192.168.1.50", driver?.get("capabilities")?.get("modbus")?.get("host")?.string)
+        assertEquals(6607.0, driver?.get("capabilities")?.get("modbus")?.get("port")?.number)
+        assertEquals(1.0, driver?.get("capabilities")?.get("modbus")?.get("unit_id")?.number)
+        assertEquals(true, driver?.get("battery_telemetry_only")?.bool)
+        assertEquals(null, driver?.get("config"))
+    }
+
+    @Test
+    fun theBoxPageIsAHomeAddressWithItsPort() {
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf(null))
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf(""))
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf("ftw.local"))
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf("http://FTW.Local:8080/"))
+        assertEquals("http://10.0.0.2:8080", DeviceSetupModel.pageOf("10.0.0.2:8080"))
+        assertEquals("http://10.1.2.3:8080", DeviceSetupModel.pageOf("10.1.2.3"))
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf("8.8.8.8"))
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf("https://example.com"))
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf("evil.com:8080"))
+        assertEquals("192.168.1.50", DeviceSetupModel.homeAddress("192.168.1.50")?.host)
+        assertEquals(6607, DeviceSetupModel.homeAddress("192.168.1.50:6607")?.port)
+        assertEquals("10.0.0.2", DeviceSetupModel.homeAddress("10.0.0.2")?.host)
+        assertEquals("172.16.0.1", DeviceSetupModel.homeAddress("172.16.0.1")?.host)
+        assertEquals("169.254.1.1", DeviceSetupModel.homeAddress("169.254.1.1")?.host)
+        assertEquals(null, DeviceSetupModel.homeAddress("8.8.8.8"))
+        assertEquals(null, DeviceSetupModel.homeAddress("ftw.local"))
+        assertEquals(null, DeviceSetupModel.homeAddress("10.00.0.1"))
+    }
+
+    private fun catalog(): JsonElement {
+        fun entry(id: String, name: String, protocols: List<String>, reads: List<String>, readOnly: Boolean = false, version: String = "1.0.0") = obj(
+            "id" to JsonPrimitive(id),
+            "name" to JsonPrimitive(name),
+            "manufacturer" to JsonPrimitive(name),
+            "path" to JsonPrimitive("drivers/$id.lua"),
+            "filename" to JsonPrimitive("$id.lua"),
+            "protocols" to JsonArray(protocols.map { JsonPrimitive(it) }),
+            "capabilities" to JsonArray(reads.map { JsonPrimitive(it) }),
+            "read_only" to JsonPrimitive(readOnly),
+            "version" to JsonPrimitive(version),
+            "connection_defaults" to obj("port" to JsonPrimitive(502), "unit_id" to JsonPrimitive(1)),
+            "setup_hint" to JsonPrimitive("Ask your installer."),
+        )
+        return obj(
+            "entries" to JsonArray(
+                listOf(
+                    entry("solis", "Solis hybrid inverter", listOf("modbus"), listOf("meter", "pv", "battery")),
+                    entry("huawei", "Huawei SUN2000 Hybrid Inverter", listOf("modbus"), listOf("meter", "pv", "battery"), readOnly = true, version = "2.2.2"),
+                    entry("goodwe", "GoodWe hybrid", listOf("modbus"), listOf("pv", "battery"), version = "1.0.2"),
+                    entry("cloud", "Cloud", listOf("http"), listOf("pv")),
+                    entry("meter", "Grid meter", listOf("modbus"), listOf("meter")),
+                ),
+            ),
+        )
     }
 
     // Android's own, for what the port had to do in its own way.

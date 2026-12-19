@@ -43,7 +43,7 @@ struct RootView: View {
             } else if let home = app.home {
                 if app.settingUpDevices {
                     // A new box's first minute ends with its devices.
-                    DeviceSetupView(model: DeviceSetupModel(box: home.site)) {
+                    DeviceSetupView(model: DeviceSetupModel(box: home.site, pageHint: home.site.siteId.flatMap { app.sites.get($0)?.lanHint })) {
                         app.doneSettingUpDevices()
                     }
                         .id(ObjectIdentifier(home))
@@ -281,7 +281,7 @@ struct HomeView: View {
         .sheet(item: $sheet) { which in
             switch which {
             case .about(let start): AboutView(app: app, start: start)
-            case .devices: DeviceSetupView(model: DeviceSetupModel(box: home.site)) { sheet = nil }
+            case .devices: DeviceSetupView(model: DeviceSetupModel(box: home.site, pageHint: home.site.siteId.flatMap { app.sites.get($0)?.lanHint })) { sheet = nil }
             }
         }
         // A consent page's link opens its offer on Home, over anything

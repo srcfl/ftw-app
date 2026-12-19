@@ -109,7 +109,11 @@ internal object AppProcess {
         get() = Locale.Builder().setRegion(android.icu.util.TimeZone.getRegion(java.util.TimeZone.getDefault().id)).build().getDisplayCountry(Locale.ENGLISH)
 
     fun deviceSetup(home: HomeModels): DeviceSetupModel =
-        devices?.takeIf { it.first === home }?.second ?: DeviceSetupModel(home.site, country).also { devices = home to it }
+        devices?.takeIf { it.first === home }?.second ?: DeviceSetupModel(
+            home.site,
+            country,
+            home.site.siteId?.let { model?.sites?.get(it)?.lanHint },
+        ).also { devices = home to it }
 
     fun deviceSetupEnded() {
         devices = null
