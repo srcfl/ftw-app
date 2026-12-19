@@ -66,7 +66,7 @@
 
   const line = $derived(
     makeStatusLine(
-      statusFacts(site, { demo, online, noCarrier: connectHelp !== null, attention: check?.attention ?? [] })
+      statusFacts(site, { demo, online, noCarrier: connectHelp !== null, attention: check?.attention ?? [], measuring: check?.onlyMeasures ?? false })
     )
   )
   const short = $derived(shorterLine(line))
