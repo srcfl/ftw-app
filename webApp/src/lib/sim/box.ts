@@ -60,6 +60,7 @@ import {
   OP_CAR_ADD,
   OP_CAR_UPDATE,
   OP_CAR_REMOVE,
+  OP_STANDBY_SET,
   carriesOverSession,
   isRetryable,
   type Plan,
@@ -272,6 +273,7 @@ const OP_SCOPES: Record<string, string> = {
   [OP_CAR_ADD]: 'ftw.cars.write',
   [OP_CAR_UPDATE]: 'ftw.cars.write',
   [OP_CAR_REMOVE]: 'ftw.cars.write',
+  [OP_STANDBY_SET]: 'ftw.dispatch.write',
 }
 
 /**
