@@ -173,11 +173,14 @@ public enum Contract {
     public static let opCarAdd = "car.add"
     public static let opCarUpdate = "car.update"
     public static let opCarRemove = "car.remove"
+    /// Move control of the home to a standby box, or hold it again. The app
+    /// sends none yet.
+    public static let opStandbySet = "standby.set"
 
     public static let ops = [
         opSetMode, opPlannerPrefsSet, opSiteTimeZonePropose, opBatteryGoalSet, opBatteryReserveSet, opBatterySocBandSet, opBatteryHold, opBatterySelfTestStart, opPVHold, opSiteLimitsSet,
         opLoadpointHold, opLoadpointBoost, opLoadpointSocSet, opLoadpointSurplusOnlySet,
-        opCarGoalSet, opCarSocSet, opSessionCarSet, opCarAdd, opCarUpdate, opCarRemove,
+        opCarGoalSet, opCarSocSet, opSessionCarSet, opCarAdd, opCarUpdate, opCarRemove, opStandbySet,
     ]
 
     /// The scope that opens each op to an agent, from the registry's `agent`
@@ -230,6 +233,7 @@ public enum Contract {
         opCarAdd: "Add a car to the owner's list",
         opCarUpdate: "Change what the box knows about a car",
         opCarRemove: "Remove a car from the owner's list",
+        opStandbySet: "Move control of the home to this standby box or hold it again",
     ]
 
     /// One argument an agent may put in an op: the registry's `agent_args`.

@@ -203,11 +203,14 @@ public object Contract {
     public const val OP_CAR_UPDATE: String = "car.update"
     public const val OP_CAR_REMOVE: String = "car.remove"
 
+    /** Move control of the home to a standby box, or hold it again. The app sends none yet. */
+    public const val OP_STANDBY_SET: String = "standby.set"
+
     public val OPS: List<String> = listOf(
         OP_SET_MODE, OP_PLANNER_PREFS_SET, OP_SITE_TIME_ZONE_PROPOSE, OP_BATTERY_GOAL_SET, OP_BATTERY_RESERVE_SET, OP_BATTERY_SOC_BAND_SET, OP_BATTERY_HOLD,
         OP_BATTERY_SELF_TEST_START, OP_PV_HOLD, OP_SITE_LIMITS_SET, OP_LOADPOINT_HOLD, OP_LOADPOINT_BOOST,
         OP_LOADPOINT_SOC_SET, OP_LOADPOINT_SURPLUS_ONLY_SET,
-        OP_CAR_GOAL_SET, OP_CAR_SOC_SET, OP_SESSION_CAR_SET, OP_CAR_ADD, OP_CAR_UPDATE, OP_CAR_REMOVE,
+        OP_CAR_GOAL_SET, OP_CAR_SOC_SET, OP_SESSION_CAR_SET, OP_CAR_ADD, OP_CAR_UPDATE, OP_CAR_REMOVE, OP_STANDBY_SET,
     )
 
     /**
@@ -264,6 +267,7 @@ public object Contract {
         OP_CAR_ADD to "Add a car to the owner's list",
         OP_CAR_UPDATE to "Change what the box knows about a car",
         OP_CAR_REMOVE to "Remove a car from the owner's list",
+        OP_STANDBY_SET to "Move control of the home to this standby box or hold it again",
     )
 
     /**

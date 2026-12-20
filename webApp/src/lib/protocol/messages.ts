@@ -524,6 +524,8 @@ export const OP_SESSION_CAR_SET = 'session.car.set'
 export const OP_CAR_ADD = 'car.add'
 export const OP_CAR_UPDATE = 'car.update'
 export const OP_CAR_REMOVE = 'car.remove'
+/** Move control of the home to a standby box, or hold it again. The app sends none yet. */
+export const OP_STANDBY_SET = 'standby.set'
 
 export interface Guard {
   fid: Fid
