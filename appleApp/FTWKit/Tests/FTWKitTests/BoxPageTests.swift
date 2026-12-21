@@ -20,6 +20,12 @@ import Testing
         #expect(BoxPage.url(hint: "user@10.0.0.2:8080") == "http://ftw.local:8080")
         #expect(BoxPage.url(hint: "ftp://10.0.0.2") == "http://ftw.local:8080")
         #expect(BoxPage.url(hint: "10.0.0.2:0") == "http://ftw.local:8080")
+        // A link made in a browser on the box itself names the box as that
+        // browser saw it. On the phone that address is the phone.
+        #expect(BoxPage.url(hint: "127.0.0.1:8080") == "http://ftw.local:8080")
+        #expect(BoxPage.url(hint: "localhost:8080") == "http://ftw.local:8080")
+        #expect(BoxPage.url(hint: "box.localhost") == "http://ftw.local:8080")
+        #expect(BoxPage.url(hint: "[::1]:8080") == "http://ftw.local:8080")
     }
 
     /// The guide from its start for a home with no device, and its devices

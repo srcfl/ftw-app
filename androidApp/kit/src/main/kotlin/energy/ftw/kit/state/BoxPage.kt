@@ -73,13 +73,22 @@ public object BoxPage {
         return host.lowercase() to 8080
     }
 
-    /** A name the phone may open: the home's own names, and a private or link-local address. */
-    private fun localName(host: String): Boolean =
-        host == "localhost" || host.endsWith(".local") || host.endsWith(".localhost") || host.endsWith(".home.arpa") || isDeviceIP(host)
+    /**
+     * A name the phone can open the box at: the home network's own names,
+     * and a private or link-local address. Never the phone itself: a link
+     * made in a browser on the box carries `localhost` or `127.0.0.1`,
+     * which on the phone is the phone.
+     */
+    private fun localName(host: String): Boolean = host.endsWith(".local") || host.endsWith(".home.arpa") || isHomeIP(host)
 
-    /** A private, loopback or link-local address. A name is not one: the box refuses it. */
-    private fun isDeviceIP(host: String): Boolean {
-        if (LocalPairing.ipv4(host) == null && LocalPairing.ipv6(host.substringBefore('%')) == null) return false
-        return LocalPairing.localHost(host.substringBefore('%'))
+    /** A private or link-local address. Loopback is not one. */
+    private fun isHomeIP(host: String): Boolean {
+        val bare = host.substringBefore('%')
+        val v4 = LocalPairing.ipv4(bare)
+        val v6 = if (v4 == null) LocalPairing.ipv6(bare) else null
+        if (v4 == null && v6 == null) return false
+        if (v4 != null && v4[0] == 127) return false
+        if (v6 != null && (0 until 15).all { v6[it] == 0 } && v6[15] == 1) return false
+        return LocalPairing.localHost(bare)
     }
 }

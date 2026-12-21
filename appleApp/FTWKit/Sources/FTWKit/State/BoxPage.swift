@@ -54,24 +54,27 @@ public enum BoxPage {
         return host.isEmpty ? nil : (host.lowercased(), 8080)
     }
 
-    /// A name the phone may open: the home's own names, and a private or link-local address.
+    /// A name the phone can open the box at: the home network's own names,
+    /// and a private or link-local address. Never the phone itself: a link
+    /// made in a browser on the box carries `localhost` or `127.0.0.1`,
+    /// which on the phone is the phone.
     private static func localName(_ host: String) -> Bool {
-        if host == "localhost" || host.hasSuffix(".local") || host.hasSuffix(".localhost") || host.hasSuffix(".home.arpa") { return true }
-        return isDeviceIP(host)
+        if host.hasSuffix(".local") || host.hasSuffix(".home.arpa") { return true }
+        return isHomeIP(host)
     }
 
-    /// A private, loopback or link-local address. A name is not one: the box refuses it.
-    private static func isDeviceIP(_ host: String) -> Bool {
+    /// A private or link-local address. Loopback is not one.
+    private static func isHomeIP(_ host: String) -> Bool {
         if let v4 = ipv4(host) {
             let b = v4
-            return b[0] == 10 || b[0] == 127 || (b[0] == 172 && (16...31).contains(b[1])) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254)
+            return b[0] == 10 || (b[0] == 172 && (16...31).contains(b[1])) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254)
         }
         let bare = host.split(separator: "%").first.map(String.init) ?? host
         guard let v6 = IPv6Address(bare) else { return false }
         let b = Array(v6.rawValue)
-        let loop = v6 == .loopback
-        return loop || (b[0] & 0xfe) == 0xfc || (b[0] == 0xfe && (b[1] & 0xc0) == 0x80)
+        return (b[0] & 0xfe) == 0xfc || (b[0] == 0xfe && (b[1] & 0xc0) == 0x80)
     }
+
 
     /// Four decimal octets, 0 to 255, without a leading zero.
     private static func ipv4(_ host: String) -> [Int]? {

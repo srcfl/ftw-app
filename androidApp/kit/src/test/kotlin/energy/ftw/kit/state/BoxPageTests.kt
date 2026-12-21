@@ -27,6 +27,12 @@ class BoxPageTests {
         assertEquals(fallback, BoxPage.url("user@10.0.0.2:8080"))
         assertEquals(fallback, BoxPage.url("ftp://10.0.0.2"))
         assertEquals(fallback, BoxPage.url("10.0.0.2:0"))
+        // A link made in a browser on the box itself names the box as that
+        // browser saw it. On the phone that address is the phone.
+        assertEquals(fallback, BoxPage.url("127.0.0.1:8080"))
+        assertEquals(fallback, BoxPage.url("localhost:8080"))
+        assertEquals(fallback, BoxPage.url("box.localhost"))
+        assertEquals(fallback, BoxPage.url("[::1]:8080"))
     }
 
     /**
