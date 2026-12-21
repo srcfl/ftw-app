@@ -17,6 +17,7 @@
     | 'archive'
     | 'xmark-circle'
     | 'plus'
+    | 'open'
     | 'bolt'
     | 'car'
     | 'sparkles'
@@ -61,6 +62,8 @@
     <path d="m9 9 6 6 M15 9l-6 6" />
   {:else if name === 'plus'}
     <path d="M12 5v14 M5 12h14" />
+  {:else if name === 'open'}
+    <path d="M18.5 13.5V18a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V7A1.5 1.5 0 0 1 6 5.5h4.5 M14 4.5h5.5V10 M19.5 4.5l-8 8" />
   {:else if name === 'bolt'}
     <path d="M13.2 2.8 5.6 13.4h5.1l-.9 7.8 7.6-10.6h-5.1Z" />
   {:else if name === 'car'}

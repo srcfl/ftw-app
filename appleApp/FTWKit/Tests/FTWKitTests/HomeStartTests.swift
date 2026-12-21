@@ -5,7 +5,7 @@ import Testing
 /// A box that says which devices it reads, which it has known, and whether
 /// a plan waits. Nil is a box that does not answer.
 @MainActor
-private final class StartBox: DeviceSetupBox {
+private final class StartBox: SetupBox {
     var drivers: String?
     var known: String? = #"{"devices":[]}"#
     var plan: String? = #"{"state":"on","site_meter":true,"devices":[]}"#
@@ -121,12 +121,12 @@ private final class StartBox: DeviceSetupBox {
         let start = HomeStartModel(box: box, owner: { owner }, tick: {})
         await start.load()
         #expect(box.asked.isEmpty)
-        #expect(!start.addsDevices && !start.offersDevices)
+        #expect(!start.addsDevices && !start.pointsToBoxPage)
         owner = true
         await start.load()
-        #expect(start.addsDevices && start.offersDevices)
+        #expect(start.addsDevices && start.pointsToBoxPage)
         owner = false
         await start.load()
-        #expect(!start.addsDevices && !start.offersDevices)
+        #expect(!start.addsDevices && !start.pointsToBoxPage)
     }
 }

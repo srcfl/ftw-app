@@ -63,15 +63,17 @@ public final class PlanSetupModel {
     /// Every answer is given.
     public var ready: Bool { area != nil && fuse != nil && !batteries.isEmpty && batteries.allSatisfy { $0.wh != nil } }
 
-    /// The meter's 90 s, a restart and some air, at `DeviceSetupModel.lookTick`.
+    /// How often the box is asked while a plan is being turned on.
+    public static let tick: Duration = .seconds(2)
+    /// The meter's 90 s, a restart and some air, at `tick`.
     static let ticks = 90
 
-    @ObservationIgnored private let box: any DeviceSetupBox
+    @ObservationIgnored private let box: any SetupBox
     @ObservationIgnored private let tick: @Sendable () async -> Void
     @ObservationIgnored private let country: String
 
     /// `country` is the phone's, which comes first among the price areas.
-    init(box: any DeviceSetupBox, tick: @escaping @Sendable () async -> Void, country: String? = nil) {
+    init(box: any SetupBox, tick: @escaping @Sendable () async -> Void, country: String? = nil) {
         self.box = box
         self.tick = tick
         self.country = country ?? Locale.current.region.flatMap { Locale(identifier: "en_GB").localizedString(forRegionCode: $0.identifier) } ?? ""
@@ -123,7 +125,7 @@ public final class PlanSetupModel {
                 ("confirmed", .bool(true)),
             ]))
         } catch {
-            message = DeviceSetupModel.words(error)
+            message = Self.words(error)
             return
         }
         for _ in 0..<Self.ticks {
@@ -142,5 +144,14 @@ public final class PlanSetupModel {
             }
         }
         message = NodeWords.text("Your box took too long. Try again.")
+    }
+
+    /// What to say of a plan that could not be turned on. A Face ID the
+    /// owner dismissed is no fault and has no sentence: the answers stay,
+    /// and the button asks again.
+    static func words(_ error: any Error) -> String? {
+        if let refusal = error as? BoxAPIError, refusal.code == "E_NEEDS_STEP_UP", refusal.help.isEmpty { return nil }
+        guard let help = (error as? HelpfulError)?.help, !help.isEmpty else { return NodeWords.text("That didn't work. Try again.") }
+        return help
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,6 +84,7 @@ internal fun HomeTabView(app: AppModel, home: HomeModels, open: (HomeRoute) -> U
 @Composable
 private fun ThisHome(app: AppModel, home: HomeModels, open: (HomeRoute) -> Unit) {
     val start = AppProcess.homeStart(home)
+    val uri = LocalUriHandler.current
     Group(
         header = app.homeName,
         rows = listOf(
@@ -100,22 +102,31 @@ private fun ThisHome(app: AppModel, home: HomeModels, open: (HomeRoute) -> Unit)
                 null
             },
             { BoxVersionRow(home.version) { open(HomeRoute.Version) } },
-            // An owner's, in a real home: the simulated home and a phone
-            // that may only look have neither row.
-            if (start.offersDevices && start.turnsOnPlan) {
+            // An owner's, in a real home, while a battery waits for its
+            // plan: the simulated home and a phone that may only look never
+            // have the row.
+            if (start.turnsOnPlan) {
                 { ListRow(L("Turn on the plan"), symbol = Symbol.BOLT, modifier = Modifier.testTag("settings.plan")) { app.setUp(AppModel.HomeSetup.PLAN) } }
             } else {
                 null
             },
-            // The one way to add a device, whenever one is new: the box
-            // looks on the home's network, and a device it does not know is
-            // named by hand inside the same page.
-            if (start.offersDevices) {
-                { ListRow(L("Add a device"), symbol = Symbol.PLUS, modifier = Modifier.testTag("settings.devices")) { app.setUp(AppModel.HomeSetup.DEVICES) } }
+            // Where a device is added, whenever one is new: the box's own
+            // page, which the app opens and never stands in for.
+            if (start.pointsToBoxPage) {
+                {
+                    ListRow(L("Open the box's page"), symbol = Symbol.OPEN, modifier = Modifier.testTag("settings.page")) {
+                        runCatching { uri.openUri(AppProcess.boxDevicesPage(home)) }
+                    }
+                }
             } else {
                 null
             },
         ),
+        footer = if (start.pointsToBoxPage) {
+            { FooterText(L("New devices are added on the box's page, on your home Wi-Fi.")) }
+        } else {
+            null
+        },
     )
 }
 

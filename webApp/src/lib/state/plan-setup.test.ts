@@ -7,7 +7,6 @@ import { stepUp, stepUpHelp } from '$lib/identity/stepup'
 import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
 import type { ApiReq } from '$lib/protocol/messages'
 import { ApiError } from '$lib/protocol/session'
-import { DeviceSetup } from './device-setup.svelte'
 import { PLAN_WORDS, PlanSetup, fuseOf } from './plan-setup.svelte'
 import type { SiteStore } from './site.svelte'
 
@@ -31,7 +30,6 @@ const ZONES =
  */
 function planBox(plan = OFF, states: (string | null)[] = ['working', null, 'on']) {
   const box = {
-    looks: '{"state":"done","site_meter":false,"devices":[]}',
     /** The box wants the passkey step before it takes the answers. */
     passkey: false,
     sent: undefined as Record<string, unknown> | undefined,
@@ -45,10 +43,6 @@ function planBox(plan = OFF, states: (string | null)[] = ['working', null, 'on']
       switch (req.path) {
         case '/api/prices/zones':
           return answer(ZONES)
-        case '/api/discovery':
-          return answer(box.looks)
-        case '/api/drivers/test':
-          return answer('{"ok":true}')
         case '/api/setup/plan': {
           if (req.method === 'POST') {
             if (box.passkey && !req.stepUp) throw new ApiError({ code: 'E_NEEDS_STEP_UP', retryable: false, args: {} })
@@ -195,27 +189,6 @@ describe('turning on the plan', () => {
     expect(plan.fuse).toEqual(fuseOf(16, 1))
     expect(plan.batteries.map((battery) => battery.size)).toEqual(['9.6', '10'])
     expect(plan.ready).toBe(true)
-  })
-
-  /**
-   * The plan follows the last device, added or left out, and a look that
-   * found nothing new.
-   */
-  it('thePlanIsAskedOnceTheDevicesAreDone', async () => {
-    const { box, site } = planBox()
-    box.looks =
-      '{"state":"done","site_meter":false,"devices":[{"ip":"192.168.1.20","port":502,"protocol":"modbus","suggestion":{"name":"Inverter","capabilities":["meter","battery"],"driver":{"name":"i"}}}]}'
-    for (const add of [true, false]) {
-      const setup = new DeviceSetup(site, noTick)
-      await setup.start()
-      expect(setup.phase === 'offering' && !setup.plan.offered).toBe(true)
-      await (add ? setup.add() : setup.skip())
-      expect(setup.phase === 'done' && setup.plan.offered).toBe(true)
-    }
-    box.looks = '{"state":"done","site_meter":true,"devices":[]}'
-    const again = new DeviceSetup(site, noTick)
-    await again.start()
-    expect(again.phase === 'done' && again.plan.offered).toBe(true)
   })
 
   /** The fuses homes have, three phases first, as the page lists them. */

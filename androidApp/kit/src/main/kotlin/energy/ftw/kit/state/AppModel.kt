@@ -426,7 +426,7 @@ public class AppModel(
         offeredLink = link
     }
 
-    /** Pairing ends at the home, for a new box too. Its devices are added from there ([HomeStartModel]). */
+    /** Pairing ends at the home, for a new box too. The home says where its devices are added ([HomeStartModel]). */
     public fun paired(siteId: String) {
         offeredLink = null
         recovering = false
@@ -438,20 +438,13 @@ public class AppModel(
 
     /**
      * When this phone paired, this run: making the passkey was the owner's
-     * fingerprint or face, and it counts as the step-up for the devices
-     * that follow (proposed).
+     * fingerprint or face, and it counts as the step-up for what follows
+     * at once, such as turning on the plan (proposed).
      */
     private var pairedAtMs: Double? = null
 
     /** A part of a home's setup, which stands over the home while it is open. */
     public enum class HomeSetup {
-        /**
-         * Adding a device: the box looks on the home's network, and one it
-         * does not know is named by hand inside the same page
-         * (`DeviceSetupModel`).
-         */
-        DEVICES,
-
         /** Turning on the plan (`PlanSetupModel`). */
         PLAN,
     }

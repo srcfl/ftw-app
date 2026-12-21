@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -26,17 +27,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import energy.ftw.app.L
 import energy.ftw.app.SetupProminent
+import energy.ftw.app.SetupQuiet
 import energy.ftw.app.Symbol
 import energy.ftw.app.Type
 import energy.ftw.charts.Theme
+import energy.ftw.kit.identity.AboutWords
+import energy.ftw.kit.identity.Origin
 
 /**
  * A paired home with no device yet, as a new box's is: what FTW needs, and
- * the one way to give it. The same one stands in Settings for later. The
- * twin of `AddDevices` in appleApp/FTW/UI/NowView.swift.
+ * where it is given. The app adds no device. The box's own page does, on
+ * the home's network, and so does an assistant the owner has let in. [page]
+ * is the box's guide, on its own page. The twin of `AddDevices` in
+ * appleApp/FTW/UI/NowView.swift.
  */
 @Composable
-internal fun AddDevices(modifier: Modifier, add: () -> Unit) {
+internal fun AddDevices(modifier: Modifier, page: String) {
+    val uri = LocalUriHandler.current
     BoxWithConstraints(modifier.testTag("start.devices")) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
@@ -56,8 +63,19 @@ internal fun AddDevices(modifier: Modifier, add: () -> Unit) {
                     color = Theme.ink2,
                     textAlign = TextAlign.Center,
                 )
+                Text(
+                    L("Add them on the box's page, on your home Wi-Fi, or ask your AI assistant."),
+                    style = Type.body,
+                    color = Theme.ink2,
+                    textAlign = TextAlign.Center,
+                )
             }
-            Box(Modifier.padding(top = 6.dp)) { SetupProminent(L("Add a device"), "start.add", action = add) }
+            Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                // A phone with no browser has nowhere to open it: the tap
+                // is then nothing, not a crash.
+                SetupProminent(L("Open the box's page"), "start.page") { runCatching { uri.openUri(page) } }
+                SetupQuiet(AboutWords.text("Ask your AI assistant"), "start.assistant") { runCatching { uri.openUri(Origin.assistantURL()) } }
+            }
         }
     }
 }

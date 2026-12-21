@@ -38,7 +38,7 @@ describe('launchFragment', () => {
   })
 
   it('takes no tab, page or empty address at / for a link', () => {
-    for (const hash of ['', '#', '#/', '#/plan', '#/settings', '#/settings/devices', '#/node/solar', '#/price?today', '#/now?charger=carport', '#v', '#v3', '#version.1', '#/v3.x']) {
+    for (const hash of ['', '#', '#/', '#/plan', '#/settings', '#/settings/plan', '#/node/solar', '#/price?today', '#/now?charger=carport', '#v', '#v3', '#version.1', '#/v3.x']) {
       expect(launchFragment('/', hash), hash).toBeNull()
     }
   })

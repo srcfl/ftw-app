@@ -6,23 +6,9 @@ import SwiftUI
 /// from what is on the phone and never waits on the network.
 struct RootView: View {
     let app: AppModel
-    #if DEBUG
-    /// `-FTWDeviceSetup pretend`: the device setup alone, on a pretend box.
-    @State private var pretendSetup = PretendSetupBox.fromLaunch()
-    #endif
 
     var body: some View {
-        Group {
-            #if DEBUG
-            if let pretendSetup {
-                DeviceSetupView(model: DeviceSetupModel(box: pretendSetup)) { self.pretendSetup = nil }
-            } else {
-                shell
-            }
-            #else
-            shell
-            #endif
-        }
+        shell
         .background(Theme.surface.ignoresSafeArea())
         .tint(Theme.accent)
         .toggleStyle(OnSwitch())
@@ -270,12 +256,10 @@ struct HomeView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { tabBar }
         // What the home still lacks is asked again once a sheet closes: its
-        // devices or its plan may just have come.
+        // plan may just have been turned on.
         .sheet(item: $sheet, onDismiss: { Task { await home.start.load() } }) { which in
             switch which {
             case .about(let start): AboutView(app: app, start: start)
-            case .devices:
-                DeviceSetupView(model: DeviceSetupModel(box: home.site, pageHint: home.site.siteId.flatMap { app.sites.get($0)?.lanHint })) { sheet = nil }
             case .plan: PlanSetupView(plan: home.start.plan) { sheet = nil }
             }
         }
@@ -702,9 +686,6 @@ private struct CarPage: View {
 /// style are changed in one place, Plan (Fredrik, 25 October 2026).
 enum HomeSheet: Hashable, Identifiable {
     case about(AboutView.Start)
-    /// The home's devices: the box looks for them on the home's network,
-    /// and one it does not know is named by hand inside the same page.
-    case devices
     /// Turning on the plan, for a home whose battery waits for it.
     case plan
     var id: Self { self }

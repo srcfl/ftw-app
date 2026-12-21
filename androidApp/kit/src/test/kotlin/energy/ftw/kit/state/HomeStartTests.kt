@@ -11,7 +11,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** A box that says which devices it reads, which it has known, and whether a plan waits. Null is a box that does not answer. */
-private class StartBox(var drivers: String?) : DeviceSetupBox {
+private class StartBox(var drivers: String?) : SetupBox {
     var known: String? = """{"devices":[]}"""
     var plan: String? = """{"state":"on","site_meter":true,"devices":[]}"""
     val asked = mutableListOf<String>()
@@ -128,14 +128,14 @@ class HomeStartTests {
         start.load()
         assertTrue(box.asked.isEmpty())
         assertFalse(start.addsDevices)
-        assertFalse(start.offersDevices)
+        assertFalse(start.pointsToBoxPage)
         owner = true
         start.load()
         assertTrue(start.addsDevices)
-        assertTrue(start.offersDevices)
+        assertTrue(start.pointsToBoxPage)
         owner = false
         start.load()
         assertFalse(start.addsDevices)
-        assertFalse(start.offersDevices)
+        assertFalse(start.pointsToBoxPage)
     }
 }

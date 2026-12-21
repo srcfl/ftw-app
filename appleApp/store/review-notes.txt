@@ -11,7 +11,7 @@ THE DEMO
 8. Settings → Exit demo returns to the first screen.
 
 WITH A REAL BOX (needs the hardware)
-A new box is set up beside the phone: tap "Discover FTW box", choose the box on iOS's card, share the phone's Wi-Fi with it or type the network, and save a passkey for app.ftw.energy. The app then connects through FTW Cloud and opens the home. A home with no device yet offers Add a device: the box looks for the energy devices on the home's network, and a device can be named by hand at once. Bluetooth is used for setting up a new box only.
+A new box is set up beside the phone: tap "Discover FTW box", choose the box on iOS's card, share the phone's Wi-Fi with it or type the network, and save a passkey for app.ftw.energy. The app then connects through FTW Cloud and opens the home. A home with no device yet says where its devices are added: on the box's own page, which the app opens in the browser, or by an AI assistant connected to FTW. The app adds no device itself. Bluetooth is used for setting up a new box only.
 
 WIDGETS
 The widgets show what the app saved from a real box. The demo saves nothing, so in review a widget says "Open FTW to see prices".

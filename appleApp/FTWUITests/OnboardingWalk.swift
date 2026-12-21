@@ -7,7 +7,7 @@ import XCTest
 ///
 /// `TEST_RUNNER_FTW_WALK_LINK=<a pairing link the box made>`: the pretend box
 /// hands it over, so the phone pairs with the real box through FTW Cloud and
-/// the devices are the real network's. A simulator has no Bluetooth, no iOS
+/// the home is the real box's. A simulator has no Bluetooth, no iOS
 /// card for a new box, no Wi-Fi to share and no Face ID: those system steps
 /// are missing from the pictures.
 final class OnboardingWalk: XCTestCase {
@@ -54,72 +54,21 @@ final class OnboardingWalk: XCTestCase {
         wait(app, says: "Your box is connected", for: 60)
         shoot("paired")
 
-        // Paired through FTW Cloud, the home opens and asks for its devices.
-        let asks = app.buttons["start.add"]
-        XCTAssertTrue(asks.waitForExistence(timeout: 30), "the home did not ask for its devices")
+        // Paired through FTW Cloud, the home opens and says where its
+        // devices are added: the box's own page, or an assistant. The app
+        // adds none.
+        let page = app.buttons["start.page"]
+        XCTAssertTrue(page.waitForExistence(timeout: 30), "the home did not say where its devices are added")
+        XCTAssertTrue(app.buttons["start.assistant"].exists, "the home does not offer the assistant")
         Thread.sleep(forTimeInterval: 1)
         shoot("home-asks")
-        tap(asks, "Add a device")
-        let looking = app.descendants(matching: .any)["devices.looking"].firstMatch
-        XCTAssertTrue(looking.waitForExistence(timeout: 30), "the box did not start to look")
-        shoot("devices-looking")
-
-        let add = app.buttons["devices.add"]
-        let done = app.buttons["devices.done"]
-        let again = app.buttons["devices.again"]
-        let deadline = Date().addingTimeInterval(240)
-        var offered = 0
-        while Date() < deadline {
-            if done.exists || again.exists { break }
-            if add.exists, add.isEnabled {
-                offered += 1
-                Thread.sleep(forTimeInterval: 1)
-                shoot("device-\(offered)-offer")
-                tap(add, "Add")
-                shoot("device-\(offered)-trying")
-                let reading = app.descendants(matching: .any)["devices.reading"].firstMatch
-                if reading.waitForExistence(timeout: 30) { shoot("device-\(offered)-read") }
-                Thread.sleep(forTimeInterval: 1.2)
-                continue
-            }
-            Thread.sleep(forTimeInterval: 0.4)
-        }
-        XCTAssertTrue(done.waitForExistence(timeout: 10), "the devices never ended")
-        Thread.sleep(forTimeInterval: 1)
-        shoot("devices-done")
-        tap(done, "To my home")
-        Thread.sleep(forTimeInterval: 5)
-        shoot("home")
-        note("taps in the app: \(taps)")
-    }
-
-    // MARK: the devices, on a pretend box with three
-
-    @MainActor
-    func testTheDevicesOneAtATime() throws {
-        prefix = "d"
-        let app = launch(["-FTWDeviceSetup", "pretend"])
-        let looking = app.descendants(matching: .any)["devices.looking"].firstMatch
-        if looking.waitForExistence(timeout: 10) { shoot("looking") }
-        let add = app.buttons["devices.add"]
-        XCTAssertTrue(add.waitForExistence(timeout: 20))
-        Thread.sleep(forTimeInterval: 1)
-        shoot("offer-1")
-        tap(add, "Add")
-        shoot("trying-1")
-        let reading = app.descendants(matching: .any)["devices.reading"].firstMatch
-        if reading.waitForExistence(timeout: 15) { shoot("read-1") }
+        tap(page, "Open the box's page")
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20), "the box's page did not open in Safari")
         Thread.sleep(forTimeInterval: 3)
-        shoot("offer-2")
-        let skip = app.buttons["devices.skip"]
-        if skip.exists { tap(skip, "Skip") }
-        Thread.sleep(forTimeInterval: 1.5)
-        shoot("offer-3")
-        if add.exists { tap(add, "Add") }
-        let done = app.buttons["devices.done"]
-        XCTAssertTrue(done.waitForExistence(timeout: 30))
-        Thread.sleep(forTimeInterval: 1)
-        shoot("done")
+        shoot("the-box-page")
+        app.activate()
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "the home was not there again")
         note("taps in the app: \(taps)")
     }
 

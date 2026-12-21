@@ -3,7 +3,7 @@ package energy.ftw.app
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import energy.ftw.kit.state.DeviceSetupModel
+import energy.ftw.kit.state.BoxPage
 import energy.ftw.kit.state.HomeModels
 import energy.ftw.kit.state.HomeStartModel
 import kotlinx.coroutines.delay
@@ -101,23 +101,19 @@ internal object AppProcess {
         firstSetup = null
     }
 
-    /** A home's devices while their page is open, kept across a rotation with what it found and added. */
-    private var devices: Pair<HomeModels, DeviceSetupModel>? = null
-
     /** Where the phone is, by its clock: its language may be another country's. */
     private val country: String
         get() = Locale.Builder().setRegion(android.icu.util.TimeZone.getRegion(java.util.TimeZone.getDefault().id)).build().getDisplayCountry(Locale.ENGLISH)
 
-    fun deviceSetup(home: HomeModels): DeviceSetupModel =
-        devices?.takeIf { it.first === home }?.second ?: DeviceSetupModel(
-            home.site,
-            country,
-            home.site.siteId?.let { model?.sites?.get(it)?.lanHint },
-        ).also { devices = home to it }
+    /**
+     * The box's guide for this home, where its first devices are added: at
+     * the address pairing kept, or `ftw.local` when it kept none, as
+     * Bluetooth setup does.
+     */
+    fun boxSetupPage(home: HomeModels): String = BoxPage.setup(home.site.siteId?.let { model?.sites?.get(it)?.lanHint })
 
-    fun deviceSetupEnded() {
-        devices = null
-    }
+    /** The devices step of the box's guide, where a new device is added. */
+    fun boxDevicesPage(home: HomeModels): String = BoxPage.devices(home.site.siteId?.let { model?.sites?.get(it)?.lanHint })
 
     /** What is left of a home's setup, kept with the home it is about. */
     private var start: Pair<HomeModels, HomeStartModel>? = null
@@ -125,25 +121,6 @@ internal object AppProcess {
     fun homeStart(home: HomeModels): HomeStartModel =
         start?.takeIf { it.first === home }?.second ?: HomeStartModel(home.site, country).also { start = home to it }
 
-    /**
-     * A debug build's device setup alone, on a pretend box, for a launch
-     * that asked for it; null once the owner is done with it.
-     */
-    private var pretendDevices: DeviceSetupModel? = null
-    private var pretendDevicesDone by mutableStateOf(false)
-
-    fun pretendDeviceSetup(): DeviceSetupModel? {
-        if (pretendDevicesDone) return null
-        pretendDevices?.let { return it }
-        val scope = scope ?: return null
-        val box = BuildOverrides.pretendDevices(launched) ?: return null
-        return DeviceSetupModel(box, scope, { delay(DeviceSetupModel.LOOK_TICK_MS.toLong()) }, country).also { pretendDevices = it }
-    }
-
-    fun pretendDeviceSetupEnded() {
-        pretendDevices = null
-        pretendDevicesDone = true
-    }
     private val screens = Screens()
 
     fun model(activity: Activity, options: LaunchOptions): AppModel = model ?: make(activity, options).also { app ->

@@ -406,8 +406,8 @@ public final class AppModel {
         offeredLink = link
     }
 
-    /// Pairing ends at the home, for a new box too. Its devices are added
-    /// from there (`HomeStartModel`).
+    /// Pairing ends at the home, for a new box too. The home says where its
+    /// devices are added (`HomeStartModel`).
     public func paired(_ siteId: String) {
         offeredLink = nil
         recovering = false
@@ -417,7 +417,8 @@ public final class AppModel {
     }
 
     /// When this phone paired, this run: making the passkey was Face ID,
-    /// and it counts as the step-up for the devices that follow (proposed).
+    /// and it counts as the step-up for what follows at once, such as
+    /// turning on the plan (proposed).
     private var pairedAtMs: Double?
     static let pairingCountsMs: Double = 5 * 60_000
 
