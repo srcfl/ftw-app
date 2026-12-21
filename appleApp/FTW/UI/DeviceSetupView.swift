@@ -183,6 +183,9 @@ struct DeviceSetupView: View {
             .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: Theme.radius))
             .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
             .opacity(model.offers.isEmpty && model.alreadySetUp.isEmpty ? 0 : 1)
+            if let why = model.plan.onlyMeasures {
+                Text(why).foregroundStyle(Theme.fg).accessibilityIdentifier("devices.onlyMeasures")
+            }
             if model.unrecognised > 0 {
                 Text(NodeWords.format("%@ more answered that FTW does not know yet.", "\(model.unrecognised)"))
                     .font(.footnote)

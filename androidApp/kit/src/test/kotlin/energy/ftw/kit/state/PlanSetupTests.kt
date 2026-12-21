@@ -141,6 +141,25 @@ class PlanSetupTests {
         }
     }
 
+    /**
+     * A box left measuring says why at the end of the setup, rather than
+     * looking done (Viktor's box, 19 December 2026). A plan that is on, or
+     * a box that cannot say, has nothing to explain.
+     */
+    @Test
+    fun aBoxLeftMeasuringSaysWhy() = runTest {
+        suspend fun why(answer: String): String? {
+            val plan = PlanSetupModel(PlanBox(plan = answer), this, tick = {}, country = "Sweden")
+            plan.load()
+            return plan.onlyMeasures
+        }
+        assertEquals(NodeWords.text("FTW only measures for now: none of your devices measures the whole home at the grid. Choose the device that does on the box's page, and FTW can run the plan."), why(PlanBox.OFF.replace("\"site_meter\":true", "\"site_meter\":false")))
+        assertEquals(NodeWords.text("FTW only measures for now: it found no battery it can control."), why(PlanBox.OFF.replace(Regex("\\[\\{.*\\}\\]"), "[]")))
+        assertNull(why(PlanBox.OFF))
+        assertNull(why(PlanBox.OFF.replace("\"off\"", "\"on\"")))
+        assertNull(why("{}"))
+    }
+
     /** What an earlier try saved is there again. */
     @Test
     fun theAnswersOfAnEarlierTryAreKept() = runTest {

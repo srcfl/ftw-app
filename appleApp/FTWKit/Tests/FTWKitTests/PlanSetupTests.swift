@@ -119,6 +119,19 @@ private final class PlanBox: DeviceSetupBox {
         }
     }
 
+    /// A box left measuring says why at the end of the setup, rather than
+    /// looking done (Viktor's box, 19 December 2026). A plan that is on,
+    /// or a box that cannot say, has nothing to explain.
+    @Test func aBoxLeftMeasuringSaysWhy() async {
+        let noMeter = await loaded(PlanBox(PlanBox.off.replacingOccurrences(of: #""site_meter":true"#, with: #""site_meter":false"#)))
+        #expect(noMeter.onlyMeasures == NodeWords.text("FTW only measures for now: none of your devices measures the whole home at the grid. Choose the device that does on the box's page, and FTW can run the plan."))
+        let noBattery = await loaded(PlanBox(#"{"state":"off","site_meter":true,"devices":[]}"#))
+        #expect(noBattery.onlyMeasures == NodeWords.text("FTW only measures for now: it found no battery it can control."))
+        #expect(await loaded(PlanBox(PlanBox.off)).onlyMeasures == nil)
+        #expect(await loaded(PlanBox(PlanBox.off.replacingOccurrences(of: #""off""#, with: #""on""#))).onlyMeasures == nil)
+        #expect(await loaded(PlanBox("{}")).onlyMeasures == nil)
+    }
+
     /// What an earlier try saved is there again.
     @Test func theAnswersOfAnEarlierTryAreKept() async {
         let plan = await loaded(PlanBox("""

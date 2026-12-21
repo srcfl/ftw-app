@@ -752,9 +752,16 @@ public object ControlFeedback {
         if (warnings > 0) {
             return Summary(title = w.format(if (warnings == 1) "%@ device needs a look" else "%@ devices need a look", warnings.toString()), tone = Tone.WARNING)
         }
+        // A box that only measures controls nothing, whatever a device row
+        // says of itself; nor does one held back by its setup.
+        if (measuresOnly(rows)) return Summary(title = w.text("FTW only measures"), tone = Tone.NEUTRAL)
+        if (rows.any { it.reason.startsWith("setup_") }) return Summary(title = w.text("FTW is not in control"), tone = Tone.NEUTRAL)
         if (!rows.any { it.status != "not_controlled" }) return Summary(title = w.text("FTW controls no device right now"), tone = Tone.NEUTRAL)
         return Summary(title = AppWords.text("Yes, FTW is in control"), tone = Tone.OK)
     }
+
+    /** The box is set to measure only: Core's `setup_measurement_only`. */
+    public fun measuresOnly(rows: List<ControlRow>): Boolean = rows.any { it.reason == "setup_measurement_only" }
 }
 
 /**
@@ -789,6 +796,7 @@ public object ControlWords {
         "%@ device needs a look" to "%@ enhet behöver ses över",
         "%@ devices need a look" to "%@ enheter behöver ses över",
         "FTW controls no device right now" to "FTW styr ingen enhet just nu",
+        "FTW only measures" to "FTW mäter bara",
 
         // Devices
         "battery" to "batteri", "charger" to "laddare", "solar" to "sol", "device" to "enhet",

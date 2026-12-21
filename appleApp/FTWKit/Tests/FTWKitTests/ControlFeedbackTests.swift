@@ -468,6 +468,21 @@ import FTWShared
         }
     }
 
+    /// A box that only measures never says FTW is in control, even when a
+    /// device row reads as following (Viktor's box, 19 December 2026).
+    @Test func aMeasuringBoxIsNotInControl() {
+        AppWords.$language.withValue(.en) {
+            let measuring = [row(), row { $0.status = "not_controlled"; $0.reason = "setup_measurement_only" }]
+            #expect(ControlFeedback.summary(measuring).title == "FTW only measures")
+            #expect(ControlFeedback.summary(measuring).tone == .neutral)
+            #expect(ControlFeedback.summary([row(), row { $0.reason = "setup_restart_required" }]).title == "FTW is not in control")
+            #expect(ControlFeedback.summary([row { $0.severity = "alarm" }, row { $0.reason = "setup_measurement_only" }]).tone == .alarm)
+        }
+        AppWords.$language.withValue(.sv) {
+            #expect(ControlFeedback.summary([row { $0.reason = "setup_measurement_only" }]).title == "FTW mäter bara")
+        }
+    }
+
     /// Numbers say direction in words, never with a bare sign.
     @Test func theNumbersHaveNoMinusSign() {
         AppWords.$language.withValue(.en) {

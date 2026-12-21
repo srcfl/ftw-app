@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.format.ControlFeedback
 import energy.ftw.kit.format.ControlRow
 import energy.ftw.kit.format.PlanNow
 import energy.ftw.kit.protocol.ReadOrder
@@ -102,6 +103,16 @@ public class ControlCheck(private val site: SiteModel, private val scope: Corout
             val at = readAtMs ?: return emptyList()
             if (at < since - STANDS_MS) return emptyList()
             return rows.filter { it.severity == "warning" || it.severity == "alarm" }
+        }
+
+    /** The box says it only measures, while the answer is current. */
+    public val measuresOnly: Boolean
+        get() {
+            if (!live) return false
+            val since = lookingSinceMs ?: return false
+            val at = readAtMs ?: return false
+            if (at < since - STANDS_MS) return false
+            return ControlFeedback.measuresOnly(rows)
         }
 
     /** A home's bar came on screen. */
