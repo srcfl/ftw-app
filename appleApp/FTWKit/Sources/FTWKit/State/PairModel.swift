@@ -19,6 +19,9 @@ public final class PairModel {
     /// The box a link points at, by the same six characters the Box screen
     /// names a paired box by.
     public private(set) var offeredFingerprint: String?
+    /// The link that arrived is for the home this phone already holds: the
+    /// screen must not call it a different box.
+    public private(set) var offersKnownBox = false
     /// This phone already holds a key and a home: something local went
     /// missing, not a stranger arriving.
     public private(set) var known: StoredSite?
@@ -81,6 +84,8 @@ public final class PairModel {
         case found
         /// The box has no network and the owner chooses how it gets one.
         case network
+        /// A link arrived from outside, and waits for the owner's yes.
+        case offer
         /// iOS asks whether to share this iPhone's Wi-Fi.
         case asking
         case joining(cable: Bool)
@@ -97,6 +102,7 @@ public final class PairModel {
         if justPaired { return .connected }
         if stage == .pairing || securing { return .securing }
         if let cameOnline { return .online(cameOnline) }
+        if offeredFingerprint != nil { return .offer }
         switch nearby.phase {
         case .off, .nothing: return .start
         case .looking: return .looking
@@ -155,7 +161,9 @@ public final class PairModel {
         if (try? app.vault.isEnrolled) == true { known = app.sites.all().first }
         if let link = app.offeredLink {
             do {
-                offeredFingerprint = SiteList.fingerprint(try Enrollment.parse(scanned: link).boxStaticPublic)
+                let box = try Enrollment.parse(scanned: link).boxStaticPublic
+                offeredFingerprint = SiteList.fingerprint(box)
+                offersKnownBox = known?.siteId == SiteList.siteID(box)
             } catch {
                 say(NodeWords.text("That link is not an FTW pairing code."))
             }
@@ -168,7 +176,8 @@ public final class PairModel {
 
     /// No box on this phone yet, and none being recovered: the screen says
     /// what FTW runs on and where to start.
-    public var noBoxYet: Bool { known == nil && !app.recovering }
+    /// The same start is there for a home more, when the owner asks for it.
+    public var noBoxYet: Bool { known == nil && !app.recovering || app.pairingAnother }
 
     /// Scanned with the camera or pasted: a deliberate act, so it pairs.
     /// An assistant's consent page goes where its link goes.
@@ -190,7 +199,7 @@ public final class PairModel {
                 justPaired = true
                 await pairedMoment()
             }
-            app.paired(site.siteId, newBox: newBox)
+            app.paired(site.siteId)
         } catch is PasskeyCancelled {
             // A dismissed sheet is not a fault and gets no error voice.
             stage = .intro
@@ -355,13 +364,21 @@ public final class PairModel {
         case choices
         /// To the start, where Discover looks again.
         case start
+        /// From the typed code to the camera.
+        case scan
+        /// Out of pairing one more home, to the one that is open.
+        case home
     }
 
     /// Back is offered where the owner chooses and nothing is under way:
-    /// the network step, a box that stopped, and a look Bluetooth cannot
-    /// make. What is under way has Cancel, or is over in a moment.
+    /// the camera and the typed code, the network step, a box that stopped,
+    /// and a look Bluetooth cannot make. What is under way has Cancel, or is
+    /// over in a moment.
     public var back: Back? {
-        switch chapter {
+        if stage == .scanning { return .start }
+        if stage == .enteringCode { return .scan }
+        return switch chapter {
+        case .start: app.pairingAnother ? .home : nil
         case .network: typingNetwork && nearby.canShare ? .choices : .start
         case .waiting: .start
         case .looking: nearby.trouble != nil ? .start : nil
@@ -378,6 +395,10 @@ public final class PairModel {
             typingNetwork = false
         case .start:
             startOver()
+        case .scan:
+            scan()
+        case .home:
+            app.pairingAnother = false
         case nil:
             break
         }
@@ -387,6 +408,7 @@ public final class PairModel {
     /// looks afresh.
     private func startOver() {
         attempt += 1
+        stage = .intro
         say(nil)
         typingNetwork = false
         wifiName = ""
@@ -527,9 +549,31 @@ public final class PairModel {
     /// The typed network can be sent: it has a name.
     public var canJoinTyped: Bool { !NearbyNetwork.tidied(wifiName).isEmpty }
 
+    /// The way in for a box that is already set up: its QR through the
+    /// camera. From the typed code this is the way back, and ends a code on
+    /// its way.
+    public func scan() {
+        codeAttempt += 1
+        codeBusy = false
+        password = ""
+        needsPassword = false
+        say(nil)
+        stage = .scanning
+    }
+
     public func enterCode() {
         say(nil)
         stage = .enteringCode
+    }
+
+    /// What was typed or pasted says where the box is: a whole pairing link,
+    /// or a code copied from the box's page with its address. The address
+    /// is then not asked for.
+    public var codeHasAddress: Bool {
+        let typed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        if (try? Enrollment.parse(scanned: typed)) != nil { return true }
+        guard let link = URLComponents(string: typed) else { return false }
+        return link.scheme != nil && link.fragment?.isEmpty == false
     }
 
     public func connectCode(using local: LocalPairing = LocalPairing()) async {
@@ -567,6 +611,7 @@ public final class PairModel {
     public func declineOffer() {
         app.offeredLink = nil
         offeredFingerprint = nil
+        offersKnownBox = false
     }
 
     public func openKnown() {
@@ -574,9 +619,9 @@ public final class PairModel {
         app.paired(known.siteId)
     }
 
-    /// A picture was read and held no pairing code.
+    /// A picture was read and held no pairing code. The camera and the
+    /// other ways stay where they are.
     public func noCodeFound() {
-        stage = .intro
         say(NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR."))
     }
 

@@ -513,7 +513,6 @@ export const OP_BATTERY_HOLD = 'battery.hold'
 export const OP_BATTERY_SELFTEST_START = 'battery.selftest.start'
 export const OP_PV_HOLD = 'pv.hold'
 export const OP_SITE_LIMITS_SET = 'site.limits.set'
-export const OP_DRIVER_CONTROL = 'driver.control'
 export const OP_LOADPOINT_HOLD = 'loadpoint.hold'
 export const OP_LOADPOINT_BOOST = 'loadpoint.boost'
 export const OP_LOADPOINT_SOC_SET = 'loadpoint.soc.set'
@@ -525,6 +524,8 @@ export const OP_SESSION_CAR_SET = 'session.car.set'
 export const OP_CAR_ADD = 'car.add'
 export const OP_CAR_UPDATE = 'car.update'
 export const OP_CAR_REMOVE = 'car.remove'
+/** Move control of the home to a standby box, or hold it again. The app sends none yet. */
+export const OP_STANDBY_SET = 'standby.set'
 
 export interface Guard {
   fid: Fid

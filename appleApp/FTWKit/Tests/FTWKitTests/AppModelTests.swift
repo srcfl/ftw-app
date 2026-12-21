@@ -668,7 +668,6 @@ import FTWDemo
         await second.value
         #expect(radio.asked.count == 2)
         #expect(app.site?.session.phase == .streaming)
-        #expect(app.settingUpDevices)
     }
 
     /// The box iOS's card hands over goes on by itself once; after a
@@ -705,9 +704,9 @@ import FTWDemo
         #expect(pair.nearby.phase == .off)
     }
 
-    /// A new box paired beside the phone goes on to its devices; a home
-    /// paired another way opens as it is.
-    @Test func aBoxPairedBesideThePhoneGoesOnToItsDevices() async throws {
+    /// A new box paired beside the phone opens its home, as a home paired
+    /// another way does. Its devices are added from there.
+    @Test func aBoxPairedBesideThePhoneOpensItsHome() async throws {
         let world = World()
         let app = world.app()
         app.launch()
@@ -721,18 +720,15 @@ import FTWDemo
         await world.run(500)
         await connecting.value
         #expect(app.site?.session.phase == .streaming)
-        #expect(app.settingUpDevices)
+        #expect(!app.needsPairing && app.home != nil)
         #expect(pair.chapter == .connected)
-        // Making the passkey was Face ID a moment ago: the devices that
-        // follow do not ask for it again.
+        // Making the passkey was Face ID a moment ago: a device added
+        // straight away does not ask for it again.
         let asked = world.passkeys.assertions.count
         #expect(await app.stepUp() == .done)
         #expect(world.passkeys.assertions.count == asked)
-        #expect(app.notificationsCanWait)
-        app.doneSettingUpDevices()
-        #expect(!app.settingUpDevices)
-        // The home opens on its power flow: with no charger there is
-        // nothing to notify about yet, and the question waits.
+        // The home is new and has no charger: there is nothing to notify
+        // about yet, and the question waits.
         #expect(app.home?.site.isNew == true)
         #expect(app.notificationsCanWait == (app.home?.loadpoints.points.isEmpty ?? true))
 
@@ -742,7 +738,7 @@ import FTWDemo
         await other.run(500)
         await pairing.value
         #expect(scanned.site?.session.phase == .streaming)
-        #expect(!scanned.settingUpDevices)
+        #expect(scanned.home != nil)
     }
 
     @Test func decliningCloudOnThisPhoneSurvivesRestartWithoutOpeningASocket() async throws {
@@ -830,6 +826,141 @@ import FTWDemo
         app.offer(other)
         #expect(app.offeredLink == other)
         #expect(PairModel(app: app).offeredFingerprint != nil)
+        #expect(!PairModel(app: app).offersKnownBox)
+        #expect(PairModel(app: app).chapter == .offer)
+    }
+
+    /// A home that no longer lets this phone in gets a new link from the
+    /// same box: it is asked about, and not called a different box.
+    @Test func aNewLinkFromABoxThatShutThisPhoneOutIsAskedAbout() async throws {
+        let world = World()
+        let app = world.app()
+        let url = world.pairingURL
+        let first = PairModel(app: app)
+        let task = Task { await first.pair(url) }
+        await world.run(500)
+        await task.value
+        app.recovering = true
+        app.offer(url)
+        #expect(app.offeredLink == url)
+        let pair = PairModel(app: app)
+        #expect(pair.offersKnownBox)
+        #expect(pair.chapter == .offer)
+        // Not now leaves the link, and the phone where it was.
+        pair.declineOffer()
+        #expect(app.offeredLink == nil)
+        #expect(!pair.offersKnownBox)
+        #expect(app.recovering)
+    }
+
+    /// Pair a home, from Settings: the same start as a phone with no home
+    /// has, where Discover looks, and Back leads to the home that is open. A
+    /// link to that very home is asked about there, not let go.
+    @Test func pairingOneMoreHomeHasTheSameStartAndAWayBack() async throws {
+        let world = World()
+        let app = world.app()
+        let url = world.pairingURL
+        let first = PairModel(app: app)
+        let task = Task { await first.pair(url) }
+        await world.run(500)
+        await task.value
+        #expect(!app.needsPairing)
+
+        app.pairingAnother = true
+        #expect(app.needsPairing)
+        let radio = ScriptedRadio()
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio))
+        #expect(pair.noBoxYet)
+        #expect(pair.chapter == .start)
+        #expect(pair.back == .home)
+        pair.lookNearby()
+        #expect(pair.chapter == .looking)
+        pair.lookEnded()
+        pair.scan()
+        #expect(pair.back == .start)
+        pair.goBack()
+        #expect(pair.back == .home)
+        pair.goBack()
+        #expect(!app.pairingAnother)
+        #expect(!app.needsPairing)
+        #expect(app.home != nil)
+
+        app.offer(url)
+        #expect(app.offeredLink == nil, "a leftover link over a home that works")
+        app.pairingAnother = true
+        app.offer(url)
+        #expect(app.offeredLink == url)
+    }
+
+    /// The start's second way in: the camera, from there the typed code, and
+    /// Back the same way out. Nothing typed for one try is held for the next.
+    @Test func theCameraAndTheCodeLeadBackToTheStart() async throws {
+        let app = World().app()
+        let pair = PairModel(app: app)
+        #expect(pair.back == nil)
+        pair.scan()
+        #expect(pair.stage == .scanning)
+        #expect(pair.back == .start)
+        pair.enterCode()
+        #expect(pair.back == .scan)
+        pair.code = "S2YE-9JGQ"
+        pair.password = "secret"
+        pair.goBack()
+        #expect(pair.stage == .scanning)
+        #expect(pair.password.isEmpty)
+        pair.goBack()
+        #expect(pair.stage == .intro)
+        #expect(pair.back == nil)
+        #expect(pair.chapter == .start)
+    }
+
+    /// Back while the box is asked about a code ends that ask: what it
+    /// answers later changes nothing on the screen.
+    @Test func backEndsACodeOnItsWay() async throws {
+        let app = World().app()
+        let pair = PairModel(app: app)
+        pair.scan()
+        pair.enterCode()
+        pair.code = "S2YE-9JGQ"
+        let gate = AsyncStream<Void>.makeStream()
+        let local = LocalPairing { _ in
+            for await _ in gate.stream { break }
+            throw LocalPairingError.unreachable
+        }
+        let asking = Task { await pair.connectCode(using: local) }
+        while !pair.codeBusy { await Task.yield() }
+        pair.goBack()
+        #expect(!pair.codeBusy)
+        gate.continuation.yield()
+        await asking.value
+        #expect(pair.stage == .scanning)
+        #expect(pair.message == nil)
+    }
+
+    /// A picture without a code says so where the other ways still are.
+    @Test func aPictureWithoutACodeLeavesTheCameraOpen() {
+        let pair = PairModel(app: World().app())
+        pair.scan()
+        pair.noCodeFound()
+        #expect(pair.stage == .scanning)
+        #expect(pair.message == NodeWords.text("There is no FTW pairing code in that picture. Try a closer screenshot of the QR."))
+        pair.enterCode()
+        #expect(pair.message == nil)
+    }
+
+    /// A whole link, or a code copied with its address, says where the box
+    /// is; a code typed by hand does not.
+    @Test func aLinkSaysWhereItsBoxIs() {
+        let world = World()
+        let pair = PairModel(app: world.app())
+        for typed in [world.pairingURL, "  \(world.pairingURL)\n", "http://ftw.local:8080/#S2YE-9JGQ"] {
+            pair.code = typed
+            #expect(pair.codeHasAddress, "\(typed)")
+        }
+        for typed in ["", "S2YE-9JGQ", "s2ye 9jgq", "ftw.local:8080", "https://ftw.energy"] {
+            pair.code = typed
+            #expect(!pair.codeHasAddress, "\(typed)")
+        }
     }
 
     /// The pairing scanner reads an assistant's consent QR as its link: the

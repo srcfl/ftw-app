@@ -58,9 +58,26 @@
     wayBack?: (() => void) | null
     /** Build the connection again, with a passkey if the key needs one. */
     retry?: (() => void) | null
+    /**
+     * Open the page that adds a device, while the home has none and this is
+     * its owner. Null otherwise.
+     *
+     * The shell's to say: it asks the box what it reads, in a later chunk.
+     * With nothing to draw a flow from, the home asks for its devices in
+     * the flow's place, as the iPhone does.
+     */
+    addDevices?: (() => void) | null
   }
 
-  let { site, active = true, connectHelp = null, wayBack = null, retry = null }: Props = $props()
+  let { site, active = true, connectHelp = null, wayBack = null, retry = null, addDevices = null }: Props = $props()
+
+  // The ask's own chunk, fetched when there is something to ask.
+  type AddDevicesComponent = (typeof import('./AddDevices.svelte'))['default']
+  let AddDevices = $state<AddDevicesComponent | null>(null)
+  $effect(() => {
+    if (!addDevices || AddDevices) return
+    void import('./AddDevices.svelte').then((m) => (AddDevices = m.default))
+  })
 
   // Live is three claims at once, and every one has failed on its own: a
   // session still connecting, a cache being shown, and a stream whose socket
@@ -275,6 +292,8 @@
       <button class="quiet" onclick={wayBack}>Your box won't let this phone in?</button>
     {/if}
   </section>
+{:else if addDevices}
+  {#if AddDevices}<AddDevices add={addDevices} />{/if}
 {:else if site.session.fields.size === 0}
   <!-- Paired, and not one reading has ever arrived, from the box or off the
        disk. A ring drawn hollow would read as a home at zero, so this says

@@ -1,3 +1,5 @@
-Sätt upp en FTW-box från telefonen. Koppla in den, håll telefonen bredvid och tryck på Hitta FTW-box. Ge den ditt Wi-Fi, lägg till enheterna den hittar och slå på planen. Ingen kabel och ingen kod. Det kräver FTW 0.198.
+Det går fortare att sätta upp en ny box: ge den ditt Wi-Fi, parkoppla, och ditt hem öppnas. Lägg till dina enheter därifrån när du vill: låt boxen leta efter dem, eller lägg till en för hand direkt.
 
-Också nytt: en Hem-flik med dagens pris och batteriets pass, en Laddning-flik med bilens plan och en planklocka. Appen säger inte längre Pausad när mätaren är tillbaka, och visar ett streck i stället för 0 W för en enhet den inte har läst.
+Har du redan en FTW-box? Startskärmen har en egen väg in: skanna QR-koden på boxens sida, ange en kod, klistra in en länk eller välj en bild av den. Så ansluter du en box i Home Assistant eller Docker, och en telefon till.
+
+En parkopplingslänk som kameran öppnar frågar nu om du vill ansluta boxen.

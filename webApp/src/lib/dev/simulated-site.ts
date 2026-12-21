@@ -42,10 +42,14 @@ export function attachSimulatedSite(store: SiteStore): SimHandle {
   // simulated cable is in (17:00 to 07:00 UTC), and the Zoe away.
   // `?homeKnown=0.62`: the box knew the home's use for that share of each
   // day, so the savings read partial with every price in place.
-  const known = Number(new URLSearchParams(location.search).get('homeKnown'))
+  // `?setup`: a box nobody has set up, to walk a home's first devices and
+  // its plan. Its changes need no passkey, which this origin cannot make.
+  const asked = new URLSearchParams(location.search)
+  const known = Number(asked.get('homeKnown'))
   const box = new SimBox({
     cars: twoCars(Date.now()),
     faults: known > 0 && known <= 1 ? { homeKnownShare: known } : {},
+    ...(asked.has('setup') ? { newBox: true, requireApiStepUp: false } : {}),
   })
 
   // Roughly what the relay costs in production. Zero latency would hide every

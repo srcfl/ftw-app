@@ -175,6 +175,63 @@ async function pairPhone(siteId: string) {
   localStorage.setItem('ftw.site', siteId)
 }
 
+// A pairing link is /p#…. A browser that has never had the app is sent on
+// to / by the site and keeps the fragment (srcfl/ftw-app#362): the link has
+// to be offered there too, and nothing else at / may be taken for one.
+describe('a pairing link opened in a browser', () => {
+  const link = new URL(
+    buildEnrollmentUrl({
+      home: 'fjzyr67buzpyncqmjliwgezvde',
+      boxStaticPublic: new Uint8Array(32).fill(8),
+      pairingCode: new Uint8Array(16).fill(4),
+      rendezvousSecret: new Uint8Array(32).fill(5),
+      lanHint: '',
+    })
+  )
+
+  beforeEach(async () => {
+    vi.stubGlobal('localStorage', stubStorage())
+    const database = await db()
+    for (const store of ['sites', 'snapshot', 'tiles', 'meta', 'keys'] as const) {
+      await database.clear(store)
+    }
+  })
+
+  afterEach(() => {
+    cleanup()
+    history.replaceState(null, '', '/')
+    vi.restoreAllMocks()
+  })
+
+  it('is offered at /p, where the link points', async () => {
+    history.replaceState(null, '', `/p?pairing${link.hash}`)
+    render(App)
+    await screen.findByRole('heading', { name: 'Connect this box?' }, { timeout: 4_000 })
+    expect(screen.getByRole('button', { name: 'Connect this box' })).toBeTruthy()
+  })
+
+  it('is offered at /, where the site sends a browser that has never had the app', async () => {
+    history.replaceState(null, '', `/?pairing${link.hash}`)
+    render(App)
+    await screen.findByRole('heading', { name: 'Connect this box?' }, { timeout: 4_000 })
+    expect(screen.getByRole('button', { name: 'Connect this box' })).toBeTruthy()
+
+    // Not now takes the link, and its code, off the address.
+    screen.getByRole('button', { name: 'Not now' }).click()
+    await vi.waitFor(() => expect(location.hash).toBe(''))
+    expect(location.pathname).toBe('/')
+    expect(screen.queryByRole('heading', { name: 'Connect this box?' })).toBeNull()
+  })
+
+  it("takes no tab's address at / for a link", async () => {
+    history.replaceState(null, '', '/?pairing#/settings')
+    render(App)
+    await screen.findByRole('button', { name: /try the live demo/i }, { timeout: 4_000 })
+    expect(screen.queryByRole('heading', { name: 'Connect this box?' })).toBeNull()
+    expect(document.body.textContent).not.toContain('That link is not an FTW pairing code.')
+  })
+})
+
 describe('the public demo', () => {
   beforeEach(async () => {
     vi.stubGlobal('localStorage', stubStorage())
@@ -265,7 +322,7 @@ describe('switching homes while the first carrier is still being built', () => {
     await vi.waitFor(() => expect(pending.has(HOME_A)).toBe(true), { timeout: 4_000 })
 
     await screen.findByRole('heading', { name: /connect to a different box/i }, { timeout: 4_000 })
-    ;(await screen.findByRole('button', { name: /^connect [0-9a-f]{6}$/i })).click()
+    ;(await screen.findByRole('button', { name: /^connect this box$/i })).click()
 
     await vi.waitFor(() => expect(pending.size).toBe(2), { timeout: 4_000 })
     const homeB = [...pending.keys()].find((id) => id !== HOME_A)

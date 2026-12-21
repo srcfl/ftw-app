@@ -1,14 +1,18 @@
 import FTWKit
 import SwiftUI
 
-/// The last step of a new box's first minute: the box looks for devices on
-/// the home's network and the owner adds them one at a time, Add, Add, Done.
-/// One device at a time, one prominent action at the foot, the same quiet
-/// look as pairing.
+/// A home's devices, opened from the home once it is paired: the box looks
+/// for devices on the home's network and the owner adds them one at a time,
+/// Add, Add, Done. A device the look did not know is named by hand, inside
+/// the same page. One device at a time, one prominent action at the foot,
+/// the same quiet look as pairing.
 struct DeviceSetupView: View {
     @State private var model: DeviceSetupModel
     /// The owner is done here, for now.
     let done: () -> Void
+    /// What the owner typed to narrow the catalog.
+    @State private var query = ""
+    @Environment(\.openURL) private var openURL
 
     init(model: DeviceSetupModel, done: @escaping () -> Void) {
         _model = State(initialValue: model)
@@ -16,7 +20,7 @@ struct DeviceSetupView: View {
     }
 
     var body: some View {
-        if model.phase == .done, model.plan.offered {
+        if model.phase == .done, model.plan.offered, !model.nothingKnown {
             PlanSetupView(plan: model.plan, done: done)
         } else {
             // The search stands in the middle of the page; what it finds is
@@ -27,7 +31,7 @@ struct DeviceSetupView: View {
                     // What a tried device read, and a sentence, come in
                     // softly; the parts hand over by their transitions.
                     .animation(.easeOut(duration: 0.25), value: model.reading)
-                if let message = model.message {
+                if let message = model.message, !fillingIn {
                     Problem(message).accessibilityIdentifier("devices.problem")
                 }
             } foot: {
@@ -36,6 +40,10 @@ struct DeviceSetupView: View {
             .task { if model.phase == .starting { await model.start() } }
         }
     }
+
+    /// The owner fills in a device by hand. The form is taller than the
+    /// screen, so what is wrong with it stands at the foot, over Add.
+    private var fillingIn: Bool { model.phase == .choosing && model.chosen != nil }
 
     // MARK: the page
 
@@ -49,6 +57,8 @@ struct DeviceSetupView: View {
             if let offer = model.current { offerCard(offer) }
         case .done:
             summary.transition(Self.handOver)
+        case .choosing:
+            choosing.transition(Self.handOver)
         case .failed:
             EmptyView()
         }
@@ -106,7 +116,8 @@ struct DeviceSetupView: View {
                     }
                 }
                 HStack {
-                    Text(L("Found on your network"))
+                    // An address the owner typed was not found by anyone yet.
+                    Text(offer.byHand ? L("Address on the home network") : L("Found on your network"))
                         .font(.footnote)
                         .foregroundStyle(Theme.fgDim)
                     Spacer()
@@ -152,11 +163,11 @@ struct DeviceSetupView: View {
             if model.leftAllOut {
                 // Found, and every one left out: not "none found".
                 Text(L("No devices added")).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
-                Text(L("You left them out for now. Add them any time under Settings, Look for devices."))
+                Text(L("You left them out for now. Add them any time under Settings, Add a device."))
                     .foregroundStyle(Theme.fgDim)
-            } else if model.added.isEmpty, model.alreadySetUp.isEmpty {
+            } else if model.nothingKnown {
                 Text(L("No devices found")).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
-                Text(L("Your box found no devices it knows on your network. You can set them up on the box's page."))
+                Text(L("The box looked on your home network and did not recognise an inverter, a meter or a charger."))
                     .foregroundStyle(Theme.fgDim)
             } else {
                 Text(L("Your home is set up.")).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
@@ -179,6 +190,9 @@ struct DeviceSetupView: View {
                 Text(NodeWords.format("%@ more answered that FTW does not know yet.", "\(model.unrecognised)"))
                     .font(.footnote)
                     .foregroundStyle(Theme.fgDim)
+                Text(model.unknown.map { $0.port == 502 ? $0.ip : "\($0.ip):\($0.port)" }.joined(separator: "\n"))
+                    .font(Theme.mono(.footnote, weight: .medium))
+                    .foregroundStyle(Theme.fg)
             }
         }
         .accessibilityIdentifier("devices.summary")
@@ -209,11 +223,170 @@ struct DeviceSetupView: View {
         .padding(14)
     }
 
+    /// The owner picks a device the scan did not know, then says where it is.
+    private var choosing: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let choice = model.chosen {
+                form(choice)
+            } else if model.catalogLoading {
+                Text(L("One moment…")).font(.callout).foregroundStyle(Theme.fgDim)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .accessibilityIdentifier("devices.manual")
+            } else if model.catalog.isEmpty {
+                if model.message == nil {
+                    Text(L("Your box has no list of devices to add by hand.")).foregroundStyle(Theme.fgDim)
+                }
+                assistantLink
+            } else {
+                list
+            }
+        }
+        // The page's name beside its fields' and rows' own, not over them.
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("devices.manual")
+    }
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L("Which device is it?")).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
+            TextField(L("Search"), text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .padding(12)
+                .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: Theme.radius))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
+                .accessibilityIdentifier("devices.search")
+            if !model.unknown.isEmpty { scanned }
+            VStack(spacing: 0) {
+                ForEach(model.matching(query)) { choice in
+                    Button { model.pick(choice) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: Self.symbol(choice.reads))
+                                .foregroundStyle(Theme.solar)
+                                .frame(width: 28)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(choice.name).foregroundStyle(Theme.fg)
+                                Text(choice.hybrid ? L("Inverter and battery") : (choice.maker ?? ""))
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.fgDim)
+                            }
+                            Spacer()
+                        }
+                        .padding(14)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("devices.driver.\(choice.catalogID)")
+                    if choice.id != model.matching(query).last?.id {
+                        Divider().overlay(Theme.line)
+                    }
+                }
+            }
+            .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: Theme.radius))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
+        }
+    }
+
+    private func form(_ choice: DeviceSetupModel.DriverChoice) -> some View {
+        let note = model.note(for: choice)
+        return VStack(alignment: .leading, spacing: 14) {
+            Text(choice.name).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
+            if let maker = choice.maker {
+                Text(maker).font(.callout).foregroundStyle(Theme.fgDim)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(note.lines, id: \.self) { line in
+                    Text(line).font(.callout).foregroundStyle(Theme.fgDim)
+                }
+                if choice.readsOnly {
+                    Text(L("FTW reads this device. It does not steer it yet.")).font(.callout).foregroundStyle(Theme.fgDim)
+                }
+                if let hint = choice.setupHint, !hint.isEmpty {
+                    Text(hint).font(.footnote).foregroundStyle(Theme.fgDim)
+                }
+            }
+            if !model.unknown.isEmpty { scanned }
+            VStack(spacing: 0) {
+                field(L("Address on the home network"), text: Binding(get: { model.address }, set: { model.editAddress($0) }), placeholder: "192.168.1.50", id: "devices.address")
+                Divider().overlay(Theme.line)
+                field(L("Port"), text: Binding(get: { model.portText }, set: { model.portText = $0 }), placeholder: "502", id: "devices.port", digits: true)
+                Text(choice.catalogID == "huawei" ? L("Usually 502. If it does not answer, try 6607.") : L("Usually 502."))
+                    .font(.footnote)
+                    .foregroundStyle(Theme.fgDim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                if let other = note.otherPort {
+                    let shown = model.portText == "\(other)" ? 502 : other
+                    Button(NodeWords.format("Use port %@", "\(shown)")) { model.usePort(shown) }
+                        .buttonStyle(.quiet)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 8)
+                        .accessibilityIdentifier("devices.otherPort")
+                }
+                Divider().overlay(Theme.line)
+                field(L("Unit ID"), text: Binding(get: { model.unitText }, set: { model.unitText = $0 }), placeholder: "1", id: "devices.unit", digits: true)
+                Text(L("Usually 1."))
+                    .font(.footnote)
+                    .foregroundStyle(Theme.fgDim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+            }
+            .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: Theme.radius))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
+        }
+    }
+
+    /// Addresses the scan saw and did not recognise, so the owner does not have to hunt for one.
+    private var scanned: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("Not recognised yet")).font(.footnote).foregroundStyle(Theme.fgMuted)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(model.unknown) { device in
+                        let label = device.port == 502 ? device.ip : "\(device.ip):\(device.port)"
+                        Button(label) { model.use(device) }
+                            .buttonStyle(.bordered)
+                            .tint(model.address == device.ip ? Theme.accentFill : Theme.fgDim)
+                            .accessibilityIdentifier("devices.unknown.\(device.ip)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func field(_ label: String, text: Binding<String>, placeholder: String, id: String, digits: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.footnote).foregroundStyle(Theme.fgDim)
+            TextField(placeholder, text: text)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(digits ? .numberPad : .numbersAndPunctuation)
+                .font(Theme.mono(.body, weight: .medium))
+                .accessibilityIdentifier(id)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    /// How to let an assistant in, for someone who would rather not fill the form.
+    private var assistantLink: some View {
+        Button(AboutWords.text("Ask your AI assistant")) { openURL(Origin.assistantURL()) }
+            .buttonStyle(.quiet)
+            .accessibilityIdentifier("devices.assistant")
+    }
+
     // MARK: the foot
 
     @ViewBuilder private var foot: some View {
         switch model.phase {
         case .starting, .looking:
+            // By hand is there at once: nobody waits for a look to name a
+            // device they know.
+            Button(L("Add a device by hand")) { Task { await model.beginManual() } }
+                .buttonStyle(.quiet)
+                .accessibilityIdentifier("devices.addByHand")
             Button(L("Set up later")) { done() }
                 .buttonStyle(.quiet)
                 .accessibilityIdentifier("devices.later")
@@ -223,16 +396,62 @@ struct DeviceSetupView: View {
             }
             .disabled(model.phase != .offering)
             .accessibilityIdentifier("devices.add")
-            Button(L("Skip")) { Task { await model.skip() } }
-                .buttonStyle(.quiet)
-                .disabled(model.phase != .offering)
-                .accessibilityIdentifier("devices.skip")
+            if model.current?.byHand == true {
+                Button(L("Back")) { model.back() }
+                    .buttonStyle(.quiet)
+                    .disabled(model.phase != .offering)
+                    .accessibilityIdentifier("devices.back")
+            } else {
+                Button(L("Skip")) { Task { await model.skip() } }
+                    .buttonStyle(.quiet)
+                    .disabled(model.phase != .offering)
+                    .accessibilityIdentifier("devices.skip")
+            }
         case .done:
-            SetupButton(L("Go to my home")) { done() }
-                .accessibilityIdentifier("devices.done")
+            if model.nothingKnown {
+                SetupButton(L("Add a device")) { Task { await model.beginManual() } }
+                    .accessibilityIdentifier("devices.addByHand")
+                assistantLink
+                Button(L("Look again")) { Task { await model.start() } }
+                    .buttonStyle(.quiet)
+                    .accessibilityIdentifier("devices.lookAgain")
+                Button(L("Go to my home")) { done() }
+                    .buttonStyle(.quiet)
+                    .accessibilityIdentifier("devices.done")
+            } else {
+                SetupButton(L("Go to my home")) { done() }
+                    .accessibilityIdentifier("devices.done")
+                // This page is the one way to add a device, so by hand is
+                // always inside it: a device the look cannot see is named
+                // here.
+                Button(L("Add a device")) { Task { await model.beginManual() } }
+                    .buttonStyle(.quiet)
+                    .accessibilityIdentifier("devices.addByHand")
+            }
+        case .choosing:
+            if model.chosen != nil {
+                if let message = model.message {
+                    Problem(message)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("devices.problem")
+                }
+                SetupButton(L("Add")) {
+                    if model.confirmManual() { Task { await model.add() } }
+                }
+                .disabled(model.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("devices.add")
+            }
+            // From a list opened beside a look, Back returns to the look.
+            Button(L("Back")) { if model.backLooksAgain { Task { await model.start() } } else { model.back() } }
+                .buttonStyle(.quiet)
+                .accessibilityIdentifier("devices.back")
         case .failed:
             SetupButton(L("Try again")) { Task { await model.start() } }
                 .accessibilityIdentifier("devices.again")
+            Button(L("Add a device by hand")) { Task { await model.beginManual() } }
+                .buttonStyle(.quiet)
+                .accessibilityIdentifier("devices.addByHand")
+            assistantLink
             Button(L("Set up later")) { done() }
                 .buttonStyle(.quiet)
                 .accessibilityIdentifier("devices.later")
@@ -384,7 +603,12 @@ final class PretendSetupBox: DeviceSetupBox {
                 if tries == 1 { return .object([("ok", .bool(false))]) }
                 return .object([("ok", .bool(true)), ("readings", .array([.object([("type", .string("pv")), ("raw_w", .number(3_420))])]))])
             }
+            if name == "huawei" || name == "solis" {
+                return .object([("ok", .bool(true)), ("readings", .array([.object([("type", .string("pv")), ("raw_w", .number(2_400))])]))])
+            }
             return .object([("ok", .bool(true)), ("readings", .array([.object([("type", .string(name == "garo" ? "ev" : "meter")), ("raw_w", .number(-640))])]))])
+        case (.get, "/api/drivers/catalog"):
+            return Self.catalog
         case (.post, "/api/devices/add"):
             added.append(body?["driver"]?["name"]?.string ?? "")
             return .object([("status", .string("ok"))])
@@ -402,6 +626,27 @@ final class PretendSetupBox: DeviceSetupBox {
         default:
             return nil
         }
+    }
+
+    /// Huawei and Solis, as `GET /api/drivers/catalog` lists them, so the
+    /// manual path can be walked on this pretend box.
+    private static let catalog: JSON = .object([("entries", .array([
+        catalogEntry("huawei", "Huawei SUN2000 Hybrid Inverter", maker: "Huawei", reads: ["meter", "pv", "battery"], readOnly: true, hint: "Ask your installer to set Modbus TCP on the SDongle to Enable (unrestricted) in FusionSolar."),
+        catalogEntry("solis", "Solis hybrid inverter", maker: "Ginlong Solis", reads: ["meter", "pv", "battery"], readOnly: false, hint: "Fit an S2-WL-ST Wi-Fi/LAN logger and connect its LAN port to your router; it serves Modbus TCP on port 502."),
+        catalogEntry("sungrow", "Sungrow hybrid inverter", maker: "Sungrow", reads: ["meter", "pv", "battery"], readOnly: false, hint: nil),
+    ]))])
+
+    private static func catalogEntry(_ id: String, _ name: String, maker: String, reads: [String], readOnly: Bool, hint: String?) -> JSON {
+        var fields: [(String, JSON)] = [
+            ("id", .string(id)), ("name", .string(name)), ("manufacturer", .string(maker)),
+            ("path", .string("drivers/\(id).lua")), ("filename", .string("\(id).lua")),
+            ("protocols", .array([.string("modbus")])),
+            ("capabilities", .array(reads.map { .string($0) })),
+            ("read_only", .bool(readOnly)), ("version", .string("2.2.2")),
+            ("connection_defaults", .object([("port", .number(502)), ("unit_id", .number(1))])),
+        ]
+        if let hint { fields.append(("setup_hint", .string(hint))) }
+        return .object(fields)
     }
 
     private static func device(_ ip: String, _ name: String, maker: String, model: String?, reads: [String]) -> JSON {

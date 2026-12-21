@@ -155,13 +155,12 @@ class ShellTest {
     /** A phone with no home hears the pairing screen in the iPhone's words, in both languages. */
     @Test
     fun aPhoneWithNoHomeHearsBothLanguages() {
-        val source = File("src/main/kotlin/energy/ftw/app/PairView.kt").readText()
-        val said = Regex("""NodeWords\.(?:text|format)\("((?:[^"\\]|\\.)*)"""").findAll(source).map { it.groupValues[1] }.toList()
-        // The iPhone's PairView says 45 sentences; Android's says the same,
-        // four of them its own (Safari, this iPhone, Face ID), Paste, and
-        // the reason for the camera, which iOS shows in its own prompt. The
-        // iPhone's App Store button is Android's Google Play button.
-        assertEquals(47, said.toSet().size, "$said")
+        val source = listOf("PairView", "PairByCode", "NearbyPairView", "NearbyStage").joinToString("\n") { File("src/main/kotlin/energy/ftw/app/$it.kt").readText() }
+        val said = Regex("""(?:\bL|NodeWords\.(?:text|format))\("((?:[^"\\]|\\.)*)"""").findAll(source).map { it.groupValues[1].replace("\\n", "\n") }.toList()
+        // The screens' own words, so one added without its Swedish fails
+        // below. The iPhone's say the same, but for what differs: this
+        // iPhone, sharing its Wi-Fi, the App Store and a Paste button.
+        assertEquals(68, said.toSet().size, "$said")
         for (en in said) {
             AppWords.withLanguage(Words.Language.SV) { assertNotEquals(en, NodeWords.text(en), en) }
         }

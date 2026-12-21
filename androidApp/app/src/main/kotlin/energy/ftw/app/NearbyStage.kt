@@ -100,11 +100,11 @@ internal fun NearbyStage(
     note: String?,
     /** Room is short, as while the owner types a network: the mark draws smaller and the words stay. */
     compact: Boolean,
-    /** The start's one action, under the mark: the owner asks for a look. */
-    discover: () -> Unit,
-    /** What the start's action accepts, under it, and what opens where to read it. */
-    terms: Pair<String, () -> Unit>?,
     modifier: Modifier = Modifier,
+    /** The start's one action, under the mark; none where the stage is never the start. */
+    start: StageStart? = null,
+    /** A pairing link stands in for a box found: the same mark draws itself, and the words carry no name, since a link has none to check. */
+    linked: Boolean = false,
 ) {
     val still = rememberReduceMotion()
     // When the box came on show, on the frame clock. The mark draws from
@@ -115,14 +115,15 @@ internal fun NearbyStage(
     // fades where it stood.
     var wasSearching by remember { mutableStateOf(false) }
     val searching = looking && trouble == null
-    val waiting = box == null && !looking && trouble == null
+    val shown = box != null || linked
+    val waiting = !shown && !looking && trouble == null
     val view = LocalView.current
 
-    LaunchedEffect(searching, box) { if (box == null) wasSearching = searching }
+    LaunchedEffect(searching, box) { if (!shown) wasSearching = searching }
     // The words follow the mark: they come as the ring is nearly round, and
     // one soft touch lands as it closes. A box that leaves takes them with it.
-    LaunchedEffect(box) {
-        if (box == null) {
+    LaunchedEffect(box, linked) {
+        if (!shown) {
             born = null
             worded = false
             return@LaunchedEffect
@@ -153,7 +154,7 @@ internal fun NearbyStage(
             born = born,
             // Between the box coming on show and its first frame the point
             // stays where it was.
-            looking = if (box == null) searching else born == null && wasSearching,
+            looking = if (!shown) searching else born == null && wasSearching,
             idle = waiting,
             handsOver = wasSearching,
             connecting = connecting,
@@ -161,20 +162,23 @@ internal fun NearbyStage(
             modifier = Modifier.size(markSize),
         )
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            Found(box, title, note, worded, still)
-            if (box == null) Quiet(looking, reaching, trouble, still, discover, terms)
+            Found(box, linked, title, note, worded, still)
+            if (!shown) Quiet(looking, reaching, trouble, still, start)
         }
     }
 }
 
+/** The start's one action: what it says, its tag, and what it does. */
+internal class StageStart(val label: String, val tag: String, val action: () -> Unit)
+
 /** The box, in the room its words hold from the start. */
 @Composable
-private fun Found(box: NearbyBox?, title: String, note: String?, worded: Boolean, still: Boolean) {
+private fun Found(box: NearbyBox?, linked: Boolean, title: String, note: String?, worded: Boolean, still: Boolean) {
     val shown by animateFloatAsState(if (worded) 1f else 0f, tween(if (still) 0 else 900), label = "worded")
     val spoken = listOfNotNull(title, box?.name, note).joinToString(", ")
     Column(
-        Modifier.fillMaxWidth().testTag("pair.nearby").then(
-            if (box == null) Modifier.clearAndSetSemantics { } else Modifier.clearAndSetSemantics {
+        Modifier.fillMaxWidth().testTag(if (linked) "pair.offer" else "pair.nearby").then(
+            if (box == null && !linked) Modifier.clearAndSetSemantics { } else Modifier.clearAndSetSemantics {
                 contentDescription = spoken
                 heading()
             },
@@ -193,12 +197,14 @@ private fun Found(box: NearbyBox?, title: String, note: String?, worded: Boolean
                 modifier = Modifier.alpha(shown).blur((7 * (1 - shown)).dp),
             )
         }
-        Text(
-            box?.name ?: " ",
-            style = Theme.mono(13.sp).copy(letterSpacing = 1.6.sp),
-            color = Theme.ink3,
-            modifier = Modifier.alpha(shown),
-        )
+        if (!linked) {
+            Text(
+                box?.name ?: " ",
+                style = Theme.mono(13.sp).copy(letterSpacing = 1.6.sp),
+                color = Theme.ink3,
+                modifier = Modifier.alpha(shown),
+            )
+        }
         HandOver(note ?: " ", still) { words ->
             Text(words, style = MaterialTheme.typography.bodyLarge, color = Theme.ink2, textAlign = TextAlign.Center, modifier = Modifier.alpha(shown))
         }
@@ -219,7 +225,7 @@ private fun HandOver(words: String, still: Boolean, line: @Composable (String) -
 
 /** What the screen says while there is no box: the start, a look under way, or why Bluetooth cannot look. */
 @Composable
-private fun Quiet(looking: Boolean, reaching: Boolean, trouble: NearbyTrouble?, still: Boolean, discover: () -> Unit, terms: Pair<String, () -> Unit>?) {
+private fun Quiet(looking: Boolean, reaching: Boolean, trouble: NearbyTrouble?, still: Boolean, start: StageStart?) {
     val wait = when {
         trouble != null -> "trouble:${trouble.name}"
         looking -> if (reaching) "reaching" else "looking"
@@ -235,25 +241,18 @@ private fun Quiet(looking: Boolean, reaching: Boolean, trouble: NearbyTrouble?, 
             now.startsWith("trouble") -> Line(trouble?.help ?: "", "pair.trouble")
             now == "reaching" -> Line(L("Connecting to your box…"), "pair.looking")
             now == "looking" -> Line(L("Looking for your box. Keep this phone close to it."), "pair.looking")
-            else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            start != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Button(
-                    onClick = discover,
+                    onClick = start.action,
                     shape = MaterialTheme.shapes.extraLarge,
                     colors = ButtonDefaults.buttonColors(containerColor = Theme.ink, contentColor = Theme.ground),
-                    modifier = Modifier.heightIn(min = 50.dp).testTag("pair.discover"),
+                    modifier = Modifier.heightIn(min = 50.dp).testTag(start.tag),
                 ) {
-                    Text(L("Discover FTW box"), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp))
+                    Text(start.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp))
                 }
-                if (terms != null) {
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        terms.first,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Theme.ink2,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.clickable(onClick = terms.second).padding(vertical = 6.dp).testTag("pair.terms"),
-                    )
-                }
+                // The first tap is where the terms are accepted.
+                Spacer(Modifier.height(14.dp))
+                PairTerms()
             }
         }
     }

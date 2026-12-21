@@ -89,16 +89,16 @@ public final class SimulatedAccess {
         }
     }
 
-    /// Claude asking for a warmer house, on top of `seed()`: the request
-    /// names the heat pump and its control as the box does.
-    public func seedHeatRequest() {
+    /// Claude asking to test the battery, on top of `seed()`: the request
+    /// names the battery as the box does.
+    public func seedSelfTestRequest() {
         let now = Int64(nowMs())
         requests.append(AgentRequest(
-            reqId: "EBESExQVFhcYGRobHB0eHw", agent: "q7Xn2vKd", op: Contract.opDriverControl,
-            args: .map([("id", .text("s4")), ("control", .text("set_heat_curve_offset")), ("value", .int(2)), ("hold_s", .unsigned(28_800))]),
-            why: "You said the house felt cold, and the price is low until tonight.",
+            reqId: "EBESExQVFhcYGRobHB0eHw", agent: "q7Xn2vKd", op: Contract.opBatterySelfTestStart,
+            args: .map([("id", .text("s4"))]),
+            why: "The battery answered slowly yesterday evening, and the price is flat for the next hour.",
             atMs: now - 2 * 60_000, expiresAtMs: now - 2 * 60_000 + 12 * 3_600_000, state: "pending",
-            names: ["id": "NIBE S1255", "control": "Heat curve offset", "value": "+2"]))
+            names: ["id": "Sungrow SH10RT"]))
     }
 
     // MARK: Messages
@@ -319,7 +319,7 @@ public final class SimulatedAccess {
             o.scopes = [AccessWire.scopeSetup, "ftw.config.read", "ftw.diag.run", "ftw.dispatch.hold", "ftw.events.read", "ftw.goals.request", "ftw.health.read", "ftw.history.read", "ftw.live.read", "ftw.plan.read"]
             o.ttlS = UInt64(AccessWire.longestMs(Contract.roleAgent) / 1000)
         }
-        o.ops = ["battery.goal.set", "battery.hold", "battery.reserve.set", "battery.selftest.start", "car.goal.set", "driver.control",
+        o.ops = ["battery.goal.set", "battery.hold", "battery.reserve.set", "battery.selftest.start", "car.goal.set",
                  "loadpoint.boost", "loadpoint.hold", "planner.prefs.set", "pv.hold", "site.limits.set", "site.mode.set"]
         o.caps = Caps(holdS: 1_800, maxW: 11_000, perMin: 6)
         o.code = code

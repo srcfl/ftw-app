@@ -13,6 +13,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -20,6 +21,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import energy.ftw.kit.identity.PairingImage
 import kotlinx.coroutines.awaitCancellation
@@ -46,14 +48,16 @@ internal object QRScanner {
 
 /**
  * The camera's preview, filling [modifier], reading frames until one holds
- * an FTW link. [onCode] gets it once, on the main thread; [onUnavailable]
- * is a camera that would not open. Leaving the screen closes the camera.
+ * an FTW link. [onCode] gets it once, on the main thread; [onPicture] says
+ * that frames reach the screen; [onUnavailable] is a camera that would not
+ * open. Leaving the screen closes the camera.
  */
 @Composable
-internal fun QRScannerView(onCode: (String) -> Unit, onUnavailable: () -> Unit, modifier: Modifier = Modifier) {
+internal fun QRScannerView(onCode: (String) -> Unit, onPicture: () -> Unit, onUnavailable: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     val code by rememberUpdatedState(onCode)
+    val picture by rememberUpdatedState(onPicture)
     val unavailable by rememberUpdatedState(onUnavailable)
     val view = remember {
         PreviewView(context).apply {
@@ -63,6 +67,13 @@ internal fun QRScannerView(onCode: (String) -> Unit, onUnavailable: () -> Unit, 
         }
     }
     AndroidView(factory = { view }, modifier = modifier)
+
+    // The preview says itself when frames reach the screen.
+    DisposableEffect(lifecycle) {
+        val streaming = Observer<PreviewView.StreamState> { if (it == PreviewView.StreamState.STREAMING) picture() }
+        view.previewStreamState.observe(lifecycle, streaming)
+        onDispose { view.previewStreamState.removeObserver(streaming) }
+    }
 
     LaunchedEffect(lifecycle) {
         val provider = try {

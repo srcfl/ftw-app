@@ -60,10 +60,19 @@ model starts the simulated box from `:demo`, as the iPhone's demo does.
 
 A new box is set up over Bluetooth, with the phone beside it: Discover FTW
 box, the phone pairs with the box, the box gets the home's Wi-Fi (the iPhone
-shares its own in the EU; otherwise the network is typed), a passkey, then
-the devices on the home's network, and the home. The box's side is
+shares its own in the EU; otherwise the network is typed), a passkey, and
+the home. The box's side is
 [docs/pairing.md](https://github.com/srcfl/ftw/blob/master/docs/pairing.md)
 in srcfl/ftw.
+
+Devices are no step of that setup. A home whose box has no device asks its
+owner for them on the Now view, and Settings has the same Add a device at
+any time: the box looks on the home's network, and by hand is inside the
+same page from the start, so nobody waits for a look to name a device
+they know. That is the one way to add a device, as on the box's own page. Settings also has Turn on the plan when
+the home has a battery and its plan is off. However the phone was paired,
+with a new box or with a QR code, a code or a link, the home behaves the
+same.
 
 The iPhone requires the Cloud home id from a v3 pairing QR or an earlier
 box session. A saved home without it needs a new QR from an updated box.

@@ -22,6 +22,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,8 +46,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +61,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,12 +81,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,8 +97,11 @@ import energy.ftw.app.now.NodeSymbols
 import energy.ftw.app.now.TextCap
 import energy.ftw.app.now.rememberReduceMotion
 import energy.ftw.charts.Theme
+import energy.ftw.kit.identity.AboutWords
+import energy.ftw.kit.identity.Origin
 import energy.ftw.kit.state.DeviceSetupBox
 import energy.ftw.kit.state.DeviceSetupModel
+import energy.ftw.kit.state.DeviceSetupModel.DriverChoice
 import energy.ftw.kit.state.DeviceSetupModel.Offer
 import energy.ftw.kit.state.DeviceSetupModel.Outcome
 import energy.ftw.kit.state.DeviceSetupModel.Phase
@@ -107,8 +120,9 @@ import kotlinx.serialization.json.putJsonObject
 import java.util.Locale
 
 /**
- * The last step of a new box's first minute: the box looks for devices on
- * the home's network and the owner adds them one at a time, Add, Add, Done.
+ * A home's devices, opened from the home once it is paired: the box looks
+ * for devices on the home's network and the owner adds them one at a time,
+ * Add, Add, Done; or the owner names one by hand.
  * One device at a time, one prominent action at the foot, the same quiet
  * look as pairing.
  *
@@ -124,8 +138,16 @@ import java.util.Locale
 @Composable
 internal fun DeviceSetupView(model: DeviceSetupModel, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
+    // By hand, the owner names the device: the catalog opens with no look
+    // before it.
     LaunchedEffect(model) { if (model.phase == Phase.STARTING) model.start() }
-    if (model.phase == Phase.DONE && model.plan.offered) {
+    // A rotation can cancel the catalog load. The list is still open, so ask again.
+    LaunchedEffect(model.phase, model.catalog.isEmpty(), model.catalogLoading, model.message, model.chosen) {
+        if (model.phase == Phase.CHOOSING && model.catalog.isEmpty() && !model.catalogLoading && model.message == null && model.chosen == null && !model.catalogSettled) {
+            model.beginManual()
+        }
+    }
+    if (model.phase == Phase.DONE && model.plan.offered && !model.nothingKnown) {
         PlanSetupView(model.plan, onDone)
         return
     }
@@ -152,10 +174,15 @@ internal fun DeviceSetupView(model: DeviceSetupModel, onDone: () -> Unit) {
                 Part.Looking -> Looking()
                 is Part.Offering -> OfferCard(model, shown.offer, shown.place)
                 Part.Summary -> Summary(model)
+                Part.Choosing -> Choosing(model)
                 Part.Nothing -> Unit
             }
         }
-        model.message?.let { Problem(it, Modifier.padding(top = if (part == Part.Nothing) 0.dp else 20.dp)) }
+        // The form by hand is taller than the screen: what is wrong with it
+        // stands at the foot, over Add.
+        if (model.phase != Phase.CHOOSING || model.chosen == null) {
+            model.message?.let { Problem(it, Modifier.padding(top = if (part == Part.Nothing) 0.dp else 20.dp)) }
+        }
     }
 }
 
@@ -209,6 +236,9 @@ private sealed interface Part {
 
     data object Summary : Part
 
+    /** The owner is adding a device the scan did not know. */
+    data object Choosing : Part
+
     /** The box could not look: the sentence alone. */
     data object Nothing : Part
 }
@@ -217,6 +247,7 @@ private fun partOf(model: DeviceSetupModel): Part = when (model.phase) {
     Phase.STARTING, Phase.LOOKING -> Part.Looking
     Phase.OFFERING, Phase.TRYING, Phase.ADDING, Phase.SKIPPING -> model.current?.let { Part.Offering(it, model.index) } ?: Part.Nothing
     Phase.DONE -> Part.Summary
+    Phase.CHOOSING -> Part.Choosing
     Phase.FAILED -> Part.Nothing
 }
 
@@ -298,7 +329,8 @@ private fun OfferCard(model: DeviceSetupModel, offer: Offer, place: Int) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     // With large text the words wrap; the address never does.
-                    Text(L("Found on your network"), style = Type.footnote, color = Theme.ink2, modifier = Modifier.weight(1f))
+                    // An address the owner typed was not found by anyone yet.
+                    Text(if (offer.byHand) L("Address on the home network") else L("Found on your network"), style = Type.footnote, color = Theme.ink2, modifier = Modifier.weight(1f))
                     Text(offer.address, style = Theme.mono(13.sp), color = Theme.ink3, softWrap = false, maxLines = 1)
                 }
                 // What a tried device read comes in softly, and its room with it.
@@ -358,10 +390,10 @@ private fun Summary(model: DeviceSetupModel) {
         if (model.leftAllOut) {
             // Found, and every one left out: not "none found".
             Text(L("No devices added"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
-            Text(L("You left them out for now. Add them any time under Settings, Look for devices."), style = Type.body, color = Theme.ink2)
-        } else if (model.added.isEmpty() && model.alreadySetUp.isEmpty()) {
+            Text(L("You left them out for now. Add them any time under Settings, Add a device."), style = Type.body, color = Theme.ink2)
+        } else if (model.nothingKnown) {
             Text(L("No devices found"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
-            Text(L("Your box found no devices it knows on your network. You can set them up on the box's page."), style = Type.body, color = Theme.ink2)
+            Text(L("The box looked on your home network and did not recognise an inverter, a meter or a charger."), style = Type.body, color = Theme.ink2)
         } else {
             Text(L("Your home is set up."), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
         }
@@ -377,7 +409,151 @@ private fun Summary(model: DeviceSetupModel) {
         }
         if (model.unrecognised > 0) {
             Text(NodeWords.format("%@ more answered that FTW does not know yet.", "${model.unrecognised}"), style = Type.footnote, color = Theme.ink2)
+            Text(
+                model.unknown.joinToString("\n") { if (it.port == 502) it.ip else "${it.ip}:${it.port}" },
+                style = Theme.mono(13.sp),
+                color = Theme.ink,
+            )
         }
+    }
+}
+
+/** The owner picks a device the scan did not know, then says where it is. */
+@Composable
+private fun Choosing(model: DeviceSetupModel) {
+    var query by remember { mutableStateOf("") }
+    val choice = model.chosen
+    Column(Modifier.fillMaxWidth().testTag("devices.manual"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        when {
+            choice != null -> HandForm(model, choice)
+            model.catalogLoading -> Text(
+                L("One moment…"),
+                style = CALLOUT,
+                color = Theme.ink2,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+            model.catalog.isEmpty() -> {
+                if (model.message == null) {
+                    Text(L("Your box has no list of devices to add by hand."), style = Type.body, color = Theme.ink2)
+                }
+                AssistantLink()
+            }
+            else -> DriverList(model, query) { query = it }
+        }
+    }
+}
+
+@Composable
+private fun DriverList(model: DeviceSetupModel, query: String, onQuery: (String) -> Unit) {
+    val rows = model.matching(query)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(L("Which device is it?"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
+        HandField(L("Search"), query, onQuery, "devices.search", KeyboardType.Text)
+        if (model.unknown.isNotEmpty()) Scanned(model)
+        val shape = RoundedCornerShape(Theme.radius)
+        Column(Modifier.fillMaxWidth().background(Theme.raised, shape).border(1.dp, Theme.hairline, shape)) {
+            rows.forEachIndexed { index, choice ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { model.pick(choice) }.padding(14.dp).testTag("devices.driver.${choice.catalogID}"),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
+                        Icon(symbol(choice.reads), contentDescription = null, tint = Theme.solar, modifier = Modifier.size(20.dp))
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(choice.name, style = Type.body, color = Theme.ink)
+                        val detail = if (choice.hybrid) L("Inverter and battery") else choice.maker.orEmpty()
+                        if (detail.isNotEmpty()) Text(detail, style = Type.footnote, color = Theme.ink2)
+                    }
+                }
+                if (index != rows.lastIndex) HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = Theme.hairline)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HandForm(model: DeviceSetupModel, choice: DriverChoice) {
+    val note = model.note(choice)
+    val shape = RoundedCornerShape(Theme.radius)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(choice.name, style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
+        choice.maker?.let { Text(it, style = CALLOUT, color = Theme.ink2) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (line in note.lines) Text(line, style = CALLOUT, color = Theme.ink2)
+            if (choice.readsOnly) Text(L("FTW reads this device. It does not steer it yet."), style = CALLOUT, color = Theme.ink2)
+            choice.setupHint?.takeIf { it.isNotEmpty() }?.let { Text(it, style = Type.footnote, color = Theme.ink2) }
+        }
+        if (model.unknown.isNotEmpty()) Scanned(model)
+        Column(Modifier.fillMaxWidth().background(Theme.raised, shape).border(1.dp, Theme.hairline, shape).padding(vertical = 6.dp)) {
+            HandField(L("Address on the home network"), model.address, model::editAddress, "devices.address", KeyboardType.Uri, "192.168.1.50")
+            HorizontalDivider(thickness = 0.5.dp, color = Theme.hairline)
+            HandField(L("Port"), model.portText, { model.portText = it }, "devices.port", KeyboardType.Number, "502")
+            Text(
+                if (choice.catalogID == "huawei") L("Usually 502. If it does not answer, try 6607.") else L("Usually 502."),
+                style = Type.footnote,
+                color = Theme.ink2,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            note.otherPort?.let { other ->
+                val shown = if (model.portText == "$other") 502 else other
+                SetupQuiet(NodeWords.format("Use port %@", "$shown"), "devices.otherPort") { model.usePort(shown) }
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = Theme.hairline)
+            HandField(L("Unit ID"), model.unitText, { model.unitText = it }, "devices.unit", KeyboardType.Number, "1")
+            Text(L("Usually 1."), style = Type.footnote, color = Theme.ink2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
+    }
+}
+
+/** Addresses the scan saw and did not recognise, so the owner does not have to hunt for one. */
+@Composable
+private fun Scanned(model: DeviceSetupModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(L("Not recognised yet"), style = Type.footnote, color = Theme.ink3)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (device in model.unknown) {
+                val label = if (device.port == 502) device.ip else "${device.ip}:${device.port}"
+                val on = model.address == device.ip
+                GlassButton(
+                    onClick = { model.use(device) },
+                    modifier = Modifier.testTag("devices.unknown.${device.ip}"),
+                    prominent = on,
+                ) {
+                    Text(label, style = Theme.mono(13.sp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HandField(label: String, value: String, change: (String) -> Unit, tag: String, keyboard: KeyboardType, placeholder: String = "") {
+    OutlinedTextField(
+        value = value,
+        onValueChange = change,
+        label = { Text(label) },
+        placeholder = if (placeholder.isEmpty()) null else ({ Text(placeholder) }),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Theme.ink, unfocusedTextColor = Theme.ink,
+            focusedBorderColor = Theme.ink, unfocusedBorderColor = Theme.ink3,
+            focusedLabelColor = Theme.ink2, unfocusedLabelColor = Theme.ink2,
+            cursorColor = Theme.ink,
+        ),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag(tag),
+    )
+}
+
+/** How to let an assistant in, for someone who would rather not fill the form. */
+@Composable
+private fun AssistantLink() {
+    val uri = LocalUriHandler.current
+    SetupQuiet(AboutWords.text("Ask your AI assistant"), "devices.assistant") {
+        runCatching { uri.openUri(Origin.assistantURL()) }
     }
 }
 
@@ -417,7 +593,13 @@ internal fun Problem(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -> Unit) -> Unit) {
     when (model.phase) {
-        Phase.STARTING, Phase.LOOKING -> SetupQuiet(L("Set up later"), "devices.later", action = onDone)
+        // By hand, the catalog is on its way and Back stands under it.
+        Phase.STARTING, Phase.LOOKING -> {
+            // By hand is there at once: nobody waits for a look to name a
+            // device they know.
+            SetupQuiet(L("Add a device by hand"), "devices.addByHand") { run { model.beginManual() } }
+            SetupQuiet(L("Set up later"), "devices.later", action = onDone)
+        }
         Phase.OFFERING, Phase.TRYING, Phase.ADDING, Phase.SKIPPING -> {
             val label = when (model.phase) {
                 Phase.TRYING -> L("Trying…")
@@ -425,11 +607,38 @@ private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -
                 else -> L("Add")
             }
             SetupProminent(label, "devices.add", enabled = model.phase == Phase.OFFERING) { run { model.add() } }
-            SetupQuiet(L("Skip"), "devices.skip", enabled = model.phase == Phase.OFFERING) { run { model.skip() } }
+            if (model.current?.byHand == true) {
+                SetupQuiet(L("Back"), "devices.back", enabled = model.phase == Phase.OFFERING) { model.back() }
+            } else {
+                SetupQuiet(L("Skip"), "devices.skip", enabled = model.phase == Phase.OFFERING) { run { model.skip() } }
+            }
         }
-        Phase.DONE -> SetupProminent(L("Go to my home"), "devices.done", action = onDone)
+        Phase.DONE -> if (model.nothingKnown) {
+            SetupProminent(L("Add a device"), "devices.addByHand") { run { model.beginManual() } }
+            AssistantLink()
+            SetupQuiet(L("Look again"), "devices.lookAgain") { run { model.start() } }
+            SetupQuiet(L("Go to my home"), "devices.done", action = onDone)
+        } else {
+            SetupProminent(L("Go to my home"), "devices.done", action = onDone)
+            // This page is the one way to add a device, so by hand is
+            // always inside it: a device the look cannot see is named here.
+            SetupQuiet(L("Add a device"), "devices.addByHand") { run { model.beginManual() } }
+        }
+        Phase.CHOOSING -> {
+            if (model.chosen != null) {
+                model.message?.let { Problem(it, Modifier.fillMaxWidth()) }
+                SetupProminent(L("Add"), "devices.add", enabled = model.address.isNotBlank()) {
+                    if (model.confirmManual()) run { model.add() }
+                }
+            }
+            // An owner who began by hand, and picked nothing, leaves.
+            // From a list opened beside a look, Back returns to the look.
+            SetupQuiet(L("Back"), "devices.back") { if (model.backLooksAgain) run { model.start() } else model.back() }
+        }
         Phase.FAILED -> {
             SetupProminent(L("Try again"), "devices.again") { run { model.start() } }
+            SetupQuiet(L("Add a device by hand"), "devices.addByHand") { run { model.beginManual() } }
+            AssistantLink()
             SetupQuiet(L("Set up later"), "devices.later", action = onDone)
         }
     }
@@ -594,8 +803,10 @@ internal class PretendSetupBox : DeviceSetupBox {
                     if (tries == 1) return buildJsonObject { put("ok", false) }
                     return tried("pv", 3_420)
                 }
+                if (name == "huawei" || name == "solis") return tried("pv", 2_400)
                 tried(if (name == "garo") "ev" else "meter", -640)
             }
+            method == ApiMethod.GET && path == "/api/drivers/catalog" -> catalog()
             method == ApiMethod.POST && path == "/api/devices/add" -> {
                 added += body?.get("driver")?.get("name")?.string ?: ""
                 buildJsonObject { put("status", "ok") }
@@ -636,6 +847,33 @@ internal class PretendSetupBox : DeviceSetupBox {
             else -> null
         }
     }
+
+    /** Huawei and Solis, as `GET /api/drivers/catalog` lists them, so the manual path can be walked on this pretend box. */
+    private fun catalog(): JsonElement = buildJsonObject {
+        putJsonArray("entries") {
+            add(catalogEntry("huawei", "Huawei SUN2000 Hybrid Inverter", "Huawei", listOf("meter", "pv", "battery"), readOnly = true, hint = "Ask your installer to set Modbus TCP on the SDongle to Enable (unrestricted) in FusionSolar."))
+            add(catalogEntry("solis", "Solis hybrid inverter", "Ginlong Solis", listOf("meter", "pv", "battery"), readOnly = false, hint = "Fit an S2-WL-ST Wi-Fi/LAN logger and connect its LAN port to your router; it serves Modbus TCP on port 502."))
+            add(catalogEntry("sungrow", "Sungrow hybrid inverter", "Sungrow", listOf("meter", "pv", "battery"), readOnly = false, hint = null))
+        }
+    }
+
+    private fun catalogEntry(id: String, name: String, maker: String, reads: List<String>, readOnly: Boolean, hint: String?): JsonElement =
+        buildJsonObject {
+            put("id", id)
+            put("name", name)
+            put("manufacturer", maker)
+            put("path", "drivers/$id.lua")
+            put("filename", "$id.lua")
+            putJsonArray("protocols") { add("modbus") }
+            putJsonArray("capabilities") { for (read in reads) add(read) }
+            put("read_only", readOnly)
+            put("version", "2.2.2")
+            putJsonObject("connection_defaults") {
+                put("port", 502)
+                put("unit_id", 1)
+            }
+            if (hint != null) put("setup_hint", hint)
+        }
 
     private fun tried(type: String, watts: Int): JsonElement = buildJsonObject {
         put("ok", true)

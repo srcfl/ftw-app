@@ -2,14 +2,31 @@ import Foundation
 import Testing
 @testable import FTWKit
 
+/// Something done once, at a moment a test picks: a tap at a look's first tick.
+@MainActor
+final class Once {
+    var act: (() async -> Void)?
+    func run() async {
+        let now = act
+        act = nil
+        await now?()
+    }
+}
+
 /// A box that answers the device setup as a test says.
 @MainActor
 final class ScriptedSetupBox: DeviceSetupBox {
     private var looks: [JSON]
     private var tests: [JSON]
     var startError: (any Error)?
+    var catalog: JSON?
     /// The first starts that find no box yet.
     var startFailures = 0
+    /// The first asks for the catalog that find no box yet.
+    var catalogFailures = 0
+    /// What the box reads now and has known. Nil is a box that does not say.
+    var drivers: JSON?
+    var devices: JSON?
     var addError: (any Error)?
     private var calls: [(APIMethod, String, JSON?)] = []
 
@@ -39,6 +56,16 @@ final class ScriptedSetupBox: DeviceSetupBox {
             case "/api/devices/add":
                 if let addError { throw addError }
                 return .object([("status", .string("ok"))])
+            case "/api/drivers":
+                return drivers
+            case "/api/devices":
+                return devices
+            case "/api/drivers/catalog":
+                if catalogFailures > 0 {
+                    catalogFailures -= 1
+                    throw BoxAPIError(code: "E_NO_ANSWER", help: "", status: nil)
+                }
+                return catalog
             default:
                 return nil
             }
@@ -203,7 +230,8 @@ final class ScriptedSetupBox: DeviceSetupBox {
         let setup = DeviceSetupModel(box: box, tick: {})
         await setup.start()
         #expect(setup.phase == .failed)
-        #expect(setup.message == "Your box can't look for devices yet. You can set them up on the box's page.")
+        #expect(setup.message == "Your box can't look for devices yet.")
+        #expect(setup.page == "http://ftw.local:8080")
     }
 
     @Test func aLookThatFailsOrNeverEndsSaysSo() async {
@@ -227,5 +255,203 @@ final class ScriptedSetupBox: DeviceSetupBox {
         await setup.start()
         #expect(setup.phase == .done)
         #expect(setup.offers.isEmpty)
+        #expect(setup.nothingKnown)
+    }
+
+    /// The scan saw a Solis it does not know. The owner picks Huawei or Solis, with the port the dongle actually uses.
+    @Test func aDeviceTheScanDoesNotKnowCanBeAddedByHand() async throws {
+        let seen = JSON.object([
+            ("state", .string("done")),
+            ("devices", .array([.object([("ip", .string("192.168.1.50")), ("port", .number(502)), ("protocol", .string("modbus"))])])),
+        ])
+        let box = ScriptedSetupBox(looks: [seen], tests: [Self.tried(false), Self.tried(true, type: "battery", watts: -800)])
+        box.catalog = Self.catalog
+        let setup = DeviceSetupModel(box: box, pageHint: "10.0.0.2:8080", tick: {})
+        await setup.start()
+        #expect(setup.nothingKnown)
+        #expect(setup.unrecognised == 1)
+        #expect(setup.page == "http://10.0.0.2:8080")
+        await setup.beginManual()
+        #expect(setup.phase == .choosing)
+        #expect(setup.matching("").map(\.catalogID) == ["huawei", "solis", "goodwe", "meter"])
+        #expect(setup.matching("Huawei").map(\.catalogID) == ["huawei"])
+        #expect(setup.address == "192.168.1.50")
+        let huawei = try #require(setup.catalog.first { $0.catalogID == "huawei" })
+        setup.pick(huawei)
+        #expect(setup.portText == "502")
+        #expect(setup.unitText == "1")
+        #expect(setup.note(for: huawei).otherPort == 6607)
+        #expect(setup.note(for: huawei).lines.contains { $0.contains("FusionSolar") })
+        setup.editAddress("8.8.8.8")
+        #expect(!setup.confirmManual())
+        #expect(setup.message == "Enter an address on the home network, such as 192.168.1.50.")
+        setup.editAddress("192.168.1.50")
+        setup.usePort(6607)
+        #expect(setup.confirmManual())
+        await setup.add()
+        #expect(setup.message?.contains("FusionSolar") == true)
+        #expect(setup.message?.contains("6607") == true)
+        await setup.add()
+        #expect(setup.added.map(\.name) == ["Huawei SUN2000 Hybrid Inverter"])
+        // Added, it is known: nothing is left that FTW does not know, and
+        // the next device's form starts empty.
+        #expect(setup.unrecognised == 0)
+        #expect(setup.address.isEmpty)
+        let driver = box.adds.first?["driver"]
+        #expect(driver?["name"]?.string == "huawei")
+        #expect(driver?["lua"]?.string == "drivers/huawei.lua")
+        #expect(driver?["capabilities"]?["modbus"]?["host"]?.string == "192.168.1.50")
+        #expect(driver?["capabilities"]?["modbus"]?["port"]?.number == 6_607.0)
+        #expect(driver?["capabilities"]?["modbus"]?["unit_id"]?.number == 1.0)
+        #expect(driver?["battery_telemetry_only"]?.bool == true)
+        #expect(driver?["config"] == nil)
+    }
+
+    /// By hand is there at once: an owner who knows the device does not wait
+    /// for the look. The look is left, the box gives its list, and Back
+    /// from the list looks again, to the look's own end.
+    @Test func byHandIsThereWhileTheBoxLooks() async {
+        let box = ScriptedSetupBox(looks: [Self.found], tests: [Self.tried(true)])
+        box.catalog = Self.catalog
+        let once = Once()
+        let setup = DeviceSetupModel(box: box, tick: { await once.run() })
+        // The owner taps it at the look's first tick.
+        once.act = { await setup.beginManual() }
+        await setup.start()
+        #expect(setup.phase == .choosing)
+        #expect(!setup.catalog.isEmpty)
+        #expect(setup.backLooksAgain)
+        // The look was left: the box was never asked what it had found.
+        #expect(box.asked == ["POST /api/discovery", "GET /api/drivers/catalog", "GET /api/drivers"])
+
+        await setup.start()
+        #expect(setup.phase == .offering)
+        #expect(setup.lookEnded && !setup.backLooksAgain)
+    }
+
+    /// A device FTW reads already is not tried again when it is named by
+    /// hand: many take one caller at a time, and the try would hang on the
+    /// one FTW holds. It is said to be there. One whose driver no longer
+    /// runs, and another port at the same address, are tried as any other.
+    @Test func aDeviceTheBoxAlreadyReadsIsNotTriedAgain() async throws {
+        let nothing = JSON.object([("state", .string("done")), ("site_meter", .bool(true)), ("devices", .array([]))])
+        let box = ScriptedSetupBox(looks: [nothing], tests: [Self.tried(true, type: "battery", watts: -800)])
+        box.catalog = Self.catalog
+        box.drivers = .object([("solis", .object([]))])
+        box.devices = .object([("devices", .array([
+            .object([("driver_name", .string("solis")), ("endpoint", .string("modbus://192.168.1.65:502"))]),
+            .object([("driver_name", .string("gone")), ("endpoint", .string("modbus://192.168.1.70:502"))]),
+        ]))])
+        let setup = DeviceSetupModel(box: box, tick: {})
+        await setup.start()
+        await setup.beginManual()
+        let huawei = try #require(setup.catalog.first { $0.catalogID == "huawei" })
+        setup.pick(huawei)
+        setup.editAddress("192.168.1.65")
+        setup.usePort(502)
+        #expect(!setup.confirmManual())
+        #expect(setup.message == "FTW already reads a device at this address.")
+        #expect(setup.phase == .choosing)
+        #expect(!box.asked.contains("POST /api/drivers/test"))
+
+        // The device whose driver is gone is no longer read: it is tried.
+        setup.editAddress("192.168.1.70")
+        #expect(setup.confirmManual())
+        setup.back()
+        // Another port at the first address is another device.
+        setup.pick(huawei)
+        setup.editAddress("192.168.1.65")
+        setup.usePort(6607)
+        #expect(setup.confirmManual())
+        #expect(setup.message == nil)
+        #expect(DeviceSetupModel.place(ofEndpoint: "modbus://[FE80::1]:502") == "fe80::1:502")
+        #expect(DeviceSetupModel.place(ofEndpoint: "192.168.1.65") == nil)
+    }
+
+    /// A look that failed still has the list by hand, and Back from it
+    /// tries the look again.
+    @Test func aLookThatFailedStillHasTheListByHand() async {
+        let box = ScriptedSetupBox(looks: [JSON.object([("state", .string("failed"))])])
+        box.catalog = Self.catalog
+        let setup = DeviceSetupModel(box: box, tick: {})
+        await setup.start()
+        #expect(setup.phase == .failed)
+        await setup.beginManual()
+        #expect(setup.phase == .choosing && setup.message == nil)
+        #expect(!setup.catalog.isEmpty)
+        #expect(setup.backLooksAgain)
+    }
+
+    /// A new box restarts once right after it is paired. An owner whose
+    /// look found nothing and who then opens the list waits for it, and
+    /// gets it: the box is asked again until it answers. One that stays
+    /// away is said so.
+    @Test func aBoxOnItsWayBackIsAskedAgainForItsList() async {
+        let nothing = JSON.object([("state", .string("done")), ("site_meter", .bool(false)), ("devices", .array([]))])
+        let box = ScriptedSetupBox(looks: [nothing])
+        box.catalog = Self.catalog
+        let setup = DeviceSetupModel(box: box, tick: {})
+        await setup.start()
+        #expect(setup.phase == .done && setup.nothingKnown)
+        box.catalogFailures = 3
+        await setup.beginManual()
+        #expect(setup.phase == .choosing)
+        #expect(box.asked.filter { $0 == "GET /api/drivers/catalog" }.count == 4)
+        #expect(!setup.catalog.isEmpty)
+        #expect(setup.message == nil)
+        #expect(!setup.catalogLoading)
+
+        let away = ScriptedSetupBox(looks: [nothing])
+        away.catalog = Self.catalog
+        let waiting = DeviceSetupModel(box: away, tick: {})
+        await waiting.start()
+        away.catalogFailures = DeviceSetupModel.startTries + 1
+        await waiting.beginManual()
+        #expect(waiting.catalog.isEmpty)
+        #expect(waiting.message == "That didn't work. Try again.")
+        // Asked again, it is there.
+        await waiting.beginManual()
+        #expect(!waiting.catalog.isEmpty)
+    }
+
+    @Test func theBoxPageIsAHomeAddressWithItsPort() {
+        #expect(DeviceSetupModel.page(of: nil) == "http://ftw.local:8080")
+        #expect(DeviceSetupModel.page(of: "") == "http://ftw.local:8080")
+        #expect(DeviceSetupModel.page(of: "ftw.local") == "http://ftw.local:8080")
+        #expect(DeviceSetupModel.page(of: "http://FTW.Local:8080/") == "http://ftw.local:8080")
+        #expect(DeviceSetupModel.page(of: "10.0.0.2:8080") == "http://10.0.0.2:8080")
+        #expect(DeviceSetupModel.page(of: "10.1.2.3") == "http://10.1.2.3:8080")
+        #expect(DeviceSetupModel.page(of: "8.8.8.8") == "http://ftw.local:8080")
+        #expect(DeviceSetupModel.page(of: "https://example.com") == "http://ftw.local:8080")
+        #expect(DeviceSetupModel.page(of: "evil.com:8080") == "http://ftw.local:8080")
+        #expect(DeviceSetupModel.homeAddress("192.168.1.50")?.host == "192.168.1.50")
+        #expect(DeviceSetupModel.homeAddress("192.168.1.50:6607")?.port == 6607)
+        #expect(DeviceSetupModel.homeAddress("10.0.0.2")?.host == "10.0.0.2")
+        #expect(DeviceSetupModel.homeAddress("172.16.0.1")?.host == "172.16.0.1")
+        #expect(DeviceSetupModel.homeAddress("169.254.1.1")?.host == "169.254.1.1")
+        #expect(DeviceSetupModel.homeAddress("8.8.8.8") == nil)
+        #expect(DeviceSetupModel.homeAddress("ftw.local") == nil)
+        #expect(DeviceSetupModel.homeAddress("10.00.0.1") == nil)
+    }
+
+    private static var catalog: JSON {
+        func entry(_ id: String, _ name: String, protocols: [String], reads: [String], readOnly: Bool = false, version: String = "1.0.0") -> JSON {
+            .object([
+                ("id", .string(id)), ("name", .string(name)), ("manufacturer", .string(name)),
+                ("path", .string("drivers/\(id).lua")), ("filename", .string("\(id).lua")),
+                ("protocols", .array(protocols.map { .string($0) })),
+                ("capabilities", .array(reads.map { .string($0) })),
+                ("read_only", .bool(readOnly)), ("version", .string(version)),
+                ("connection_defaults", .object([("port", .number(502)), ("unit_id", .number(1))])),
+                ("setup_hint", .string("Ask your installer.")),
+            ])
+        }
+        return .object([("entries", .array([
+            entry("solis", "Solis hybrid inverter", protocols: ["modbus"], reads: ["meter", "pv", "battery"]),
+            entry("huawei", "Huawei SUN2000 Hybrid Inverter", protocols: ["modbus"], reads: ["meter", "pv", "battery"], readOnly: true, version: "2.2.2"),
+            entry("goodwe", "GoodWe hybrid", protocols: ["modbus"], reads: ["pv", "battery"], version: "1.0.2"),
+            entry("cloud", "Cloud", protocols: ["http"], reads: ["pv"]),
+            entry("meter", "Grid meter", protocols: ["modbus"], reads: ["meter"]),
+        ]))])
     }
 }

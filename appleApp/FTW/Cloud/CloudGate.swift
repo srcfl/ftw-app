@@ -30,7 +30,7 @@ private struct CloudGate: ViewModifier {
                         ForEach(app.homes) { home in
                             Button(HomeName.title(home.label)) { app.open(home.siteId) }
                         }
-                        Button(CloudWords.text("Pair a home")) { app.recovering = true }
+                        Button(CloudWords.text("Pair a home")) { app.pairingAnother = true }
                     }
                 }
             } else { content }

@@ -81,20 +81,31 @@ public final class PlanSetupModel {
     }
 
     /// Asks the box whether there is a plan to turn on. A box that cannot
-    /// say has none to offer, and the setup ends as it did before.
+    /// say has none to offer at first, and the setup ends as it did before.
+    /// Asked again, the newest answer counts: a plan turned on elsewhere is
+    /// no longer offered. A box that does not answer leaves the offer as it
+    /// was.
     func load() async {
-        guard let now = try? await box.call(.get, "/api/setup/plan", body: nil),
-              ["off", "failed"].contains(now["state"]?.string)
-        else { return }
+        guard let now = try? await box.call(.get, "/api/setup/plan", body: nil) else { return }
+        guard ["off", "failed"].contains(now["state"]?.string) else {
+            offered = false
+            onlyMeasures = nil
+            return
+        }
         let found = now["devices"]?.array ?? []
+        // Why the box still only measures when there is no plan to offer, so
+        // a setup does not end looking done while nothing is controlled.
         guard now["site_meter"]?.bool == true else {
+            offered = false
             onlyMeasures = NodeWords.text("FTW only measures for now: none of your devices measures the whole home at the grid. Choose the device that does on the box's page, and FTW can run the plan.")
             return
         }
         guard !found.isEmpty else {
+            offered = false
             onlyMeasures = NodeWords.text("FTW only measures for now: it found no battery it can control.")
             return
         }
+        onlyMeasures = nil
         guard let zones = try? await box.call(.get, "/api/prices/zones", body: nil) else { return }
         let all = (zones["zones"]?.array ?? []).map { zone in
             let name = (zone["name"]?.string ?? "").components(separatedBy: " — ")

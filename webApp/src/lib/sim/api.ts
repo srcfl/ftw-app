@@ -27,6 +27,7 @@
  * test here passed while a real box refused what the app had drawn.
  */
 
+import type { SimSetup } from './setup'
 import { DAY_ANCHOR_PERMILLE, sample, stepSoc, type HouseConfig, type Reading } from './energy'
 import { simulatedJournal } from './journal'
 import { OP_PLANNER_PREFS_SET, OP_SET_MODE, ROLE_OWNER, ROLE_VIEWER, type Plan, type Role } from '$lib/protocol/messages'
@@ -204,6 +205,20 @@ const ROUTES: Record<string, RouteFacts> = {
   'GET /api/research/share': { tier: 'read' },
   'POST /api/research/share': { tier: 'configure', noStepUp: true },
 
+  // A home's first setup: what the box reads, a look at the home's network,
+  // a device tried and added, and the plan. Looking and asking how the plan
+  // stands need an owner and no ceremony; trying, adding and turning on do.
+  'GET /api/drivers': { tier: 'read' },
+  'GET /api/drivers/catalog': { tier: 'read' },
+  'GET /api/devices': { tier: 'read' },
+  'GET /api/prices/zones': { tier: 'read' },
+  'POST /api/discovery': { tier: 'configure', noStepUp: true },
+  'GET /api/discovery': { tier: 'configure', noStepUp: true },
+  'POST /api/drivers/test': { tier: 'configure' },
+  'POST /api/devices/add': { tier: 'configure' },
+  'GET /api/setup/plan': { tier: 'configure', noStepUp: true },
+  'POST /api/setup/plan': { tier: 'configure' },
+
   // At the box, in the house. A credential, a whole file, or a person needed
   // in the room.
   'GET /api/config': { tier: 'local' },
@@ -324,6 +339,8 @@ export interface SimApiOptions {
   /** The box's updater, and how it restarts onto a new version. */
   update?: SimUpdate
   restart?: SimRestart
+  /** The home's first setup, as this box answers it; see SimSetup. */
+  setup?: SimSetup
 }
 
 const DAY_MS = 86_400_000
@@ -633,6 +650,9 @@ export class SimApi {
     matched: Matched
   ): ApiAnswer {
     const route = matched.pattern
+
+    const setup = this.#opts.setup?.answer(route, jsonBody(req.body))
+    if (setup) return json(setup.status, setup.value)
 
     if (route === 'GET /api/status') return this.#status()
     if (route === 'GET /api/control/journal') return json(200, simulatedJournal(this.#opts.now(), req.query, 'lynx', 'easee'))

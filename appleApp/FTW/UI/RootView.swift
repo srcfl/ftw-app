@@ -33,7 +33,8 @@ struct RootView: View {
         #endif
     }
 
-    /// Pairing, a new box's devices, or the home.
+    /// Pairing, or the home. A new box's home opens with no device yet, and
+    /// asks for them itself (`AddDevices`).
     @ViewBuilder private var shell: some View {
         Group {
             if app.needsPairing {
@@ -41,22 +42,12 @@ struct RootView: View {
                 PairView(app: app)
                     .id(app.offeredLink ?? "")
             } else if let home = app.home {
-                if app.settingUpDevices {
-                    // A new box's first minute ends with its devices.
-                    DeviceSetupView(model: DeviceSetupModel(box: home.site)) {
-                        app.doneSettingUpDevices()
-                    }
-                        .id(ObjectIdentifier(home))
-                        .transition(.opacity)
-                } else {
-                    // A new home is a new set of tabs: no route, tab or
-                    // model count carries over from the last one.
-                    HomeView(app: app, home: home)
-                        .id(ObjectIdentifier(home))
-                }
+                // A new home is a new set of tabs: no route, tab or
+                // model count carries over from the last one.
+                HomeView(app: app, home: home)
+                    .id(ObjectIdentifier(home))
             }
         }
-        .animation(Theme.spring, value: app.settingUpDevices)
         // A new home is looked at first: the question about notifications
         // comes with its charger, or some hours on.
         .onChange(of: app.notificationsCanWait) { _, waits in
@@ -236,7 +227,7 @@ struct HomeView: View {
         TabView(selection: selection) {
             Tab(HomeTab.now.title, systemImage: HomeTab.now.symbol, value: HomeTab.now) {
                 TabStack(app: app, home: home, tab: .now, routes: routes, entry: entries[.now, default: 0], shown: tab == .now, set: setPath) {
-                    NowView(app: app, home: home)
+                    NowView(app: app, home: home, sheet: $sheet)
                         .homeBar(app: app, home: home, title: app.homeName, id: "now.title")
                 }
                 .equatable()
@@ -278,10 +269,14 @@ struct HomeView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { tabBar }
-        .sheet(item: $sheet) { which in
+        // What the home still lacks is asked again once a sheet closes: its
+        // devices or its plan may just have come.
+        .sheet(item: $sheet, onDismiss: { Task { await home.start.load() } }) { which in
             switch which {
             case .about(let start): AboutView(app: app, start: start)
-            case .devices: DeviceSetupView(model: DeviceSetupModel(box: home.site)) { sheet = nil }
+            case .devices:
+                DeviceSetupView(model: DeviceSetupModel(box: home.site, pageHint: home.site.siteId.flatMap { app.sites.get($0)?.lanHint })) { sheet = nil }
+            case .plan: PlanSetupView(plan: home.start.plan) { sheet = nil }
             }
         }
         // A consent page's link opens its offer on Home, over anything
@@ -707,8 +702,11 @@ private struct CarPage: View {
 /// style are changed in one place, Plan (Fredrik, 25 October 2026).
 enum HomeSheet: Hashable, Identifiable {
     case about(AboutView.Start)
-    /// The devices on the home's network, as after pairing.
+    /// The home's devices: the box looks for them on the home's network,
+    /// and one it does not know is named by hand inside the same page.
     case devices
+    /// Turning on the plan, for a home whose battery waits for it.
+    case plan
     var id: Self { self }
 }
 

@@ -47,8 +47,8 @@ public object NodeWords {
         "A Wi-Fi password has only plain letters, digits and signs: no å, ä, ö or emoji." to
             "Ett Wi-Fi-lösenord har bara vanliga bokstäver, siffror och tecken: inga å, ä, ö eller emojier.",
         "No devices added" to "Inga enheter tillagda",
-        "You left them out for now. Add them any time under Settings, Look for devices." to
-            "Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Leta efter enheter.",
+        "You left them out for now. Add them any time under Settings, Add a device." to
+            "Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Lägg till en enhet.",
         "Looking for your box. Keep this phone close to it." to "Letar efter din box. Håll telefonen nära den.",
         "Connecting to your box…" to "Ansluter till din box…",
         "FTW box found" to "FTW-box hittad",
@@ -167,53 +167,51 @@ public object NodeWords {
         // The pairing screen (PairView), as the iPhone's words it. The
         // box's page is in English: its labels stay, and Swedish sets its
         // button names in ” ”.
-        "No FTW yet?" to "Ingen FTW än?",
         "Update on Google Play" to "Uppdatera på Google Play",
-        "FTW runs on a computer at home: Home Assistant, a Raspberry Pi or another Linux computer." to
-            "FTW körs på en dator hemma: Home Assistant, en Raspberry Pi eller en annan Linuxdator.",
         "See how to start" to "Se hur du kommer igång",
-        "Interactive demo" to "Interaktiv demo",
-        "See a home running" to "Se ett hem i drift",
-        "Simulated data. Nothing is saved." to "Simulerad data. Inget sparas.",
         "Try the live demo" to "Prova demon",
-        "Connect your own box" to "Anslut din egen box",
-        "Scan the pairing QR" to "Skanna QR-koden",
-        "Enter pairing code" to "Ange parkod",
-        "Securing this phone" to "Skyddar telefonen",
-        "Connect to a different box?" to "Ansluta en annan box?",
-        "Connect this box?" to "Ansluta den här boxen?",
+        "Already have a box?" to "Har du redan en box?",
+        "Scan the QR code" to "Skanna QR-koden",
+        "Scan a new QR code" to "Skanna en ny QR-kod",
+        "It is on the box's page in your browser:\nSettings → FTW app → Show pairing code" to
+            "Den finns på boxens sida i webbläsaren:\nSettings → FTW app → ”Show pairing code”",
+        "Camera" to "Kamera",
+        "FTW may not use the camera." to "FTW får inte använda kameran.",
+        "Allow it in Settings, or use one of the ways below." to
+            "Tillåt det i Inställningar, eller använd ett av sätten här under.",
+        "No camera here." to "Här finns ingen kamera.",
+        "Use one of the ways below." to "Använd ett av sätten här under.",
+        "Enter a code or paste a link" to "Ange kod eller klistra in länk",
+        "Choose a picture of the QR code" to "Välj en bild av QR-koden",
+        "Enter the code" to "Ange koden",
+        "Choose Use a pairing code on the box's page, under Settings → FTW app. Or paste the whole link." to
+            "Välj ”Use a pairing code” på boxens sida, under Settings → FTW app. Eller klistra in hela länken.",
+        "Code or link" to "Kod eller länk",
+        "The link says which box it is." to "Länken säger vilken box det är.",
+        "Stay on your home Wi-Fi. Home Assistant shows the QR code and the link, not the short code." to
+            "Stanna på hemmets Wi-Fi. Home Assistant visar QR-koden och länken, inte den korta koden.",
+        "Connect this box again?" to "Anslut boxen igen?",
+        "This link is for the box this phone already has. Connect it again if the phone no longer gets in." to
+            "Länken gäller boxen som telefonen redan har. Anslut den igen om telefonen inte längre kommer in.",
+        // Android's own: it asks again for a camera refused once.
+        "Allow it, or use one of the ways below." to "Tillåt det, eller använd ett av sätten här under.",
+        "Allow the camera" to "Tillåt kameran",
+        "Connect to a different box?" to "Anslut en annan box?",
+        "Connect this box?" to "Anslut den här boxen?",
         "Get this phone back in" to "Få in telefonen igen",
         "Welcome back" to "Välkommen tillbaka",
         "Connect FTW" to "Anslut FTW",
-        "On the box's page in your browser (where you set FTW up), open Settings → FTW app. Hold the pairing QR inside the frame." to
-            "Öppna Settings → FTW app på boxens sida i webbläsaren (där du satte upp FTW). Håll QR-koden inom ramen.",
-        "Stay on your home Wi-Fi." to "Anslut till hemmets wifi.",
         "Box address" to "Boxens adress",
-        "Pairing code" to "Parkod",
         "House password" to "Huslösenord",
-        "Connecting to your box" to "Ansluter till boxen",
-        "How?" to "Hur?",
-        "Loading a simulated home." to "Laddar ett simulerat hem.",
         "Connect" to "Anslut",
-        "Connect %@" to "Anslut %@",
         "Connect this box" to "Anslut den här boxen",
         "Not now" to "Inte nu",
         "Open %@" to "Öppna %@",
-        "Scan a new pairing QR" to "Skanna en ny QR-kod",
-        "This link points at box %@. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone." to
-            "Länken pekar på boxen %@. Ansluter du den ersätter den %@ som hemmet appen visar och styr. Din nyckel för %@ finns kvar på telefonen.",
-        "This link points at box %@. Only continue if you asked for this link: from your assistant, or under Settings → FTW app on this box's page." to
-            "Länken pekar på boxen %@. Fortsätt bara om du bad om länken: från din assistent, eller under Settings → FTW app på boxens sida.",
+        "This link points at a different box. Connecting it replaces %@ as the home this app shows and controls. Your key for %@ stays on this phone." to
+            "Länken pekar på en annan box. Ansluter du den ersätter den %@ som hemmet appen visar och styr. Din nyckel för %@ finns kvar på telefonen.",
+        "Only continue if you asked for this link: from your assistant, or under Settings → FTW app on this box's page." to
+            "Fortsätt bara om du bad om länken: från din assistent, eller under Settings → FTW app på boxens sida.",
         "Your key is still on this phone. Nothing to set up again." to "Din nyckel finns kvar på telefonen. Inget behöver ställas in igen.",
-        "Use a new QR from Settings → FTW app if this key no longer works." to
-            "Använd en ny QR-kod från Settings → FTW app om nyckeln inte längre fungerar.",
-        "Ask your assistant for a phone link and open it on this phone. Or, on the box's page, open Settings → FTW app, choose Show pairing code and scan the QR here." to
-            "Be din assistent om en länk till telefonen och öppna den här. Eller öppna Settings → FTW app på boxens sida, välj ”Show pairing code” och skanna QR-koden här.",
-        "The QR code is inside FTW Settings. It is not printed on the Raspberry Pi or its case." to
-            "QR-koden finns i FTW:s inställningar. Den står inte på Raspberry Pi:n eller dess låda.",
-        "Can't see Show pairing code? Turn on Let the FTW app connect to this box, then choose Save and restart FTW on the box's page." to
-            "Ser du inte ”Show pairing code”? Slå på ”Let the FTW app connect to this box” och välj sedan ”Save and restart FTW” på boxens sida.",
-        "Choose a picture of the QR" to "Välj en bild på QR-koden",
         // What a scanned code says when it cannot pair (EnrollmentError)
         "That code did not scan. Try again." to "Koden gick inte att skanna. Försök igen.",
         "That code did not read cleanly. Hold the phone steady and scan it again." to
@@ -224,30 +222,8 @@ public object NodeWords {
             "Boxen behöver en nyare version av appen. Uppdatera appen och skanna sedan igen.",
         "This box needs a software update before it can pair. On the box's page open More → Version and choose Update FTW, or in Home Assistant open Settings → Updates. Then scan again." to
             "Boxen behöver en programuppdatering innan den kan parkopplas. Öppna More → Version på boxens sida och välj ”Update FTW”, eller öppna Inställningar → Uppdateringar i Home Assistant. Skanna sedan igen.",
-        // The camera, as the iPhone asks for it (NSCameraUsageDescription)
-        // and as its scanner words a refusal. The iPhone has no Swedish for
-        // either yet; these are Android's.
-        "FTW uses the camera to read the pairing code from your box." to "FTW använder kameran för att läsa parkoden från din box.",
-        "FTW needs the camera to read the pairing code. Allow it in Settings, then try again." to
-            "FTW behöver kameran för att läsa parkoden. Tillåt den i Inställningar och försök igen.",
-        // Android's own on the pairing screen. The iPhone's sentences name
-        // Safari, this iPhone and Face ID or Touch ID; these name the
-        // browser, this phone and what a passkey provider asks for.
-        // iOS names its Paste button itself. A refused camera, and a phone
-        // whose camera will not open, name the other three ways in.
-        "On this phone, open the box's page in the browser. In Settings → FTW app, choose Use a pairing code. Return here and enter it while on your home Wi-Fi." to
-            "Öppna boxens sida i webbläsaren på den här telefonen. Välj ”Use a pairing code” under Settings → FTW app. Gå tillbaka hit och ange koden medan du är på hemmets wifi.",
-        "Copying the code in the browser includes the box address. You can also paste a full pairing link here." to
-            "När du kopierar koden i webbläsaren följer boxens adress med. Du kan också klistra in en hel parkopplingslänk här.",
-        "Only this phone? Choose Show pairing code, then Open in FTW on this phone. Or choose Use a pairing code (not shown in Home Assistant) and enter it under Enter pairing code." to
-            "Bara den här telefonen? Välj ”Show pairing code” och sedan ”Open in FTW on this phone”. Eller välj ”Use a pairing code” (visas inte i Home Assistant) och ange koden under Ange parkod.",
-        "Next, your phone asks for your fingerprint, face or screen lock to protect your FTW key. There is no FTW account or password. If this phone loses its key, a new Settings QR is the way back." to
-            "Sedan ber telefonen om fingeravtryck, ansikte eller skärmlås för att skydda din FTW-nyckel. Det finns inget FTW-konto och inget lösenord. Tappar telefonen nyckeln tar en ny QR-kod från Settings dig tillbaka.",
+        // iOS names its Paste button itself.
         "Paste" to "Klistra in",
-        "This phone cannot scan a QR code right now. Choose a picture of the QR, paste the link or enter the pairing code." to
-            "Telefonen kan inte skanna en QR-kod just nu. Välj en bild på QR-koden, klistra in länken eller ange parkoden.",
-        "Without the camera, choose a picture of the QR, paste the link or enter the pairing code." to
-            "Utan kameran kan du välja en bild på QR-koden, klistra in länken eller ange parkoden.",
         // Android's own: an assistant's consent link, before access is ported (A7).
         "Assistants come in a later build of FTW for Android." to "Assistenter kommer i en senare version av FTW för Android.",
         "OK" to "OK",
@@ -658,7 +634,43 @@ public object NodeWords {
         // The devices on the home's network, set up after pairing
         // (DeviceSetupModel, DeviceSetupView), and Settings' row that
         // opens the look again.
-        "Your box can't look for devices yet. You can set them up on the box's page." to "Boxen kan inte leta efter enheter än. Du kan lägga till dem på boxens sida.",
+        "Your box can't look for devices yet." to "Boxen kan inte leta efter enheter än.",
+        "The box looked on your home network and did not recognise an inverter, a meter or a charger." to "Boxen sökte i hemmets nätverk och kände inte igen en växelriktare, en mätare eller en laddare.",
+        "On your home Wi-Fi, the page asks for the code printed on the box, ten letters and digits. A passkey does not set a house password, so use that code." to "På hemmets Wi-Fi frågar sidan efter koden som står på boxen, tio bokstäver och siffror. En passkey sätter inget huslösenord, så använd den koden.",
+        "Add a device" to "Lägg till en enhet",
+        "Add a device by hand" to "Lägg till en enhet för hand",
+        "FTW already reads a device at this address." to "FTW läser redan en enhet på den här adressen.",
+        "Add your devices" to "Lägg till dina enheter",
+        "FTW shows your home once it reads your inverter, battery, meter or charger." to
+            "FTW visar ditt hem när den läser din växelriktare, ditt batteri, din elmätare eller din laddbox.",
+        "Look again" to "Leta igen",
+        "Open the box's page" to "Öppna boxens sida",
+        "Which device is it?" to "Vilken enhet är det?",
+        "Search" to "Sök",
+        "Address on the home network" to "Adress i hemmets nätverk",
+        "Port" to "Port",
+        "Unit ID" to "Unit ID",
+        "Usually 1." to "Vanligtvis 1.",
+        "Usually 502." to "Vanligtvis 502.",
+        "Usually 502. If it does not answer, try 6607." to "Vanligtvis 502. Om den inte svarar, prova 6607.",
+        "Use port %@" to "Använd port %@",
+        "Inverter and battery" to "Växelriktare och batteri",
+        "Not recognised yet" to "Inte igenkänd än",
+        "Enter an address on the home network, such as 192.168.1.50." to "Ange en adress i hemmets nätverk, till exempel 192.168.1.50.",
+        "Port is a whole number from 1 to 65535. 502 is usual." to "Port är ett heltal från 1 till 65535. 502 är det vanliga.",
+        "Unit ID is a whole number from 0 to 247. 1 is usual." to "Unit ID är ett heltal från 0 till 247. 1 är det vanliga.",
+        "Your box has no list of devices to add by hand." to "Boxen har ingen lista med enheter att lägga till för hand.",
+        "FTW reads this device. It does not steer it yet." to "FTW läser den här enheten. Den styr den inte än.",
+        "Huawei SUN2000 and its LUNA2000 battery are read through the Smart Dongle on the home Wi-Fi." to "Huawei SUN2000 och dess LUNA2000-batteri läses via Smart Dongle på hemmets Wi-Fi.",
+        "In the FusionSolar app, open the dongle and set Modbus TCP to Enable (unrestricted)." to "Öppna dongeln i FusionSolar-appen och sätt Modbus TCP till Enable (unrestricted).",
+        "The address is the dongle's address on the home Wi-Fi." to "Adressen är dongelns adress på hemmets Wi-Fi.",
+        "Port 502 is usual. If it does not answer, try 6607. Unit ID is 1." to "Port 502 är det vanliga. Om den inte svarar, prova 6607. Unit ID är 1.",
+        "A Solis inverter is read through its Wi-Fi or LAN logger, plugged into the inverter." to "En Solis-växelriktare läses via dess Wi-Fi- eller LAN-logger, som sitter i växelriktaren.",
+        "Connect the logger's network cable to the router. It answers on port 502. Unit ID is 1." to "Anslut loggerns nätverkskabel till routern. Den svarar på port 502. Unit ID är 1.",
+        "The address is the device on the home network. Port 502 and unit ID 1 are usual. Modbus TCP has to be on at the device." to "Adressen är enheten i hemmets nätverk. Port 502 och unit ID 1 är det vanliga. Modbus TCP måste vara påslaget på enheten.",
+        "The Huawei dongle at %@ did not answer. In the FusionSolar app, set Modbus TCP on the dongle to Enable (unrestricted). Try port 502, then 6607. Unit ID is 1." to "Huawei-dongeln på %@ svarade inte. Sätt Modbus TCP på dongeln till Enable (unrestricted) i FusionSolar-appen. Prova port 502, sedan 6607. Unit ID är 1.",
+        "The Solis logger at %@ did not answer. Plug its network cable into the router and check that the logger is on. Port 502, unit ID 1." to "Solis-loggern på %@ svarade inte. Sätt dess nätverkskabel i routern och kontrollera att loggern är på. Port 502, unit ID 1.",
+        "One moment…" to "Ett ögonblick…",
         "Your box could not look at the network. Try again." to "Boxen kunde inte söka i nätverket. Försök igen.",
         "Your box took too long to look. Try again." to "Boxen tog för lång tid på sig att söka. Försök igen.",
         "A device" to "En enhet",
@@ -683,8 +695,6 @@ public object NodeWords {
         "Skipped" to "Hoppade över",
         "Already set up" to "Redan tillagd",
         "No devices found" to "Inga enheter hittades",
-        "Your box found no devices it knows on your network. You can set them up on the box's page." to
-            "Boxen hittade inga enheter den känner igen i ditt nätverk. Du kan lägga till dem på boxens sida.",
         "%@ more answered that FTW does not know yet." to "%@ till svarade som FTW inte känner till än.",
         "FTW only measures for now: none of your devices measures the whole home at the grid. Choose the device that does on the box's page, and FTW can run the plan." to "FTW mäter bara än så länge: ingen av dina enheter mäter hela hemmet vid elnätet. Välj enheten som gör det på boxens sida, så kan FTW köra planen.",
         "FTW only measures for now: it found no battery it can control." to "FTW mäter bara än så länge: den hittade inget batteri som den kan styra.",
@@ -706,7 +716,6 @@ public object NodeWords {
         "The box could not read your meter, so it only measures for now. Try again." to
             "Boxen kunde inte läsa din mätare, så den bara mäter tills vidare. Försök igen.",
         "Your box took too long. Try again." to "Boxen tog för lång tid på sig. Försök igen.",
-        "Look for devices" to "Leta efter enheter",
         // The months, as History names them
         "January" to "januari",
         "February" to "februari",

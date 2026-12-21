@@ -50,7 +50,6 @@ import {
   OP_BATTERY_SELFTEST_START,
   OP_PV_HOLD,
   OP_SITE_LIMITS_SET,
-  OP_DRIVER_CONTROL,
   OP_LOADPOINT_HOLD,
   OP_LOADPOINT_BOOST,
   OP_LOADPOINT_SOC_SET,
@@ -61,12 +60,14 @@ import {
   OP_CAR_ADD,
   OP_CAR_UPDATE,
   OP_CAR_REMOVE,
+  OP_STANDBY_SET,
   carriesOverSession,
   isRetryable,
   type Plan,
 } from '$lib/protocol/messages'
 import { SAFETY_K_DEFAULT, clampSafetyK, trustFromSafetyK, type BatteryExport } from '$lib/format/plan-prefs'
 import { MAX_MANUAL_HOLD_S, SimApi, evPluggedIn } from './api'
+import { SimSetup } from './setup'
 import { SimCars, type SimCar } from './cars'
 import { SimUpdate } from './update'
 import { roleHasScope, ROLE_SCOPES, CAP_CLOUD_TUN, CAP_DER_CAR } from '$lib/protocol/contract'
@@ -263,7 +264,6 @@ const OP_SCOPES: Record<string, string> = {
   [OP_BATTERY_SELFTEST_START]: 'ftw.dispatch.write',
   [OP_PV_HOLD]: 'ftw.dispatch.write',
   [OP_SITE_LIMITS_SET]: 'ftw.dispatch.write',
-  [OP_DRIVER_CONTROL]: 'ftw.dispatch.write',
   [OP_LOADPOINT_HOLD]: 'ftw.dispatch.write',
   [OP_LOADPOINT_BOOST]: 'ftw.dispatch.write',
   [OP_LOADPOINT_SOC_SET]: 'ftw.dispatch.write',
@@ -274,6 +274,7 @@ const OP_SCOPES: Record<string, string> = {
   [OP_CAR_ADD]: 'ftw.cars.write',
   [OP_CAR_UPDATE]: 'ftw.cars.write',
   [OP_CAR_REMOVE]: 'ftw.cars.write',
+  [OP_STANDBY_SET]: 'ftw.dispatch.write',
 }
 
 /**
@@ -369,6 +370,11 @@ export interface SimBoxOptions {
    * the disclosure first.
    */
   mode?: SiteMode
+  /**
+   * A box nobody has set up: it reads no device yet, and its look finds
+   * some. Otherwise the home is set up, as the stream says it is.
+   */
+  newBox?: boolean
 }
 
 export class SimBox {
@@ -456,6 +462,7 @@ export class SimBox {
     this.update = new SimUpdate(this.#now)
     this.#cars = opts.cars ? new SimCars(opts.cars) : null
     this.#api = new SimApi({
+      setup: new SimSetup(this.#now, opts.newBox === true),
       update: this.update,
       restart: (offMs, boot) => this.restart(offMs, boot),
       house: this.house,

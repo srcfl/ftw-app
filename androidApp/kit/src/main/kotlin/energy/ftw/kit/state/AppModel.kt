@@ -152,6 +152,12 @@ public class AppModel(
     /** The pairing screen, opened from a home that has lost its way in. */
     public var recovering: Boolean by mutableStateOf(false)
 
+    /**
+     * The owner asked to pair a home while one is open, or the demo: the
+     * start screen, with Back to what is open behind it.
+     */
+    public var pairingAnother: Boolean by mutableStateOf(false)
+
     /** A pairing link that arrived from outside, shown before it is trusted. */
     public var offeredLink: String? by mutableStateOf(null)
 
@@ -231,7 +237,7 @@ public class AppModel(
     }
 
     /** Nothing paired and nothing to show: the only screen is pairing. */
-    public val needsPairing: Boolean get() = home == null || recovering || offeredLink != null
+    public val needsPairing: Boolean get() = home == null || recovering || pairingAnother || offeredLink != null
 
     /**
      * The launch path: a paired phone paints its cached home at once and
@@ -258,6 +264,7 @@ public class AppModel(
         sites.setCurrent(siteId)
         site.start()
         recovering = false
+        pairingAnother = false
         suspended = false
         scope.launch { connect() }
     }
@@ -397,8 +404,9 @@ public class AppModel(
     /**
      * A pairing link arrived. It is an offer, never an instruction: anyone
      * can send a link, so it is shown with the box it names first. A link
-     * to a current pairing is dropped; an old pairing needs its replacement
-     * QR.
+     * to a current pairing is dropped, unless that home no longer lets this
+     * phone in: its new link is then the way back, and is asked about. An
+     * old pairing needs its replacement QR.
      */
     public fun offer(link: String) {
         // An assistant's consent page, not a box: its own sheet.
@@ -414,17 +422,18 @@ public class AppModel(
             return
         }
         val current = site?.siteId
-        if (current != null && SiteList.siteID(enrollment.boxStaticPublic) == current && sites.get(current)?.cloudHome != null) return
+        if (connectHelp == null && !recovering && !pairingAnother && current != null && SiteList.siteID(enrollment.boxStaticPublic) == current && sites.get(current)?.cloudHome != null) return
         offeredLink = link
     }
 
-    /** A new box paired beside the phone ([newBox]): its devices are set up next. */
-    public fun paired(siteId: String, newBox: Boolean = false) {
+    /** Pairing ends at the home, for a new box too. Its devices are added from there ([HomeStartModel]). */
+    public fun paired(siteId: String) {
         offeredLink = null
         recovering = false
+        pairingAnother = false
         pairedAtMs = scheduler.nowMs
+        setup = null
         open(siteId)
-        settingUpDevices = newBox
     }
 
     /**
@@ -434,21 +443,31 @@ public class AppModel(
      */
     private var pairedAtMs: Double? = null
 
-    /**
-     * The last step of a new box's first minute is under way: the devices
-     * on the home's network (`DeviceSetupModel`).
-     */
-    public var settingUpDevices: Boolean by mutableStateOf(false)
-        private set
+    /** A part of a home's setup, which stands over the home while it is open. */
+    public enum class HomeSetup {
+        /**
+         * Adding a device: the box looks on the home's network, and one it
+         * does not know is named by hand inside the same page
+         * (`DeviceSetupModel`).
+         */
+        DEVICES,
 
-    /** The owner looks for devices again, from Settings. */
-    public fun setUpDevices() {
-        settingUpDevices = true
+        /** Turning on the plan (`PlanSetupModel`). */
+        PLAN,
     }
 
-    /** The owner is done with the devices, for now. */
-    public fun doneSettingUpDevices() {
-        settingUpDevices = false
+    /** The part of the home's setup that is open, from the home or from Settings. */
+    public var setup: HomeSetup? by mutableStateOf(null)
+        private set
+
+    /** The owner opens a part of the home's setup. */
+    public fun setUp(what: HomeSetup) {
+        setup = what
+    }
+
+    /** The owner is done with it, for now. */
+    public fun doneSettingUp() {
+        setup = null
     }
 
     // Access
@@ -489,6 +508,7 @@ public class AppModel(
         home = models
         isDemo = true
         recovering = false
+        pairingAnother = false
         offeredLink = null
         connectHelp = null
         site.start()
@@ -519,6 +539,7 @@ public class AppModel(
         files?.clear()
         connectHelp = null
         recovering = false
+        pairingAnother = false
     }
 
     /**

@@ -95,24 +95,35 @@ public class PlanSetupModel(
 
     /**
      * Asks the box whether there is a plan to turn on. A box that cannot
-     * say has none to offer, and the setup ends as it did before.
+     * say has none to offer at first, and the setup ends as it did before.
+     * Asked again, the newest answer counts: a plan turned on elsewhere is
+     * no longer offered. A box that does not answer leaves the offer as it
+     * was.
      */
     public suspend fun load() {
-        val now = ask("/api/setup/plan")
-        val state = now?.get("state")?.string
-        val found = now?.get("devices")?.array ?: emptyList()
-        if (state != "off" && state != "failed") return
+        val now = ask("/api/setup/plan") ?: return
+        val state = now["state"]?.string
+        val found = now["devices"]?.array ?: emptyList()
+        if (state != "off" && state != "failed") {
+            offered = false
+            onlyMeasures = null
+            return
+        }
         // Why the box still only measures when there is no plan to offer, so
         // a setup does not end looking done while nothing is controlled.
         if (now["site_meter"]?.bool != true) {
+            offered = false
             onlyMeasures = NodeWords.text("FTW only measures for now: none of your devices measures the whole home at the grid. Choose the device that does on the box's page, and FTW can run the plan.")
             return
         }
         if (found.isEmpty()) {
+            offered = false
             onlyMeasures = NodeWords.text("FTW only measures for now: it found no battery it can control.")
             return
         }
-        val areas = (ask("/api/prices/zones")?.get("zones")?.array ?: return).map {
+        onlyMeasures = null
+        val zones = ask("/api/prices/zones")?.get("zones")?.array ?: return
+        val areas = zones.map {
             val name = it["name"]?.string ?: ""
             Area(it["code"]?.string ?: "", it["country"]?.string ?: "", name.substringAfter(" — ", ""))
         }

@@ -8,6 +8,7 @@ import energy.ftw.shared.Words.Language
 import energy.ftw.wire.protocol.ApiMethod
 import energy.ftw.wire.support.bool
 import energy.ftw.wire.support.get
+import energy.ftw.wire.support.number
 import energy.ftw.wire.support.string
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -29,9 +30,17 @@ class ScriptedSetupBox(looks: List<JsonElement>, tests: List<JsonElement> = empt
     private val looks = looks.toMutableList()
     private val tests = tests.toMutableList()
     var startError: Exception? = null
+    var catalog: JsonElement? = null
 
     /** The first starts that find no box yet. */
     var startFailures = 0
+
+    /** The first asks for the catalog that find no box yet. */
+    var catalogFailures = 0
+
+    /** What the box reads now and has known. Null is a box that does not say. */
+    var drivers: JsonElement? = null
+    var devices: JsonElement? = null
     var addError: Exception? = null
 
     /** Android's own: when set, a try waits here, as a device takes its time to answer. */
@@ -60,6 +69,15 @@ class ScriptedSetupBox(looks: List<JsonElement>, tests: List<JsonElement> = empt
             path == "/api/devices/add" -> {
                 addError?.let { throw it }
                 obj("status" to JsonPrimitive("ok"))
+            }
+            path == "/api/drivers" -> drivers
+            path == "/api/devices" -> devices
+            path == "/api/drivers/catalog" -> {
+                if (catalogFailures > 0) {
+                    catalogFailures -= 1
+                    throw BoxApiError("E_NO_ANSWER", "", null)
+                }
+                catalog
             }
             else -> null
         }
@@ -244,7 +262,8 @@ class DeviceSetupTests {
         val setup = DeviceSetupModel(box, this, tick = {})
         setup.start()
         assertEquals(Phase.FAILED, setup.phase)
-        assertEquals("Your box can't look for devices yet. You can set them up on the box's page.", setup.message)
+        assertEquals("Your box can't look for devices yet.", setup.message)
+        assertEquals("http://ftw.local:8080", setup.page)
     }
 
     @Test
@@ -270,6 +289,105 @@ class DeviceSetupTests {
         setup.start()
         assertEquals(Phase.DONE, setup.phase)
         assertTrue(setup.offers.isEmpty())
+        assertTrue(setup.nothingKnown)
+    }
+
+    /** The scan saw a device it does not know. The owner picks the Huawei dongle and the port it actually uses. */
+    @Test
+    fun aDeviceTheScanDoesNotKnowCanBeAddedByHand() = runTest {
+        val seen = obj(
+            "state" to JsonPrimitive("done"),
+            "devices" to JsonArray(listOf(obj("ip" to JsonPrimitive("192.168.1.50"), "port" to JsonPrimitive(502), "protocol" to JsonPrimitive("modbus")))),
+        )
+        val box = ScriptedSetupBox(looks = listOf(seen), tests = listOf(tried(false), tried(true, type = "battery", watts = -800.0)))
+        box.catalog = catalog()
+        val setup = DeviceSetupModel(box, this, tick = {}, pageHint = "10.0.0.2:8080")
+        setup.start()
+        assertTrue(setup.nothingKnown)
+        assertEquals(1, setup.unrecognised)
+        assertEquals("http://10.0.0.2:8080", setup.page)
+        setup.beginManual()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertEquals(listOf("huawei", "solis", "goodwe", "meter"), setup.matching("").map { it.catalogID })
+        assertEquals(listOf("huawei"), setup.matching("Huawei").map { it.catalogID })
+        assertEquals("192.168.1.50", setup.address)
+        val huawei = setup.catalog.first { it.catalogID == "huawei" }
+        setup.pick(huawei)
+        assertEquals("502", setup.portText)
+        assertEquals("1", setup.unitText)
+        assertEquals(6607, setup.note(huawei).otherPort)
+        assertTrue(setup.note(huawei).lines.any { "FusionSolar" in it })
+        setup.editAddress("8.8.8.8")
+        assertFalse(setup.confirmManual())
+        assertEquals("Enter an address on the home network, such as 192.168.1.50.", setup.message)
+        setup.editAddress("192.168.1.50")
+        setup.usePort(6607)
+        assertTrue(setup.confirmManual())
+        setup.add()
+        assertTrue(setup.message!!.contains("FusionSolar"))
+        assertTrue(setup.message!!.contains("6607"))
+        setup.add()
+        assertEquals(listOf("Huawei SUN2000 Hybrid Inverter"), setup.added.map { it.name })
+        // Added, it is known: nothing is left that FTW does not know, and
+        // the next device's form starts empty.
+        assertEquals(0, setup.unrecognised)
+        assertEquals("", setup.address)
+        val driver = box.adds.first()["driver"]
+        assertEquals("huawei", driver?.get("name")?.string)
+        assertEquals("drivers/huawei.lua", driver?.get("lua")?.string)
+        assertEquals("192.168.1.50", driver?.get("capabilities")?.get("modbus")?.get("host")?.string)
+        assertEquals(6607.0, driver?.get("capabilities")?.get("modbus")?.get("port")?.number)
+        assertEquals(1.0, driver?.get("capabilities")?.get("modbus")?.get("unit_id")?.number)
+        assertEquals(true, driver?.get("battery_telemetry_only")?.bool)
+        assertEquals(null, driver?.get("config"))
+    }
+
+    @Test
+    fun theBoxPageIsAHomeAddressWithItsPort() {
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf(null))
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf(""))
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf("ftw.local"))
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf("http://FTW.Local:8080/"))
+        assertEquals("http://10.0.0.2:8080", DeviceSetupModel.pageOf("10.0.0.2:8080"))
+        assertEquals("http://10.1.2.3:8080", DeviceSetupModel.pageOf("10.1.2.3"))
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf("8.8.8.8"))
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf("https://example.com"))
+        assertEquals("http://ftw.local:8080", DeviceSetupModel.pageOf("evil.com:8080"))
+        assertEquals("192.168.1.50", DeviceSetupModel.homeAddress("192.168.1.50")?.host)
+        assertEquals(6607, DeviceSetupModel.homeAddress("192.168.1.50:6607")?.port)
+        assertEquals("10.0.0.2", DeviceSetupModel.homeAddress("10.0.0.2")?.host)
+        assertEquals("172.16.0.1", DeviceSetupModel.homeAddress("172.16.0.1")?.host)
+        assertEquals("169.254.1.1", DeviceSetupModel.homeAddress("169.254.1.1")?.host)
+        assertEquals(null, DeviceSetupModel.homeAddress("8.8.8.8"))
+        assertEquals(null, DeviceSetupModel.homeAddress("ftw.local"))
+        assertEquals(null, DeviceSetupModel.homeAddress("10.00.0.1"))
+    }
+
+    private fun catalog(): JsonElement {
+        fun entry(id: String, name: String, protocols: List<String>, reads: List<String>, readOnly: Boolean = false, version: String = "1.0.0") = obj(
+            "id" to JsonPrimitive(id),
+            "name" to JsonPrimitive(name),
+            "manufacturer" to JsonPrimitive(name),
+            "path" to JsonPrimitive("drivers/$id.lua"),
+            "filename" to JsonPrimitive("$id.lua"),
+            "protocols" to JsonArray(protocols.map { JsonPrimitive(it) }),
+            "capabilities" to JsonArray(reads.map { JsonPrimitive(it) }),
+            "read_only" to JsonPrimitive(readOnly),
+            "version" to JsonPrimitive(version),
+            "connection_defaults" to obj("port" to JsonPrimitive(502), "unit_id" to JsonPrimitive(1)),
+            "setup_hint" to JsonPrimitive("Ask your installer."),
+        )
+        return obj(
+            "entries" to JsonArray(
+                listOf(
+                    entry("solis", "Solis hybrid inverter", listOf("modbus"), listOf("meter", "pv", "battery")),
+                    entry("huawei", "Huawei SUN2000 Hybrid Inverter", listOf("modbus"), listOf("meter", "pv", "battery"), readOnly = true, version = "2.2.2"),
+                    entry("goodwe", "GoodWe hybrid", listOf("modbus"), listOf("pv", "battery"), version = "1.0.2"),
+                    entry("cloud", "Cloud", listOf("http"), listOf("pv")),
+                    entry("meter", "Grid meter", listOf("modbus"), listOf("meter")),
+                ),
+            ),
+        )
     }
 
     // Android's own, for what the port had to do in its own way.
@@ -279,6 +397,129 @@ class DeviceSetupTests {
      * iPhone's number format writes it (`.number.precision(.fractionLength)`
      * in en_GB and sv_SE): these are its answers.
      */
+    /**
+     * By hand is there at once: an owner who knows the device does not wait
+     * for the look. The look is left, the box gives its list, and Back from
+     * the list looks again, to the look's own end.
+     */
+    @Test
+    fun byHandIsThereWhileTheBoxLooks() = runTest {
+        val box = ScriptedSetupBox(looks = listOf(found), tests = listOf(tried(true)))
+        box.catalog = catalog()
+        // The owner taps it at the look's first tick.
+        var tap: (suspend () -> Unit)? = null
+        val setup = DeviceSetupModel(box, this, tick = { tap?.also { tap = null }?.invoke() })
+        tap = { setup.beginManual() }
+        setup.start()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertTrue(setup.catalog.isNotEmpty())
+        assertTrue(setup.backLooksAgain)
+        // The look was left: the box was never asked what it had found.
+        assertEquals(listOf("POST /api/discovery", "GET /api/drivers/catalog", "GET /api/drivers"), box.asked)
+
+        setup.start()
+        assertEquals(Phase.OFFERING, setup.phase)
+        assertTrue(setup.lookEnded)
+        assertFalse(setup.backLooksAgain)
+    }
+
+    /**
+     * A device FTW reads already is not tried again when it is named by
+     * hand: many take one caller at a time, and the try would hang on the
+     * one FTW holds. It is said to be there. One whose driver no longer
+     * runs, and another port at the same address, are tried as any other.
+     */
+    @Test
+    fun aDeviceTheBoxAlreadyReadsIsNotTriedAgain() = runTest {
+        val nothing = obj("state" to JsonPrimitive("done"), "site_meter" to JsonPrimitive(true), "devices" to JsonArray(emptyList()))
+        val box = ScriptedSetupBox(looks = listOf(nothing), tests = listOf(tried(true, type = "battery", watts = -800.0)))
+        box.catalog = catalog()
+        box.drivers = obj("solis" to obj())
+        box.devices = obj(
+            "devices" to JsonArray(
+                listOf(
+                    obj("driver_name" to JsonPrimitive("solis"), "endpoint" to JsonPrimitive("modbus://192.168.1.65:502")),
+                    obj("driver_name" to JsonPrimitive("gone"), "endpoint" to JsonPrimitive("modbus://192.168.1.70:502")),
+                ),
+            ),
+        )
+        val setup = DeviceSetupModel(box, this, tick = {})
+        setup.start()
+        setup.beginManual()
+        val huawei = setup.catalog.first { it.catalogID == "huawei" }
+        setup.pick(huawei)
+        setup.editAddress("192.168.1.65")
+        setup.usePort(502)
+        assertFalse(setup.confirmManual())
+        assertEquals("FTW already reads a device at this address.", setup.message)
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertFalse("POST /api/drivers/test" in box.asked)
+
+        // The device whose driver is gone is no longer read: it is tried.
+        setup.editAddress("192.168.1.70")
+        assertTrue(setup.confirmManual())
+        setup.back()
+        // Another port at the first address is another device.
+        setup.pick(huawei)
+        setup.editAddress("192.168.1.65")
+        setup.usePort(6607)
+        assertTrue(setup.confirmManual())
+        assertNull(setup.message)
+        assertEquals("fe80::1:502", DeviceSetupModel.place("modbus://[FE80::1]:502"))
+        assertNull(DeviceSetupModel.place("192.168.1.65"))
+    }
+
+    /** A look that failed still has the list by hand, and Back from it tries the look again. */
+    @Test
+    fun aLookThatFailedStillHasTheListByHand() = runTest {
+        val box = ScriptedSetupBox(looks = listOf(obj("state" to JsonPrimitive("failed"))))
+        box.catalog = catalog()
+        val setup = DeviceSetupModel(box, this, tick = {})
+        setup.start()
+        assertEquals(Phase.FAILED, setup.phase)
+        setup.beginManual()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertNull(setup.message)
+        assertTrue(setup.catalog.isNotEmpty())
+        assertTrue(setup.backLooksAgain)
+    }
+
+    /**
+     * A new box restarts once right after it is paired. An owner whose
+     * look found nothing and who then opens the list waits for it, and
+     * gets it: the box is asked again until it answers. One that stays
+     * away is said so.
+     */
+    @Test
+    fun aBoxOnItsWayBackIsAskedAgainForItsList() = runTest {
+        val nothing = obj("state" to JsonPrimitive("done"), "site_meter" to JsonPrimitive(false), "devices" to JsonArray(emptyList()))
+        val box = ScriptedSetupBox(looks = listOf(nothing))
+        box.catalog = catalog()
+        val setup = DeviceSetupModel(box, this, tick = {})
+        setup.start()
+        assertEquals(Phase.DONE, setup.phase)
+        assertTrue(setup.nothingKnown)
+        box.catalogFailures = 3
+        setup.beginManual()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertEquals(4, box.asked.count { it == "GET /api/drivers/catalog" })
+        assertTrue(setup.catalog.isNotEmpty())
+        assertNull(setup.message)
+        assertFalse(setup.catalogLoading)
+
+        val away = ScriptedSetupBox(looks = listOf(nothing))
+        away.catalog = catalog()
+        val waiting = DeviceSetupModel(away, this, tick = {})
+        waiting.start()
+        away.catalogFailures = DeviceSetupModel.START_TRIES + 1
+        waiting.beginManual()
+        assertTrue(waiting.catalog.isEmpty())
+        assertEquals("That didn't work. Try again.", waiting.message)
+        // Asked again, it is there.
+        waiting.beginManual()
+        assertTrue(waiting.catalog.isNotEmpty())
+    }
+
     @Test
     fun aReadingIsWrittenAsTheIPhoneWritesIt() {
         fun read(type: String, watts: Double) = DeviceSetupModel.reading(tried(true, type = type, watts = watts))

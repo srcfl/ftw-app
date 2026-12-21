@@ -102,6 +102,62 @@ final class DeviceStepTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["devices.summary"].waitForNonExistence(timeout: 5))
     }
 
+    /// A device the look did not know is added by hand: its row and fields
+    /// are there by name, a fault in the form is seen without a scroll, also
+    /// with the keyboard up, and once added its address is not said to be
+    /// unknown any more.
+    @MainActor
+    func testADeviceIsAddedByHand() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FTWDeviceSetup", "pretend", "-AppleLanguages", "(sv)", "-AppleLocale", "sv_SE", "-appearance", "dark"]
+        app.launch()
+        let skip = app.buttons["devices.skip"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 15))
+        for next in ["2 AV 3", "3 AV 3"] {
+            skip.tap()
+            XCTAssertTrue(waitFor(app, count: next))
+        }
+        skip.tap()
+        let byHand = app.buttons["devices.addByHand"]
+        XCTAssertTrue(byHand.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["192.168.1.30"].exists, "the address nobody recognised")
+        byHand.tap()
+
+        let huawei = app.buttons["devices.driver.huawei"]
+        XCTAssertTrue(huawei.waitForExistence(timeout: 5))
+        huawei.tap()
+        let address = app.textFields["devices.address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 5))
+        XCTAssertEqual(address.value as? String, "192.168.1.30")
+        XCTAssertTrue(app.buttons["devices.otherPort"].exists)
+        shoot(app, "devices-form")
+        address.tap()
+        address.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 16) + "8.8.8.8")
+        let add = app.buttons["devices.add"]
+        add.tap()
+        let problem = app.staticTexts["devices.problem"]
+        XCTAssertTrue(problem.waitForExistence(timeout: 5))
+        XCTAssertEqual(problem.label, "Ange en adress i hemmets nätverk, till exempel 192.168.1.50.")
+        XCTAssertTrue(problem.isHittable, "the fault is off the screen")
+        XCTAssertLessThanOrEqual(problem.frame.maxY, add.frame.minY)
+        shoot(app, "devices-form-fault")
+
+        address.tap()
+        address.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 16) + "192.168.1.30")
+        add.tap()
+        let later = app.buttons["plan.later"], done = app.buttons["devices.done"]
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline, !later.exists, !done.exists { Thread.sleep(forTimeInterval: 0.3) }
+        if later.exists { later.tap() }
+        else {
+            XCTAssertTrue(done.exists, "the device was not added")
+            XCTAssertTrue(app.staticTexts["Tillagd"].exists)
+            XCTAssertFalse(app.staticTexts["1 till svarade som FTW inte känner till än."].exists, "an added address is still said to be unknown")
+            XCTAssertTrue(byHand.exists, "no way to add another")
+            shoot(app, "devices-by-hand-done")
+        }
+    }
+
     /// Devices found and every one left out is said as that, not as none
     /// found, with where to add them later.
     @MainActor
@@ -119,7 +175,7 @@ final class DeviceStepTests: XCTestCase {
         let done = app.buttons["devices.done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Inga enheter tillagda"].exists)
-        XCTAssertTrue(app.staticTexts["Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Leta efter enheter."].exists)
+        XCTAssertTrue(app.staticTexts["Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Lägg till en enhet."].exists)
         XCTAssertFalse(app.staticTexts["Ditt hem är klart."].exists)
         XCTAssertFalse(app.staticTexts["Inga enheter hittades"].exists)
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Hoppade över")).count, 3)
