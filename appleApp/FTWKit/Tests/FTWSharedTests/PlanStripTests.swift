@@ -168,6 +168,29 @@ import Testing
         #expect(s.passes.first?.kind == .gives && s.passes.first?.first == 0 && s.passes.first?.last == 4)
     }
 
+    /// The export is what leaves the home at the meter, from the sun as
+    /// well as the battery, above the idle line.
+    @Test func whatThePlanSellsIsItsExport() {
+        var entry = glance.night()
+        for i in entry.battery!.indices { entry.battery![i].gridW = nil }
+        for i in 0..<3 { entry.battery![i].gridW = -1_200 }
+        entry.battery![3].gridW = -PlanGlance.idleW / 2
+        entry.battery![4].gridW = 900
+        let s = PlanStrip.build(entry, moment: PlanGlance.live(entry, nowMs: at(12, 20, 5), calendar: calendar), hasCar: true)
+        #expect(s.exportW[0] == 1_200 && s.exportW[3] == nil && s.exportW[4] == nil && s.exportW[5] == nil)
+        #expect(s.exportRuns == [.init(first: 0, count: 3, value: true)])
+    }
+
+    /// The stored lanes keep their fixed order; a phone that never chose
+    /// shows the battery and the car, and a home without a car no car lane.
+    @Test func theChosenLanesKeepTheirOrder() {
+        #expect(PlanStrip.Lane.read(nil) == [.battery, .car])
+        #expect(PlanStrip.Lane.read("") == [])
+        #expect(PlanStrip.Lane.read("export,battery,unknown") == [.battery, .export])
+        #expect(PlanStrip.Lane.write([.export, .battery]) == "battery,export")
+        #expect(PlanStrip.Lane.shown([.battery, .car, .export], hasCar: false) == [.battery, .export])
+    }
+
     /// A run that stores spare sun buys nothing, and says so.
     @Test func aRunOnSpareSunBuysNothing() {
         var entry = glance.night()
