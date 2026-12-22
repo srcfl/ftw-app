@@ -70,6 +70,33 @@ describe('the car page', () => {
     site.destroy()
   })
 
+  it('asks how full a plugged-in car is under its ring, until the answer has its receipt', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(CHARGING_EVENING)
+    // One car nothing on the box reads: its level is the box's guess.
+    const silent = { ...twoCars(Date.now())[1]!, socPermille: 200, socSource: 'assumed', readAtMs: null }
+    const { site, box } = await open([silent])
+    const ask = () => document.querySelector('[aria-label="How full is the car?"]')!
+    const charging = () => document.querySelector('section[aria-label="Charging"]')!
+    const asksFirst = () => !!(ask().compareDocumentPosition(charging()) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const run = async (ms: number) => {
+      for (let t = 0; t < ms; t += 250) {
+        box.tick(250)
+        await vi.advanceTimersByTimeAsync(250)
+      }
+    }
+    expect(asksFirst()).toBe(true)
+
+    button(/^\s*60/).click()
+    await run(1_000)
+    expect(text('[data-testid="car-level"]')).toContain('60')
+    // The receipt stands where the tap was, then the question moves down.
+    expect(asksFirst()).toBe(true)
+    await run(20_000)
+    expect(asksFirst()).toBe(false)
+    site.destroy()
+  })
+
   it('sends a level at once and lights its receipt', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(CHARGING_EVENING)
