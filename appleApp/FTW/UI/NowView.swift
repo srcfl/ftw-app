@@ -114,7 +114,7 @@ struct NowView: View {
                     } else {
                         GeometryReader { geo in
                             if StripPlace.sideBySide(geo.size) {
-                                PullPage { _ in NowPage(app: app, home: home) }
+                                FitPage { _ in NowPage(app: app, home: home) }
                             } else {
                                 NowFit(app: app, home: home)
                             }
@@ -196,10 +196,8 @@ private struct ResearchAsk: View {
 /// is: the flow is the picture and takes the room the cards leave, never
 /// less than the home's shape needs (`FlowPlan.least`); the price card and
 /// the row of cards in brief stand at the foot at their own height. Where
-/// they do not fit under the flow, the price comes in brief too. The
-/// scroll view is there for the pull alone while it all fits.
+/// they do not fit under the flow, the price comes in brief too.
 private struct NowFit: View {
-    @Environment(\.pull) private var pull
     @Environment(\.dynamicTypeSize) private var typeSize
     let app: AppModel
     let home: HomeModels
@@ -229,9 +227,6 @@ private struct NowFit: View {
             .frame(maxWidth: .infinity)
         }
         .onGeometryChange(for: CGFloat.self) { FitColumn.height($0) } action: { height = $0 }
-        // Always, so a pull refreshes while it all fits.
-        .scrollBounceBehavior(.always, axes: .vertical)
-        .refreshable { await pull() }
         .topOnEntry()
     }
 }
@@ -316,7 +311,6 @@ private struct FlowLeast: LayoutValueKey {
 /// The accessibility sizes: a row per node, then the plan. Only here may Now
 /// scroll, since a figure that grows with the text needs the room.
 private struct NowList: View {
-    @Environment(\.pull) private var pull
     let app: AppModel
     let home: HomeModels
 
@@ -329,9 +323,6 @@ private struct NowList: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
-        // Always, so a pull refreshes even while the rows fit.
-        .scrollBounceBehavior(.always, axes: .vertical)
-        .refreshable { await pull() }
         .topOnEntry()
     }
 }

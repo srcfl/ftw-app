@@ -47,9 +47,9 @@ struct NodeView: View {
     var body: some View {
         Group {
             if typeSize.isAccessibilitySize {
-                PullScroll { page(flexible: false) }
+                ScrollView { page(flexible: false) }.topOnEntry()
             } else {
-                PullPage { _ in page(flexible: true) }
+                FitPage { _ in page(flexible: true) }
             }
         }
         .scrollDisabled(chartHolds)

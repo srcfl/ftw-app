@@ -97,8 +97,9 @@ API names are the iPhone's; each platform guide has its own form.
   when it replans. Reads go by the data's age (`LiveAsk`) and wait their
   turn for the box's one API slot (`ReadOrder`). The one poll: the update
   status every 2 s while an update the owner started runs.
-- **A pull forces.** Every screen of a home takes pull to refresh, and a
-  pull asks every `LiveAsk` on screen again, however young its answer.
+- **A pull looks for updates.** Only Settings and the box's version page
+  take pull to refresh, and the pull asks again however young the answer.
+  A page that fits its screen holds still (Fredrik, 22 Dec 2026).
 - **A command answers at once.** "Sent" in under 100 ms, then the box's
   receipt (`cmd.ack`), then its outcome (`cmd.result`). Show the intent at
   once; never show a result the box has not confirmed.
