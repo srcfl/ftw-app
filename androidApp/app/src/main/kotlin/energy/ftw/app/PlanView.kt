@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import energy.ftw.app.now.HomeBar
 import energy.ftw.app.platform.PreferencesDefaults
+import energy.ftw.charts.HapticOn
 import energy.ftw.charts.PlanStripLayout
 import energy.ftw.charts.Theme
 import energy.ftw.kit.format.AppWords
@@ -78,6 +79,7 @@ import energy.ftw.kit.state.NodeWords
 import energy.ftw.kit.state.NowFlow
 import energy.ftw.kit.state.StripPlace
 import energy.ftw.kit.state.drawn
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.PlanEntry
 import energy.ftw.shared.PlanGlance
 import energy.ftw.shared.PriceShown
@@ -132,7 +134,7 @@ internal fun PlanView(
     }
     // A command answers once, when the box says what it did: here, so it
     // plays with the mode sheet open or closed, and only here.
-    OutcomeHaptic(models.mode.outcome?.tone)
+    HapticOn(models.mode.outcome?.tone) { _, tone -> tone?.haptic }
     Column(Modifier.fillMaxSize().background(Theme.ground)) {
         HomeBar(app, home, PlanGlance.title, back = back, actions = {
             StylePicker(style) { next ->
@@ -197,6 +199,7 @@ internal enum class PlanStyle(val raw: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StylePicker(style: PlanStyle, pick: (PlanStyle) -> Unit) {
+    HapticOn(style, Haptic.SELECTION)
     SingleChoiceSegmentedButtonRow(Modifier.padding(end = 8.dp).semantics { contentDescription = NodeWords.text("Show the plan as") }.testTag("plan.style")) {
         PlanStyle.entries.forEachIndexed { i, s ->
             SegmentedButton(
@@ -299,7 +302,7 @@ private fun PlanBody(
                     color = if (moment.isGrey) Theme.ink2 else Theme.ink,
                     modifier = if (moment.placeholder) Modifier.background(Theme.ink3.copy(alpha = 0.18f), RoundedCornerShape(4.dp)) else Modifier,
                 )
-                Text(stateLine(models, moment), style = MaterialTheme.typography.bodySmall, color = if (moment.state == PlanGlance.State.BOX_STALE) Theme.alarm else Theme.ink2)
+                stateLine(models, moment, entry)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (moment.state == PlanGlance.State.BOX_STALE) Theme.alarm else Theme.ink2) }
             }
         }
         NowBlock(moment, control.planWords)
@@ -402,7 +405,7 @@ private fun Notes(models: NodeModels, dial: PlanDial?, strip: PlanStrip, moment:
         // What the planner reckons the plan saves, only where it compares honestly.
         models.plan.saving?.text(currency = entry.currency, nowMs = minute, zone = moment.timeZone)?.let { Text(it, style = mono, color = Theme.ink2) }
         if (style == PlanStyle.DIAL) {
-            Text(plannedLine(models, moment), style = mono, color = if (moment.state == PlanGlance.State.BOX_STALE) Theme.alarm else Theme.ink3)
+            plannedLine(models, moment, entry)?.let { Text(it, style = mono, color = if (moment.state == PlanGlance.State.BOX_STALE) Theme.alarm else Theme.ink3) }
         }
         // What the plan rests on: a style other than balanced leans on the
         // forecast less or more.
@@ -417,10 +420,11 @@ private fun priceNow(window: Prices?, minute: Double): String? {
     return current?.let { PriceStrip.whole(it.totalMinor, window.currency) }
 }
 
-/** "PLANNED 16:51", or that the box could not. */
-private fun plannedLine(models: NodeModels, m: PlanGlance.Moment): String {
+/** "PLANNED 16:51", or that the box could not; null where there is no plan. */
+private fun plannedLine(models: NodeModels, m: PlanGlance.Moment, entry: PlanEntry): String? {
     if (m.state == PlanGlance.State.BOX_STALE) return NodeWords.text("Your box couldn't plan ahead just now, so it runs on safe defaults.")
     val at = models.plan.receivedAtMs ?: m.readAtMs ?: return NodeWords.text("Reading the plan from your box…")
+    if (entry.isUnplanned) return null
     return PlanDial.planned(atMs = at, old = m.state == PlanGlance.State.OLD, zone = m.timeZone)
 }
 
@@ -431,10 +435,11 @@ private fun styleLine(mode: ModeModel): String? {
     return NodeWords.format("%@ with the forecast", NodeWords.text(style.name)).uppercase()
 }
 
-/** When the box made it, or that it could not. */
-private fun stateLine(models: NodeModels, m: PlanGlance.Moment): String {
+/** When the box made it, or that it could not; null where there is no plan. */
+private fun stateLine(models: NodeModels, m: PlanGlance.Moment, entry: PlanEntry): String? {
     if (m.state == PlanGlance.State.BOX_STALE) return NodeWords.text("Your box couldn't plan ahead just now, so it runs on safe defaults.")
     val at = models.plan.receivedAtMs ?: m.readAtMs ?: return NodeWords.text("Reading the plan from your box…")
+    if (entry.isUnplanned) return null
     return NodeWords.format("Planned %@", AppWords.clock(at, m.timeZone))
 }
 

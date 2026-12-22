@@ -81,7 +81,7 @@ struct RequestView: View {
             .opacity(answered == false ? 0 : 1)
             .accessibilityHidden(answered == false)
         }
-        .sensoryFeedback(trigger: answered) { _, now in now == true ? .success : nil }
+        .haptic(trigger: answered) { _, now in now == true ? .success : nil }
     }
 
     private func answer(_ approve: Bool) {

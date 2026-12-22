@@ -4,12 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import energy.ftw.kit.format.AppWords
-import energy.ftw.kit.format.Flow
-import energy.ftw.kit.format.Loadpoint
 import energy.ftw.kit.protocol.BoxRefusal
-import energy.ftw.kit.support.Cancellable
 import energy.ftw.kit.support.JsonShape
-import energy.ftw.kit.support.Scheduler
 import energy.ftw.kit.support.double
 import energy.ftw.kit.support.long
 import energy.ftw.kit.support.optString
@@ -18,14 +14,10 @@ import energy.ftw.kit.swiftOrder
 import energy.ftw.shared.PriceEntry
 import energy.ftw.shared.PriceSlot
 import energy.ftw.shared.Prices
-import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
-import energy.ftw.wire.protocol.ApiMethod
 import energy.ftw.wire.protocol.Contract
 import energy.ftw.wire.protocol.Source
-import energy.ftw.wire.support.array
 import energy.ftw.wire.support.get
-import energy.ftw.wire.support.obj
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.max
@@ -45,174 +37,6 @@ public interface Activatable {
     public fun activate()
 
     public fun deactivate()
-}
-
-/**
- * Repeats a read on a fixed period while [shouldRun] holds. Each read runs
- * in [scope], the owner's.
- */
-internal class Poller(
-    private val scheduler: Scheduler,
-    private val scope: CoroutineScope,
-    private val periodMs: Double,
-    private val shouldRun: () -> Boolean,
-    private val work: suspend () -> Unit,
-) {
-    private var timer: Cancellable? = null
-    private var running = false
-    private var busy = false
-    private var again = false
-
-    fun start() {
-        if (running) return
-        running = true
-        tick()
-    }
-
-    fun stop() {
-        running = false
-        timer?.cancel()
-    }
-
-    /**
-     * Read now, rather than at the next period. A confirmed action should
-     * reach the screen before its next timer.
-     */
-    fun refresh() {
-        if (busy) again = true else if (running) tick()
-    }
-
-    private fun tick() {
-        timer?.cancel()
-        if (!running) return
-        busy = true
-        again = false
-        scope.launch {
-            if (shouldRun()) work()
-            busy = false
-            if (!running) return@launch
-            timer = scheduler.after(if (again) 0.0 else periodMs) { tick() }
-        }
-    }
-}
-
-/**
- * The dashboard's own live document, GET /api/status, every two seconds
- * while the Now screen is up. Per-driver nodes, energy today, the fuse.
- */
-public class StatusWatch(private val site: SiteModel, scope: CoroutineScope) : Activatable {
-    public var status: JsonElement? by mutableStateOf(null)
-        private set
-    public var receivedAtMs: Double? by mutableStateOf(null)
-        private set
-    public var fresh: Boolean by mutableStateOf(false)
-        private set
-
-    private val poller = Poller(site.scheduler, scope, periodMs = 2_000.0, shouldRun = {
-        site.documentVisible && site.session.phase == SessionPhase.STREAMING && site.hasPassthrough
-    }, work = { read() })
-    private var expiry: Cancellable? = null
-    private var active = 0L
-
-    override fun activate() {
-        active += 1
-        if (active == 1L) poller.start()
-    }
-
-    override fun deactivate() {
-        active = max(0L, active - 1)
-        if (active == 0L) {
-            poller.stop()
-            fresh = false
-        }
-    }
-
-    private suspend fun read() {
-        try {
-            val started = site.scheduler.nowMs
-            val json = site.callBox(ApiMethod.GET, "/api/status")
-            if (json?.obj == null) throw BoxApiError("E_BAD_BODY", "", null)
-            val took = site.scheduler.nowMs - started
-            status = json
-            receivedAtMs = site.scheduler.nowMs
-            fresh = took < MAX_AGE_MS && site.session.phase == SessionPhase.STREAMING
-            expiry?.cancel()
-            expiry = site.scheduler.after(max(0.0, MAX_AGE_MS - took)) { fresh = false }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            expiry?.cancel()
-            fresh = false
-        }
-    }
-
-    public companion object {
-        public const val MAX_AGE_MS: Double = 15_000.0
-    }
-}
-
-/**
- * The chargers, read every five seconds for the Now diagram and the car
- * notice. Hidden phones stop polling.
- *
- * Left out: handing each read to the widgets' car record
- * (`site.shareCars`, A9).
- */
-public class ChargingWatch(private val site: SiteModel, scope: CoroutineScope) : Activatable {
-    public var points: List<Loadpoint> by mutableStateOf(emptyList())
-        private set
-    public var fresh: Boolean by mutableStateOf(false)
-        private set
-
-    private val poller = Poller(site.scheduler, scope, periodMs = 5_000.0, shouldRun = {
-        if (!(site.documentVisible && site.session.phase == SessionPhase.STREAMING && site.hasPassthrough)) {
-            fresh = false
-            false
-        } else {
-            true
-        }
-    }, work = { read() })
-    private var expiry: Cancellable? = null
-    private var active = 0L
-
-    override fun activate() {
-        active += 1
-        if (active == 1L) poller.start()
-    }
-
-    override fun deactivate() {
-        active = max(0L, active - 1)
-        if (active == 0L) {
-            poller.stop()
-            fresh = false
-        }
-    }
-
-    public fun refresh() {
-        poller.refresh()
-    }
-
-    /** Charger watts for the diagram, zero unless fresh. */
-    public val chargeW: Double get() = if (fresh) Flow.loadpointChargeW(points) else 0.0
-
-    private suspend fun read() {
-        try {
-            val list = site.callBox(ApiMethod.GET, "/api/loadpoints")?.get("loadpoints")?.array
-                ?: throw BoxApiError("E_BAD_BODY", "", null)
-            val next = list.map(Loadpoint::from).map { lp ->
-                // A charger that went out of touch keeps its last known cable.
-                if (lp.charger?.available == false && points.firstOrNull { it.id == lp.id }?.pluggedIn == true) lp.copy(pluggedIn = true) else lp
-            }
-            points = next
-            fresh = site.documentVisible && site.session.phase == SessionPhase.STREAMING
-            expiry?.cancel()
-            expiry = site.scheduler.after(15_000.0) { fresh = false }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            fresh = false
-        }
-    }
 }
 
 /**

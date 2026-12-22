@@ -32,6 +32,8 @@ import SwiftUI
 struct NowView: View {
     let app: AppModel
     let home: HomeModels
+    /// The devices' sheet, which a home without devices opens from here.
+    @Binding var sheet: HomeSheet?
     @Environment(\.dynamicTypeSize) private var typeSize
     /// The research ask's sheet is open.
     @State private var asking = false
@@ -50,8 +52,14 @@ struct NowView: View {
             // The research ask paints from the phone's copy; the box's
             // answer, asked at most every five minutes, corrects it.
             .task(id: site.standing.phase == .streaming) { await home.research.load(maxAgeMs: 300_000) }
+            // What the home still lacks, asked when the box is there, when
+            // it knows this phone as an owner's, and when its first reading
+            // comes: a device added from another phone ends the asking here.
+            .task(id: [site.standing.phase == .streaming, site.canConfigure && site.hasPassthrough, site.standing.hasReadings]) { await home.start.load() }
+            .animation(.easeOut(duration: 0.25), value: home.start.addsDevices)
             .toolbar {
-                if home.research.asks {
+                // The ask about research waits until the home has its devices.
+                if home.research.asks, !home.start.addsDevices {
                     ToolbarItem(placement: .topBarTrailing) {
                         ResearchAsk { asking = true }
                     }
@@ -85,21 +93,67 @@ struct NowView: View {
                 }
             }
         default:
-            Group {
-                if typeSize.isAccessibilitySize {
-                    NowList(app: app, home: home)
-                } else {
-                    GeometryReader { geo in
-                        if StripPlace.sideBySide(geo.size) {
-                            PullPage { _ in NowPage(app: app, home: home) }
-                        } else {
-                            NowFit(app: app, home: home)
+            if home.start.addsDevices {
+                // Nothing to draw a flow from yet: the home asks for its
+                // devices in the flow's place.
+                AddDevices { sheet = .devices }
+                    .transition(.opacity)
+            } else {
+                Group {
+                    if typeSize.isAccessibilitySize {
+                        NowList(app: app, home: home)
+                    } else {
+                        GeometryReader { geo in
+                            if StripPlace.sideBySide(geo.size) {
+                                PullPage { _ in NowPage(app: app, home: home) }
+                            } else {
+                                NowFit(app: app, home: home)
+                            }
                         }
                     }
                 }
+                .haptic(trigger: home.research.answered) { _, answered in answered ? .success : nil }
+                .transition(.opacity)
             }
-            .sensoryFeedback(.success, trigger: home.research.answered) { _, answered in answered }
         }
+    }
+}
+
+/// A paired home with no device yet, as a new box's is: what FTW needs, and
+/// the one way to give it. The same one stands in Settings for later.
+private struct AddDevices: View {
+    let add: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 22) {
+                Image(systemName: "dot.radiowaves.left.and.right")
+                    .font(.system(size: 34, weight: .medium))
+                    .foregroundStyle(Theme.solar)
+                    .frame(width: 88, height: 88)
+                    .background(Theme.solar.opacity(0.14), in: Circle())
+                    .accessibilityHidden(true)
+                VStack(spacing: 8) {
+                    Text(L("Add your devices"))
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(Theme.fg)
+                    Text(L("FTW shows your home once it reads your inverter, battery, meter or charger."))
+                        .foregroundStyle(Theme.fgDim)
+                }
+                .multilineTextAlignment(.center)
+                SetupButton(L("Add a device"), add)
+                    .accessibilityIdentifier("start.add")
+                    .padding(.top, 6)
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 24)
+            .frame(maxWidth: 480)
+            .frame(maxWidth: .infinity)
+            .containerRelativeFrame(.vertical, alignment: .center)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("start.devices")
     }
 }
 
@@ -385,7 +439,7 @@ private struct FlowSection: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .frame(minHeight: fits ? least : nil)
             .layoutValue(key: FlowLeast.self, value: least)
-            .sensoryFeedback(trigger: carPoint.flatMap { loadpoints.outcome(hold: $0)?.tone }) { _, tone in ModeSheet.feedback(tone) }
+            .haptic(trigger: carPoint.flatMap { loadpoints.outcome(hold: $0)?.tone }) { _, tone in tone?.haptic }
     }
 
     /// The charger with a car in it, else the first.
@@ -420,7 +474,7 @@ private struct NodeList: View {
         VStack(spacing: 0) {
             ForEach(Array(ordered.enumerated()), id: \.element.id) { i, r in
                 if i > 0 { Divider().overlay(Theme.line) }
-                NavigationLink(value: HomeRoute.node(r.node)) {
+                RouteLink(route: .node(r.node)) {
                     row(r)
                 }
                 .buttonStyle(.plain)
@@ -578,7 +632,9 @@ private struct PlanSection: View {
 
     /// The pass as a card in the row, its label in the pass's colour.
     private func brief(_ pass: PlanPass?, moment: PlanGlance.Moment, grey: Bool) -> (card: HomeGlance.Card, hue: Color) {
-        let card = HomeGlance.pass(pass, next: moment.nextShorter.last ?? moment.nextText)
+        // The sentence for a home with no plan yet is too long for a card.
+        let none = (moment.state == .plan || moment.state == .old) && models.planShare.entry.isUnplanned
+        let card = HomeGlance.pass(pass, next: none ? NodeWords.text("not told yet") : moment.nextShorter.last ?? moment.nextText)
         guard let pass, !grey else { return (card, Theme.ink2) }
         switch pass.kind {
         case .gives: return (card, Theme.gives)

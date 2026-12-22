@@ -3,8 +3,7 @@ import {
   doing, flowHeight, flowLeast, labelHeight, nodeWidth, quantised, quantisedHolding, ringArc, ringFill, ringGeometry, ringKey, ringReadings,
   ringSpot, type RingReading,
 } from './ring'
-import { FLOW_IDLE_W, flowReadingsFromStatus, type FlowPlanet, type FlowReadings } from './flow'
-import { FLOW_IDLE_W as BOX_IDLE_W } from '$vendor/ftw/ftw-energy-flow.js'
+import { flowReadingsFromStatus, type FlowPlanet, type FlowReadings } from './flow'
 
 const planet = (p: Partial<FlowPlanet> & Pick<FlowPlanet, 'id' | 'role'>): FlowPlanet => ({
   corner: 'top-left', title: '', kw: 0, toHub: true, color: '', sub: '', ...p,
@@ -13,10 +12,6 @@ const planet = (p: Partial<FlowPlanet> & Pick<FlowPlanet, 'id' | 'role'>): FlowP
 const node = (rs: RingReading[], n: RingReading['node']) => rs.find((r) => r.node === n)
 
 describe('the ring’s nodes', () => {
-  it('calls a flow idle where the box does', () => {
-    expect(FLOW_IDLE_W).toBe(BOX_IDLE_W)
-  })
-
   it('always draws the grid and the home, and other kinds only when present', () => {
     const rs = ringReadings({ load: 0.5, planets: [planet({ id: 'grid', role: 'grid', kw: 1, toHub: true })] }, true)
     expect(rs.map((r) => r.node)).toEqual(['home', 'grid'])

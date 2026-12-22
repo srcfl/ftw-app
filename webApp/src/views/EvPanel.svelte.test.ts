@@ -564,71 +564,6 @@ describe('the charger behind its bubble', () => {
     expect(asked.mock.calls.filter(([req]) => req.method === 'DELETE' && req.path.endsWith('/schedule'))).toHaveLength(1)
   })
 
-  it('charges now through the door, and the whole household says so', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(CHARGING_EVENING)
-
-    const box = new SimBox({ now: () => Date.now() })
-    const site = new SiteStore('test')
-    site.connect(new LoopbackCarrier(box, { latencyMs: 5 }))
-    for (let i = 0; i < 100 && site.session.phase !== 'streaming'; i++) {
-      await vi.advanceTimersByTimeAsync(10)
-    }
-
-    render(EvPanel, { props: { site, onclose: () => {} } })
-    await vi.advanceTimersByTimeAsync(500)
-
-    const chargeNow = [...document.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Charge now'
-    )!
-    expect(chargeNow, 'no way to charge now for an owner with a plugged car').toBeDefined()
-    chargeNow.click()
-    await vi.advanceTimersByTimeAsync(1_000)
-
-    // The panel repainted from the box: the hold is on at the charger's own
-    // ceiling, the button turned into its opposite, and the sentence says
-    // what happens now.
-    expect(document.body.textContent).toMatch(/Charging at 11 kW/)
-    expect(
-      [...document.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Return to plan')
-    ).toBe(true)
-    expect(document.body.textContent).toContain('Return to plan restores')
-
-    // And the 1 Hz stream tells the same story — one household, whichever
-    // surface asks.
-    box.tick()
-    await vi.advanceTimersByTimeAsync(100)
-    expect(site.session.fields.get(FID.EV_W)).toBe(11000)
-  })
-
-  it('stops the hold and hands the charger back to the plan', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(CHARGING_EVENING)
-
-    const box = new SimBox({ now: () => Date.now() })
-    const site = new SiteStore('test')
-    site.connect(new LoopbackCarrier(box, { latencyMs: 5 }))
-    for (let i = 0; i < 100 && site.session.phase !== 'streaming'; i++) {
-      await vi.advanceTimersByTimeAsync(10)
-    }
-
-    render(EvPanel, { props: { site, onclose: () => {} } })
-    await vi.advanceTimersByTimeAsync(500)
-    ;[...document.querySelectorAll('button')]
-      .find((b) => b.textContent?.trim() === 'Charge now')!
-      .click()
-    await vi.advanceTimersByTimeAsync(1_000)
-    ;[...document.querySelectorAll('button')]
-      .find((b) => b.textContent?.trim() === 'Return to plan')!
-      .click()
-    await vi.advanceTimersByTimeAsync(1_000)
-
-    expect(document.body.textContent).toContain('The plan decides when to charge')
-    expect(
-      [...document.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Charge now')
-    ).toBe(true)
-  })
-
   it('never draws the button for a viewer', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(CHARGING_EVENING)
@@ -646,33 +581,6 @@ describe('the charger behind its bubble', () => {
     expect(
       [...document.querySelectorAll('button')].map((b) => b.textContent?.trim())
     ).not.toContain('Charge now')
-  })
-
-  it('reports a refusal in a sentence and repaints from the box', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(CHARGING_EVENING)
-
-    const box = new SimBox({ now: () => Date.now() })
-    const site = new SiteStore('test')
-    site.connect(new LoopbackCarrier(box, { latencyMs: 5 }))
-    for (let i = 0; i < 100 && site.session.phase !== 'streaming'; i++) {
-      await vi.advanceTimersByTimeAsync(10)
-    }
-
-    render(EvPanel, { props: { site, onclose: () => {} } })
-    await vi.advanceTimersByTimeAsync(500)
-
-    box.faults = { ...box.faults, failPreconditions: true }
-    ;[...document.querySelectorAll('button')]
-      .find((b) => b.textContent?.trim() === 'Charge now')!
-      .click()
-    await vi.advanceTimersByTimeAsync(1_000)
-
-    expect(document.body.textContent).toContain('Your home changed while that was sending')
-    // Nothing moved: the charger still reads as the plan's, not held.
-    expect(
-      [...document.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Charge now')
-    ).toBe(true)
   })
 
   it('keeps its facts through a drop and asks again on its own when the wire returns', async () => {
@@ -728,7 +636,6 @@ describe('the charger behind its bubble', () => {
       (b) => b.textContent?.trim() === label
     )
 
-  const slider = () => document.querySelector<HTMLInputElement>('input[aria-label="Charging current"]')
   const socSlider = () =>
     document.querySelector<HTMLInputElement>('input[aria-label="Car\'s current charge, percent"]')
   const pvOnly = () => document.querySelector<HTMLInputElement>('input[role="switch"]')
@@ -741,82 +648,38 @@ describe('the charger behind its bubble', () => {
   function release(s: HTMLInputElement): void {
     s.dispatchEvent(new Event('change', { bubbles: true }))
   }
-  const slide = (to: number) => slideTo(slider()!, to)
 
-  it("offers the charger's own range of current, at its ceiling by default", async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(CHARGING_EVENING)
-    await openedFor()
-
-    expect(slider()).toBeNull()
-    expect(document.body.textContent).toContain('Starts at up to 16 A')
-    button('Charge now')!.click()
-    await vi.advanceTimersByTimeAsync(1_000)
-    const s = slider()
-    expect(s, 'manual current must be editable after Charge now').not.toBeNull()
-    expect(s!.min).toBe('6')
-    expect(s!.max).toBe('16')
-    expect(s!.value).toBe('16')
-    expect(document.body.textContent).toContain('16 A · 11.0 kW')
-    expect(document.body.textContent).toContain('Charge now is active')
-  })
-
-  it('charges now at the current the thumb chose, and the whole household says so', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(CHARGING_EVENING)
-    const { box, site } = await openedFor()
-
-    button('Charge now')!.click()
-    await vi.advanceTimersByTimeAsync(1_000)
-    const sent = vi.spyOn(site, 'command')
-    slide(10)
-    await vi.advanceTimersByTimeAsync(50)
-    expect(document.body.textContent).toContain('10 A · 6.9 kW')
-    expect(sent).not.toHaveBeenCalled()
-    release(slider()!)
-    await vi.advanceTimersByTimeAsync(1_000)
-
-    // The box page's own body: the watts for 10 A, a persistent hold, three
-    // phases. Then the panel repainted from the box, not from the button.
-    expect(sent).toHaveBeenCalledWith(OP_LOADPOINT_HOLD, {
-      id: 'carport',
-      power_w: 6900,
-      hold_s: 0,
-      phase_mode: '3p',
-    })
-    expect(document.body.textContent).toMatch(/Charging at 6\.9 kW/)
-    expect(document.body.textContent).toContain('Changes apply when you release the slider')
-    expect(button('Update')).toBeUndefined()
-    expect(button('Return to plan')).toBeDefined()
-    // The thumb stays put, and Update has nothing new to send yet.
-    expect(slider()!.value).toBe('10')
-    expect(button('Update')).toBeUndefined()
-
-    box.tick()
+  /** Charge now running, as the car page's sheet starts it. */
+  async function holding(site: SiteStore, boost = false): Promise<void> {
+    void site.command(OP_LOADPOINT_HOLD, { id: 'carport', power_w: 11000, hold_s: 0, phase_mode: '3p' })
     await vi.advanceTimersByTimeAsync(100)
-    expect(site.session.fields.get(FID.EV_W)).toBe(6900)
-  })
+    if (boost) void site.command(OP_LOADPOINT_BOOST, { id: 'carport', min_battery_soc_pct: 30, duration_s: 3600 })
+    await vi.advanceTimersByTimeAsync(6_000)
+  }
 
-  it('updates a running hold to a new current', async () => {
+  it('opens the one Charge now on the car page, and sends nothing itself', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(CHARGING_EVENING)
-    const { site } = await openedFor()
+    const site = await streaming()
+    const onclose = vi.fn()
+    render(EvPanel, { props: { site, onclose } })
+    await vi.advanceTimersByTimeAsync(500)
+    const sent = vi.spyOn(site, 'command')
 
     button('Charge now')!.click()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(document.body.textContent).toContain('Changes apply when you release the slider')
-
-    const sent = vi.spyOn(site, 'command')
-    slide(8)
+    expect(onclose).toHaveBeenCalledOnce()
+    expect(location.hash).toBe('#/car?charger=carport&charge=now')
     expect(sent).not.toHaveBeenCalled()
-    slider()!.dispatchEvent(new Event('change', { bubbles: true }))
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(sent).toHaveBeenCalledWith(
-      OP_LOADPOINT_HOLD,
-      expect.objectContaining({ power_w: 5520, hold_s: 0 })
-    )
-    expect(document.body.textContent).toContain('Changes apply when you release the slider')
-    expect(document.body.textContent).toMatch(/Charging at 5\.5 kW/)
+
+    // While it runs the panel says so, and the same way in changes it.
+    await holding(site)
+    expect(document.body.textContent).toContain('Charge now is active')
+    expect(document.body.textContent).toContain('16 A · 11.0 kW')
+    expect(document.body.textContent).toMatch(/Charging at 11 kW/)
+    location.hash = ''
+    button('Change')!.click()
+    expect(location.hash).toBe('#/car?charger=carport&charge=now')
+    location.hash = ''
   })
 
   it('opening goal settings does not change charging, and a one-off goal stays one-off', async () => {
@@ -844,8 +707,7 @@ describe('the charger behind its bubble', () => {
     vi.useFakeTimers()
     vi.setSystemTime(CHARGING_EVENING)
     const { site } = await openedFor()
-    button('Charge now')!.click()
-    await vi.advanceTimersByTimeAsync(1_000)
+    await holding(site)
     expect(document.body.textContent).toContain('Charge now overrides this goal')
     expect(document.body.textContent).not.toContain('Charging ahead')
     expect(pvOnly()!.disabled).toBe(true)
@@ -855,99 +717,34 @@ describe('the charger behind its bubble', () => {
     button('Return to plan')!.click()
     await vi.advanceTimersByTimeAsync(1_000)
     expect(pvOnly()!.disabled).toBe(false)
-    expect(slider()).toBeNull()
+    expect(document.body.textContent).toContain('The plan decides when to charge')
+    expect(button('Charge now')).toBeDefined()
   })
 
-  it('boosts from the house battery and stops it, saying why it ended', async () => {
+  it('says the home battery helps, stops it alone, and ends it with Charge now', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(CHARGING_EVENING)
     const { site } = await openedFor()
-
-    button('Boost from the house battery')!.click()
-    await vi.advanceTimersByTimeAsync(50)
-
-    // The box page's own defaults: a 30 % reserve for an hour.
-    const reserve = document.querySelector<HTMLInputElement>('[aria-label="House battery reserve"]')!
-    expect(reserve.value).toBe('30')
-    expect(button('1 h')!.getAttribute('aria-pressed')).toBe('true')
-    button('2 h')!.click()
-    await vi.advanceTimersByTimeAsync(10)
-
+    await holding(site, true)
     const sent = vi.spyOn(site, 'command')
-    button('Start boost')!.click()
-    await vi.advanceTimersByTimeAsync(1_000)
-
-    expect(sent).toHaveBeenCalledWith(OP_LOADPOINT_BOOST, {
-      id: 'carport',
-      min_battery_soc_pct: 30,
-      duration_s: 7200,
-    })
     expect(document.body.textContent).toContain('Battery boost is on')
     expect(document.body.textContent).toContain('down to 30 %')
-    expect(button('Stop boost')).toBeDefined()
-    expect(button('Start boost')).toBeUndefined()
 
     button('Stop boost')!.click()
     await vi.advanceTimersByTimeAsync(1_000)
-    expect(sent).toHaveBeenCalledWith(OP_LOADPOINT_BOOST, { id: 'carport', cancel: true })
+    expect(sent.mock.calls.map(([op, args]) => [op, args])).toEqual([[OP_LOADPOINT_BOOST, { id: 'carport', cancel: true }]])
     expect(document.body.textContent).not.toContain('Battery boost is on')
     expect(document.body.textContent).toContain('Boost stopped')
     expect(document.body.textContent).toContain('stopped by hand')
-    expect(button('Boost from the house battery')).toBeDefined()
-  })
-
-  it.each([false, true])('keeps boost unavailable while paused, including an open draft: %s', async (openDraft) => {
-    vi.useFakeTimers()
-    vi.setSystemTime(CHARGING_EVENING)
-    const { site } = await openedFor()
-    const sent = vi.spyOn(site, 'command')
-    if (openDraft) {
-      button('Boost from the house battery')!.click()
-      await vi.advanceTimersByTimeAsync(50)
-    }
-    button('Pause charging')!.click()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(button('Boost from the house battery')).toBeUndefined()
-    expect(button('Start boost')).toBeUndefined()
-    expect(document.body.textContent).toContain('Resume charging before starting a boost.')
-    expect(sent.mock.calls.some(([op]) => op === OP_LOADPOINT_BOOST)).toBe(false)
-
-    button('Charge now')!.click()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(button(openDraft ? 'Start boost' : 'Boost from the house battery')).toBeDefined()
-  })
-
-  it.each(['charge first', 'boost first'])('keeps Charge now and a battery boost together: %s', async (order) => {
-    vi.useFakeTimers()
-    vi.setSystemTime(CHARGING_EVENING)
-    const { site } = await openedFor()
-    const sent = vi.spyOn(site, 'command')
-
-    if (order === 'charge first') {
-      button('Charge now')!.click()
-      await vi.advanceTimersByTimeAsync(1_000)
-    }
-    button('Boost from the house battery')!.click()
-    await vi.advanceTimersByTimeAsync(50)
-    button('Start boost')!.click()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(sent).toHaveBeenCalledWith(OP_LOADPOINT_BOOST, {
-      id: 'carport', min_battery_soc_pct: 30, duration_s: 3600,
-    })
-    if (order === 'boost first') {
-      button('Charge now')!.click()
-      await vi.advanceTimersByTimeAsync(1_000)
-    }
     expect(document.body.textContent).toContain('Charge now is active')
-    expect(document.body.textContent).toContain('Battery boost is on')
-    expect(button('Return to plan')).toBeDefined()
-    expect(button('Stop boost')).toBeDefined()
 
-    button('Stop boost')!.click()
+    await holding(site, true)
+    sent.mockClear()
+    button('Return to plan')!.click()
     await vi.advanceTimersByTimeAsync(1_000)
-    expect(document.body.textContent).toContain('Charge now is active')
+    expect(sent.mock.calls.map(([op]) => op)).toEqual([OP_LOADPOINT_HOLD, OP_LOADPOINT_BOOST])
     expect(document.body.textContent).not.toContain('Battery boost is on')
-    expect(button('Boost from the house battery')).toBeDefined()
+    expect(button('Charge now')).toBeDefined()
   })
 
   it('explains where to connect a first charger instead of showing an empty panel', async () => {
@@ -985,7 +782,6 @@ describe('the charger behind its bubble', () => {
     expect(document.body.textContent).toContain('Confirm how to continue charging')
     expect(document.body.textContent).not.toContain('Paused by you')
     for (const choice of ['Charge now', 'Resume plan', 'Pause charging']) expect(button(choice)).toBeDefined()
-    expect(slider()).toBeNull()
     waiting = false
     const sent = vi.spyOn(site, 'command')
     button('Pause charging')!.click()
@@ -1032,7 +828,6 @@ describe('the charger behind its bubble', () => {
     expect(sent).toHaveBeenCalledWith(OP_LOADPOINT_HOLD, { id: 'carport', power_w: 0, hold_s: 0 })
     expect(document.body.textContent).toContain('Paused by you')
     expect(document.body.textContent).toContain('Ready by')
-    expect(slider()).toBeNull()
     expect(button('Resume plan')).toBeDefined()
     expect(button('Charge now')).toBeDefined()
     await vi.advanceTimersByTimeAsync(20_000)
@@ -1040,20 +835,6 @@ describe('the charger behind its bubble', () => {
     button('Resume plan')!.click()
     await vi.advanceTimersByTimeAsync(1_000)
     expect(sent).toHaveBeenLastCalledWith(OP_LOADPOINT_HOLD, { id: 'carport', clear: true })
-    expect(document.body.textContent).not.toContain('Paused by you')
-  })
-
-  it('Charge now from a pause uses the normal charger limit, not a clamped zero', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(CHARGING_EVENING)
-    const { site } = await openedFor()
-    const sent = vi.spyOn(site, 'command')
-    button('Pause charging')!.click()
-    await vi.advanceTimersByTimeAsync(1_000)
-    button('Charge now')!.click()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(sent).toHaveBeenLastCalledWith(OP_LOADPOINT_HOLD, { id: 'carport', power_w: 11000, hold_s: 0, phase_mode: '3p' })
-    expect(document.body.textContent).toContain('Charge now is active')
     expect(document.body.textContent).not.toContain('Paused by you')
   })
 
@@ -1088,7 +869,6 @@ describe('the charger behind its bubble', () => {
     const commands = vi.spyOn(site, 'command')
     expect(document.body.textContent).toContain('Not plugged in')
     expect(socSlider()).toBeNull()
-    expect(slider()).toBeNull()
     expect(button('Charge now')).toBeUndefined()
     expect(button('Pause charging')).toBeUndefined()
     const capacity = document.querySelector<HTMLInputElement>('[aria-label="Usable battery size, kWh"]')
@@ -1110,7 +890,6 @@ describe('the charger behind its bubble', () => {
     expect(document.querySelector<HTMLInputElement>('[aria-label="Usable battery size, kWh"]')?.value).toBe('61')
     expect(document.body.textContent).toContain('Not plugged in')
     expect(socSlider()).toBeNull()
-    expect(slider()).toBeNull()
     expect(button('Charge now')).toBeUndefined()
     expect(commands).not.toHaveBeenCalled()
   })
@@ -1229,13 +1008,12 @@ describe('the charger behind its bubble', () => {
     expect(asked.mock.calls.every(([req]) => req.method === 'GET')).toBe(true)
   })
 
-  it('never draws the slider or the boost for a viewer', async () => {
+  it('never draws the controls for a viewer', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(CHARGING_EVENING)
     await openedFor(ROLE_VIEWER)
 
-    expect(slider()).toBeNull()
-    expect(button('Boost from the house battery')).toBeUndefined()
+    expect(button('Charge now')).toBeUndefined()
     expect(button('Stop boost')).toBeUndefined()
     expect(socSlider()).toBeNull()
     expect(pvOnly()).toBeNull()
@@ -1371,12 +1149,11 @@ describe('the charger behind its bubble', () => {
 
     expect(document.body.textContent).toContain('Not plugged in')
     expect(socSlider()).toBeNull()
-    expect(slider()).toBeNull()
     // A standing setting outlives an unplug, so it is still offered.
     expect(pvOnly()).not.toBeNull()
   })
 
-  it('switches to solar surplus only through the door, and the boost offer follows', async () => {
+  it('switches to solar surplus only through the door', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(CHARGING_EVENING)
     const { site } = await openedFor()
@@ -1384,7 +1161,6 @@ describe('the charger behind its bubble', () => {
     const sw = pvOnly()
     expect(sw, 'no PV-only switch for an owner').not.toBeNull()
     expect(sw!.checked).toBe(false)
-    expect(button('Boost from the house battery')).toBeDefined()
 
     const sent = vi.spyOn(site, 'command')
     sw!.click()
@@ -1396,9 +1172,6 @@ describe('the charger behind its bubble', () => {
     })
     expect(pvOnly()!.checked).toBe(true)
     expect(document.body.textContent).toContain('The plan uses spare solar only')
-    // The box refuses a boost while PV only is on; the offer says so instead.
-    expect(button('Boost from the house battery')).toBeUndefined()
-    expect(document.body.textContent).toContain('Not while the charger uses spare solar only')
 
     pvOnly()!.click()
     await vi.advanceTimersByTimeAsync(1_000)
@@ -1408,7 +1181,6 @@ describe('the charger behind its bubble', () => {
     })
     expect(pvOnly()!.checked).toBe(false)
     expect(document.body.textContent).toContain('may use grid power again')
-    expect(button('Boost from the house battery')).toBeDefined()
   })
 
   it('names a solar save failure, preserves the previous choice and allows retry', async () => {

@@ -205,73 +205,24 @@ describe('the charger over the wire', () => {
     expect(lp.powerW).toBe(6900)
   })
 
-  it('boosts from the house battery with a reserve and a bound, then stops it', async () => {
+  it('ends the home battery\u2019s help with Charge now, from the row\u2019s menu too', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(CHARGING_EVENING)
     const { site, store } = await loadedStore()
+    const boost = async () => { await site.command(OP_LOADPOINT_BOOST, { id: 'carport', min_battery_soc_pct: 30, duration_s: 3600 }) }
 
-    const sent = vi.spyOn(site, 'command')
-    await settled(store.boost(store.points[0]!, 30, 3600))
-
-    expect(sent).toHaveBeenCalledWith(OP_LOADPOINT_BOOST, {
-      id: 'carport',
-      min_battery_soc_pct: 30,
-      duration_s: 3600,
-    })
-    expect(store.command).toEqual({ kind: 'applied', of: 'boost', did: 'boost' })
-
-    let lp = store.points[0]!
-    expect(lp.boostActive).toBe(true)
-    expect(lp.boostReservePct).toBe(30)
-    expect(lp.boostExpiresAtMs).toBeGreaterThan(Date.now())
-    expect(lp.boostExpiresAtMs).toBeLessThanOrEqual(Date.now() + 3600_000)
-    expect(lp.boostStopReason).toBeNull()
-
-    await settled(store.stopBoost(lp))
-    expect(sent).toHaveBeenCalledWith(OP_LOADPOINT_BOOST, { id: 'carport', cancel: true })
-    expect(store.command).toEqual({ kind: 'applied', of: 'boost', did: 'unboost' })
-
-    lp = store.points[0]!
-    expect(lp.boostActive).toBe(false)
-    expect(lp.boostStopReason).toBe('cancelled')
-  })
-
-  it('keeps a boost beside Charge now, and takes one asked for under it', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(CHARGING_EVENING)
-    const { store } = await loadedStore()
-
-    await settled(store.boost(store.points[0]!, 30, 3600))
-    expect(store.points[0]!.boostActive).toBe(true)
-
-    // Charge now sets what the car draws; the boost keeps letting the house
-    // battery cover it.
-    await settled(store.chargeNow(store.points[0]!, 16))
-    let lp = store.points[0]!
-    expect(lp.manualActive).toBe(true)
-    expect(lp.boostActive).toBe(true)
-
-    await settled(store.stopBoost(lp))
-    lp = store.points[0]!
-    expect(lp.boostActive).toBe(false)
-
-    // A boost asked for while Charge now runs is taken.
-    await settled(store.boost(lp, 30, 3600))
-    lp = store.points[0]!
-    expect(lp.boostActive).toBe(true)
-    expect(lp.manualActive).toBe(true)
-  })
-
-  it('carries the sentence for a lease the box would not take', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(CHARGING_EVENING)
-    const { store } = await loadedStore()
-
-    // Five hours: over the box's four-hour cap, so the lease is refused.
-    await settled(store.boost(store.points[0]!, 30, 5 * 3600))
-    expect(store.command.kind).toBe('failed')
-    expect(store.command.kind === 'failed' && store.command.help).toMatch(/reserve and time/)
-    expect(store.points[0]!.boostActive).toBe(false)
+    for (const end of ['stopCharging', 'pauseCharging'] as const) {
+      await settled(store.chargeNow(store.points[0]!, 16))
+      await settled(boost())
+      await settled(store.loadChargers())
+      expect(store.points[0]!).toMatchObject({ manualActive: true, boostActive: true, boostReservePct: 30 })
+      const sent = vi.spyOn(site, 'command')
+      await settled(store[end](store.points[0]!))
+      expect(sent.mock.calls.map(([op]) => op)).toEqual([OP_LOADPOINT_HOLD, OP_LOADPOINT_BOOST])
+      expect(sent.mock.calls[1]![1]).toEqual({ id: 'carport', cancel: true })
+      expect(store.points[0]!).toMatchObject({ boostActive: false, boostStopReason: 'cancelled' })
+      sent.mockRestore()
+    }
   })
 
   it("corrects the car's level as a fraction, and reads back what the box holds", async () => {
@@ -331,9 +282,9 @@ describe('the charger over the wire', () => {
     expect(store.command).toEqual({ kind: 'applied', of: 'surplus', did: 'surplus_on' })
     expect(store.points[0]!.surplusOnly).toBe(true)
 
-    await settled(store.boost(store.points[0]!, 30, 3600))
-    expect(store.command.kind).toBe('failed')
-    expect(store.command.kind === 'failed' && store.command.help).toMatch(/won't boost/)
+    const boost = site.command(OP_LOADPOINT_BOOST, { id: 'carport', min_battery_soc_pct: 30, duration_s: 3600 })
+    await settled(boost.then(() => {}))
+    expect((await boost).state).toBe('rejected')
 
     await settled(store.setSurplusOnly(store.points[0]!, false))
     expect(sent).toHaveBeenCalledWith(OP_LOADPOINT_SURPLUS_ONLY_SET, {
@@ -347,9 +298,10 @@ describe('the charger over the wire', () => {
   it('reports PV only ending a running boost', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(CHARGING_EVENING)
-    const { store } = await loadedStore()
+    const { site, store } = await loadedStore()
 
-    await settled(store.boost(store.points[0]!, 30, 3600))
+    await settled(site.command(OP_LOADPOINT_BOOST, { id: 'carport', min_battery_soc_pct: 30, duration_s: 3600 }).then(() => {}))
+    await settled(store.loadChargers())
     expect(store.points[0]!.boostActive).toBe(true)
 
     await settled(store.setSurplusOnly(store.points[0]!, true))

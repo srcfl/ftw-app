@@ -335,8 +335,7 @@ export interface Prices {
    * 06:00-24:00 of a day the app asked for from midnight. Saying so beats
    * drawing a cliff the market did not have.
    *
-   * Which shape it is has to be read off `slots` — see `hasHole` in
-   * `$lib/state/price`, which covers the first two. A day missing its own
+   * Which shape it is has to be read off `slots`. A day missing its own
    * morning is not a day waiting for tomorrow, and the flag cannot tell them
    * apart.
    */
@@ -509,11 +508,11 @@ export const OP_SITE_TIME_ZONE_PROPOSE = 'site.time_zone.propose'
 export const OP_BATTERY_GOAL_SET = 'battery.goal.set'
 export const OP_BATTERY_RESERVE_SET = 'battery.reserve.set'
 /** An assistant's alone today: the app asks for none of these itself. */
+export const OP_BATTERY_SOC_BAND_SET = 'battery.soc_band.set'
 export const OP_BATTERY_HOLD = 'battery.hold'
 export const OP_BATTERY_SELFTEST_START = 'battery.selftest.start'
 export const OP_PV_HOLD = 'pv.hold'
 export const OP_SITE_LIMITS_SET = 'site.limits.set'
-export const OP_DRIVER_CONTROL = 'driver.control'
 export const OP_LOADPOINT_HOLD = 'loadpoint.hold'
 export const OP_LOADPOINT_BOOST = 'loadpoint.boost'
 export const OP_LOADPOINT_SOC_SET = 'loadpoint.soc.set'
@@ -525,6 +524,8 @@ export const OP_SESSION_CAR_SET = 'session.car.set'
 export const OP_CAR_ADD = 'car.add'
 export const OP_CAR_UPDATE = 'car.update'
 export const OP_CAR_REMOVE = 'car.remove'
+/** Move control of the home to a standby box, or hold it again. The app sends none yet. */
+export const OP_STANDBY_SET = 'standby.set'
 
 export interface Guard {
   fid: Fid

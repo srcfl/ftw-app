@@ -55,6 +55,8 @@ struct HomeTabView: View {
         // The research choice paints from the phone's copy; the box's
         // answer, asked at most every five minutes, corrects it.
         .task(id: home.site.standing.phase == .streaming) { await home.research.load(maxAgeMs: 300_000) }
+        // Whether a plan waits to be turned on, for its row.
+        .task(id: [home.site.standing.phase == .streaming, home.site.canConfigure && home.site.hasPassthrough]) { await home.start.load() }
         // A pull here also has the box ask for releases now, so a beta
         // out since its last look shows at once (Fredrik, 30 Nov 2026).
         .refreshable {
@@ -80,6 +82,23 @@ struct HomeTabView: View {
                 .accessibilityIdentifier("settings.cars")
             }
             BoxVersionRow(version: home.version)
+            // An owner's, in a real home: the simulated home and a phone
+            // that may only look have neither row.
+            if home.start.offersDevices {
+                if home.start.turnsOnPlan {
+                    Button { sheet = .plan } label: {
+                        Label(L("Turn on the plan"), systemImage: "bolt.badge.clock")
+                    }
+                    .accessibilityIdentifier("settings.plan")
+                }
+                // The one way to add a device, whenever one is new: the box
+                // looks on the home's network, and a device it does not
+                // know is named by hand inside the same page.
+                Button { sheet = .devices } label: {
+                    Label(L("Add a device"), systemImage: "plus.circle")
+                }
+                .accessibilityIdentifier("settings.devices")
+            }
         } header: {
             Text(app.homeName)
         }
@@ -111,7 +130,7 @@ struct HomeTabView: View {
                     }
                 }
             }
-            Button { app.recovering = true } label: {
+            Button { app.pairingAnother = true } label: {
                 Label(L("Pair a home"), systemImage: "qrcode.viewfinder")
                     .foregroundStyle(Theme.ink)
             }

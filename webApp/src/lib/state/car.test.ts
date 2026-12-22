@@ -10,7 +10,7 @@ import { SimBox } from '$lib/sim/box'
 import { wireBytes } from '$lib/protocol/frame'
 import { marks, receiptLine } from '$lib/format/receipt-log'
 import { stepReceipt } from '$lib/format/car-command'
-import { OP_CAR_GOAL_SET, OP_CAR_SOC_SET, OP_LOADPOINT_HOLD, OP_LOADPOINT_SOC_SET, type CmdResult } from '$lib/protocol/messages'
+import { OP_CAR_GOAL_SET, OP_CAR_SOC_SET, OP_LOADPOINT_BOOST, OP_LOADPOINT_HOLD, OP_LOADPOINT_SOC_SET, type CmdResult } from '$lib/protocol/messages'
 
 /** Half past six in the evening UTC: the sim car is plugged in and drawing. */
 const CHARGING_EVENING = Date.UTC(2026, 6, 15, 18, 30, 0)
@@ -45,18 +45,18 @@ describe('a box without cars: the charger is the car', () => {
     const sent = vi.spyOn(site, 'command')
     const done = store.setLevel(lp, null, 60)
     // The tap shows at once, before the box has said anything.
-    expect(store.levelWanted).toBe(60)
-    expect(marks(stepReceipt(store.steps.level!.step, lp)).map((m) => m.state)).toEqual(['lit', 'waiting', 'waiting'])
+    expect(store.levelWanted).toEqual({ carport: 60 })
+    expect(marks(stepReceipt(store.standing('level', lp.id)!, lp)).map((m) => m.state)).toEqual(['lit', 'waiting', 'waiting'])
     await settle(done)
     expect(sent.mock.calls[0]?.[0]).toBe(OP_LOADPOINT_SOC_SET)
     expect(sent.mock.calls[0]?.[1]).toEqual({ id: 'carport', soc: 0.6 })
-    expect(receiptLine(stepReceipt(store.steps.level!.step, lp))).toBe('SENT ▸ ACCEPTED ▸ CONFIRMED')
+    expect(receiptLine(stepReceipt(store.standing('level', lp.id)!, lp))).toBe('SENT ▸ ACCEPTED ▸ CONFIRMED')
     expect(store.level(store.loadpoints.points[0]!, null, Date.now())?.pct).toBe(60)
-    expect(store.levelWanted).toBeNull()
+    expect(store.levelWanted).toEqual({})
 
     // A success leaves on its own.
     await vi.advanceTimersByTimeAsync(DONE_SHOWN_MS + 1_000)
-    expect(store.steps.level).toBeUndefined()
+    expect(store.standing('level', lp.id)).toBeNull()
     store.destroy()
   })
 
@@ -69,13 +69,13 @@ describe('a box without cars: the charger is the car', () => {
     const lp = store.loadpoints.points[0]!
 
     // Lane 0 says the car draws, but the box has not taken the command yet.
-    const done = store.hold(lp, 'chargeNow')
+    const done = store.start(lp, { amps: 16, durationS: null, reservePct: null })
     store.notice(7_400, true, Date.now())
-    expect(store.steps.hold!.step.measured).toBe(false)
+    expect(store.standing('hold', lp.id)!.measured).toBe(false)
     await settle(done)
-    expect(store.steps.hold!.step.result?.kind).toBe('applied')
+    expect(store.standing('hold', lp.id)!.result?.kind).toBe('applied')
     store.notice(7_400, true, Date.now())
-    expect(receiptLine(stepReceipt(store.steps.hold!.step, lp))).toBe('SENT ▸ ACCEPTED ▸ MEASURED ▸ CONFIRMED')
+    expect(receiptLine(stepReceipt(store.standing('hold', lp.id)!, lp))).toBe('SENT ▸ ACCEPTED ▸ MEASURED ▸ CONFIRMED')
     store.destroy()
   })
 
@@ -88,7 +88,7 @@ describe('a box without cars: the charger is the car', () => {
     const away = store.loadpoints.points[0]!
     expect(away.pluggedIn).toBe(false)
     await settle(store.setLevel(away, null, 60))
-    const log = stepReceipt(store.steps.level!.step, away)
+    const log = stepReceipt(store.standing('level', away.id)!, away)
     expect(receiptLine(log)).toBe('SENT ▸ ACCEPTED ▸ REFUSED')
     expect(log.refused).toBe('Plug the car in first. FTW takes a level only while the car is plugged in.')
     store.destroy()
@@ -107,7 +107,7 @@ describe('a box without cars: the charger is the car', () => {
     await settle(store.setSpeed(lp, 10))
     expect(sent).not.toHaveBeenCalled()
     expect(store.speed(lp)).toBe(10)
-    await settle(store.hold(lp, 'chargeNow'))
+    await settle(store.start(lp, { amps: store.speed(lp), durationS: null, reservePct: null }))
     expect(sent.mock.calls[0]?.[0]).toBe(OP_LOADPOINT_HOLD)
     expect(sent.mock.calls[0]?.[1]).toMatchObject({ id: 'carport', power_w: 6_900, hold_s: 0, phase_mode: '3p' })
 
@@ -115,6 +115,80 @@ describe('a box without cars: the charger is the car', () => {
     const holding = store.loadpoints.points[0]!
     await settle(store.setSpeed(holding, 12))
     expect(sent.mock.calls[1]?.[1]).toMatchObject({ id: 'carport', power_w: 8_280 })
+    store.destroy()
+  })
+
+  it('starts the car first, then the home battery for as long, and back to the plan ends both', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(CHARGING_EVENING)
+    const box = new SimBox({ now: () => Date.now() })
+    const site = await streamingSite(box)
+    const store = new CarStore(site)
+    await settle(store.load())
+    const now = () => store.loadpoints.points[0]!
+    const sent = vi.spyOn(site, 'command')
+
+    await settle(store.start(now(), { amps: 10, durationS: 3_600, reservePct: 40 }))
+    expect(sent.mock.calls.map(([op, args]) => [op, args])).toEqual([
+      [OP_LOADPOINT_HOLD, { id: 'carport', power_w: 6_900, hold_s: 3_600, phase_mode: '3p' }],
+      [OP_LOADPOINT_BOOST, { id: 'carport', duration_s: 3_600, min_battery_soc_pct: 40 }],
+    ])
+    expect(now()).toMatchObject({ manualActive: true, boostActive: true, boostReservePct: 40 })
+    expect(now().manualExpiresAtMs).toBeGreaterThan(Date.now() + 3_590_000)
+
+    // Twenty minutes on, another speed keeps the forty that are left.
+    for (let s = 0; s < 20 * 60; s++) {
+      box.tick(1_000)
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+    sent.mockClear()
+    await settle(store.setSpeed(now(), 12))
+    const left = sent.mock.calls[0]![1]['hold_s'] as number
+    expect(left).toBeGreaterThan(2_380)
+    expect(left).toBeLessThanOrEqual(2_400)
+    expect(sent).toHaveBeenCalledTimes(1)
+
+    // Another time is counted from now, and the battery follows it.
+    sent.mockClear()
+    await settle(store.setTime(now(), null))
+    expect(sent.mock.calls.map(([op, args]) => [op, args])).toEqual([
+      [OP_LOADPOINT_HOLD, { id: 'carport', power_w: 8_280, hold_s: 0, phase_mode: '3p' }],
+      [OP_LOADPOINT_BOOST, { id: 'carport', duration_s: 14_400, min_battery_soc_pct: 40 }],
+    ])
+    expect(now().manualExpiresAtMs).toBeUndefined()
+
+    sent.mockClear()
+    await settle(store.hold(now(), 'plan'))
+    expect(sent.mock.calls.map(([op, args]) => [op, args])).toEqual([
+      [OP_LOADPOINT_HOLD, { id: 'carport', clear: true }],
+      [OP_LOADPOINT_BOOST, { id: 'carport', cancel: true }],
+    ])
+    expect(now()).toMatchObject({ manualActive: false, boostActive: false })
+    store.destroy()
+  })
+
+  it('asks no battery when the box refuses the charge, and charges on when it refuses only the battery', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(CHARGING_EVENING)
+    const box = new SimBox({ now: () => Date.now() })
+    const site = await streamingSite(box)
+    const store = new CarStore(site)
+    await settle(store.load())
+    const lp = store.loadpoints.points[0]!
+    const sent = vi.spyOn(site, 'command')
+
+    box.faults = { ...box.faults, failPreconditions: true }
+    await settle(store.start(lp, { amps: 16, durationS: null, reservePct: 30 }))
+    expect(sent.mock.calls.map(([op]) => op)).toEqual([OP_LOADPOINT_HOLD])
+    expect(store.standing('hold', lp.id)!.result?.kind).toBe('refused')
+
+    // Only spare solar: the box lets the battery help no charge.
+    box.faults = { ...box.faults, failPreconditions: false }
+    await settle(store.setSurplusOnly(lp, null, true))
+    await settle(store.start(lp, { amps: 16, durationS: null, reservePct: 30 }))
+    expect(store.standing('hold', lp.id)!.result?.kind).toBe('applied')
+    expect(store.standing('boost', lp.id)!.result).toEqual({ kind: 'refused', why: 'The home battery cannot charge the car right now.' })
+    expect(store.loadpoints.points[0]!).toMatchObject({ manualActive: true, boostActive: false })
     store.destroy()
   })
 
@@ -211,7 +285,7 @@ describe('a box that keeps cars (der.car)', () => {
 
     await settle(store.setLevel(lp, car, 60))
     expect(sent).toHaveBeenCalledWith(OP_CAR_SOC_SET, { id: car.id, soc: 0.6 })
-    expect(receiptLine(stepReceipt(store.steps.level!.step, lp))).toBe('SENT ▸ ACCEPTED ▸ CONFIRMED')
+    expect(receiptLine(stepReceipt(store.standing('level', car.id)!, lp))).toBe('SENT ▸ ACCEPTED ▸ CONFIRMED')
 
     await settle(store.setSurplusOnly(lp, car, true))
     expect(sent).toHaveBeenCalledWith(OP_CAR_GOAL_SET, { id: car.id, surplus_only: true })

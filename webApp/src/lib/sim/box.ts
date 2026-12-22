@@ -45,11 +45,11 @@ import {
   OP_SET_MODE,
   OP_BATTERY_GOAL_SET,
   OP_BATTERY_RESERVE_SET,
+  OP_BATTERY_SOC_BAND_SET,
   OP_BATTERY_HOLD,
   OP_BATTERY_SELFTEST_START,
   OP_PV_HOLD,
   OP_SITE_LIMITS_SET,
-  OP_DRIVER_CONTROL,
   OP_LOADPOINT_HOLD,
   OP_LOADPOINT_BOOST,
   OP_LOADPOINT_SOC_SET,
@@ -60,12 +60,14 @@ import {
   OP_CAR_ADD,
   OP_CAR_UPDATE,
   OP_CAR_REMOVE,
+  OP_STANDBY_SET,
   carriesOverSession,
   isRetryable,
   type Plan,
 } from '$lib/protocol/messages'
 import { SAFETY_K_DEFAULT, clampSafetyK, trustFromSafetyK, type BatteryExport } from '$lib/format/plan-prefs'
-import { SimApi, evPluggedIn } from './api'
+import { MAX_MANUAL_HOLD_S, SimApi, evPluggedIn } from './api'
+import { SimSetup } from './setup'
 import { SimCars, type SimCar } from './cars'
 import { SimUpdate } from './update'
 import { roleHasScope, ROLE_SCOPES, CAP_CLOUD_TUN, CAP_DER_CAR } from '$lib/protocol/contract'
@@ -235,18 +237,6 @@ const MODE_CATALOG: ModeInfo[] = [
     tooltip: 'Force full charge regardless of price.',
     tier: 'advanced',
   },
-  {
-    key: 'planner_self',
-    label: 'Planner (self)',
-    tooltip: 'Forecast-driven self-consumption \u2014 never grid-charges, never exports.',
-    tier: 'hidden',
-  },
-  {
-    key: 'planner_cheap',
-    label: 'Planner (cheap)',
-    tooltip: 'Forecast-driven \u2014 grid-charges during cheap hours, never exports.',
-    tier: 'hidden',
-  },
 ]
 
 const MODE_KEYS = MODE_CATALOG.map((m) => m.key)
@@ -269,11 +259,11 @@ const OP_SCOPES: Record<string, string> = {
   [OP_SITE_TIME_ZONE_PROPOSE]: 'ftw.setup.write',
   [OP_BATTERY_GOAL_SET]: 'ftw.dispatch.write',
   [OP_BATTERY_RESERVE_SET]: 'ftw.dispatch.write',
+  [OP_BATTERY_SOC_BAND_SET]: 'ftw.dispatch.write',
   [OP_BATTERY_HOLD]: 'ftw.dispatch.write',
   [OP_BATTERY_SELFTEST_START]: 'ftw.dispatch.write',
   [OP_PV_HOLD]: 'ftw.dispatch.write',
   [OP_SITE_LIMITS_SET]: 'ftw.dispatch.write',
-  [OP_DRIVER_CONTROL]: 'ftw.dispatch.write',
   [OP_LOADPOINT_HOLD]: 'ftw.dispatch.write',
   [OP_LOADPOINT_BOOST]: 'ftw.dispatch.write',
   [OP_LOADPOINT_SOC_SET]: 'ftw.dispatch.write',
@@ -284,6 +274,7 @@ const OP_SCOPES: Record<string, string> = {
   [OP_CAR_ADD]: 'ftw.cars.write',
   [OP_CAR_UPDATE]: 'ftw.cars.write',
   [OP_CAR_REMOVE]: 'ftw.cars.write',
+  [OP_STANDBY_SET]: 'ftw.dispatch.write',
 }
 
 /**
@@ -379,6 +370,11 @@ export interface SimBoxOptions {
    * the disclosure first.
    */
   mode?: SiteMode
+  /**
+   * A box nobody has set up: it reads no device yet, and its look finds
+   * some. Otherwise the home is set up, as the stream says it is.
+   */
+  newBox?: boolean
 }
 
 export class SimBox {
@@ -395,7 +391,7 @@ export class SimBox {
   #seq = 0
   #controlRev = 1
   /** The operator's manual charge hold, set through the door. Null when none. */
-  #evHold: { powerW: number } | null = null
+  #evHold: { powerW: number; expiresAtMs: number | null } | null = null
   /** The battery-boost lease, set through the door. Null when none. */
   #evBoost: { expiresAtMs: number; minBatterySoc: number } | null = null
   /**
@@ -466,6 +462,7 @@ export class SimBox {
     this.update = new SimUpdate(this.#now)
     this.#cars = opts.cars ? new SimCars(opts.cars) : null
     this.#api = new SimApi({
+      setup: new SimSetup(this.#now, opts.newBox === true),
       update: this.update,
       restart: (offMs, boot) => this.restart(offMs, boot),
       house: this.house,
@@ -479,7 +476,8 @@ export class SimBox {
       // The API answers about the same charger the door commands: one
       // household, whichever surface asks.
       loadpointState: () => ({
-        holdW: this.#evHold?.powerW ?? null,
+        holdW: this.#liveHold()?.powerW ?? null,
+        holdEndsMs: this.#liveHold()?.expiresAtMs ?? null,
         boost: this.#liveBoost(),
         boostStop: this.#evBoostStop,
         soc: this.#evSoc,
@@ -641,8 +639,9 @@ export class SimBox {
    */
   #sample(): Reading {
     const reading = sample(this.house, this.#now(), this.#socPermille, this.#ceilingW)
-    if (this.#evHold) {
-      const held = { ...reading, evW: this.#evHold.powerW }
+    const hold = this.#liveHold()
+    if (hold) {
+      const held = { ...reading, evW: hold.powerW }
       held.gridW = reading.gridW - reading.evW + held.evW
       return held
     }
@@ -1019,7 +1018,13 @@ export class SimBox {
         }
         // A hold sets what the car draws; a running boost keeps letting the
         // house battery cover it, as the box does.
-        this.#evHold = { powerW: Math.round(w) }
+        // A time of none runs until the owner stops it.
+        const holdS = typeof cmd.args['hold_s'] === 'number' ? cmd.args['hold_s'] : 0
+        if (holdS < 0 || holdS > MAX_MANUAL_HOLD_S) {
+          this.#cmdResult(cmd.cmdId, 'rejected', { code: 'E_UNKNOWN_OP', args: { field: 'hold_s' } })
+          return
+        }
+        this.#evHold = { powerW: Math.round(w), expiresAtMs: holdS > 0 ? this.#now() + holdS * 1000 : null }
       }
       this.#cmdResult(cmd.cmdId, 'applied', undefined, {
         value: this.#evHold?.powerW ?? 0,
@@ -1151,6 +1156,13 @@ export class SimBox {
       src: SRC.BATTERY,
       uptimeMs: this.uptimeMs,
     })
+  }
+
+  /** Charge now as the box would report it now: its end is enforced lazily. */
+  #liveHold(): { powerW: number; expiresAtMs: number | null } | null {
+    const ends = this.#evHold?.expiresAtMs ?? null
+    if (ends !== null && ends <= this.#now()) this.#evHold = null
+    return this.#evHold
   }
 
   /** The lease as the box would report it now: expiry is enforced lazily. */

@@ -160,6 +160,7 @@ private struct SpanPicker: View {
             ForEach(HistorySpan.allCases, id: \.self) { Text($0.label).tag($0) }
         }
         .pickerStyle(.segmented)
+        .haptic(.selection, trigger: periods.span)
         .accessibilityIdentifier("history.span")
     }
 }

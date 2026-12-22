@@ -7,6 +7,11 @@
 # 200 rather than 301: the fragment must survive, and the app reads it on the
 # client. A redirect would work too, but rewriting keeps the URL the user
 # scanned in the address bar, which is what they can check against the box.
+#
+# On Workers static assets this rule does end as a redirect: /index.html is
+# itself sent on to /, so a browser with no service worker yet lands on
+# /#v3.… with the fragment intact (srcfl/ftw-app#362). The app takes the
+# link there too: src/lib/identity/launch.ts.
 /p /index.html 200
 
 # /a is where an assistant's consent page at FTW Cloud sends the owner, with

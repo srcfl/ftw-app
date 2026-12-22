@@ -19,6 +19,8 @@ import energy.ftw.wire.support.wipe
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -120,6 +122,30 @@ public class Vault(private val store: SecureStore) {
     public val passkeyCredentialIDs: List<String>
         get() = record?.copies?.filter { it.source == WrappingSource.PRF }?.map { it.credentialId } ?: emptyList()
 
+    /**
+     * Passkeys made for this phone whose provider gives no PRF, as
+     * Bitwarden does. They wrap no copy, but a ceremony with one still says
+     * the owner is holding the phone.
+     */
+    public val witnessCredentialIDs: List<String>
+        get() {
+            val bytes = store.read(WITNESS_KEY) ?: return emptyList()
+            return (parseJson(bytes) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
+        }
+
+    /** Every passkey this phone can name, wrapped or not. */
+    public val knownPasskeys: List<String>
+        get() {
+            val wrapped = passkeyCredentialIDs
+            return wrapped + witnessCredentialIDs.filter { it !in wrapped }
+        }
+
+    private fun addWitness(credentialID: String) {
+        val ids = witnessCredentialIDs
+        if (credentialID in ids) return
+        store.writeJson(WITNESS_KEY, JsonArray((ids + credentialID).map { JsonPrimitive(it) }))
+    }
+
     // The device key
 
     /**
@@ -177,6 +203,7 @@ public class Vault(private val store: SecureStore) {
         store.remove(VAULT_KEY)
         store.remove(LOCAL_WRAP_KEY)
         store.remove(USER_HANDLE_KEY)
+        store.remove(WITNESS_KEY)
     }
 
     // Wrapping keys
@@ -224,9 +251,13 @@ public class Vault(private val store: SecureStore) {
             // Some platforms register the passkey and only evaluate PRF on an
             // assertion. One more prompt now, while the person is looking,
             // beats a vault nothing can open later.
-            if (!outcome.prfEnabled) return localWrappingKey()
-            val asserted = passkeys.assert(listOf(outcome.credentialID))
-            asserted.prfOutput?.let { return PRF.wrappingKey(asserted.credentialID, it) }
+            if (outcome.prfEnabled) {
+                val asserted = passkeys.assert(listOf(outcome.credentialID))
+                asserted.prfOutput?.let { return PRF.wrappingKey(asserted.credentialID, it) }
+            }
+            // A passkey with no PRF wraps nothing, but the phone keeps its
+            // name, so a change on the box can still ask for it.
+            addWitness(outcome.credentialID)
             return localWrappingKey()
         } catch (e: PasskeyCancelled) {
             throw e
@@ -235,6 +266,28 @@ public class Vault(private val store: SecureStore) {
         } catch (_: Exception) {
             return localWrappingKey()
         }
+    }
+
+    /**
+     * For a phone paired again that knows no passkey of its own: make one
+     * now, while the person is pairing, so a change on the box can ask for
+     * it. Its PRF, where the provider gives one, wraps another copy; else
+     * the phone keeps its name. A decline or a failure leaves the phone as
+     * it was: pairing goes on without it.
+     */
+    public suspend fun addPasskey(passkeys: PasskeyAuthenticator?, current: WrappingKey, label: String = Origin.RP_NAME) {
+        if (passkeys == null || !passkeys.isAvailable || knownPasskeys.isNotEmpty()) return
+        val handle = userHandle()
+        val exclude = credentialIDs
+        val outcome = try {
+            passkeys.register(label, handle, exclude)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        val prf = outcome.prfOutput
+        if (prf != null) addCredential(current, PRF.wrappingKey(outcome.credentialID, prf)) else addWitness(outcome.credentialID)
     }
 
     /**
@@ -269,11 +322,19 @@ public class Vault(private val store: SecureStore) {
      * app's word. What it stops is a phone left unlocked on a table being
      * used to reconfigure a house, because this app will not say `true`
      * without the ceremony below running. It never falls back to the local key.
+     *
+     * The ceremony asks for the passkeys this phone knows, wrapped or not;
+     * a phone that knows none asks for any passkey for FTW's relying party.
      */
     public suspend fun stepUp(passkeys: PasskeyAuthenticator?): StepUpOutcome {
         if (passkeys == null || !passkeys.isAvailable) return StepUpOutcome.UNAVAILABLE
-        val ids = passkeyCredentialIDs
-        if (ids.isEmpty()) return StepUpOutcome.UNAVAILABLE
+        // A store that cannot answer cannot name a passkey either, so it
+        // asks for any passkey too.
+        val ids = try {
+            knownPasskeys
+        } catch (_: Exception) {
+            emptyList()
+        }
         return try {
             // The ceremony is what is asked for, not its PRF output: reaching
             // the next line without throwing is what says it ran.
@@ -364,6 +425,7 @@ public class Vault(private val store: SecureStore) {
         internal const val VAULT_KEY = "device-key"
         internal const val LOCAL_WRAP_KEY = "local-wrap-key"
         internal const val USER_HANDLE_KEY = "user-handle"
+        internal const val WITNESS_KEY = "passkey-witnesses"
 
         /** DER header of a PKCS#8 X25519 private key; the scalar is the last 32 bytes. */
         internal val PKCS8_PREFIX: ByteArray = bytesFromHex("302e020100300506032b656e04220420")
@@ -392,6 +454,12 @@ public enum class StepUpOutcome {
         get() = when (this) {
             DONE -> null
             DECLINED -> "That needs your face or fingerprint. Try again when you are ready."
-            UNAVAILABLE -> "This phone cannot confirm it is yours. Changes have to be made on your box."
+            UNAVAILABLE -> NO_PASSKEY_HELP
         }
+
+    public companion object {
+        /** What to do when no passkey answers: pairing again makes one. */
+        public const val NO_PASSKEY_HELP: String =
+            "This phone found no passkey for FTW. On the box's page, open Settings → FTW app, choose Show pairing code and pair this phone again. Keep the passkey it makes."
+    }
 }

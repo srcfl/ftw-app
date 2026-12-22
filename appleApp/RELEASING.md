@@ -8,12 +8,16 @@ first the shortest way onto your own iPhone, then what external testers
 and the App Store need. Checked against Apple's pages on 12 October 2026;
 Apple moves menus, so trust the screen if it differs.
 
+The Deploy workflow runs this script on the office Mac mini and then
+submits the build for App Review ([docs/deploy.md](../docs/deploy.md)).
+
 | What | Value |
 |---|---|
 | Seller | Sourceful Labs AB (reg. no. 559382-0458), Kalmar, Sweden |
 | Team ID | `L66M368PZ6` |
-| Bundle IDs | `energy.ftw.app` (registered), `energy.ftw.app.widgets`, `energy.ftw.app.notify`, `energy.ftw.app.watchkitapp`, `energy.ftw.app.watchkitapp.widgets` |
+| Bundle IDs | `energy.ftw.app` (registered), `energy.ftw.app.widgets`, `energy.ftw.app.notify`, `energy.ftw.app.boxwifi`, `energy.ftw.app.watchkitapp`, `energy.ftw.app.watchkitapp.widgets` |
 | App Group | `group.energy.ftw.app` |
+| Wi-Fi for a new box | `energy.ftw.app.boxwifi`, an ExtensionKit extension (in `Extensions/`, not `PlugIns/`). It needs the capabilities Wi-Fi Infrastructure (the app too) and Accessory Transport Extension, in its App Store profile as in the development one. Apple lets customers use them in the EU only; elsewhere the owner types the network |
 | Release | [`scripts/release.sh`](scripts/release.sh), on this Mac |
 | Store texts | [`store/`](store/) |
 | Privacy and support | `https://ftw.energy/privacy`, `https://ftw.energy/support` ([srcfl/ftw-web](https://github.com/srcfl/ftw-web)) |
@@ -56,6 +60,17 @@ team reached Apple's limit on 28 October 2026 ("Your account has reached
 the maximum number of certificates"). That workflow is gone, and the
 certificates it made ("Created via API") have been revoked. No Apple build,
 test or release runs on GitHub (Fredrik, 10 November 2026).
+
+The office Mac mini has no Apple Development certificate. There the Deploy
+workflow runs `release.sh` with `FTW_SIGNING=distribution`: archive and
+export are signed by hand with `Apple Distribution: Sourceful Labs AB
+(L66M368PZ6)`, from `~/Library/Keychains/mini-signing.keychain-db` (which
+the workflow unlocks and puts in the search list for its job alone), and
+the five App Store profiles `ftw-appstore-<bundle id>`, without
+`-allowProvisioningUpdates`. The export re-signs with the profiles'
+`aps-environment` production; `FTW.entitlements` keeps development for
+debug builds. `FTW_EXPORT_ONLY=1` exports and shows the signature without
+uploading ([docs/deploy.md](../docs/deploy.md)).
 
 If the certificate above is ever lost, restore it from a backup of the
 login keychain, or make one new certificate in Xcode once and keep it;

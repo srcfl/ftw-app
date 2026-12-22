@@ -9,7 +9,7 @@
 FTW_APP_GROUP = group.energy.ftw.app
 
 // An extension's version must match its app's.
-MARKETING_VERSION = 1.2
+MARKETING_VERSION = 1.2.4
 CURRENT_PROJECT_VERSION = 1
 
 IPHONEOS_DEPLOYMENT_TARGET = 26.0
@@ -26,6 +26,13 @@ CODE_SIGN_STYLE = Automatic
 // travel with the app.
 CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -
 CODE_SIGN_IDENTITY[sdk=watchsimulator*] = -
+
+// Empty for automatic signing. scripts/release.sh fills it under
+// FTW_SIGNING=distribution (ftw-appstore-<bundle id>); it is set here and
+// not on the xcodebuild line so that it reaches the project's targets and
+// never the Swift package's resource bundles.
+FTW_PROFILE_SPECIFIER =
+PROVISIONING_PROFILE_SPECIFIER = $(FTW_PROFILE_SPECIFIER)
 
 // The commit About shows for this build. scripts/release.sh passes the full
 // commit (xcodebuild … FTW_SOURCE_REVISION=$sha).

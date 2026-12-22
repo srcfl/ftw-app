@@ -36,6 +36,8 @@ public final class HomeModels {
     public let research: ResearchShare
     /// Last night's summary (22:00–07:00), for Hem's "Inatt" card.
     public let night: NightShare
+    /// What is left of the home's setup: its devices, then its plan.
+    public let start: HomeStartModel
 
     /// `cache` is what the app left for its widgets. Each model opens on
     /// the sealed home file first, and on these records where it has none.
@@ -56,6 +58,7 @@ public final class HomeModels {
         version = BoxVersion(site: site)
         research = ResearchShare(site: site)
         night = NightShare(site: site)
+        start = HomeStartModel(site: site)
         // The nodes Now drew, so the next launch draws them in their places
         // before its first reading.
         site.keep { [weak site, weak loadpoints] home in
@@ -88,8 +91,9 @@ public final class AppModel {
     public private(set) var connectHelp: String?
     /// The pairing screen, opened from a home that has lost its way in.
     public var recovering = false
-    /// The last sign-out could not clear the disk; the home was put back.
-    public private(set) var leaveFailed = false
+    /// The owner asked to pair a home while one is open, or the demo: the
+    /// start screen, with Back to what is open behind it.
+    public var pairingAnother = false
     /// A pairing link that arrived from outside, shown before it is trusted.
     public var offeredLink: String?
     public private(set) var isDemo = false
@@ -207,7 +211,7 @@ public final class AppModel {
     }
 
     /// Nothing paired and nothing to show: the only screen is pairing.
-    public var needsPairing: Bool { home == nil || recovering || offeredLink != nil }
+    public var needsPairing: Bool { home == nil || recovering || pairingAnother || offeredLink != nil }
 
     /// The launch path: a paired phone paints its cached home at once and
     /// connects behind it.
@@ -222,7 +226,8 @@ public final class AppModel {
         cloudChoiceHelp = nil
         exitDemo()
         home?.site.destroy()
-        let site = SiteModel(siteId: siteId, build: build, ua: ua, scheduler: scheduler, files: files, shared: shared)
+        let site = SiteModel(siteId: siteId, build: build, ua: ua, scheduler: scheduler, files: files, shared: shared,
+                             addedAtMs: sites.get(siteId)?.addedAtMs)
         site.stepUp = { [weak self] in await self?.stepUp() ?? .unavailable }
         site.sharedWritten = sharedWritten
         // The box names its home at every hello, so one not kept is learned
@@ -239,6 +244,7 @@ public final class AppModel {
         sites.setCurrent(siteId)
         site.start()
         recovering = false
+        pairingAnother = false
         suspended = false
         Task { await connect() }
     }
@@ -251,7 +257,8 @@ public final class AppModel {
     }
 
     func stepUp() async -> StepUpOutcome {
-        await vault.stepUp(passkeys)
+        if let pairedAtMs, scheduler.nowMs - pairedAtMs < Self.pairingCountsMs { return .done }
+        return await vault.stepUp(passkeys)
     }
 
     /// Build the carrier stack silently. Reading your own house is not a
@@ -380,7 +387,9 @@ public final class AppModel {
 
     /// A pairing link arrived. It is an offer, never an instruction: anyone
     /// can send a link, so it is shown with the box it names first. A link
-    /// to a current pairing is dropped; an old pairing needs its replacement QR.
+    /// to a current pairing is dropped, unless that home no longer lets this
+    /// phone in: its new link is then the way back, and is asked about. An
+    /// old pairing needs its replacement QR.
     public func offer(_ link: String) {
         // An assistant's consent page, not a box: its own sheet.
         if let access = OfferLink(link) {
@@ -391,16 +400,32 @@ public final class AppModel {
             offeredLink = link
             return
         }
-        if let current = site?.siteId, SiteList.siteID(enrollment.boxStaticPublic) == current, let saved = sites.get(current), saved.cloudHome != nil {
+        if connectHelp == nil, !recovering, !pairingAnother, let current = site?.siteId, SiteList.siteID(enrollment.boxStaticPublic) == current, let saved = sites.get(current), saved.cloudHome != nil {
             return
         }
         offeredLink = link
     }
 
+    /// Pairing ends at the home, for a new box too. Its devices are added
+    /// from there (`HomeStartModel`).
     public func paired(_ siteId: String) {
         offeredLink = nil
         recovering = false
+        pairingAnother = false
+        pairedAtMs = scheduler.nowMs
         open(siteId)
+    }
+
+    /// When this phone paired, this run: making the passkey was Face ID,
+    /// and it counts as the step-up for the devices that follow (proposed).
+    private var pairedAtMs: Double?
+    static let pairingCountsMs: Double = 5 * 60_000
+
+    /// The question about notifications has nothing to do with what is on
+    /// the screen yet: the home is new and has no charger, whose car is
+    /// what most notifications are about.
+    public var notificationsCanWait: Bool {
+        home.map { $0.site.isNew && $0.loadpoints.points.isEmpty } ?? false
     }
 
     // MARK: Access
@@ -444,6 +469,7 @@ public final class AppModel {
         home = models
         isDemo = true
         recovering = false
+        pairingAnother = false
         offeredLink = nil
         connectHelp = nil
         site.start()
@@ -477,7 +503,7 @@ public final class AppModel {
         shared?.removeAll()
         sharedWritten?()
         connectHelp = nil
-        leaveFailed = false
         recovering = false
+        pairingAnother = false
     }
 }

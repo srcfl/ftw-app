@@ -7,6 +7,7 @@ import {
   Refusal,
   researchIdFor,
   schemaError,
+  startsNearItsDate,
   type Upload,
 } from './checks.ts'
 
@@ -77,6 +78,7 @@ async function store(request: Request, env: Env): Promise<Response> {
     if (!episode.episode_id.startsWith(prefix)) {
       throw new Refusal(400, `episode_id must start with ${prefix}`)
     }
+    if (!startsNearItsDate(episode)) throw new Refusal(400, 'start_ms is not near the date in episode_id')
     if (ids.has(episode.episode_id)) throw new Refusal(400, 'episode_id appears twice')
     ids.add(episode.episode_id)
   }

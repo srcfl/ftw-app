@@ -47,6 +47,15 @@ public final class CarsModel: Activatable {
             case applied
             case unconfirmed
             case refused(String)
+
+            /// The box's answer to "Which car?", felt as any command's is.
+            public var haptic: Haptic {
+                switch self {
+                case .applied: .success
+                case .unconfirmed: .warning
+                case .refused: .error
+                }
+            }
         }
 
         /// The car tapped; empty for "None of these".
@@ -90,8 +99,8 @@ public final class CarsModel: Activatable {
     @ObservationIgnored private var planSeen: [String] = []
     /// FTW Cloud's cars as last taken, so they are taken once.
     @ObservationIgnored private var cloudTaken: Stamped<[Car]>?
-    /// The id of a car being added, kept until the box confirms it.
-    @ObservationIgnored private var addingID: String?
+    /// The add the box has not confirmed, and its id.
+    @ObservationIgnored private var adding: (id: String, asked: CBOR)?
     /// The cars the cloud table lacked when hello was last asked for again.
     @ObservationIgnored private var askedTableFor: [String] = []
 
@@ -717,16 +726,17 @@ public final class CarsModel: Activatable {
 
     // MARK: The list
 
-    /// Add a car with the id this phone mints. A try after one the box did
-    /// not confirm keeps the id, so it updates that car rather than adding
-    /// a second.
+    /// Add a car with the id this phone mints. The same add after one the
+    /// box did not confirm keeps the id, so it updates that car rather than
+    /// adding a second. Another car gets its own.
     public func add(name: String, capacityWh: Double, charge: CarCharge = .unset) async {
-        let id = addingID ?? Car.mintID()
-        addingID = id
-        var args: [(String, CBOR)] = [("id", .text(id)), ("name", .text(name.trimmingCharacters(in: .whitespacesAndNewlines)))]
+        var args: [(String, CBOR)] = [("name", .text(name.trimmingCharacters(in: .whitespacesAndNewlines)))]
         if capacityWh > 0 { args.append(("capacity_wh", .int(Int(capacityWh.rounded())))) }
         if charge != .unset { args += [("max_w", .int(charge.maxW)), ("phases", .int(charge.phases))] }
-        await listOp(Self.newCarKey, Contract.opCarAdd, args, removing: false)
+        let asked = CBOR.map(args)
+        let id = adding.flatMap { $0.asked == asked ? $0.id : nil } ?? Car.mintID()
+        adding = (id, asked)
+        await listOp(Self.newCarKey, Contract.opCarAdd, [("id", .text(id))] + args, removing: false)
     }
 
     /// Change what the box knows about a car: what is nil stays.
@@ -754,7 +764,7 @@ public final class CarsModel: Activatable {
             switch r.state {
             case .applied:
                 edit[key] = removing ? .removed : .saved
-                if key == Self.newCarKey { addingID = nil }
+                if key == Self.newCarKey { adding = nil }
                 if removing, var s = stamp {
                     s.value.removeAll { $0.id == key }
                     stamp = s

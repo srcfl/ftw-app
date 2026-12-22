@@ -73,12 +73,13 @@ final class ScriptedBox: Carrier {
         onFrame(frame)
     }
 
-    func helloOk(uptimeMs: Int64, cloud: CloudIdentity?, role: String = Contract.roleOwner, caps: [String] = [Contract.capCloudLink, Contract.capAPIPassthrough]) {
+    func helloOk(uptimeMs: Int64, cloud: CloudIdentity?, role: String = Contract.roleOwner, caps: [String] = [Contract.capCloudLink, Contract.capAPIPassthrough], modes: [ModeInfo] = []) {
         var body: [(String, CBOR)] = [
             ("proto", .int(Proto.max)), ("mode", .text("full")),
             ("box", .map([("id", .text("box")), ("build", .text("t")), ("tz", .text("Europe/Stockholm"))])),
             ("clock", .map([("source", .text("ntp")), ("syncedAtMs", .int(0)), ("uptimeMs", .int(uptimeMs))])),
-            ("caps", .array(caps.map { .text($0) })), ("role", .text(role)), ("modes", .array([])),
+            ("caps", .array(caps.map { .text($0) })), ("role", .text(role)),
+            ("modes", .array(modes.map { .map([("key", .text($0.key)), ("label", .text($0.label)), ("tooltip", .text($0.tooltip)), ("tier", .text($0.tier))]) })),
             ("subscribed", .bool(true)),
         ]
         if let cloud {
@@ -91,11 +92,11 @@ final class ScriptedBox: Carrier {
         say("hello_ok", .map(body))
     }
 
-    func snap(uptimeMs: Int64, gridW: Int) {
+    func snap(uptimeMs: Int64, gridW: Int, mode: Int? = nil) {
         say("snap", .map([
             ("uptimeMs", .int(uptimeMs)), ("controlRev", .int(1)),
             ("dict", .map(["2": .map([("name", .text("grid")), ("unit", .text("W")), ("srcId", .text("p1meter"))])])),
-            ("fields", .map(["2": .int(gridW)])),
+            ("fields", .map([("2", .int(gridW))] + (mode.map { [("1", .int($0))] } ?? []))),
             ("sources", .map(["p1meter": .map([("kind", .text("driver")), ("name", .text("P1 meter")), ("lastOkMs", .int(uptimeMs - 200)),
                                                ("staleAfterMs", .int(10_000)), ("state", .text("live"))])])),
             ("dispatchBlockedBy", .array([])),

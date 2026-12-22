@@ -353,21 +353,6 @@ public final class Session {
 
     public var hasCarrier: Bool { carrier != nil }
 
-    // MARK: Freshness
-
-    /// Age of a source's last good reading, in ms of box uptime. Nil when the
-    /// two numbers come from different boots: unknown, not "just now".
-    public func ageOf(_ srcId: String) -> Double? {
-        guard let src = state.sources[srcId] else { return nil }
-        let age = state.uptimeMs - src.lastOkMs
-        return age < 0 ? nil : age
-    }
-
-    /// Worst state across the given sources.
-    public func worstSourceState(_ ids: [String]) -> SourceState {
-        ids.map { state.sources[$0]?.state ?? .never }.max() ?? .live
-    }
-
     // MARK: Requests
 
     private func takeRequestID() -> UInt32 {

@@ -72,6 +72,8 @@ internal fun HomeTabView(app: AppModel, home: HomeModels, open: (HomeRoute) -> U
     // asked at most every five minutes, corrects it.
     val streaming = home.site.session.phase == SessionPhase.STREAMING
     LaunchedEffect(home, streaming) { home.research.load(maxAgeMs = 300_000.0) }
+    // Whether a plan waits to be turned on, for its row.
+    LaunchedEffect(home, streaming, home.site.canConfigure && home.site.hasPassthrough) { AppProcess.homeStart(home).load() }
 }
 
 /**
@@ -80,6 +82,7 @@ internal fun HomeTabView(app: AppModel, home: HomeModels, open: (HomeRoute) -> U
  */
 @Composable
 private fun ThisHome(app: AppModel, home: HomeModels, open: (HomeRoute) -> Unit) {
+    val start = AppProcess.homeStart(home)
     Group(
         header = app.homeName,
         rows = listOf(
@@ -97,6 +100,21 @@ private fun ThisHome(app: AppModel, home: HomeModels, open: (HomeRoute) -> Unit)
                 null
             },
             { BoxVersionRow(home.version) { open(HomeRoute.Version) } },
+            // An owner's, in a real home: the simulated home and a phone
+            // that may only look have neither row.
+            if (start.offersDevices && start.turnsOnPlan) {
+                { ListRow(L("Turn on the plan"), symbol = Symbol.BOLT, modifier = Modifier.testTag("settings.plan")) { app.setUp(AppModel.HomeSetup.PLAN) } }
+            } else {
+                null
+            },
+            // The one way to add a device, whenever one is new: the box
+            // looks on the home's network, and a device it does not know is
+            // named by hand inside the same page.
+            if (start.offersDevices) {
+                { ListRow(L("Add a device"), symbol = Symbol.PLUS, modifier = Modifier.testTag("settings.devices")) { app.setUp(AppModel.HomeSetup.DEVICES) } }
+            } else {
+                null
+            },
         ),
     )
 }
@@ -121,7 +139,7 @@ private fun Homes(app: AppModel) {
                 }) { app.open(h.siteId) }
             }
         } + listOf<@Composable () -> Unit> {
-            ListRow(CloudWords.text("Pair a home"), symbol = Symbol.QR, modifier = Modifier.testTag("homes.pair")) { app.recovering = true }
+            ListRow(CloudWords.text("Pair a home"), symbol = Symbol.QR, modifier = Modifier.testTag("homes.pair")) { app.pairingAnother = true }
         },
     )
 }

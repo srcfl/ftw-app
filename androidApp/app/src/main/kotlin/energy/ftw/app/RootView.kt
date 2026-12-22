@@ -1,6 +1,8 @@
 package energy.ftw.app
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +50,7 @@ import energy.ftw.app.cloud.CloudSettingsView
 import energy.ftw.app.cloud.rememberConsent
 import energy.ftw.app.now.HomeBar
 import energy.ftw.app.now.NowScreen
+import energy.ftw.app.now.rememberReduceMotion
 import energy.ftw.charts.Theme
 import energy.ftw.shared.PlanGlance
 import energy.ftw.kit.format.shownName
@@ -59,6 +62,7 @@ import energy.ftw.kit.state.EnergyNode
 import energy.ftw.kit.state.HomeModels
 import energy.ftw.kit.state.HomeTab
 import energy.ftw.kit.state.NodeWords
+import energy.ftw.kit.state.PairModel
 import energy.ftw.kit.state.UpdateWords
 import kotlinx.coroutines.delay
 
@@ -69,17 +73,57 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun RootView(app: AppModel, launch: Launch) {
+    // A debug build's device setup alone, on a pretend box.
+    AppProcess.pretendDeviceSetup()?.let { pretend ->
+        DeviceSetupView(pretend) { AppProcess.pretendDeviceSetupEnded() }
+        return
+    }
     CloudGate(app) {
         val home = app.home
         if (app.needsPairing) {
-            // A new link is a new offer, and gets a fresh screen.
-            androidx.compose.runtime.key(app.offeredLink) { PairView(app) }
+            // A phone with no home starts with Discover, and pairs by QR
+            // from there; one with a home or a link in hand has a screen of
+            // its own.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            // A link nobody can read is told on the start, as on iPhone.
+            val broken = app.offeredLink?.takeUnless(PairModel::reads)
+            val firstSetup = if ((app.offeredLink == null || broken != null) && !app.recovering) AppProcess.firstSetup(app, context) else null
+            if (firstSetup != null) {
+                if (broken != null) androidx.compose.runtime.LaunchedEffect(broken) { firstSetup.letGoOfBrokenLink() }
+                // The camera, the typed code and the passkey they lead to
+                // come over the start, and the start comes back under them.
+                val still = rememberReduceMotion()
+                Crossfade(firstSetup.byCode, animationSpec = tween(if (still) 0 else 220), label = "start") { byCode ->
+                    if (byCode) PairView(app, firstSetup, AppProcess.work) else NearbyPairView(firstSetup, AppProcess.work)
+                }
+            } else {
+                // A new link is a new offer, and gets a fresh screen.
+                androidx.compose.runtime.key(app.offeredLink) { PairView(app) }
+            }
         } else if (home != null) {
+            androidx.compose.runtime.LaunchedEffect(home) { AppProcess.firstSetupEnded() }
             // A new home is a new set of tabs: no route, tab or model count
             // carries over from the last one.
             androidx.compose.runtime.key(home) {
+                // A part of the home's setup stands over the home while it
+                // is open, and the back gesture closes it. The home under
+                // it asks its box again what is left when it comes back, and
+                // comes back as it was left: the same tab, at the same page.
+                val setup = app.setup
+                val kept = rememberSaveableStateHolder()
                 val start = remember { launch.takeStart() }
-                HomeView(app, home, start, launch::takeOpenVersion)
+                val close = {
+                    app.doneSettingUp()
+                    AppProcess.deviceSetupEnded()
+                }
+                BackHandler(enabled = setup != null, onBack = close)
+                when (setup) {
+                    AppModel.HomeSetup.DEVICES -> DeviceSetupView(AppProcess.deviceSetup(home), onDone = close)
+                    AppModel.HomeSetup.PLAN -> PlanSetupView(AppProcess.homeStart(home).plan, close)
+                    null -> kept.SaveableStateProvider("home") {
+                        HomeView(app, home, start, launch::takeOpenVersion)
+                    }
+                }
             }
         }
     }

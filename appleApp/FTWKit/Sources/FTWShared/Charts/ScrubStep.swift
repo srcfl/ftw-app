@@ -2,18 +2,12 @@ import Foundation
 
 /// The rules for a finger on a chart, kept apart from the view so they can
 /// be tested. Work happens only when the finger crosses into another slot.
-/// A crossing ticks (`.selection`), at most one tick per 40 ms; a landmark
-/// (now, the cheapest window's edges, the day's high and low, the car's
-/// goal, the ends of a span) gives a light impact every time. The view
+/// A crossing ticks (`Haptic.selection`), at most one tick per 40 ms; a
+/// landmark (now, the cheapest window's edges, the day's high and low, the
+/// car's goal, the ends of a span) snaps (`Haptic.snap`) every time. The view
 /// bumps its haptic triggers from `ticks` and `bumps` in the same update
 /// as the index.
 public struct ScrubStep: Equatable, Sendable {
-    public enum Haptic: Equatable, Sendable {
-        case none
-        case selection
-        case impact
-    }
-
     /// The least time between two ticks: about 25 a second at most.
     public static let floor: Duration = .milliseconds(40)
 
@@ -26,15 +20,15 @@ public struct ScrubStep: Equatable, Sendable {
 
     /// The finger is over slot `next`. Returns what to play, if anything.
     @discardableResult
-    public mutating func move(to next: Int, landmark: Bool, at now: ContinuousClock.Instant = .now) -> Haptic {
-        guard next != index else { return .none }
+    public mutating func move(to next: Int, landmark: Bool, at now: ContinuousClock.Instant = .now) -> Haptic? {
+        guard next != index else { return nil }
         index = next
         if landmark {
             bumps += 1
             lastHaptic = now
-            return .impact
+            return .snap
         }
-        if let last = lastHaptic, now - last < Self.floor { return .none }
+        if let last = lastHaptic, now - last < Self.floor { return nil }
         ticks += 1
         lastHaptic = now
         return .selection

@@ -224,8 +224,11 @@ public class ResearchShare(private val site: SiteModel, private val scope: Corou
             return status.allowed || status.sharing
         }
 
-    /** The card, until this phone has answered it. */
-    public val asks: Boolean get() = !answered && asks(status, owner = canChange && site.heardFromBox)
+    /**
+     * The card, until this phone has answered it. Not the first thing a new
+     * home sees: it comes some hours later.
+     */
+    public val asks: Boolean get() = !answered && !site.isNew && asks(status, owner = canChange && site.heardFromBox)
 
     // Reading
 

@@ -141,6 +141,15 @@ public class SimulatedBox(
     public var readsHouseholdClock: Boolean = true
 
     /**
+     * Whether the box says when Charge now ends and how long it takes, as a
+     * Core from December 2026 does.
+     */
+    public var saysHoldEnd: Boolean = true
+
+    /** Core's `MaxManualHold`, in seconds. */
+    internal val maxManualHoldS: Int = 14_400
+
+    /**
      * A Core with srcfl/ftw#1643 puts each charger's share on the plan and
      * pushes the plan when it replans. Off, it is a Core that does neither.
      */
@@ -682,7 +691,13 @@ public class SimulatedBox(
                 if (args["clear"]?.bool == true) {
                     house.manualHoldW = null
                 } else {
+                    val holdS = args["hold_s"]?.int64 ?: 0L
+                    if (holdS !in 0L..maxManualHoldS) {
+                        result(cmdId, "rejected", error = "E_UNKNOWN_OP" to listOf("op" to Cbor.Text(op), "arg" to Cbor.Text("hold_s")))
+                        return
+                    }
                     house.manualHoldW = args["power_w"]?.double ?: 0.0
+                    house.manualUntilMs = if (holdS > 0) scheduler.nowMs + holdS * 1000.0 else null
                 }
                 result(cmdId, "applied", observed = house.manualHoldW ?: 0.0)
             }
@@ -1115,6 +1130,7 @@ public class SimulatedBox(
             "manual_active" to flag(h.manualHoldW != null),
             "manual_restore_unconfirmed" to flag(h.manualRestoreUnconfirmed),
             "manual_charge_w" to (h.manualHoldW?.let { num(it) } ?: JsonNull),
+            "manual_max_hold_s" to (if (saysHoldEnd) num(maxManualHoldS.toDouble()) else JsonNull),
             "surplus_only" to flag(h.surplusOnly),
             "charger" to obj("known" to flag(true), "available" to flag(true), "updated_at_ms" to num(scheduler.nowMs - 2_000)),
             "plan_pending" to flag(replanning != null),
@@ -1153,6 +1169,7 @@ public class SimulatedBox(
                     "requested_w" to num(manual),
                     "requested_a" to num((manual / 690).rounded()),
                     "started_at_ms" to num(since),
+                    "expires_at_ms" to (if (saysHoldEnd) h.manualUntilMs?.let { num(it) } ?: JsonNull else JsonNull),
                 ),
             )
         }
@@ -1314,7 +1331,6 @@ public class SimulatedBox(
             ModeInfo("self_consumption", "Self (manual)", "Manual self-consumption — PI chases grid target, no plan.", "advanced"),
             ModeInfo("peak_shaving", "Peak", "Limit grid import to the configured peak limit.", "advanced"),
             ModeInfo("charge", "Charge", "Force full charge regardless of price.", "advanced"),
-            ModeInfo("planner_self", "Planner (self)", "Forecast-driven self-consumption.", "hidden"),
         )
 
         /**

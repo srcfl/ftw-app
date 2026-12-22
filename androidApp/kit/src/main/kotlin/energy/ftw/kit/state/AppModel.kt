@@ -57,9 +57,7 @@ import kotlinx.coroutines.launch
  */
 public class HomeModels internal constructor(public val site: SiteModel, scope: CoroutineScope) {
     public val prices: PriceModel = PriceModel(site, scope)
-    public val status: StatusWatch = StatusWatch(site, scope)
-    public val charging: ChargingWatch = ChargingWatch(site, scope)
-    public val loadpoints: LoadpointsModel = LoadpointsModel(site, scope, charging)
+    public val loadpoints: LoadpointsModel = LoadpointsModel(site, scope)
 
     /** The owner's cars, from a box that keeps them apart from chargers. */
     public val cars: CarsModel = CarsModel(site, loadpoints, scope)
@@ -120,6 +118,9 @@ public class ConnectError(public val kind: Kind, override val help: String) : Ex
     override fun hashCode(): Int = 31 * kind.hashCode() + help.hashCode()
 }
 
+/** How long making the passkey counts as the step-up, after pairing (proposed). */
+private const val PAIRING_COUNTS_MS: Double = 5 * 60_000.0
+
 /**
  * The shell: which home is open, how it is reached, pairing, the demo and
  * leaving. Paints before any data arrives and never blocks on the network.
@@ -151,9 +152,11 @@ public class AppModel(
     /** The pairing screen, opened from a home that has lost its way in. */
     public var recovering: Boolean by mutableStateOf(false)
 
-    /** The last sign-out could not clear the disk; the home was put back. */
-    public var leaveFailed: Boolean by mutableStateOf(false)
-        private set
+    /**
+     * The owner asked to pair a home while one is open, or the demo: the
+     * start screen, with Back to what is open behind it.
+     */
+    public var pairingAnother: Boolean by mutableStateOf(false)
 
     /** A pairing link that arrived from outside, shown before it is trusted. */
     public var offeredLink: String? by mutableStateOf(null)
@@ -234,7 +237,7 @@ public class AppModel(
     }
 
     /** Nothing paired and nothing to show: the only screen is pairing. */
-    public val needsPairing: Boolean get() = home == null || recovering || offeredLink != null
+    public val needsPairing: Boolean get() = home == null || recovering || pairingAnother || offeredLink != null
 
     /**
      * The launch path: a paired phone paints its cached home at once and
@@ -252,7 +255,7 @@ public class AppModel(
         cloudChoiceHelp = null
         exitDemo()
         home?.site?.destroy()
-        val site = SiteModel(siteId, build, ua, scheduler, scope, files)
+        val site = SiteModel(siteId, build, ua, scheduler, scope, files, addedAtMs = sites.get(siteId)?.addedAtMs)
         site.stepUp = { stepUp() }
         // The box names its home at every hello, so one not kept is learned again.
         site.learnedHome = { home -> updateSite(siteId) { it.copy(cloudHome = home) } }
@@ -261,11 +264,20 @@ public class AppModel(
         sites.setCurrent(siteId)
         site.start()
         recovering = false
+        pairingAnother = false
         suspended = false
         scope.launch { connect() }
     }
 
-    internal suspend fun stepUp(): StepUpOutcome = vault.stepUp(passkeys)
+    internal suspend fun stepUp(): StepUpOutcome {
+        val paired = pairedAtMs
+        if (paired != null && scheduler.nowMs - paired < PAIRING_COUNTS_MS) return StepUpOutcome.DONE
+        return vault.stepUp(passkeys)
+    }
+
+    /** The models' scope and clock, for a model that works beside this one ([PairModel]'s search). */
+    internal val worksIn: CoroutineScope get() = scope
+    internal val clock: Scheduler get() = scheduler
 
     /**
      * Build the carrier stack silently. Reading your own house is not a
@@ -392,8 +404,9 @@ public class AppModel(
     /**
      * A pairing link arrived. It is an offer, never an instruction: anyone
      * can send a link, so it is shown with the box it names first. A link
-     * to a current pairing is dropped; an old pairing needs its replacement
-     * QR.
+     * to a current pairing is dropped, unless that home no longer lets this
+     * phone in: its new link is then the way back, and is asked about. An
+     * old pairing needs its replacement QR.
      */
     public fun offer(link: String) {
         // An assistant's consent page, not a box: its own sheet.
@@ -409,14 +422,52 @@ public class AppModel(
             return
         }
         val current = site?.siteId
-        if (current != null && SiteList.siteID(enrollment.boxStaticPublic) == current && sites.get(current)?.cloudHome != null) return
+        if (connectHelp == null && !recovering && !pairingAnother && current != null && SiteList.siteID(enrollment.boxStaticPublic) == current && sites.get(current)?.cloudHome != null) return
         offeredLink = link
     }
 
+    /** Pairing ends at the home, for a new box too. Its devices are added from there ([HomeStartModel]). */
     public fun paired(siteId: String) {
         offeredLink = null
         recovering = false
+        pairingAnother = false
+        pairedAtMs = scheduler.nowMs
+        setup = null
         open(siteId)
+    }
+
+    /**
+     * When this phone paired, this run: making the passkey was the owner's
+     * fingerprint or face, and it counts as the step-up for the devices
+     * that follow (proposed).
+     */
+    private var pairedAtMs: Double? = null
+
+    /** A part of a home's setup, which stands over the home while it is open. */
+    public enum class HomeSetup {
+        /**
+         * Adding a device: the box looks on the home's network, and one it
+         * does not know is named by hand inside the same page
+         * (`DeviceSetupModel`).
+         */
+        DEVICES,
+
+        /** Turning on the plan (`PlanSetupModel`). */
+        PLAN,
+    }
+
+    /** The part of the home's setup that is open, from the home or from Settings. */
+    public var setup: HomeSetup? by mutableStateOf(null)
+        private set
+
+    /** The owner opens a part of the home's setup. */
+    public fun setUp(what: HomeSetup) {
+        setup = what
+    }
+
+    /** The owner is done with it, for now. */
+    public fun doneSettingUp() {
+        setup = null
     }
 
     // Access
@@ -457,6 +508,7 @@ public class AppModel(
         home = models
         isDemo = true
         recovering = false
+        pairingAnother = false
         offeredLink = null
         connectHelp = null
         site.start()
@@ -486,8 +538,8 @@ public class AppModel(
         sites.clear()
         files?.clear()
         connectHelp = null
-        leaveFailed = false
         recovering = false
+        pairingAnother = false
     }
 
     /**

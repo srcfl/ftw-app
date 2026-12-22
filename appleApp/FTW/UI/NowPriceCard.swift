@@ -135,7 +135,7 @@ struct NowPriceCard: View, Equatable {
             }
         }
         .coordinateSpace(.named(Self.space))
-        .sensoryFeedback(.selection, trigger: chosenID)
+        .haptic(.selection, trigger: chosenID)
         #if DEBUG
         .task { await autoScrub() }
         #endif

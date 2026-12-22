@@ -42,4 +42,53 @@ import FTWShared
         #expect(standing.count == 2)
         #expect(site.standing.modeIndex == 0)
     }
+
+    /// A new home's first seconds, as the box sends them: its meter not read
+    /// once and dispatch stopped for it, then read. A box says that dispatch
+    /// runs again by leaving the empty list out, and the line must not go on
+    /// saying that the home is paused.
+    @Test func theLineFollowsAMeterFromItsFirstReading() async throws {
+        let scheduler = ManualScheduler()
+        let site = SiteModel(siteId: nil, build: "test", ua: "test", scheduler: scheduler, files: nil)
+        let mode = ModeModel(site: site)
+        let relay = ScriptedBox()
+        site.start()
+        site.connect(relay)
+        relay.open(scheduler.nowMs)
+        relay.helloOk(uptimeMs: 60_000, cloud: nil)
+        relay.snap(uptimeMs: 60_000, gridW: 0)
+        var seq: Int64 = 0
+        func delta(_ gridW: Int64, meter state: String? = nil, blocked: [String]? = nil) async {
+            scheduler.advance(1_000)
+            seq += 1
+            let up = 60_000 + seq * 1_000
+            var body: [(String, CBOR)] = [("seq", .int(seq)), ("uptimeMs", .int(up)), ("fields", .map(["2": .int(gridW)]))]
+            if let state {
+                body.append(("sources", .map(["p1meter": .map([
+                    ("kind", .text("driver")), ("name", .text("P1 meter")), ("lastOkMs", .int(state == "never" ? -1 : up)),
+                    ("staleAfterMs", .int(10_000)), ("state", .text(state)),
+                ])])))
+            }
+            if let blocked { body.append(("dispatchBlockedBy", .array(blocked.map { .text($0) }))) }
+            relay.say("delta", .map(body))
+            for _ in 0..<5 { await Task.yield() }
+        }
+        func line() -> String {
+            AppWords.$language.withValue(.en) {
+                StatusLine.make(StatusLine.facts(site: site, mode: mode, demo: false, online: true, noCarrier: false, receipt: nil)).text
+            }
+        }
+        await delta(0, meter: "never", blocked: ["p1meter"])
+        #expect(site.session.dispatchBlockedBy == ["p1meter"])
+        #expect(line() == "NO READING YET")
+        // The readings alone change nothing about dispatch.
+        await delta(0)
+        #expect(site.session.dispatchBlockedBy == ["p1meter"])
+        await delta(3_300, meter: "live")
+        #expect(site.session.dispatchBlockedBy.isEmpty)
+        #expect(line() == "LIVE · FTW IN CONTROL")
+        // A meter that stops still says so.
+        await delta(3_300, meter: "stale", blocked: ["p1meter"])
+        #expect(line().hasSuffix("▲ PAUSED · METER STALE"))
+    }
 }

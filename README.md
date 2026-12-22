@@ -4,10 +4,11 @@ Your home's energy on iOS, Android and the web.
 
 The [installable web app](webApp/README.md) uses Svelte and TypeScript.
 From `webApp/`, run `npm ci` and `npm run verify` with Node 24.
-All clients share [protocol/](protocol/).
-The native apps' checks run on Sourceful's office Mac mini while the
-repository is private: `.github/workflows/apple.yml` for the iPhone and
-`.github/workflows/android.yml` (`./gradlew verify`) for Android. See [web deployment](docs/web-deployment.md).
+All clients share [protocol/](protocol/). See [web deployment](docs/web-deployment.md). A [production deploy](docs/deploy.md)
+ships any of the three from the office Mac mini, started by hand in Actions.
+The native apps' checks run on the office Mac mini only while the
+repository is private: \`.github/workflows/apple.yml\` for the iPhone and
+\`.github/workflows/android.yml\` (\`./gradlew verify\`) for Android.
 
 Two native apps. The iPhone app is pure Swift in `appleApp/` and carries
 pairing, passkeys, Noise, the relay and the session. The Android app is pure
@@ -60,7 +61,21 @@ alone, `:wire` uses `:shared`, `:kit` uses both and passes them on.
 Layout table below lists each module. The Android app pairs with a box or runs the simulated home: the app
 model starts the simulated box from `:demo`, as the iPhone's demo does.
 
-Two taps: scan the QR on the box, Face ID / biometrics, the house.
+A new box is set up over Bluetooth, with the phone beside it: Discover FTW
+box, the phone pairs with the box, the box gets the home's Wi-Fi (the iPhone
+shares its own in the EU; otherwise the network is typed), a passkey, and
+the home. The box's side is
+[docs/pairing.md](https://github.com/srcfl/ftw/blob/master/docs/pairing.md)
+in srcfl/ftw.
+
+Devices are no step of that setup. A home whose box has no device asks its
+owner for them on the Now view, and Settings has the same Add a device at
+any time: the box looks on the home's network, and by hand is inside the
+same page from the start, so nobody waits for a look to name a device
+they know. That is the one way to add a device, as on the box's own page. Settings also has Turn on the plan when
+the home has a battery and its plan is off. However the phone was paired,
+with a new box or with a QR code, a code or a link, the home behaves the
+same.
 
 The iPhone requires the Cloud home id from a v3 pairing QR or an earlier
 box session. A saved home without it needs a new QR from an updated box.
@@ -359,10 +374,8 @@ Emulator figures (Android 17), a floor for the code and not a phone's:
 | `./gradlew verify` | Green: 1,209 JVM tests after #228; #230 adds more |
 
 Nothing has run on a phone: no real passkey with PRF, no camera on a real
-QR, no frame times, no haptics. A known flaky test,
-`PriceHistoryTests.theDaysBehindArePaintedFromThePhoneOnTheNextLaunch`,
-is the `SealedFiles` race in `androidApp/HANDOVER.md`, which also lists the
-faults found in the Swift.
+QR, no frame times, no haptics. `androidApp/HANDOVER.md` lists the faults
+found in the Swift.
 
 **Not proven yet**
 

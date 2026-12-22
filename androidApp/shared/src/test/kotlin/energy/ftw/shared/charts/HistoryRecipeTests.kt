@@ -66,6 +66,28 @@ class HistoryRecipeTests {
     }
 
     @Test
+    fun noEstimateWithoutAMeasuredSlotOnEachSide() = Words.withLanguage(Language.EN) {
+        val (from, to) = day(13)
+        fun series(missing: IntRange, fetching: IntRange): ChartSeries {
+            val samples = (0 until 288).map {
+                ChartSample(startMs = from + it * 300_000.0, value = if (it in missing || it in fetching) null else 500.0, fetching = it in fetching)
+            }
+            return ChartSeries.history(samples, fromMs = from, toMs = to, nowMs = to, size = size, clock = clock, words = words)
+        }
+        val head = series(missing = IntRange.EMPTY, fetching = 0 until 12)
+        assertEquals(listOf(0..1), head.fetching)
+        assertTrue(head.estimate.isEmpty)
+        val tail = series(missing = IntRange.EMPTY, fetching = 276 until 288)
+        assertEquals(listOf(46..47), tail.fetching)
+        assertTrue(tail.estimate.isEmpty)
+        // Nor from across a hole the box has no record for.
+        val afterHole = series(missing = 24 until 36, fetching = 36 until 48)
+        assertEquals(listOf(4..5), afterHole.missing)
+        assertEquals(listOf(6..7), afterHole.fetching)
+        assertTrue(afterHole.estimate.isEmpty)
+    }
+
+    @Test
     fun slotsAfterNowAreNeitherHolesNorData() = Words.withLanguage(Language.EN) {
         val (from, to) = day(13)
         val now = from + 9 * 3_600_000 + 10 * 60_000

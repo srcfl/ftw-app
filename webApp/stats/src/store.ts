@@ -1,6 +1,5 @@
 import type { AppEnv, FleetDay, FleetDimensions } from './types.ts'
 import { installationEstimate, type PublicFleetFeed } from './fleet.ts'
-import { energySummary, type PublicEnergyFeed } from './energy.ts'
 import { opsSummary } from './ops.ts'
 import { retentionCutoffs, utcDayCutoff } from './retention.ts'
 import { parseRepos } from './github.ts'
@@ -51,15 +50,6 @@ interface SiteTrafficRow {
   observed_at: string
 }
 
-interface RelayRow {
-  observed_at: string
-  uptime_seconds: number
-  rooms: number
-  sockets: number
-  frames_routed: number
-  bytes_routed: number
-}
-
 interface FleetRow {
   date: string
   reports: number
@@ -96,8 +86,6 @@ interface StoredFleetDay extends FleetDay {
   observed_at: string
 }
 
-const RELAY_REPORTING_MAX_AGE_MS = 15 * 60_000
-
 export async function dashboardData(
   env: AppEnv,
   privateView: boolean,
@@ -107,10 +95,9 @@ export async function dashboardData(
   const githubCutoff = retention.githubSnapshots
   const trafficCutoff = retention.githubTraffic
   const siteTrafficCutoff = retention.siteTraffic
-  const relayCutoff = new Date(nowMs - 24 * 60 * 60_000).toISOString()
   const fleetCutoff = retention.fleetDaily
 
-  const [latest, history, traffic, siteTraffic, relay, fleet, referrers, paths, collectors] =
+  const [latest, history, traffic, siteTraffic, fleet, referrers, paths, collectors] =
     await Promise.all([
     env.DB.prepare(
       `WITH ranked AS (
@@ -151,12 +138,6 @@ export async function dashboardData(
       .bind(siteTrafficCutoff, env.SITE_HOSTNAME)
       .all<SiteTrafficRow>(),
     env.DB.prepare(
-      `SELECT observed_at, uptime_seconds, rooms, sockets, frames_routed, bytes_routed
-       FROM relay_snapshots WHERE observed_at >= ? ORDER BY observed_at DESC LIMIT 300`
-    )
-      .bind(relayCutoff)
-      .all<RelayRow>(),
-    env.DB.prepare(
       `SELECT date, reports, dimensions_json, observed_at
        FROM fleet_daily WHERE date >= ? ORDER BY date ASC`
     )
@@ -191,7 +172,6 @@ export async function dashboardData(
   const usageState = usagePaused ? 'paused' : usage ? 'connected' : 'pending'
   const cloudFleet = await env.DB.prepare('SELECT observed_at, view_json FROM cloud_fleet_view WHERE id=1').first<{ observed_at: string; view_json: string }>()
   const feed = cloudFleet ? JSON.parse(cloudFleet.view_json) as PublicFleetFeed : null
-  const cloudEnergy = await env.DB.prepare('SELECT observed_at, view_json FROM cloud_energy_view WHERE id=1').first<{ observed_at: string; view_json: string }>()
   const repoOrder = parseRepos(env.GITHUB_REPOS)
   const repositories = [...latest.results]
     .filter((row) => repoOrder.includes(row.repo))
@@ -232,7 +212,6 @@ export async function dashboardData(
     github_traffic: latestTimestamp(traffic.results.map((row) => row.observed_at)),
     site: latestTimestamp(siteTraffic.results.map((row) => row.observed_at)),
     fleet: latestTimestamp(fleet.results.map((row) => row.observed_at)),
-    relay: relay.results[0]?.observed_at ?? null,
   }
 
   const result: Record<string, unknown> = {
@@ -246,21 +225,17 @@ export async function dashboardData(
       native_app: { state: 'not_collected', meaning: 'App Store installs and app sessions are not collected' },
       fleet: { source: feed ? 'cloud.ftw.energy' : 'relay.ftw.energy', state: feed ? 'connected' : 'retired' },
     },
-    freshness: { ...freshness, cloud_fleet: cloudFleet?.observed_at ?? null, usage: usage?.observed_at ?? null, cloud_energy: cloudEnergy?.observed_at ?? null },
+    freshness: { ...freshness, cloud_fleet: cloudFleet?.observed_at ?? null, usage: usage?.observed_at ?? null },
     installation_estimate: installationEstimate(feed?.days ?? (fleetView['days'] as {date:string;reports:number|null}[] ?? []), nowMs, cloudFleet?.observed_at ?? freshness['fleet'] ?? null, feed ? 'cloud.ftw.energy' : 'retired relay archive'),
     fleet_current: feed,
     usage: { ...(usage ? JSON.parse(usage.view_json) as Record<string, unknown> : { minimum: 20 }), state: usageState },
-    energy_reports: energySummary(cloudEnergy ? JSON.parse(cloudEnergy.view_json) as PublicEnergyFeed : null, nowMs),
     github,
     site: siteSummary(siteTraffic.results, env.SITE_HOSTNAME, nowMs),
     fleet: fleetView,
-    relay_status: relayStatus(relay.results, nowMs),
-    relay_activity: publicRelayActivity(relay.results, nowMs),
   }
 
   if (privateView) {
     result['cloud_ops'] = await opsSummary(env.DB, nowMs)
-    result['relay'] = relaySummary(relay.results)
     result['discovery'] = {
       referrers: referrers.results,
       paths: paths.results,
@@ -421,102 +396,6 @@ function changeForRepositories(
   return change
 }
 
-function currentRelayWindow(rows: RelayRow[]): {
-  latest: RelayRow
-  baseline: RelayRow
-  frames: number
-  bytes: number
-} | null {
-  const latest = rows[0]
-  if (!latest) return null
-  let baseline = latest
-  let previous = latest
-  for (const row of rows.slice(1)) {
-    if (
-      row.uptime_seconds > previous.uptime_seconds ||
-      row.frames_routed > previous.frames_routed ||
-      row.bytes_routed > previous.bytes_routed
-    ) {
-      break
-    }
-    baseline = row
-    previous = row
-  }
-  return {
-    latest,
-    baseline,
-    frames: Math.max(0, latest.frames_routed - baseline.frames_routed),
-    bytes: Math.max(0, latest.bytes_routed - baseline.bytes_routed),
-  }
-}
-
-function relaySummary(rows: RelayRow[]): Record<string, unknown> {
-  const current = currentRelayWindow(rows)
-  if (!current) return { state: 'empty', latest: null, window: null, series: [] }
-  return {
-    state: 'visible',
-    latest: current.latest,
-    window: {
-      from: current.baseline.observed_at,
-      to: current.latest.observed_at,
-      frames: current.frames,
-      bytes: current.bytes,
-    },
-    series: [...rows].reverse().map((row) => ({
-      observed_at: row.observed_at,
-      rooms: row.rooms,
-      sockets: row.sockets,
-    })),
-  }
-}
-
-function publicRelayActivity(rows: RelayRow[], nowMs: number): Record<string, unknown> {
-  const current = currentRelayWindow(rows)
-  const status = relayStatus(rows, nowMs)
-  if (!current) {
-    return {
-      ...status,
-      meaning: 'coarse aggregate process activity; not users or unique boxes',
-      window: null,
-      rooms_band: null,
-      sockets_band: null,
-      frames_band: null,
-      bytes_band: null,
-    }
-  }
-  return {
-    ...status,
-    meaning: 'coarse aggregate process activity; not users or unique boxes',
-    window: {
-      from: current.baseline.observed_at,
-      to: current.latest.observed_at,
-    },
-    rooms_band: smallCountBand(current.latest.rooms),
-    sockets_band: smallCountBand(current.latest.sockets),
-    frames_band: eventCountBand(current.frames),
-    bytes_band: byteCountBand(current.bytes),
-  }
-}
-
-function relayStatus(rows: RelayRow[], nowMs: number): Record<string, unknown> {
-  const observedAt = rows[0]?.observed_at ?? null
-  if (!observedAt) {
-    return {
-      state: 'empty',
-      observed_at: null,
-      meaning: 'export heartbeat only; no relay load or user counts',
-    }
-  }
-
-  const observedMs = Date.parse(observedAt)
-  const reporting = Number.isFinite(observedMs) && Math.max(0, nowMs - observedMs) <= RELAY_REPORTING_MAX_AGE_MS
-  return {
-    state: reporting ? 'reporting' : 'delayed',
-    observed_at: observedAt,
-    meaning: 'export heartbeat only; no relay load or user counts',
-  }
-}
-
 function storedFleetDay(row: FleetRow): StoredFleetDay {
   return {
     date: row.date,
@@ -590,32 +469,6 @@ function visibleLabels(values: Record<string, number>): string[] {
   return Object.keys(values)
     .sort((a, b) => a.localeCompare(b))
     .slice(0, 32)
-}
-
-function smallCountBand(value: number): string {
-  if (value === 0) return '0'
-  if (value < 10) return '<10'
-  if (value < 100) return '10–99'
-  if (value < 1000) return '100–999'
-  return '1k+'
-}
-
-function eventCountBand(value: number): string {
-  if (value === 0) return '0'
-  if (value < 1000) return '<1k'
-  if (value < 10_000) return '1k–9.9k'
-  if (value < 100_000) return '10k–99k'
-  if (value < 1_000_000) return '100k–999k'
-  return '1m+'
-}
-
-function byteCountBand(value: number): string {
-  if (value === 0) return '0 B'
-  if (value < 1_000_000) return '<1 MB'
-  if (value < 10_000_000) return '1–9 MB'
-  if (value < 100_000_000) return '10–99 MB'
-  if (value < 1_000_000_000) return '100–999 MB'
-  return '1 GB+'
 }
 
 function publicMinimum(value: string): number {

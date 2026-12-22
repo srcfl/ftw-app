@@ -102,7 +102,7 @@ class NowSiteTests {
             }
             box.snapWith(mapOf(FID.GRID_W to 9_000, FID.LOAD_W to 1_600))
         }
-        val points = LoadpointsModel(site, backgroundScope, charging = null)
+        val points = LoadpointsModel(site, backgroundScope)
         points.activate()
         repeat(5) {
             runCurrent()
@@ -123,7 +123,7 @@ class NowSiteTests {
         val files = files(home = HomeCache("s1", nodes = listOf(EnergyNode.SOLAR, EnergyNode.BATTERY)))
         val cold = SiteModel("s1", "t", "t", ManualScheduler(ten), backgroundScope, files)
         cold.start()
-        val nodes = NowFlow.readings(cold, LoadpointsModel(cold, backgroundScope, charging = null)).map { it.node }
+        val nodes = NowFlow.readings(cold, LoadpointsModel(cold, backgroundScope)).map { it.node }
         assertEquals(listOf(EnergyNode.SOLAR, EnergyNode.BATTERY, EnergyNode.HOME, EnergyNode.GRID), nodes)
     }
 

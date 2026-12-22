@@ -10,8 +10,9 @@ import SwiftUI
 /// its own evidence), then the goal in a card with what the plan expects
 /// the charge to cost, and the level by hand one tap away. The screen shows
 /// intent at once and a result only once the box has confirmed it. On an
-/// owner's phone "Only spare solar" stands with the goal, and the page ends
-/// with Charge now's speed and the home battery's help (`ChargeControls`).
+/// owner's phone "Only spare solar" stands with the goal. Charge now opens
+/// its own sheet (`ChargeNowSheet`): speed, time and the home battery's
+/// help before Start, all in one place.
 ///
 /// On a box that keeps cars the car comes first: the pill in the bar names
 /// it and, with more than one car, is a menu of them all, so a car that is
@@ -34,6 +35,8 @@ struct CarView: View {
     /// The rest of the goal and the charger's settings, one tap from a
     /// page that fits one screen.
     @State private var showingMore = false
+    /// Charge now's sheet.
+    @State private var chargingNow = false
     /// The page's height between the bar and the tab menu.
     @State private var height: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -112,25 +115,18 @@ struct CarView: View {
     @ViewBuilder private func foot(car: Car?, lp: Loadpoint?, editGoal: (() -> Void)?, fits: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let lp, lp.pluggedIn, home.site.canConfigure {
-                ControlBar(lp: lp, model: model, editGoal: editGoal, receiptUnder: !fits)
+                ControlBar(lp: lp, model: model, editGoal: editGoal, chargeNow: { chargingNow = true }, receiptUnder: !fits)
                     .disabled(!home.site.heardFromBox)
             }
             GoalCard(car: car, lp: lp, home: home, editing: $editingGoal, goalCarID: $goalCarID,
-                     part: fits ? .head : .all, more: fits ? { showingMore = true } : nil)
+                     part: fits ? .head : .all, chargeNow: { chargingNow = true }, more: fits ? { showingMore = true } : nil)
             if !fits { rest(car: car, lp: lp) }
         }
     }
 
-    /// The level by hand, Charge now's speed, the home battery's help and
-    /// the demo's own controls.
+    /// The level by hand and the demo's own controls.
     @ViewBuilder private func rest(car: Car?, lp: Loadpoint?) -> some View {
         ManualLevel(car: car, lp: lp, home: home)
-        if let lp, lp.pluggedIn, home.site.canConfigure {
-            ChargeControls(lp: lp, model: model, surplusOnly: car.map { cars.surplusOnly($0) } ?? model.surplusOnly(lp), hasBattery: home.site.socPercent != nil, nowMs: home.site.minuteMs)
-                .disabled(!home.site.heardFromBox)
-                .padding(.horizontal, 4)
-                .padding(.top, 16)
-        }
         if app.isDemo, let demo = lp ?? model.points.first {
             DemoBlock(lp: demo, model: model)
                 .padding(.horizontal, 4)
@@ -162,8 +158,8 @@ struct CarView: View {
             }
         }
         // Whole height, where it scrolls as a page does. At half height on
-        // iOS 27 a swipe neither raised the sheet nor scrolled it, and the
-        // charging speed at its foot stayed out of reach.
+        // iOS 27 a swipe neither raised the sheet nor scrolled it, and its
+        // foot stayed out of reach.
         .presentationDetents([.large])
         .presentationBackground(Theme.ground)
     }
@@ -249,6 +245,12 @@ struct CarView: View {
         }
         .sheet(isPresented: $showingMore) {
             more(car: car, lp: lp)
+        }
+        .sheet(isPresented: $chargingNow) {
+            if let lp {
+                ChargeNowSheet(lp: lp, model: model, surplusOnly: car.map { cars.surplusOnly($0) } ?? model.surplusOnly(lp), hasBattery: home.site.socPercent != nil,
+                               reachable: home.site.heardFromBox, nowMs: home.site.minuteMs)
+            }
         }
         #if DEBUG
         // For screenshots: `-FTWCarScroll goal` or `level` opens More,
@@ -603,6 +605,10 @@ private struct CarNotes: View {
         if let lp {
             if model.points.count > 1 { out.append((CarText.charger(lp), Theme.ink2, "car.charger")) }
             if let note = EVText.statusNote(lp, zone: zone) { out.append((note, Theme.ink, "")) }
+            // What ends by itself, and when; a battery that would not help
+            // says why, since the sheet that asked has closed.
+            if let ends = ChargeText.endsNote(lp, zone: zone) { out.append((ends, Theme.ink2, "car.ends")) }
+            if let said = model.outcome(boost: lp), said.tone == .failed { out.append((said.text, Theme.alarm, "car.battery.refused")) }
             if let stale = staleNote(model) { out.append((stale.text, stale.warn ? Theme.alarm : Theme.ink2, "")) }
             if let c = lp.chargerCar, let note = CarText.identified(c, name: { cars.car($0)?.shownName }) { out.append((note, Theme.ink2, "")) }
         }
@@ -636,6 +642,8 @@ private struct GoalCard: View {
     /// state, the goal and Change) on the page and the rest (the bar, the
     /// cost and Only spare solar) behind More.
     var part: Part = .all
+    /// Opens Charge now's sheet.
+    var chargeNow: () -> Void = {}
     /// Opens More, from the head's foot.
     var more: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -689,9 +697,7 @@ private struct GoalCard: View {
                     carTabs(cars: cars, selected: car)
                 }
                 if short != nil, let lp, site.canConfigure, EVText.holdChoice(lp) != .chargeNow {
-                    Button {
-                        Task { await model.chargeNow(lp) }
-                    } label: {
+                    Button(action: chargeNow) {
                         Text(C("CHARGE NOW"))
                             .font(Theme.mono(.caption2, weight: .medium))
                             .tracking(1.2)
@@ -813,7 +819,7 @@ private struct GoalCard: View {
                 Divider().overlay(Theme.hairline).padding(.horizontal, -18)
                 Button(action: more) {
                     HStack {
-                        Text(C(goal == nil ? "Level and charging" : "Level, cost and charging"))
+                        Text(C(goal == nil ? "Level" : "Level, cost and solar"))
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Theme.ink)
                         Spacer(minLength: 8)
@@ -832,13 +838,7 @@ private struct GoalCard: View {
         .padding(.vertical, goal == nil ? 12 : 16)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.raised))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
-        .sensoryFeedback(trigger: save) { _, save in
-            switch save {
-            case .saved?, .removed?: return .success
-            case .failed?: return .error
-            default: return nil
-            }
-        }
+        .haptic(trigger: save) { _, save in save?.haptic }
     }
 
     /// The sentence under the bar, by what the charger is told to do
@@ -969,7 +969,7 @@ private struct CarLevelBar: View {
         .frame(height: 44)
         .padding(.vertical, -11)
         .onChange(of: goalPct) { _, _ in saving = nil }
-        .sensoryFeedback(.selection, trigger: dragged)
+        .haptic(.selection, trigger: dragged)
         .animation(Theme.spring, value: pct)
         .accessibilityElement()
         .accessibilityLabel(C("Charge level"))
@@ -980,27 +980,6 @@ private struct CarLevelBar: View {
             guard next != cur else { return }
             saving = next
             setGoal(next)
-        }
-    }
-}
-
-/// The sentence under the bar, and to its right what the plan expects the
-/// charge to cost: a small block with a solid edge (the drawing's, where the
-/// app had a dashed one).
-private struct GoalNote: View {
-    let text: String
-    let total: (total: String, detail: String)?
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text(text)
-                .font(.system(size: 14))
-                .foregroundStyle(Theme.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 190, alignment: .leading)
-            Spacer(minLength: 0)
-            // The total keeps its words whole; the sentence beside it wraps.
-            if let total { EstimatedTotal(total: total.total, detail: total.detail).fixedSize().layoutPriority(1) }
         }
     }
 }
@@ -1096,8 +1075,8 @@ private struct ManualLevel: View {
             .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.raised))
             .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
             .animation(Theme.spring, value: receipt)
-            .sensoryFeedback(.selection, trigger: current)
-            .sensoryFeedback(trigger: outcome?.tone) { _, tone in CommandReceipt.feedback(tone) }
+            .haptic(.selection, trigger: current)
+            .haptic(trigger: outcome?.tone) { _, tone in tone?.haptic }
         }
     }
 
@@ -1210,14 +1189,16 @@ struct Readiness: View {
 /// under the clock (HannesB's design). The one the box reports is chosen,
 /// and none while it waits for the owner to choose; the one asked for
 /// turns while it travels. A tap on Plan while the car is on its plan
-/// opens the goal the plan works to. A tap on Charge now while the car
-/// draws nothing asks again (`EVText.tapSends`). Where the page scrolls
+/// opens the goal the plan works to. A tap on Charge now opens its sheet,
+/// where Start stands; while it runs the sheet changes it. Where the page scrolls
 /// the box's receipt stands under them; where it fits one screen the
 /// clock or the chart shows it, over the bar, so the bar holds still.
 struct ControlBar: View {
     let lp: Loadpoint
     let model: LoadpointsModel
     var editGoal: (() -> Void)?
+    /// Opens Charge now's sheet.
+    let chargeNow: () -> Void
     /// The receipt under the bar, or elsewhere on the page.
     var receiptUnder = true
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -1264,7 +1245,7 @@ struct ControlBar: View {
         .animation(Theme.spring, value: shown)
         .animation(Theme.spring, value: current)
         // Commands answer once, when the box says what it did.
-        .sensoryFeedback(trigger: model.outcome(hold: lp)?.tone) { _, tone in CommandReceipt.feedback(tone) }
+        .haptic(trigger: model.outcome(hold: lp)?.tone) { _, tone in tone?.haptic }
         // A row of controls: whole words before the largest letters.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
@@ -1272,13 +1253,10 @@ struct ControlBar: View {
     private func segment(_ c: Choice, chosen: Bool, waiting: Bool) -> some View {
         Button {
             if chosen, c == .plan { editGoal?() }
+            if c == .chargeNow { return chargeNow() }
             guard EVText.tapSends(c, lp), !model.holdSending(lp) else { return }
             Task {
-                switch c {
-                case .plan: await model.backToPlan(lp)
-                case .chargeNow: await model.chargeNow(lp)
-                case .pause: await model.pause(lp)
-                }
+                if c == .plan { await model.backToPlan(lp) } else { await model.pause(lp) }
             }
         } label: {
             // The drawing's segment: its name alone, the chosen one on a
@@ -1308,7 +1286,7 @@ struct ControlBar: View {
         .disabled(waiting)
         .accessibilityAddTraits(chosen ? .isSelected : [])
         .accessibilityValue(waiting ? L("Sending to your box…") : "")
-        .accessibilityHint(chosen && c == .plan && editGoal != nil ? C("Change the goal") : "")
+        .accessibilityHint(chosen && c == .plan && editGoal != nil ? C("Change the goal") : c == .chargeNow ? C("Speed, time and home battery") : "")
         .accessibilityIdentifier("car.control.\(c)")
     }
 }
@@ -1377,16 +1355,6 @@ struct CommandReceipt: View {
         case .working: return Theme.ink2
         case .done: return Theme.live
         case .warning, .failed: return Theme.alarm
-        }
-    }
-
-    /// The outcome's one haptic.
-    static func feedback(_ tone: EVText.Outcome.Tone?) -> SensoryFeedback? {
-        switch tone {
-        case .done?: return .success
-        case .warning?: return .warning
-        case .failed?: return .error
-        default: return nil
         }
     }
 }

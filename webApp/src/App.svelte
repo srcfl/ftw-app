@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
   import { onMount, tick, untrack, type ComponentProps } from 'svelte'
+  import { launchFragment } from '$lib/identity/launch'
   import HomeBar from '$lib/ui/HomeBar.svelte'
   import InstallHint from '$lib/ui/InstallHint.svelte'
   import { wideWindow } from '$lib/ui/pane.svelte'
@@ -137,8 +138,11 @@
    * was spent the moment it worked — re-running it would show the owner a
    * pairing error for a house they are standing in. Only a fragment that
    * points at a *different* box is a genuine invitation.
+   *
+   * The link is /p#…, and it is the same link at /#…, where the site sends
+   * a browser that has never had the app (see launchFragment).
    */
-  const rawFragment = location.pathname === '/p' ? location.hash : null
+  const rawFragment = launchFragment(location.pathname, location.hash)
   let pairingFragment = $state(initialSiteId ? null : rawFragment)
 
   if (rawFragment && initialSiteId) {
@@ -385,6 +389,41 @@
     if (!researchAskDue || ResearchAsk) return
     void import('$views/ResearchAsk.svelte').then((m) => (ResearchAsk = m.default))
   })
+
+  /**
+   * What the home still lacks: a device, or the plan for its battery. Asked
+   * of the box for the home's owner, as the iPhone asks it: when the box is
+   * there, when it knows this browser as an owner's, and when its first
+   * reading comes, so a device added from another phone ends the asking
+   * here. Its code loads once an owner's session streams, never on the way
+   * to the first frame. Settings reads the same state.
+   */
+  type HomeStartState = import('$lib/state/home-start.svelte').HomeStart
+  let homeStart = $state.raw<HomeStartState | null>(null)
+  const hasReadings = $derived(site.session.fields.size > 0)
+  $effect(() => {
+    void hasReadings
+    if (!researchAskDue) {
+      homeStart = null
+      return
+    }
+    const store = site
+    let gone = false
+    void import('$lib/state/home-start.svelte').then((m) => {
+      if (gone) return
+      homeStart = m.homeStart(store)
+      void homeStart.load()
+    })
+    return () => {
+      gone = true
+    }
+  })
+  /** The home has no device: Now asks for the first, and research waits. */
+  const addsDevices = $derived(homeStart?.addsDevices ?? false)
+  /** The one page that adds a device, under Settings. */
+  const openDevices = () => {
+    location.hash = '#/settings/devices'
+  }
 
   /** Whatever is feeding the store: the development simulator, or nothing. */
   let stopFeed: (() => void) | undefined
@@ -691,7 +730,7 @@
     // The /p#… URL just did its one job. Left in place it becomes the URL
     // the browser reloads and restores — with a spent code — which is how
     // an owner ends up on a pairing screen for a house they are standing in.
-    if (location.pathname === '/p') history.replaceState(null, '', '/')
+    if (launchFragment(location.pathname, location.hash) !== null) history.replaceState(null, '', '/')
     pairingFragment = null
     void site.start(pairedSiteId)
     openFeed(site, pairedSiteId)
@@ -796,7 +835,8 @@
   <!-- Above Now's pane rather than in it: Now lays itself out to the pane,
        so the card takes its room from the page instead of pushing it down. -->
   {#if ResearchAsk && researchAskDue && !recovering}
-    <ResearchAsk {site} shown={displayedRoute === 'now' && !router.page} />
+    <!-- The ask about research waits until the home has its devices. -->
+    <ResearchAsk {site} shown={displayedRoute === 'now' && !router.page && !addsDevices} />
   {/if}
 
   <main bind:this={scrollPane}>
@@ -849,6 +889,7 @@
           {connectHelp}
           wayBack={() => (recovering = true)}
           retry={() => void refreshCurrent()}
+          addDevices={addsDevices ? openDevices : null}
         />
       </div>
 

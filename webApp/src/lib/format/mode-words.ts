@@ -13,8 +13,6 @@ import { PLAN_STYLES } from './plan-prefs'
 const NAMES: Record<string, string> = {
   planner_passive_arbitrage: 'Plan',
   planner_arbitrage: 'Plan, selling too',
-  planner_self: 'Plan for own use',
-  planner_cheap: 'Plan for cheap hours',
   self_consumption: 'Own use',
   peak_shaving: 'Peak shaving',
   charge: 'Charge the battery',

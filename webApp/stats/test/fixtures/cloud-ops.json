@@ -397,17 +397,5 @@
     "ok": 1
    }
   }
- ],
- "energy_days": [
-  {
-   "battery_charge_kwh": 9,
-   "battery_discharge_kwh": 8,
-   "date": "2026-10-19",
-   "grid_export_kwh": 4,
-   "grid_import_kwh": 40,
-   "pv_generation_kwh": 15,
-   "reports": 2,
-   "vehicle_charge_kwh": 7
-  }
  ]
 }

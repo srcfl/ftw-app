@@ -84,7 +84,7 @@ struct PlanView: View {
         }
         // A command answers once, when the box says what it did: here, so it
         // plays with the mode sheet open or closed, and only here.
-        .sensoryFeedback(trigger: models.mode.outcome?.tone) { _, tone in ModeSheet.feedback(tone) }
+        .haptic(trigger: models.mode.outcome?.tone) { _, tone in tone?.haptic }
         .sheet(isPresented: $choosingMode) {
             ModeSheet(mode: models.mode, plan: models.planShare)
         }
@@ -231,9 +231,11 @@ private struct PlanBody: View {
     }
 
     /// "PLAN FROM 14:05" for a plan gone old, or that the box could not
-    /// plan; nil while the plan is fresh.
+    /// plan; nil while the plan is fresh, and where there is none.
     private func planned(_ moment: PlanGlance.Moment) -> String? {
-        moment.state == .boxStale || moment.state == .old ? plannedLine(moment, zone: moment.timeZone) : nil
+        if moment.state == .boxStale { return plannedLine(moment, zone: moment.timeZone) }
+        // With no plan there is no time it was made.
+        return moment.state == .old && !models.planShare.entry.isUnplanned ? plannedLine(moment, zone: moment.timeZone) : nil
     }
 
     /// The price now in whole units, for the strip's header.
@@ -389,7 +391,7 @@ private struct LegendEntry: View {
         case .discharges: pillSwatch(low: Theme.planGiveLow, high: Theme.planGiveHigh, L("discharging").capitalizedFirst)
         case .sells: swatch(Theme.grid, L("selling").capitalizedFirst)
         case .car:
-            NavigationLink(value: HomeRoute.car(nil)) {
+            RouteLink(route: .car(nil)) {
                 HStack(spacing: 4) {
                     swatch(Theme.car, L("Car charging"))
                     Text(verbatim: "›").foregroundStyle(Theme.ink3)

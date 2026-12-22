@@ -97,7 +97,7 @@ export function buildPlan(input: PlanInput): Plan {
     // in control.ModeCatalog(). Getting these wrong would produce a plan that
     // is plausible and false, which is worse than no plan.
     const plans = mode.startsWith('planner_')
-    const mayGridCharge = mode === 'planner_cheap' || mode === 'planner_passive_arbitrage' || mode === 'planner_arbitrage'
+    const mayGridCharge = mode === 'planner_passive_arbitrage' || mode === 'planner_arbitrage'
     const mayExportFromBattery = mode === 'planner_arbitrage'
 
     let batteryW = 0

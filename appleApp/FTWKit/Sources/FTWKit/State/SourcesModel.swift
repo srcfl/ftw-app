@@ -126,22 +126,3 @@ public final class SourcesModel {
         return out
     }
 }
-
-extension SiteModel {
-    /// One device's freshness, from the stream's sources keyed by driver.
-    public func deviceFreshness(_ name: String) -> NodeFreshness {
-        let src = session.sources[name]
-        var state = src?.state ?? .never
-        var age = src.flatMap { s -> Double? in
-            let a = session.uptimeMs - s.lastOkMs
-            return a < 0 ? nil : a
-        }
-        if carrier == .cache, let at = cachedAtMs {
-            if state == .live { state = .stale }
-            age = (age ?? 0) + max(0, nowMs - at)
-        } else if sinceLastFrameMs > 0, state == .live {
-            state = .lagging
-        }
-        return NodeFreshness(carrier: carrier, srcState: state, ageMs: age, sourceName: src?.name ?? name)
-    }
-}

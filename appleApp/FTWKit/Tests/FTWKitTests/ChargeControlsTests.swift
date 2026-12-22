@@ -4,10 +4,9 @@ import Testing
 import FTWDemo
 import FTWShared
 
-/// The three charging controls a tester found only on the box's page
-/// (xorath, 14 Nov 2026): the speed Charge now runs at, the home battery's
-/// help for a while, and the car's "Only spare solar". Against the demo
-/// box, each one command with its receipt.
+/// Charge now in one place (xorath, 14 Dec 2026): its speed, for how long
+/// and the home battery's help, with one Start; and the car's "Only spare
+/// solar". Against the demo box, each command with its receipt.
 @MainActor
 @Suite struct ChargeControlsTests {
     typealias Rig = CarsFlowTests.Rig
@@ -73,8 +72,173 @@ import FTWShared
         }
     }
 
-    /// The battery's help: a reserve and a time, Stop in the same place,
-    /// and why it stopped last.
+    /// One Start: the car first, then the battery for as long. The battery
+    /// alone never starts a car, so it is never sent alone before Charge
+    /// now. What ends by itself is said with its time, every change keeps
+    /// or moves it, and Back to the plan ends both.
+    @Test func oneStartChargesTheCarForATimeWithTheBatterysHelp() async throws {
+        try await AppWords.$language.withValue(.en) {
+            let rig = Rig(.one, car: .car)
+            let (home, box) = try rig.start()
+            await rig.run(2_000)
+            let model = home.loadpoints
+            @MainActor func now() throws -> Loadpoint { try #require(model.points.first) }
+            let lp = try now()
+            #expect(ChargeText.times(lp) == [1_800, 3_600, 7_200, 14_400])
+            #expect(ChargeText.endsNote(lp, zone: model.zone) == nil)
+
+            let order = ChargeOrder(amps: 10, durationS: 3_600, reservePct: 40)
+            let sent = box.receivedCommands.count
+            let began = rig.scheduler.nowMs
+            await rig.settle { await model.start(lp, order) }
+            #expect(Array(box.receivedCommands[sent...]) == [Contract.opLoadpointHold, Contract.opLoadpointBoost])
+            #expect(box.house.manualHoldW == 6_900)
+            #expect(model.speedChosen[lp.id] == 10)
+            let ends = try #require(box.house.manualUntilMs)
+            #expect(abs(ends - began - 3_600_000) < 5_000)
+            let help = try #require(box.house.boostUntilMs)
+            #expect(abs(help - ends) < 10_000)
+            #expect(box.house.boostReserve == 0.4)
+            var on = try now()
+            #expect(EVText.isHolding(on))
+            #expect(on.boostActive)
+            #expect(on.manual?.expiresAtMs == ends)
+            #expect(ChargeText.endsNote(on, zone: model.zone) == "Back to the plan at \(AppWords.clock(ends, zone: model.zone)). The home battery helps until then.")
+            #expect(ChargeText.time(on, chosen: nil, zone: model.zone) == "Until \(AppWords.clock(ends, zone: model.zone))")
+
+            // Another speed keeps the end.
+            await rig.run(60_000)
+            on = try now()
+            await rig.settle { await model.setSpeed(on, amps: 8) }
+            #expect(box.house.manualHoldW == 5_520)
+            #expect(abs(try #require(box.house.manualUntilMs) - ends) < 5_000)
+
+            // Another time moves both ends, at the same speed.
+            on = try now()
+            let moved = rig.scheduler.nowMs
+            await rig.settle { await model.setTime(on, durationS: 7_200) }
+            #expect(box.house.manualHoldW == 5_520)
+            #expect(abs(try #require(box.house.manualUntilMs) - moved - 7_200_000) < 5_000)
+            #expect(abs(try #require(box.house.boostUntilMs) - moved - 7_200_000) < 10_000)
+            #expect(box.house.boostReserve == 0.4)
+
+            // The battery alone off, and on again for what is left.
+            on = try now()
+            await rig.settle { await model.setHelp(on, reservePct: nil) }
+            #expect(box.house.boostUntilMs == nil)
+            #expect(box.house.manualHoldW == 5_520)
+            on = try now()
+            await rig.settle { await model.setHelp(on, reservePct: 35) }
+            #expect(abs(try #require(box.house.boostUntilMs) - moved - 7_200_000) < 10_000)
+
+            // Without a time Charge now runs on, the battery for four hours.
+            on = try now()
+            let open = rig.scheduler.nowMs
+            await rig.settle { await model.setTime(on, durationS: nil) }
+            #expect(box.house.manualHoldW == 5_520)
+            #expect(box.house.manualUntilMs == nil)
+            #expect(abs(try #require(box.house.boostUntilMs) - open - 14_400_000) < 10_000)
+            on = try now()
+            #expect(ChargeText.endsNote(on, zone: model.zone) == "The home battery helps until \(AppWords.clock(try #require(on.boostExpiresAtMs), zone: model.zone)).")
+
+            // Back to the plan ends the battery's help with it.
+            await rig.settle { await model.backToPlan(on) }
+            #expect(box.house.manualHoldW == nil)
+            #expect(box.house.boostUntilMs == nil)
+            #expect(model.outcome(hold: on)?.text == "Back to the plan. FTW decides when to charge.")
+
+            // Pause does too, and a Start without the battery sends none.
+            on = try now()
+            await rig.settle { await model.start(on, ChargeOrder(amps: 16, reservePct: 30)) }
+            #expect(box.house.boostUntilMs != nil)
+            on = try now()
+            await rig.settle { await model.pause(on) }
+            #expect(box.house.manualHoldW == 0)
+            #expect(box.house.boostUntilMs == nil)
+            let before = box.receivedCommands.count
+            on = try now()
+            await rig.settle { await model.start(on, ChargeOrder(amps: 16)) }
+            #expect(Array(box.receivedCommands[before...]) == [Contract.opLoadpointHold])
+            #expect(box.lastCommandArgs?["hold_s"]?.int == 0)
+        }
+    }
+
+    /// A refused charge asks no battery. A refused battery leaves the car
+    /// charging and the reason standing until the next charge command.
+    @Test func aRefusalStopsOnlyWhatWasRefused() async throws {
+        try await AppWords.$language.withValue(.en) {
+            let rig = Rig(.one, car: .car)
+            let (home, box) = try rig.start()
+            await rig.run(2_000)
+            let model = home.loadpoints
+            let lp = try #require(model.points.first)
+
+            let sent = box.receivedCommands.count
+            await rig.settle { await model.start(lp, ChargeOrder(amps: 10, durationS: 20_000, reservePct: 30)) }
+            #expect(Array(box.receivedCommands[sent...]) == [Contract.opLoadpointHold])
+            #expect(box.house.manualHoldW == nil)
+            #expect(model.outcome(hold: lp)?.tone == .failed)
+
+            let low = Int((box.house.socFraction * 100).rounded(.up)) + 5
+            await rig.settle { await model.start(lp, ChargeOrder(amps: 10, durationS: 1_800, reservePct: low)) }
+            #expect(box.house.manualHoldW == 6_900)
+            #expect(box.house.boostUntilMs == nil)
+            #expect(model.outcome(boost: lp)?.tone == .failed)
+            #expect(model.outcome(boost: lp)?.text == "The home battery is too low: it is at or under what it keeps.")
+            let on = try #require(model.points.first)
+            await rig.settle { await model.backToPlan(on) }
+            #expect(model.outcome(boost: lp) == nil)
+        }
+    }
+
+    /// The box ends a timed Charge now and says so on no stream: the phone
+    /// reads the chargers once just after, and the plan stands again. The
+    /// widgets' and the watch's Charge now still runs without a time.
+    @Test func whenTheTimeIsUpThePlanStandsAgain() async throws {
+        try await AppWords.$language.withValue(.en) {
+            let rig = Rig(.one, car: .car)
+            let (home, box) = try rig.start()
+            await rig.run(2_000)
+            let model = home.loadpoints
+            // The plan charges the car this quarter, so it draws on when
+            // Charge now ends and the stream gives no reason to read.
+            box.house.carTopUpAtMs = rig.scheduler.nowMs
+            let lp = try #require(model.points.first)
+            await rig.settle { await model.start(lp, ChargeOrder(amps: 16, durationS: 60)) }
+            #expect(EVText.holdChoice(try #require(model.points.first)) == .chargeNow)
+            await rig.run(65_000)
+            #expect(EVText.holdChoice(try #require(model.points.first)) == .plan)
+            #expect(box.house.manualHoldW == nil)
+
+            await rig.settle { await model.chargeNow(lp) }
+            #expect(box.lastCommandArgs?["hold_s"]?.int == 0)
+        }
+    }
+
+    /// A box from before it said when Charge now ends takes half an hour at
+    /// most and forgets it at a restart: no time is offered there, and the
+    /// rest works.
+    @Test func anOlderBoxOffersNoTime() async throws {
+        try await AppWords.$language.withValue(.en) {
+            let rig = Rig(.one, car: .car)
+            let (home, box) = try rig.start()
+            box.saysHoldEnd = false
+            await rig.run(2_000)
+            let model = home.loadpoints
+            model.reread()
+            await rig.run(2_000)
+            let lp = try #require(model.points.first)
+            #expect(ChargeText.times(lp).isEmpty)
+            await rig.settle { await model.start(lp, ChargeOrder(amps: 10, reservePct: 30)) }
+            let on = try #require(model.points.first)
+            #expect(EVText.isHolding(on))
+            #expect(on.manual?.expiresAtMs == nil)
+            #expect(ChargeText.time(on, chosen: nil, zone: model.zone) == "Until I stop it")
+            #expect(ChargeText.leftS(on, nowMs: rig.scheduler.nowMs) == nil)
+        }
+    }
+
+    /// The battery's help: a reserve and a time, and why it stopped last.
     @Test func theHomeBatteryHelpsForAWhileAndSaysWhyItStopped() async throws {
         try await AppWords.$language.withValue(.en) {
             let rig = Rig(.one, car: .car)
@@ -83,7 +247,7 @@ import FTWShared
             let model = home.loadpoints
             let lp = try #require(model.points.first)
             #expect(!lp.boostActive)
-            #expect(ChargeText.batteryHint(lp, surplusOnly: false).blocks == false)
+            #expect(ChargeText.batteryHint(lp, surplusOnly: false) == nil)
 
             let start = Task { await model.startBoost(lp, reservePct: 40, durationS: 1_800) }
             await rig.run(100)
@@ -105,7 +269,7 @@ import FTWShared
             #expect(on.boostActive)
             #expect(on.boostReservePct == 40)
             let until = try #require(on.boostExpiresAtMs)
-            #expect(ChargeText.left(untilMs: until, nowMs: rig.scheduler.nowMs) == "29\u{00A0}min")
+            #expect(ChargeText.endsNote(on, zone: model.zone) == "The home battery helps until \(AppWords.clock(until, zone: model.zone)).")
 
             await rig.settle { await model.stopBoost(on) }
             #expect(box.lastCommandArgs?["cancel"]?.bool == true)
@@ -113,10 +277,11 @@ import FTWShared
             #expect(model.outcome(boost: on)?.text == "Stopped. The home battery keeps its power.")
             let off = try #require(model.points.first)
             #expect(!off.boostActive)
-            #expect(ChargeText.batteryHint(off, surplusOnly: false).text == "Last time it stopped because you stopped it.")
+            // The owner stopped it: nothing to explain.
+            #expect(ChargeText.batteryHint(off, surplusOnly: false) == nil)
 
             // Only spare solar holds the battery back, and says so.
-            #expect(ChargeText.batteryHint(off, surplusOnly: true) == ("Turn off Only spare solar to use the home battery.", true))
+            #expect(try #require(ChargeText.batteryHint(off, surplusOnly: true)) == ("Turn off Only spare solar to use the home battery.", true))
             box.house.surplusOnly = true
             await rig.settle { await model.startBoost(off, reservePct: 30, durationS: 3_600) }
             #expect(model.boostStep[off.id]?.result == .refused("Only spare solar is on, so the home battery waits."))
@@ -131,14 +296,18 @@ import FTWShared
             #expect(model.receipt(boost: off)?.refused == "The home battery is too low: it is at or under what it keeps.")
             #expect(box.house.boostUntilMs == nil)
 
-            // An unplug ends it, and the view says why.
+            // An unplug ends it.
             await rig.settle { await model.startBoost(off, reservePct: 30, durationS: 3_600) }
             box.setCarPluggedIn(false)
             model.reread()
             await rig.run(2_000)
             let gone = try #require(model.points.first)
             #expect(!gone.boostActive)
-            #expect(ChargeText.batteryHint(gone, surplusOnly: false).text == "Last time it stopped because the car was unplugged.")
+            #expect(gone.boostStopReason == "vehicle_unplugged")
+            // What the owner did not do is explained.
+            var limited = gone
+            limited.boostStopReason = "fuse_safety_block"
+            #expect(try #require(ChargeText.batteryHint(limited, surplusOnly: false)) == ("Last time it stopped because the main fuse was at its limit.", false))
         }
     }
 
@@ -174,9 +343,9 @@ import FTWShared
 
     /// A boost the box ends when its time is up says so on no stream, and
     /// a car that charges on draws as before: the phone reads the chargers
-    /// once just after the time, so Start comes back with the reason
-    /// (Codex on srcfl/ftw-app#194).
-    @Test func aBoostWhoseTimeIsUpGoesBackToStart() async throws {
+    /// once just after the time, so the page stops saying it helps (Codex
+    /// on srcfl/ftw-app#194).
+    @Test func aBoostWhoseTimeIsUpIsReadAgain() async throws {
         try await AppWords.$language.withValue(.en) {
             let rig = Rig(.one, car: .car)
             let (home, box) = try rig.start()
@@ -193,7 +362,8 @@ import FTWShared
             #expect(model.drawing == "on")
             let after = try #require(model.points.first)
             #expect(!after.boostActive)
-            #expect(ChargeText.batteryHint(after, surplusOnly: false).text == "Last time it stopped because its time was up.")
+            #expect(after.boostStopReason == "expired")
+            #expect(ChargeText.endsNote(after, zone: model.zone) == nil)
         }
     }
 
@@ -274,10 +444,13 @@ import FTWShared
             #expect(ChargeText.speed(lp, amps: 10) == "10\u{00A0}A · 6,9\u{00A0}kW")
             #expect(ChargeText.duration(1_800) == "30\u{00A0}min")
             #expect(ChargeText.duration(14_400) == "4\u{00A0}h")
-            #expect(ChargeText.left(untilMs: 65 * 60_000 + 30_000, nowMs: 0) == "1\u{00A0}h 5\u{00A0}min")
-            #expect(ChargeText.left(untilMs: 60 * 60_000 + 59_000, nowMs: 0) == "1\u{00A0}h")
-            #expect(ChargeText.left(untilMs: 20_000, nowMs: 0) == "1\u{00A0}min")
             #expect(ChargeWords.text("Only spare solar") == "Bara solöverskott")
+            // What Start will do, before it is pressed.
+            let utc = TimeZone(identifier: "UTC")!
+            #expect(ChargeText.startNote(ChargeOrder(amps: 10, durationS: 3_600, reservePct: 30), nowMs: 0, zone: utc) == "Tillbaka till planen kl. 01:00.")
+            #expect(ChargeText.startNote(ChargeOrder(amps: 10), nowMs: 0, zone: utc) == "Kör tills du går tillbaka till planen eller kopplar ur.")
+            #expect(ChargeText.startNote(ChargeOrder(amps: 10, reservePct: 30), nowMs: 0, zone: utc)
+                == "Kör tills du går tillbaka till planen eller kopplar ur. Husets batteri hjälper till i högst 4\u{00A0}h.")
         }
         // Each of Core's stop reasons is said, in both languages.
         let reasons = ["cancelled", "expired", "vehicle_unplugged", "ev_target_reached", "departure_reached", "surplus_only",
@@ -293,8 +466,10 @@ import FTWShared
         // Every sentence the controls say has its Swedish.
         let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../Sources/FTWKit/Format/ChargeText.swift").standardizedFileURL, encoding: .utf8)
-        let view = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../../FTW/Car/ChargeControls.swift").standardizedFileURL, encoding: .utf8)
+        let view = try ["ChargeControls", "ChargeNowSheet"].map {
+            try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+                .appendingPathComponent("../../../FTW/Car/\($0).swift").standardizedFileURL, encoding: .utf8)
+        }.joined()
         let said = try Regex(#"(?:ChargeWords\.(?:text|format)\(|en = )"((?:[^"\\]|\\.)*)""#)
         let words = (source + view).matches(of: said).compactMap { $0.output[1].substring.map(String.init) }
         #expect(words.count > 30)

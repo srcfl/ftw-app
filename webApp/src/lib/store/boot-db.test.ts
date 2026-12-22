@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
+import { db, resetDbForTests } from './db'
 
-/* The launch probe must never build the database.
+/* The launch probe must never build the database, and must never hold it.
  *
  * index.html opens 'ftw' without asking for a version before the bundle
  * parses, to paint the last readings in the first frame. If that open CREATES
@@ -12,80 +16,128 @@ import 'fake-indexeddb/auto'
  * the life of the install, and the user meets a pairing screen for a house
  * they already paired.
  *
- * These tests drive the two opens in the order a cold launch does.
+ * If the probe keeps its connection open, any later upgrade of the database
+ * waits for the browser to collect that connection, and every read in the
+ * app waits with it.
+ *
+ * These tests run the real script from index.html and the real db(), in the
+ * order a launch does. fake-indexeddb never collects a connection, so one the
+ * probe leaves open blocks the upgrade for good.
  */
 
-/** Exactly what the inline script in index.html does, aborting on upgrade. */
-function bootProbe(name: string): Promise<string[]> {
-  return new Promise((resolve) => {
-    const req = indexedDB.open(name)
-    req.onerror = () => resolve([])
-    req.onupgradeneeded = () => {
-      try {
-        req.transaction!.abort()
-      } catch {
-        /* nothing to undo */
-      }
-      resolve([])
-    }
+const SITE = 'site-1'
+const inline = (() => {
+  const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8')
+  const found = html.match(/<script>([\s\S]*?)<\/script>/)
+  if (!found?.[1]) throw new Error('inline script not found in index.html')
+  return found[1]
+})()
+
+function bootProbe(): Promise<unknown> {
+  const w = window as unknown as { __ftwBoot?: Promise<unknown> | undefined }
+  w.__ftwBoot = undefined
+  new Function(inline).call(window)
+  if (!w.__ftwBoot) throw new Error('the probe did not start')
+  return w.__ftwBoot
+}
+
+function createEmptyV1(): Promise<void> {
+  return new Promise((done) => {
+    const req = indexedDB.open('ftw', 1)
     req.onsuccess = () => {
-      const d = req.result
-      const names = [...d.objectStoreNames]
-      d.close()
-      resolve(names)
+      req.result.close()
+      done()
     }
   })
 }
 
-/** Stands in for db.ts: same name, current version, creates the schema. */
-function appOpen(name: string): Promise<{ upgraded: boolean; stores: string[] }> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(name, 2)
-    let upgraded = false
-    req.onupgradeneeded = () => {
-      upgraded = true
-      req.result.createObjectStore('sites', { keyPath: 'siteId' })
-      req.result.createObjectStore('snapshot', { keyPath: 'siteId' })
-    }
-    req.onerror = () => reject(req.error)
+/** Opens of one database run in order, so this sees what the probe left. */
+function databaseExists(): Promise<boolean> {
+  return new Promise((done) => {
+    const req = indexedDB.open('ftw')
+    req.onerror = () => done(false)
+    req.onupgradeneeded = () => req.transaction!.abort()
     req.onsuccess = () => {
-      const d = req.result
-      const out = { upgraded, stores: [...d.objectStoreNames].sort() }
-      d.close()
-      resolve(out)
+      req.result.close()
+      done(true)
     }
   })
 }
+
+/** Opens 'ftw' at a version above the app's, as the next schema change will. */
+function upgradeTo(version: number): Promise<void> {
+  return new Promise((done, fail) => {
+    const req = indexedDB.open('ftw', version)
+    req.onerror = () => fail(req.error)
+    req.onsuccess = () => {
+      req.result.close()
+      done()
+    }
+  })
+}
+
+function within<T>(ms: number, p: Promise<T>): Promise<T | 'blocked'> {
+  return Promise.race([p, new Promise<'blocked'>((r) => setTimeout(() => r('blocked'), ms))])
+}
+
+beforeEach(() => {
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  const stored: Record<string, string> = { 'ftw.site': SITE }
+  vi.stubGlobal('localStorage', { getItem: (k: string) => stored[k] ?? null, setItem() {}, removeItem() {} })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  resetDbForTests()
+})
+
+// Each test gets its own factory, so a connection left open dies with it.
+afterEach(() => {
+  resetDbForTests()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe('the launch probe and the app database', () => {
   it('leaves no database behind when there is none, so the app builds the schema', async () => {
-    const name = `ftw-cold-${Math.random().toString(36).slice(2)}`
+    expect(await bootProbe()).toBeNull()
+    expect(await databaseExists(), 'the probe created the database').toBe(false)
 
-    expect(await bootProbe(name)).toEqual([])
-
-    const app = await appOpen(name)
-    expect(app.upgraded, 'the app must get its upgrade callback').toBe(true)
-    expect(app.stores).toEqual(['sites', 'snapshot'])
+    const app = await within(1000, db())
+    if (app === 'blocked') throw new Error('the app could not open its database')
+    expect([...app.objectStoreNames]).toContain('snapshot')
   })
 
-  it('reads the existing database on a warm launch without disturbing it', async () => {
-    const name = `ftw-warm-${Math.random().toString(36).slice(2)}`
+  it('reads the snapshot from the current schema on a warm launch', async () => {
+    const app = await db()
+    await app.put('snapshot', {
+      siteId: SITE,
+      savedAtMs: 1,
+      uptimeMs: 2,
+      fields: {},
+      sources: {},
+      dispatchBlockedBy: [],
+      dict: {},
+      controlRev: 0,
+    })
+    app.close()
+    resetDbForTests()
 
-    await appOpen(name)
-    // Second launch: the probe now finds a real database and must see the
-    // stores rather than an empty list.
-    expect(await bootProbe(name)).toEqual(['sites', 'snapshot'])
-
-    const again = await appOpen(name)
-    expect(again.upgraded, 'no second upgrade on a database that exists').toBe(false)
-    expect(again.stores).toEqual(['sites', 'snapshot'])
+    expect(await bootProbe()).toMatchObject({ siteId: SITE })
   })
 
-  it('opens the current schema instead of failing as an older version', async () => {
-    const name = `ftw-current-${Math.random().toString(36).slice(2)}`
+  it('lets the app repair an empty version 1 database after the probe', async () => {
+    await createEmptyV1()
 
-    await appOpen(name)
+    expect(await bootProbe()).toBeNull()
 
-    expect(await bootProbe(name)).toEqual(['sites', 'snapshot'])
+    const app = await within(1000, db())
+    expect(app, 'the probe kept the database open').not.toBe('blocked')
+  })
+
+  it('lets a later schema upgrade run after a warm launch', async () => {
+    ;(await db()).close()
+    resetDbForTests()
+
+    await bootProbe()
+
+    expect(await within(1000, upgradeTo(3)), 'the probe kept the database open').toBeUndefined()
   })
 })

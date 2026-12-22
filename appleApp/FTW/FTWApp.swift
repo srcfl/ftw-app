@@ -35,7 +35,7 @@ struct FTWApp: App {
                 WidgetCenter.shared.reloadAllTimelines()
                 WatchBridge.shared.cacheWritten()
             },
-            passkeys: Passkeys(),
+            passkeys: Passkeys.forThisPhone(),
             build: AppInfo.build,
             ua: AppInfo.userAgent,
             // FTW Cloud over QUIC, with the WebSocket 250 ms behind where
@@ -73,6 +73,12 @@ struct FTWApp: App {
         if UserDefaults.standard.bool(forKey: "FTWDemoNoDesk") { demoDesk = NoSupportDesk() }
         #endif
         model.demoAccess = (SimulatedKeyring(), demoOffers, demoDesk, SimulatedAccess.lookup)
+        #if DEBUG
+        // For trying first setup again and again: `-FTWStartOver YES` starts
+        // from nothing, as Remove this phone does. The key and homes of an
+        // earlier try live in the keychain, which an uninstall leaves.
+        if UserDefaults.standard.bool(forKey: "FTWStartOver") { model.leave() }
+        #endif
         // A paired phone paints its cached home before anything else runs.
         model.launch()
         #if DEBUG
@@ -96,6 +102,7 @@ struct FTWApp: App {
         // would, where the simulator has no universal link to the app yet.
         if let link = UserDefaults.standard.string(forKey: "FTWAccessLink") { model.offer(link) }
         #endif
+        Notifications.canWait = { [weak model] in model?.notificationsCanWait ?? false }
         _app = State(initialValue: model)
         network = NetworkWatch { [weak model] in model?.networkOnline() }
     }

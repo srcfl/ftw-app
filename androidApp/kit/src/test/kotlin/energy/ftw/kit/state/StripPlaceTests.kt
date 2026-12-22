@@ -119,7 +119,7 @@ class StripPlaceTests {
     @Test
     fun planReadsTheNodesNowDraws() = runTest {
         val site = SiteModel(siteId = "s1", build = "test", ua = "test", scheduler = ManualScheduler(CarTextTests.t), scope = backgroundScope, files = null)
-        val chargers = LoadpointsModel(site, backgroundScope, null)
+        val chargers = LoadpointsModel(site, backgroundScope)
         assertEquals(NowFlow.skeleton, NowFlow.drawn(site, chargers))
 
         val rig = DemoRig(this)

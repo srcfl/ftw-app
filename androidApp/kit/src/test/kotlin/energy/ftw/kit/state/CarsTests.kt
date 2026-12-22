@@ -564,6 +564,28 @@ class CarsFlowTests {
     }
 
     /**
+     * The box adds the car after the app stopped waiting for its answer.
+     * The same add again is that car; another car is one of its own.
+     */
+    @Test
+    fun anotherCarGetsItsOwnIDAfterAnAddTheBoxNeverConfirmed() = runTest {
+        val rig = Rig(this, DemoCars.ONE)
+        val (home, box) = rig.start()
+        rig.run(2_000.0)
+        box.resultDelayMs = 20_000.0
+        repeat(2) {
+            rig.settle(25_000.0) { home.cars.add(name = "Volvo", capacityWh = 70_000.0) }
+            assertNotEquals(CarsModel.Edit.Saved, home.cars.edit[CarsModel.NEW_CAR_KEY])
+            assertEquals(listOf("Volvo"), box.cars?.drop(1)?.map { it.name })
+        }
+        box.resultDelayMs = 300.0
+        rig.settle { home.cars.add(name = "Zoe", capacityWh = 52_000.0) }
+        assertEquals(CarsModel.Edit.Saved, home.cars.edit[CarsModel.NEW_CAR_KEY])
+        assertEquals(listOf("Volvo", "Zoe"), box.cars?.drop(1)?.map { it.name })
+        assertEquals(listOf(70_000.0, 52_000.0), box.cars?.drop(1)?.map { it.capacityWh })
+    }
+
+    /**
      * An old box refuses the car ops it does not know, and the words say
      * what happens now.
      */

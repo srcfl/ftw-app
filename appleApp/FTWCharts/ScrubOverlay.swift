@@ -128,8 +128,7 @@ struct ScrubOverlay: View {
             page?.release(pageFinger)
             pageEnded()
         }
-        .sensoryFeedback(.selection, trigger: model.ticks)
-        .sensoryFeedback(.impact(weight: .light), trigger: model.bumps)
+        .scrubHaptics(ticks: model.ticks, bumps: model.bumps)
         #if DEBUG
         .onChange(of: track, initial: true) { _, now in newest = now }
         .task { await autoScrub() }

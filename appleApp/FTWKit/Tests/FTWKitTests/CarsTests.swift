@@ -533,6 +533,25 @@ import FTWShared
         #expect(box.cars?.filter { $0.name == "Zoe" }.count == 1)
     }
 
+    /// The box adds the car after the app stopped waiting for its answer.
+    /// The same add again is that car; another car is one of its own.
+    @Test func anotherCarGetsItsOwnIDAfterAnAddTheBoxNeverConfirmed() async throws {
+        let rig = Rig(.one)
+        let (home, box) = try rig.start()
+        await rig.run(2_000)
+        box.resultDelayMs = 20_000
+        for _ in 0..<2 {
+            await rig.settle(25_000) { await home.cars.add(name: "Volvo", capacityWh: 70_000) }
+            #expect(home.cars.edit[CarsModel.newCarKey] != .saved)
+            #expect(box.cars?.dropFirst().map(\.name) == ["Volvo"])
+        }
+        box.resultDelayMs = 300
+        await rig.settle { await home.cars.add(name: "Zoe", capacityWh: 52_000) }
+        #expect(home.cars.edit[CarsModel.newCarKey] == .saved)
+        #expect(box.cars?.dropFirst().map(\.name) == ["Volvo", "Zoe"])
+        #expect(box.cars?.dropFirst().map(\.capacityWh) == [70_000, 52_000])
+    }
+
     /// A box that lists car.goals keeps a goal per weekday: the sheet sends
     /// the whole list, the box answers with the goal for the next
     /// departure, and the list comes back with the next read.

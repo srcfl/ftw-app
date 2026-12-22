@@ -6,19 +6,22 @@ import SwiftUI
 /// from what is on the phone and never waits on the network.
 struct RootView: View {
     let app: AppModel
+    #if DEBUG
+    /// `-FTWDeviceSetup pretend`: the device setup alone, on a pretend box.
+    @State private var pretendSetup = PretendSetupBox.fromLaunch()
+    #endif
 
     var body: some View {
         Group {
-            if app.needsPairing {
-                // A new link is a new offer, and gets a fresh screen.
-                PairView(app: app)
-                    .id(app.offeredLink ?? "")
-            } else if let home = app.home {
-                // A new home is a new set of tabs: no route, tab or model
-                // count carries over from the last one.
-                HomeView(app: app, home: home)
-                    .id(ObjectIdentifier(home))
+            #if DEBUG
+            if let pretendSetup {
+                DeviceSetupView(model: DeviceSetupModel(box: pretendSetup)) { self.pretendSetup = nil }
+            } else {
+                shell
             }
+            #else
+            shell
+            #endif
         }
         .background(Theme.surface.ignoresSafeArea())
         .tint(Theme.accent)
@@ -28,6 +31,28 @@ struct RootView: View {
         #if DEBUG
         .overlay(alignment: .topLeading) { if FrameGapProbe.enabled { FrameGapProbe() } }
         #endif
+    }
+
+    /// Pairing, or the home. A new box's home opens with no device yet, and
+    /// asks for them itself (`AddDevices`).
+    @ViewBuilder private var shell: some View {
+        Group {
+            if app.needsPairing {
+                // A new link is a new offer, and gets a fresh screen.
+                PairView(app: app)
+                    .id(app.offeredLink ?? "")
+            } else if let home = app.home {
+                // A new home is a new set of tabs: no route, tab or
+                // model count carries over from the last one.
+                HomeView(app: app, home: home)
+                    .id(ObjectIdentifier(home))
+            }
+        }
+        // A new home is looked at first: the question about notifications
+        // comes with its charger, or some hours on.
+        .onChange(of: app.notificationsCanWait) { _, waits in
+            if !waits { Notifications.waitIsOver() }
+        }
     }
 }
 
@@ -104,6 +129,15 @@ enum HomeRoute: Hashable {
 }
 
 extension HomeRoute {
+    /// A route to the car. A home with a charger opens it on Charging
+    /// (`HomeView.setPath`), not on the tab it was asked from.
+    var opensCar: Bool {
+        switch self {
+        case .car, .node(.car): return true
+        default: return false
+        }
+    }
+
     #if DEBUG
     static func history(_ asked: String) -> HomeRoute? {
         let p = asked.split(separator: ":").map(String.init)
@@ -193,7 +227,7 @@ struct HomeView: View {
         TabView(selection: selection) {
             Tab(HomeTab.now.title, systemImage: HomeTab.now.symbol, value: HomeTab.now) {
                 TabStack(app: app, home: home, tab: .now, routes: routes, entry: entries[.now, default: 0], shown: tab == .now, set: setPath) {
-                    NowView(app: app, home: home)
+                    NowView(app: app, home: home, sheet: $sheet)
                         .homeBar(app: app, home: home, title: app.homeName, id: "now.title")
                 }
                 .equatable()
@@ -235,9 +269,14 @@ struct HomeView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { tabBar }
-        .sheet(item: $sheet) { which in
+        // What the home still lacks is asked again once a sheet closes: its
+        // devices or its plan may just have come.
+        .sheet(item: $sheet, onDismiss: { Task { await home.start.load() } }) { which in
             switch which {
             case .about(let start): AboutView(app: app, start: start)
+            case .devices:
+                DeviceSetupView(model: DeviceSetupModel(box: home.site, pageHint: home.site.siteId.flatMap { app.sites.get($0)?.lanHint })) { sheet = nil }
+            case .plan: PlanSetupView(plan: home.start.plan) { sheet = nil }
             }
         }
         // A consent page's link opens its offer on Home, over anything
@@ -519,6 +558,25 @@ extension View {
     func tabRoom() -> some View { modifier(TabRoom()) }
 }
 
+/// A door to a route on the tab's own stack. A route to the car is a plain
+/// button that asks the tab's rule (`HomeView.setPath`), which switches to
+/// Charging: as a `NavigationLink` the stack pushed the page before the
+/// rule turned it away, and that empty page stayed on the tab, behind a
+/// back button, until the menu was used (xorath, 14 Dec 2026).
+struct RouteLink<Label: View>: View {
+    let route: HomeRoute
+    @ViewBuilder let label: () -> Label
+    @Environment(\.openRoute) private var openRoute
+
+    var body: some View {
+        if route.opensCar {
+            Button { openRoute(route) } label: { label() }
+        } else {
+            NavigationLink(value: route) { label() }
+        }
+    }
+}
+
 /// A `NavigationLink` whose page keeps its foot over the tab menu. Use it
 /// for every page pushed in a tab that is not a `HomeRoute`.
 struct PageLink<Label: View, Destination: View>: View {
@@ -644,35 +702,12 @@ private struct CarPage: View {
 /// style are changed in one place, Plan (Fredrik, 25 October 2026).
 enum HomeSheet: Hashable, Identifiable {
     case about(AboutView.Start)
+    /// The home's devices: the box looks for them on the home's network,
+    /// and one it does not know is named by hand inside the same page.
+    case devices
+    /// Turning on the plan, for a home whose battery waits for it.
+    case plan
     var id: Self { self }
-}
-
-/// One page that fits the screen it is on. While everything fits, nothing
-/// scrolls and the parts that can grow (`fill` is true) take the room
-/// there is. Only when it cannot fit, at the largest text sizes, does the
-/// same page scroll, with each part at its own natural height.
-struct FitScreen<Content: View>: View {
-    var spacing: CGFloat = 12
-    @ViewBuilder var content: (_ fill: Bool) -> Content
-
-    var body: some View {
-        ViewThatFits(in: .vertical) {
-            page(fill: true)
-            ScrollView {
-                page(fill: false)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .background(Theme.surface)
-    }
-
-    private func page(fill: Bool) -> some View {
-        VStack(alignment: .leading, spacing: spacing) { content(fill) }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(maxWidth: 640, alignment: .topLeading)
-            .frame(maxWidth: .infinity, maxHeight: fill ? .infinity : nil, alignment: .top)
-    }
 }
 
 /// Holds a part of a fixed page at `cap` while the page has to fit the

@@ -15,6 +15,21 @@ final class LockedStore: SecureStore {
     func remove(_ key: String) {}
 }
 
+/// A keychain that cannot answer until the phone is unlocked.
+@MainActor
+private final class UnlockingStore: SecureStore {
+    var locked = false
+    private let held = MemoryStore()
+
+    func get(_ key: String) -> Bytes? { locked ? nil : held.get(key) }
+    func read(_ key: String) throws -> Bytes? {
+        if locked { throw SecureStoreUnavailable(status: -25308) }
+        return held.get(key)
+    }
+    func put(_ key: String, _ value: Bytes) { if !locked { held.put(key, value) } }
+    func remove(_ key: String) { held.remove(key) }
+}
+
 @MainActor
 @Suite struct ReviewFixTests {
     /// Every open used to say "Reconnecting to your box", because a carrier
@@ -177,6 +192,84 @@ final class LockedStore: SecureStore {
         w.site.suspend()
         #expect(first != nil)
         #expect(w.files.read("snapshot-s1") == first)
+    }
+
+    /// The app leaves the screen: one write queued, then one waited for.
+    /// What was shown last is on disk when iOS may freeze the app, and
+    /// stays there.
+    @Test func theReadingShownLastIsTheOneKept() async throws {
+        // The second reading of two waits for the next display frame, so the
+        // queued write has the first and the waited one the second.
+        for readings in [[800], [800, 900]] {
+            let w = try CloudSite()
+            w.open()
+            w.site.connect(w.relay)
+            w.relay.open(w.scheduler.nowMs)
+            w.relay.helloOk(uptimeMs: w.uptime, cloud: nil)
+            w.relay.snap(uptimeMs: w.uptime, gridW: 700)
+            await w.run(40)
+            func kept() -> Double? { w.files.readJSON(CachedSnapshot.self, "snapshot-s1")?.fields[Contract.FID.gridW] }
+            for gridW in readings { w.relay.snap(uptimeMs: w.uptime, gridW: gridW) }
+            w.site.setVisible(false)
+            w.site.suspend()
+            #expect(kept() == readings.last.map(Double.init), "on disk when suspend returns")
+            await w.files.writeLater("after", [])?.value
+            #expect(kept() == readings.last.map(Double.init), "once the queue is empty")
+        }
+    }
+
+    /// A disk that takes nothing, or a keychain with no key to give yet,
+    /// loses what is written. Once writes land again every file is written,
+    /// though nothing on screen has changed since.
+    @Test(arguments: ["disk", "store"]) func aWriteThatDidNotLandIsMadeAgain(fault: String) throws {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-lost-\(UUID().uuidString)")
+        let store = UnlockingStore()
+        let files = SealedFiles(directory: directory, store: store)
+        // A file where the directory goes: no write can land.
+        if fault == "disk" { try Data().write(to: directory) } else { store.locked = true }
+
+        let scheduler = ManualScheduler()
+        let site = SiteModel(siteId: "s1", build: "t", ua: "t", scheduler: scheduler, files: files)
+        site.keepFile("own") { ["kept"] }
+        site.start()
+        let relay = ScriptedBox()
+        site.connect(relay)
+        relay.open(scheduler.nowMs)
+        let box = try FakeCloudBox(boot: 1)
+        relay.helloOk(uptimeMs: 60_000, cloud: CloudIdentity(pk: box.pk, boot: box.boot))
+        relay.snap(uptimeMs: 60_000, gridW: 500)
+        scheduler.advance(20)
+        site.persistNow()
+        site.persistNow(wait: true)
+        let names = ["cloud-s1", "home-s1", "own-s1", "snapshot-s1"]
+        #expect(names.allSatisfy { files.read($0) == nil })
+
+        if fault == "disk" { try FileManager.default.removeItem(at: directory) } else { store.locked = false }
+        site.persistNow(wait: true)
+        #expect(names.filter { files.read($0) != nil } == names)
+    }
+
+    /// What was asked for last is what stays, whoever writes it.
+    @Test func aQueuedWriteNeverLandsOnWhatCameAfterIt() async {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ftw-order-\(UUID().uuidString)")
+        let files = SealedFiles(directory: directory, store: MemoryStore())
+        /// Two queued writes, the first long enough that the second waits.
+        func queue(_ byte: UInt8) -> Task<Void, Never>? {
+            files.writeLater("ahead", Bytes(repeating: 0, count: 4_000_000))
+            return files.writeLater("last", [byte])
+        }
+        var queued = queue(1)
+        files.write("last", [2])
+        await queued?.value
+        #expect(files.read("last") == [2])
+        queued = queue(3)
+        files.remove("last")
+        await queued?.value
+        #expect(files.read("last") == nil)
+        queued = queue(4)
+        files.clear()
+        await queued?.value
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
     }
 
     /// Numbers never step back: a cloud copy older than the cache on screen

@@ -1,0 +1,277 @@
+name: Deploy
+
+# A production deploy from Sourceful's office Mac mini, started by hand:
+# Actions → Deploy → Run workflow on main, with a tick per platform.
+# docs/deploy.md says who may run it, what each platform does, and which
+# files the runner's account (builder) must hold. No GitHub secret is used:
+# every key and password is read on the Mac mini, by the job that needs it.
+#
+# The repository is public; what keeps this safe is that only a person can
+# start it (no push, pull request or schedule triggers it), the access job
+# lets through only srcfl members with admin on this repository, and the
+# platform jobs run in the production environment, which takes main alone.
+#
+# Tick dry_run to rehearse the same run without shipping anything: access,
+# the preflight, and each ticked platform's full build and local signing run
+# as usual, but nothing is uploaded, submitted or published. iOS exports a
+# signed .ipa (release.sh with FTW_EXPORT_ONLY), Android builds and signs the
+# AAB but never calls play-upload.py, and the web app ends in
+# wrangler deploy --dry-run with no Cloudflare credentials loaded. Unticked
+# (the default), every step runs exactly as before.
+
+run-name: ${{ inputs.dry_run && 'Deploy (dry run, nothing shipped)' || 'Deploy' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: iPhone app to the App Store (review, then released)
+        type: boolean
+        default: false
+      android:
+        description: Android app to Google Play production
+        type: boolean
+        default: false
+      webapp:
+        description: Web app to app.ftw.energy (Cloudflare Workers)
+        type: boolean
+        default: false
+      dry_run:
+        description: Dry run - build and sign the ticked platforms, upload and publish nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never one cancelled half-way through a store.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+jobs:
+  access:
+    name: Who, what and where
+    runs-on: [self-hosted, macOS, mac-mini]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Main's head, a platform, and a srcfl admin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_IOS: ${{ inputs.ios }}
+          DEPLOY_ANDROID: ${{ inputs.android }}
+          DEPLOY_WEBAPP: ${{ inputs.webapp }}
+        run: .github/scripts/deploy-access.sh
+      - name: What's New fits both stores
+        run: scripts/check-whats-new.sh
+      - name: Dry run, nothing leaves the Mac mini
+        if: inputs.dry_run
+        env:
+          DEPLOY_IOS: ${{ inputs.ios }}
+          DEPLOY_ANDROID: ${{ inputs.android }}
+          DEPLOY_WEBAPP: ${{ inputs.webapp }}
+        run: |
+          echo "::notice title=Dry run::Builds and signs the ticked platforms; uploads, submits and publishes nothing."
+          {
+            echo "## DRY RUN: nothing uploaded, submitted or published"
+            echo
+            echo "Main at \`${GITHUB_SHA:0:8}\`, started by @$GITHUB_TRIGGERING_ACTOR. Ticked: ios=$DEPLOY_IOS android=$DEPLOY_ANDROID webapp=$DEPLOY_WEBAPP."
+            echo
+            echo "| Platform | Runs | Skipped |"
+            echo "|---|---|---|"
+            echo "| iOS | preflight, \`swift test\`, archive, signed .ipa export (\`FTW_EXPORT_ONLY=1\`) | App Store Connect upload, TestFlight Pilot, App Review submit |"
+            echo "| Android | preflight, \`./gradlew verify\`, signed release AAB (upload key \`ftw-upload\`) | \`play-upload.py\` (Google Play production) |"
+            echo "| Web app | preflight, \`npm ci\`, \`npm run verify\`, \`wrangler deploy --dry-run\` | \`wrangler deploy\` to Cloudflare |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ios:
+    name: iPhone app to the App Store
+    needs: access
+    if: inputs.ios
+    runs-on: [self-hosted, macOS, mac-mini]
+    environment: production
+    # Apple's processing and TestFlight's wait take most of it.
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Tools on the PATH
+        run: if [[ -d /opt/homebrew/bin ]]; then echo /opt/homebrew/bin >> "$GITHUB_PATH"; fi
+      - name: Open the signing keychain for this job
+        run: .github/scripts/signing-keychain.sh open
+      - name: What the Mac mini must hold
+        run: .github/scripts/deploy-preflight.sh ios
+      # The machine is shared, so the job never runs xcode-select.
+      - name: Use the newest Xcode on the Mac mini
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$latest/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$latest/Contents/Developer" xcodebuild -version
+      # release.sh's own formula, fixed here once so the submit step names
+      # the same build (release.sh takes it as FTW_BUILD).
+      - name: Version and build
+        id: v
+        working-directory: appleApp
+        run: |
+          version=$(sed -n 's/^MARKETING_VERSION *= *//p' FTW.xcconfig)
+          now=$(date +%Y%m%d.%H%M)
+          build=${now%.*}.$((10#${now#*.}))
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "FTW $version ($build)"
+      # Signed by hand with the Apple Distribution certificate and the
+      # ftw-appstore-* profiles; never a new certificate (release.sh).
+      - name: Test, archive, upload, and give it to Pilot
+        if: ${{ !inputs.dry_run }}
+        env:
+          FTW_BUILD: ${{ steps.v.outputs.build }}
+          FTW_SIGNING: distribution
+        run: appleApp/scripts/release.sh
+      # Dry run: the same tests, archive and signing, then a signed .ipa on
+      # the Mac mini; no upload, no Pilot, no App Review.
+      - name: Test, archive, and export a signed .ipa (dry run, no upload)
+        if: inputs.dry_run
+        env:
+          FTW_BUILD: ${{ steps.v.outputs.build }}
+          FTW_SIGNING: distribution
+          FTW_EXPORT_ONLY: '1'
+        run: appleApp/scripts/release.sh
+      - name: Dry run summary
+        if: inputs.dry_run
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          BUILD: ${{ steps.v.outputs.build }}
+        run: |
+          ipa=$(find "appleApp/build/release/$VERSION-$BUILD/export" -maxdepth 1 -name '*.ipa' | head -n 1)
+          [[ -n $ipa ]] || { echo "::error::no .ipa in appleApp/build/release/$VERSION-$BUILD/export"; exit 1; }
+          {
+            echo "### iOS (dry run): signed, not uploaded"
+            echo
+            echo "FTW $VERSION ($BUILD): \`$ipa\`, $(stat -f %z "$ipa") bytes, sha256 \`$(shasum -a 256 "$ipa" | cut -d' ' -f1)\`."
+            echo "Skipped: App Store Connect upload, TestFlight Pilot, App Review submit."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Submit it for App Review
+        if: ${{ !inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          BUILD: ${{ steps.v.outputs.build }}
+        run: |
+          while IFS='=' read -r name value; do
+            case $name in ASC_KEY_ID|ASC_ISSUER_ID) export "$name=$value" ;; esac
+          done < "$HOME/.appstoreconnect/ftw.env"
+          export ASC_KEY_PATH=$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+          uv run --quiet --with pyjwt --with cryptography python appleApp/scripts/appstore-submit.py "$VERSION" "$BUILD"
+      - name: Close the signing keychain
+        if: always()
+        run: .github/scripts/signing-keychain.sh close
+
+  android:
+    name: Android app to Google Play
+    needs: access
+    if: inputs.android
+    runs-on: [self-hosted, macOS, mac-mini]
+    environment: production
+    timeout-minutes: 60
+    # The JDK and SDK for this job's steps alone; nothing global changes.
+    env:
+      JAVA_HOME: /Users/builder/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home
+      ANDROID_HOME: /Users/builder/Library/Android/sdk
+      ANDROID_SDK_ROOT: /Users/builder/Library/Android/sdk
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Tools on the PATH
+        run: if [[ -d /opt/homebrew/bin ]]; then echo /opt/homebrew/bin >> "$GITHUB_PATH"; fi
+      - name: What the Mac mini must hold
+        run: .github/scripts/deploy-preflight.sh android
+      - name: Verify, then build and sign the bundle
+        id: bundle
+        run: androidApp/scripts/play-release.sh
+      - name: Release it on the production track
+        if: ${{ !inputs.dry_run }}
+        env:
+          AAB: ${{ steps.bundle.outputs.aab }}
+          CODE: ${{ steps.bundle.outputs.code }}
+        run: uv run --quiet --with pyjwt --with cryptography python androidApp/scripts/play-upload.py "$AAB" "$CODE"
+      - name: Dry run summary
+        if: inputs.dry_run
+        env:
+          AAB: ${{ steps.bundle.outputs.aab }}
+          VERSION: ${{ steps.bundle.outputs.version }}
+          CODE: ${{ steps.bundle.outputs.code }}
+        run: |
+          [[ -f $AAB ]] || { echo "::error::no bundle at $AAB"; exit 1; }
+          {
+            echo "### Android (dry run): signed, not uploaded"
+            echo
+            echo "FTW for Android $VERSION ($CODE): \`$AAB\`, $(stat -f %z "$AAB") bytes, sha256 \`$(shasum -a 256 "$AAB" | cut -d' ' -f1)\`, signed with the upload key (alias \`ftw-upload\`)."
+            echo "Skipped: play-upload.py (Google Play production track)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  webapp:
+    name: Web app to Cloudflare
+    needs: access
+    if: inputs.webapp
+    runs-on: [self-hosted, macOS, mac-mini]
+    environment: production
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: webApp
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: What the Mac mini must hold
+        working-directory: .
+        run: .github/scripts/deploy-preflight.sh webapp
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: webApp/package-lock.json
+      - run: npm ci
+      # Types, tests and the production build into dist/. Vite reads the
+      # commit from GITHUB_SHA, which Actions sets, so the source link in the
+      # build names this revision. Stats and research only build here.
+      - run: npm run verify
+      - name: Deploy the static site (worker ftw-webapp)
+        if: ${{ !inputs.dry_run }}
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          env_file=${FTW_DEPLOY_HOME:-$HOME/.ftw/deploy}/cloudflare.env
+          while IFS='=' read -r name value || [[ -n $name ]]; do
+            value=${value%$'\r'}
+            case $name in
+              CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID)
+                echo "::add-mask::$value"
+                export "$name=$value" ;;
+            esac
+          done < "$env_file"
+          [[ -n ${CLOUDFLARE_API_TOKEN:-} && -n ${CLOUDFLARE_ACCOUNT_ID:-} ]] ||
+            { echo "::error::$env_file needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          npx wrangler deploy
+      # Dry run: wrangler reads the config and dist/ and stops before any
+      # upload. No Cloudflare credentials are loaded, so it cannot publish.
+      - name: Check the static site without deploying (dry run)
+        if: inputs.dry_run
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npx wrangler deploy --dry-run
+          {
+            echo "### Web app (dry run): built and checked, not published"
+            echo
+            echo "\`npm ci\`, \`npm run verify\` and \`wrangler deploy --dry-run\` (worker \`ftw-webapp\`) passed with no Cloudflare credentials loaded."
+            echo "Skipped: wrangler deploy to Cloudflare."
+          } >> "$GITHUB_STEP_SUMMARY"

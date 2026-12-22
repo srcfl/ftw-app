@@ -335,22 +335,6 @@ public class Session(
 
     public val hasCarrier: Boolean get() = carrier != null
 
-    // Freshness
-
-    /**
-     * Age of a source's last good reading, in ms of box uptime. Null when the
-     * two numbers come from different boots: unknown, not "just now".
-     */
-    public fun ageOf(srcId: String): Double? {
-        val src = state.sources[srcId] ?: return null
-        val age = state.uptimeMs - src.lastOkMs
-        return if (age < 0) null else age
-    }
-
-    /** Worst state across the given sources. */
-    public fun worstSourceState(ids: List<String>): SourceState =
-        ids.maxOfOrNull { state.sources[it]?.state ?: SourceState.NEVER } ?: SourceState.LIVE
-
     // Requests
 
     private fun takeRequestId(): UInt {

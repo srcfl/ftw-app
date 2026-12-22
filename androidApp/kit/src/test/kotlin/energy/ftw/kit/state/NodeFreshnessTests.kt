@@ -100,6 +100,48 @@ class NodeFreshnessTests {
         }
     }
 
+    /**
+     * The box sends 0 for a device it has not read once, as for the first
+     * seconds after it was added: no reading, never 0 W.
+     */
+    @Test
+    fun aDeviceNeverReadIsNoReadingAndNotZero() {
+        fun at(state: SourceState) = NodeFreshness(CarrierKind.RELAY, state, null, null)
+        fun drawn(fields: Map<Int, Double>, states: Map<Int, SourceState>) = AppWords.withLanguage(Language.EN) {
+            NowFlow.readings(fields, { at(states[it] ?: SourceState.NEVER) }).associateBy { it.node }
+        }
+        val grid = Contract.FID.GRID_W
+        val pv = Contract.FID.PV_W
+        val battery = Contract.FID.BATTERY_W
+        val zeros = mapOf(grid to 0.0, pv to 0.0, battery to 0.0, Contract.FID.BATTERY_SOC to 0.0)
+        val new = drawn(zeros, emptyMap())
+        for (node in listOf(EnergyNode.SOLAR, EnergyNode.BATTERY, EnergyNode.GRID)) {
+            assertEquals(null, new[node]?.watts, "$node")
+            assertEquals("no reading", new[node]?.word, "$node")
+            assertEquals(null, new[node]?.levelPct, "$node")
+        }
+        assertTrue(NowFlow.nothingReadYet(zeros) { at(SourceState.NEVER) })
+        // A 0 that was read is 0 W, also once its device has gone quiet.
+        for (state in listOf(SourceState.LIVE, SourceState.LAGGING, SourceState.STALE, SourceState.DOWN)) {
+            val read = drawn(zeros, mapOf(grid to state, pv to state, battery to state))
+            assertEquals(0.0, read[EnergyNode.SOLAR]?.watts, "$state")
+            assertEquals("resting", read[EnergyNode.BATTERY]?.word, "$state")
+            assertEquals("balanced", read[EnergyNode.GRID]?.word, "$state")
+            assertFalse(NowFlow.nothingReadYet(zeros) { at(state) }, "$state")
+        }
+        // One device read is a home with readings; the other says it has none.
+        val one = drawn(zeros, mapOf(grid to SourceState.LIVE))
+        assertEquals(0.0, one[EnergyNode.GRID]?.watts)
+        assertEquals(null, one[EnergyNode.SOLAR]?.watts)
+        assertFalse(NowFlow.nothingReadYet(zeros) { at(if (it == grid) SourceState.LIVE else SourceState.NEVER) })
+        // A figure the box did send is shown, whatever it says of its source,
+        // and the home's own use, which has no device.
+        val figures = drawn(mapOf(grid to 700.0, Contract.FID.LOAD_W to 0.0), emptyMap())
+        assertEquals(700.0, figures[EnergyNode.GRID]?.watts)
+        assertEquals(0.0, figures[EnergyNode.HOME]?.watts)
+        assertFalse(NowFlow.nothingReadYet(emptyMap()) { at(SourceState.NEVER) })
+    }
+
     @Test
     fun nowDrawsEachNodeWithItsOwnFreshness() {
         val s = session(state = SourceState.STALE, lastOkAgo = 40_000.0)

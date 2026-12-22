@@ -147,6 +147,9 @@ public enum Contract {
     public static let opSetMode = "site.mode.set"
     public static let opBatteryGoalSet = "battery.goal.set"
     public static let opBatteryReserveSet = "battery.reserve.set"
+    /// Keep the battery's level inside a range, over a time or at one
+    /// moment. An assistant's alone today, like the ops below.
+    public static let opBatterySocBandSet = "battery.soc_band.set"
     public static let opPlannerPrefsSet = "planner.prefs.set"
     /// Offer the phone's time zone as the household clock. The box takes it
     /// only while it keeps none; a box that keeps one answers E_PRECONDITION
@@ -159,7 +162,6 @@ public enum Contract {
     public static let opBatterySelfTestStart = "battery.selftest.start"
     public static let opPVHold = "pv.hold"
     public static let opSiteLimitsSet = "site.limits.set"
-    public static let opDriverControl = "driver.control"
     public static let opLoadpointHold = "loadpoint.hold"
     public static let opLoadpointBoost = "loadpoint.boost"
     public static let opLoadpointSocSet = "loadpoint.soc.set"
@@ -171,11 +173,14 @@ public enum Contract {
     public static let opCarAdd = "car.add"
     public static let opCarUpdate = "car.update"
     public static let opCarRemove = "car.remove"
+    /// Move control of the home to a standby box, or hold it again. The app
+    /// sends none yet.
+    public static let opStandbySet = "standby.set"
 
     public static let ops = [
-        opSetMode, opPlannerPrefsSet, opSiteTimeZonePropose, opBatteryGoalSet, opBatteryReserveSet, opBatteryHold, opBatterySelfTestStart, opPVHold, opSiteLimitsSet, opDriverControl,
+        opSetMode, opPlannerPrefsSet, opSiteTimeZonePropose, opBatteryGoalSet, opBatteryReserveSet, opBatterySocBandSet, opBatteryHold, opBatterySelfTestStart, opPVHold, opSiteLimitsSet,
         opLoadpointHold, opLoadpointBoost, opLoadpointSocSet, opLoadpointSurplusOnlySet,
-        opCarGoalSet, opCarSocSet, opSessionCarSet, opCarAdd, opCarUpdate, opCarRemove,
+        opCarGoalSet, opCarSocSet, opSessionCarSet, opCarAdd, opCarUpdate, opCarRemove, opStandbySet,
     ]
 
     /// The scope that opens each op to an agent, from the registry's `agent`
@@ -186,6 +191,7 @@ public enum Contract {
         opSetMode: "ftw.goals.request",
         opBatteryGoalSet: "ftw.goals.request",
         opBatteryReserveSet: "ftw.goals.request",
+        opBatterySocBandSet: "ftw.goals.request",
         opPlannerPrefsSet: "ftw.goals.request",
         opLoadpointHold: "ftw.dispatch.hold",
         opLoadpointSocSet: "ftw.goals.request",
@@ -197,7 +203,6 @@ public enum Contract {
         opLoadpointBoost: "ftw.dispatch.hold",
         opBatterySelfTestStart: "ftw.goals.request",
         opSiteLimitsSet: "ftw.goals.request",
-        opDriverControl: "ftw.goals.request",
     ]
 
     /// The ops a grant may name on a box whose `agent.list` names none. A
@@ -211,13 +216,13 @@ public enum Contract {
         opSetMode: "Change the site operating mode",
         opBatteryGoalSet: "Set or clear a timed battery charge goal",
         opBatteryReserveSet: "Set or turn off the backup reserve",
+        opBatterySocBandSet: "Set or clear a battery state-of-charge band",
         opPlannerPrefsSet: "Set household planner preferences",
         opSiteTimeZonePropose: "Offer the phone's time zone to a box that keeps none",
         opBatteryHold: "Hold the battery at a fixed setpoint",
         opBatterySelfTestStart: "Test one battery's response for about three minutes",
         opPVHold: "Limit solar power for a time",
         opSiteLimitsSet: "Set the site's import limits and grid target",
-        opDriverControl: "Set a control a driver declares for a time",
         opLoadpointHold: "Charge the car now at a fixed current",
         opLoadpointBoost: "Boost the car from the house battery",
         opLoadpointSocSet: "Correct the car's current charge level",
@@ -228,6 +233,7 @@ public enum Contract {
         opCarAdd: "Add a car to the owner's list",
         opCarUpdate: "Change what the box knows about a car",
         opCarRemove: "Remove a car from the owner's list",
+        opStandbySet: "Move control of the home to this standby box or hold it again",
     ]
 
     /// One argument an agent may put in an op: the registry's `agent_args`.
@@ -290,16 +296,18 @@ public enum Contract {
             AgentArg("peak_limit_w", "power", unit: "W", min: 0, label: "Import limit in peak shaving"),
             AgentArg("grid_target_w", "power", unit: "W", label: "Grid power to aim for"),
         ],
-        opDriverControl: [
-            AgentArg("id", "source", required: true, label: "Device"),
-            AgentArg("control", "control", label: "What to change"),
-            AgentArg("value", "control_value", label: "New value"),
-            AgentArg("hold_s", "duration", unit: "s", min: 60, max: 86_400, label: "For how long"),
-            AgentArg("release", "bool", label: "Hand the device back to its own control"),
-        ],
         opBatteryReserveSet: [
             AgentArg("kind", "enum", values: ["percent", "hours", "off"], required: true, label: "Reserve unit"),
             AgentArg("value", "number", min: 0, max: 100, label: "Percent or hours to keep"),
+        ],
+        opBatterySocBandSet: [
+            AgentArg("min_soc", "ratio", min: 0, max: 1, label: "Minimum charge"),
+            AgentArg("max_soc", "ratio", min: 0, max: 1, label: "Maximum charge"),
+            AgentArg("from_ms", "number", min: 1, label: "From"),
+            AgentArg("until_ms", "number", min: 1, label: "Until"),
+            AgentArg("id", "text", label: "Band"),
+            AgentArg("clear", "bool", label: "Remove this band"),
+            AgentArg("clear_all", "bool", label: "Remove every band"),
         ],
         opPlannerPrefsSet: [
             AgentArg("safety_k", "number", min: 0, max: 2, label: "How cautious the plan is"),
@@ -372,8 +380,6 @@ public enum Contract {
         ("self_consumption", "advanced"),
         ("peak_shaving", "advanced"),
         ("charge", "advanced"),
-        ("planner_self", "hidden"),
-        ("planner_cheap", "hidden"),
     ]
 
     /// Field ids frozen permanently as of v1.

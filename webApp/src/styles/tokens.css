@@ -76,40 +76,20 @@
    * dashboard, and they speak that dashboard's token names. Aliases, not
    * copies: every value stays defined once, above, so the palettes cannot
    * drift apart. Same hues, two vocabularies. */
-  --ink-sunken: var(--surface-sunken);
   --ink-raised: var(--surface-raised);
   --ink-elevated: var(--surface-elevated);
   --amber: var(--energy-generation);
-  /* The price chart's "they pay you to take it" colour. The box aliases it
-     to amber too — see theme.css. */
-  --yellow: var(--amber);
   --red-e: var(--energy-import);
   --green-e: var(--energy-export);
   --cyan: var(--energy-storage);
   --cyan-dim: var(--energy-storage-dim);
   --violet: var(--energy-mobility);
   --white-s: var(--fg);
-  --accent-e: var(--accent);
   /* The box's names for the card paddings this file already defines. The
      history and savings cards read these; without the alias they run on
      their fallbacks and drift the moment either value changes. */
   --card-pad: var(--pad-card);
   --card-pad-tight: var(--pad-card-tight);
-
-  /* Hero surfaces for the energy flow, as in the box's theme.css. */
-  --hero-bg-top: var(--surface-raised);
-  --hero-bg-bot: var(--surface);
-  --hero-glow-a: transparent;
-  --hero-line-base: var(--line);
-  --hero-box-fill: rgb(11 17 28 / 95%);
-  --hero-box-border: var(--line);
-  --hero-house-fill: var(--surface-raised);
-  --hero-house-stroke: var(--fg);
-  --hero-house-ring: var(--fg-muted);
-  --hero-load-text: var(--fg);
-  --hero-label-text: var(--fg-label);
-  --hero-sub-text: var(--fg-dim);
-  --hero-soc-track: var(--line-soft);
 
   /* ----- Type -----
    * No CDN. Inter and JetBrains Mono lead the stack and are picked up when
@@ -180,9 +160,6 @@ html[data-theme='light'] {
 
   --live: #2f7a00;
   --alarm: #d70015;
-
-  /* Roles above that point at another (accent, hero) follow these. */
-  --hero-box-fill: rgb(255 255 255 / 96%);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -81,6 +81,14 @@ public final class SiteModel {
     /// The current minute. Text that needs no finer clock reads this and
     /// redraws once a minute.
     public private(set) var minuteMs: Double
+
+    /// When this phone added the home. Nil in the demo.
+    private let addedAtMs: Double?
+    /// The home came to this phone within the last few hours: its first
+    /// look is at the power flow, and what can wait, waits. (David, 16 Dec
+    /// 2026: "kanske några timmar".)
+    public var isNew: Bool { addedAtMs.map { minuteMs - $0 < Self.newForMs } ?? false }
+    nonisolated static let newForMs: Double = 3 * 3_600_000
     /// When each value on screen was read, by the phone clock. A view can
     /// glide from one value to the next over the time between them.
     public private(set) var fieldAtMs: [Int: Double] = [:]
@@ -236,8 +244,9 @@ public final class SiteModel {
     /// `demoShares` lets a demo leave its records for the widgets. Only a
     /// Debug build asks for it, to photograph them; the demo otherwise
     /// writes nothing.
-    public init(siteId: String?, build: String, ua: String, scheduler: Scheduler, files: SealedFiles?, shared: AppGroupFiles? = nil, isDemo: Bool = false, demoShares: Bool = false) {
+    public init(siteId: String?, build: String, ua: String, scheduler: Scheduler, files: SealedFiles?, shared: AppGroupFiles? = nil, isDemo: Bool = false, demoShares: Bool = false, addedAtMs: Double? = nil) {
         self.siteId = siteId
+        self.addedAtMs = addedAtMs
         self.scheduler = scheduler
         self.files = files
         self.shared = isDemo && !demoShares ? nil : shared
@@ -670,9 +679,19 @@ public final class SiteModel {
 
     /// Write what is on screen, unless it is what was written last. The seal
     /// and the file write run off the main actor; `wait` keeps them on it,
-    /// for the moment before iOS freezes the app.
+    /// for the moment before iOS freezes the app, and lands what was queued
+    /// first: a file queued unchanged is not written again here.
     public func persistNow(wait: Bool = false) {
         guard let siteId, let files, !destroyed else { return }
+        if wait { files.settle() }
+        // A write was lost, on a full disk or before the keychain had a key:
+        // what is marked as written may not be, so all of it goes again.
+        if files.takeLost() {
+            cloudDirty = true
+            lastHome = nil
+            lastSnapshot = nil
+            for keeper in fileKeepers { keeper.last = nil }
+        }
         if cloudDirty, let identity = cloudIdentity {
             cloudDirty = false
             files.writeJSON("cloud-\(siteId)", CloudCache(identity: identity, offset: ruleU), wait: wait)

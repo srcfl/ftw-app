@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import energy.ftw.app.AppProcess
 import energy.ftw.app.HomeRoute
 import energy.ftw.app.WithStripShape
 import energy.ftw.app.PlanStripView
 import energy.ftw.app.StripFade
+import energy.ftw.charts.HapticOn
 import energy.ftw.kit.state.EnergyNode
 import energy.ftw.kit.state.StripPlace
+import energy.ftw.shared.Haptic
 import energy.ftw.shared.PlanGlance
 import energy.ftw.shared.PriceShown
 import energy.ftw.shared.PriceStrip
@@ -30,7 +33,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import energy.ftw.app.OutcomeHaptic
 import energy.ftw.app.ResearchCard
 import energy.ftw.shared.SessionPhase
 import androidx.compose.runtime.LaunchedEffect
@@ -160,23 +162,34 @@ internal fun NowScreen(app: AppModel, home: HomeModels, open: (HomeRoute) -> Uni
     // The car on the ring opens the car itself, on the charger with a car on
     // it, so Charge now is one tap from Now (xorath, 6 Nov 2026).
     val openCar = { open(HomeRoute.Car(loadpoints.points.firstOrNull { it.pluggedIn }?.id)) }
+    val start = AppProcess.homeStart(home)
     Column(Modifier.fillMaxSize().background(Theme.ground)) {
         HomeBar(app, home, app.homeName)
         // Asked once, and only of an owner (`ResearchShare.asks`): the flow
-        // and the plan share the room under it while it stands.
-        ResearchCard(home.research)
+        // and the plan share the room under it while it stands. It waits
+        // until the home has its devices.
+        if (!start.addsDevices) ResearchCard(home.research)
         val actions = carActions(site, loadpoints)
-        BoxWithConstraints(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(start = 16.dp, end = 16.dp, bottom = StripPlace.FOOT.dp),
-        ) {
-            val w = maxWidth.value.toDouble()
-            val h = maxHeight.value.toDouble()
-            WithStripShape(Modifier.fillMaxSize(), hasCar) { strip, car ->
-                NowColumn(w, h, strip, car, readings, home, open, NowCar(openCar, actions))
+        if (start.addsDevices) {
+            // Nothing to draw a flow from yet: the home asks for its
+            // devices in the flow's place.
+            AddDevices(
+                Modifier.fillMaxWidth().weight(1f).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = StripPlace.FOOT.dp),
+                add = { app.setUp(AppModel.HomeSetup.DEVICES) },
+            )
+        } else {
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(start = 16.dp, end = 16.dp, bottom = StripPlace.FOOT.dp),
+            ) {
+                val w = maxWidth.value.toDouble()
+                val h = maxHeight.value.toDouble()
+                WithStripShape(Modifier.fillMaxSize(), hasCar) { strip, car ->
+                    NowColumn(w, h, strip, car, readings, home, open, NowCar(openCar, actions))
+                }
             }
         }
     }
@@ -184,9 +197,13 @@ internal fun NowScreen(app: AppModel, home: HomeModels, open: (HomeRoute) -> Uni
     // asked at most every five minutes, corrects it. The answer plays once.
     val streaming = site.session.phase == SessionPhase.STREAMING
     LaunchedEffect(home, streaming) { home.research.load(maxAgeMs = 300_000.0) }
-    OutcomeHaptic(if (home.research.answered) EVText.Outcome.Tone.DONE else null)
+    // What the home still lacks, asked when the box is there, when it knows
+    // this phone as an owner's, and when its first reading comes: a device
+    // added from another phone ends the asking here.
+    LaunchedEffect(home, streaming, site.canConfigure && site.hasPassthrough, content) { start.load() }
+    HapticOn(home.research.answered) { _, answered -> if (answered) Haptic.SUCCESS else null }
     // The ring's car plays the outcome of a command from its menu, once.
-    OutcomeHaptic((loadpoints.points.firstOrNull { it.pluggedIn } ?: loadpoints.points.firstOrNull())?.let { loadpoints.holdOutcome(it)?.tone })
+    HapticOn((loadpoints.points.firstOrNull { it.pluggedIn } ?: loadpoints.points.firstOrNull())?.let { loadpoints.holdOutcome(it)?.tone }) { _, tone -> tone?.haptic }
 }
 
 /** The charger with a car in it, else the first, and what a long press on the car may do with it. */

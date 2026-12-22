@@ -626,6 +626,16 @@ import FTWDemo
         #expect(AccessWords.arguments(goal).last?.value != "1810000000000")
         #expect(AccessWords.approvable(request("battery.reserve.set", .map([("kind", .text("hours")), ("value", .unsigned(4))]))))
         #expect(!AccessWords.approvable(request("battery.goal.set", .map([("by_ms", .double(1e300))]))))
+        // A band's times show as dates, like a deadline, and its id as sent.
+        let band = request("battery.soc_band.set", .map([
+            ("min_soc", .double(0.3)), ("from_ms", .unsigned(1_810_000_000_000)), ("until_ms", .unsigned(1_810_003_600_000)), ("id", .text("storm")),
+        ]))
+        #expect(AccessWords.approvable(band))
+        let lines = AccessWords.arguments(band).map(\.value)
+        #expect(lines.count == 4 && lines.last == "storm")
+        #expect(!lines.contains { $0.hasPrefix("18100") })
+        #expect(!AccessWords.approvable(request("battery.soc_band.set", .map([("until_ms", .double(1e300))]))))
+        #expect(!AccessWords.approvable(request("battery.soc_band.set", .map([("id", .unsigned(3))]))))
         // Never a crash on a number too large to mean anything.
         let huge = request("car.goal.set", .map([("ready_by_min", .double(1e300)), ("days", .double(-.infinity)), ("target", .double(.nan))]))
         #expect(AccessWords.arguments(huge).count == 3)
@@ -641,18 +651,18 @@ import FTWDemo
     /// never hide one the box did not name.
     @Test func aRequestSaysWhichDeviceByName() async throws {
         let w = await world()
-        w.box.access.seedHeatRequest()
+        w.box.access.seedSelfTestRequest()
         await w.during { await w.access.refresh() }
-        let heat = try #require(w.access.pending.first { $0.op == Contract.opDriverControl })
-        #expect(AccessWords.approvable(heat))
+        let test = try #require(w.access.pending.first { $0.op == Contract.opBatterySelfTestStart })
+        #expect(AccessWords.approvable(test))
         AppWords.$language.withValue(.en) {
-            #expect(AccessWords.arguments(heat).map(\.value) == ["NIBE S1255", "Heat curve offset", "+2", "8\u{00A0}h"])
-            var bare = heat
+            #expect(AccessWords.arguments(test).map(\.value) == ["Sungrow SH10RT"])
+            var bare = test
             bare.names = ["id": " \u{202E} "]
-            #expect(AccessWords.arguments(bare).map(\.value) == ["s4", "set_heat_curve_offset", "2", "8\u{00A0}h"])
+            #expect(AccessWords.arguments(bare).map(\.value) == ["s4"])
         }
         // Approving signs the args as sent, whatever the names say.
-        #expect(await w.during { await w.access.answer(heat, approve: true) })
+        #expect(await w.during { await w.access.answer(test, approve: true) })
         #expect(w.box.access.requests.last?.state == "approved")
     }
 

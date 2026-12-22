@@ -100,15 +100,21 @@
               done(null)
             }
             req.onsuccess = () => {
+              const database = req.result
               try {
-                const database = req.result
-                if (!database.objectStoreNames.contains('snapshot')) return done(null)
-                const get = database.transaction('snapshot', 'readonly').objectStore('snapshot').get(siteId)
-                get.onsuccess = () => done(get.result ?? null)
-                get.onerror = () => done(null)
+                if (!database.objectStoreNames.contains('snapshot')) {
+                  done(null)
+                } else {
+                  const get = database.transaction('snapshot', 'readonly').objectStore('snapshot').get(siteId)
+                  get.onsuccess = () => done(get.result ?? null)
+                  get.onerror = () => done(null)
+                }
               } catch {
                 done(null)
               }
+              // The read above still finishes. An open connection would hold
+              // up the app's own upgrade of this database.
+              database.close()
             }
           } catch {
             done(null)

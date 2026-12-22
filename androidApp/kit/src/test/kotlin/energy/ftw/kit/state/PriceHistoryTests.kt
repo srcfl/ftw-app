@@ -196,10 +196,6 @@ class PriceHistoryTests {
         run(3_000.0)
         assertNotNull(prices.past)
         first.persistNow(wait = true)
-        // A file already queued off this thread is skipped by the waited
-        // write as unchanged and may not have landed (the fault HANDOVER.md
-        // names in `SealedFiles.write`): let it land, as `KeptHome.drain`.
-        sealed.writeLater("drain", ByteArray(0))?.get()
 
         // A second launch, nothing on the wire.
         val next = site(SealedFiles(directory, store))

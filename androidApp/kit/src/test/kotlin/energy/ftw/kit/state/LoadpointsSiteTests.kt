@@ -216,7 +216,7 @@ class LoadpointsSiteTests {
     fun theNextLaunchPaintsTheChargersTheHomeFileKept() = runTest {
         val files = SealedFiles(createTempDirectory("ftw-chargers-").toFile(), MemoryStore())
         val home = Home(this, files)
-        val live = LoadpointsModel(home.site, backgroundScope, charging = null)
+        val live = LoadpointsModel(home.site, backgroundScope)
         live.activate()
         settle(home)
         val car = assertNotNull(live.points.firstOrNull())
@@ -224,16 +224,13 @@ class LoadpointsSiteTests {
         assertFalse(live.stale)
         assertEquals(StampOrigin.RELAY, live.stamp?.origin)
         assertEquals(listOf(Loadpoint.Window(CarTextTests.t + 3_600_000, CarTextTests.t + 7_200_000, null, 7_400.0)), live.windows["garage"])
-        // Writes queued earlier land first, so none can follow this one
-        // with an older home: a waited write does not wait for them.
-        files.writeLater("drain", ByteArray(0))?.get()
         home.site.persistNow(wait = true)
 
         // Ten minutes later the app opens again, and nothing has connected.
         home.scheduler.advance(10 * 60_000.0)
         val cold = SiteModel("s1", "t", "t", home.scheduler, backgroundScope, files)
         cold.start()
-        val kept = LoadpointsModel(cold, backgroundScope, charging = null)
+        val kept = LoadpointsModel(cold, backgroundScope)
         assertEquals(listOf(car), kept.points)
         assertEquals(live.windows, kept.windows)
         assertTrue(kept.fromCache)
@@ -251,7 +248,7 @@ class LoadpointsSiteTests {
     @Test
     fun aPushedPlanMovesTheWindowsWithoutARead() = runTest {
         val home = Home(this)
-        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        val model = LoadpointsModel(home.site, backgroundScope)
         model.activate()
         settle(home)
         assertEquals(1, home.reads)
@@ -297,7 +294,7 @@ class LoadpointsSiteTests {
         val first = Loadpoint.Window(CarTextTests.t + 3_600_000, CarTextTests.t + 7_200_000, null, 7_400.0)
         val later = CHARGER.replace("\"wh\":7400", "\"wh\":1000")
         home.charger = "$CHARGER,$later"
-        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        val model = LoadpointsModel(home.site, backgroundScope)
         model.activate()
         settle(home)
         assertEquals(2, model.points.size)
@@ -315,7 +312,7 @@ class LoadpointsSiteTests {
     fun chargeNowWalksTheReceiptOnItsEvidence() = runTest {
         AppWords.withLanguage(Language.EN) {
             val home = Home(this)
-            val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+            val model = LoadpointsModel(home.site, backgroundScope)
             model.activate()
             settle(home)
             val car = assertNotNull(model.points.firstOrNull())
@@ -363,7 +360,7 @@ class LoadpointsSiteTests {
     fun aGoalGoesAsWholeNumbersOnBothClocks() = runTest {
         val home = Home(this, nowMs = CarTextTests.noon(24).toEpochMilli().toDouble())
         home.charger = CHARGER.replace("\"id\":\"garage\"", "\"id\":\"garage one\"")
-        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        val model = LoadpointsModel(home.site, backgroundScope)
         model.activate()
         settle(home)
         val car = assertNotNull(model.points.firstOrNull())
@@ -409,7 +406,7 @@ class LoadpointsSiteTests {
     fun quickLevelTapsFoldIntoTheNextSend() = runTest {
         val home = Home(this)
         home.wire.answer = { cmd -> "applied" to cmd.args["soc"]?.double }
-        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        val model = LoadpointsModel(home.site, backgroundScope)
         model.activate()
         settle(home)
         val car = assertNotNull(model.points.firstOrNull())
@@ -442,7 +439,7 @@ class LoadpointsSiteTests {
     @Test
     fun aCancelledTapStillSettlesAndTheNextGoes() = runTest {
         val home = Home(this)
-        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        val model = LoadpointsModel(home.site, backgroundScope)
         model.activate()
         settle(home)
         val car = assertNotNull(model.points.firstOrNull())
@@ -473,7 +470,7 @@ class LoadpointsSiteTests {
     fun aLevelThatIsNotANumberAsksForNothing() = runTest {
         val home = Home(this)
         home.wire.answer = { cmd -> "applied" to cmd.args["soc"]?.double }
-        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        val model = LoadpointsModel(home.site, backgroundScope)
         model.activate()
         settle(home)
         val car = assertNotNull(model.points.firstOrNull())
@@ -492,7 +489,7 @@ class LoadpointsSiteTests {
     fun aCancelledLevelTapStillSettles() = runTest {
         val home = Home(this)
         home.wire.answer = { cmd -> "applied" to cmd.args["soc"]?.double }
-        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        val model = LoadpointsModel(home.site, backgroundScope)
         model.activate()
         settle(home)
         val car = assertNotNull(model.points.firstOrNull())
@@ -515,7 +512,7 @@ class LoadpointsSiteTests {
     fun aCancelledFirstReaderLeavesTheReadToTheNext() = runTest {
         val home = Home(this)
         home.wire.apiDelayMs = 500.0
-        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        val model = LoadpointsModel(home.site, backgroundScope)
 
         val first = launch { model.loadChargers() }
         runCurrent()
@@ -536,7 +533,7 @@ class LoadpointsSiteTests {
     @Test
     fun aGoalSaveOutlivesItsCaller() = runTest {
         val home = Home(this)
-        val model = LoadpointsModel(home.site, backgroundScope, charging = null)
+        val model = LoadpointsModel(home.site, backgroundScope)
         model.activate()
         settle(home)
         val car = assertNotNull(model.points.firstOrNull())
@@ -550,56 +547,6 @@ class LoadpointsSiteTests {
         assertEquals(LoadpointsModel.GoalSave.Saved, model.goalSave["garage"])
         assertEquals(1, home.box.calls.count { it.method == "PUT" })
         assertEquals(2, home.reads)
-    }
-
-    // Now's watches
-
-    /**
-     * The status every two seconds and the chargers every five, while on
-     * screen; nothing once hidden. A charger out of touch keeps its cable.
-     */
-    @Test
-    fun theWatchesReadOnTheirPeriodsWhileOnScreen() = runTest {
-        val home = Home(this)
-        home.charger = CHARGER.replace("\"current_power_w\":0", "\"current_power_w\":7400")
-        fun calls(path: String) = home.box.calls.count { it.path == path }
-        val status = StatusWatch(home.site, backgroundScope)
-        val charging = ChargingWatch(home.site, backgroundScope)
-        assertEquals(0.0, charging.chargeW)
-        status.activate()
-        charging.activate()
-        settle(home)
-        assertEquals(1, calls("/api/status"))
-        assertEquals(1, calls("/api/loadpoints"))
-        assertTrue(status.fresh)
-        assertEquals(1_600.0, status.status?.get("load_w")?.number)
-        assertTrue(charging.fresh)
-        assertEquals(7_400.0, charging.chargeW)
-
-        settle(home, ms = 2_000.0)
-        assertEquals(2, calls("/api/status"))
-        assertEquals(1, calls("/api/loadpoints"))
-        home.charger = CHARGER.replace("\"plugged_in\":true", "\"plugged_in\":false,\"charger\":{\"known\":true,\"available\":false}")
-        settle(home, ms = 3_000.0)
-        assertEquals(2, calls("/api/loadpoints"))
-        assertTrue(charging.points.first().pluggedIn)
-
-        assertEquals(3, calls("/api/status"))
-
-        // A second screen is no second poller.
-        status.activate()
-        settle(home, ms = 1_000.0)
-        assertEquals(4, calls("/api/status"))
-
-        status.deactivate()
-        status.deactivate()
-        charging.deactivate()
-        assertFalse(status.fresh)
-        assertFalse(charging.fresh)
-        assertEquals(0.0, charging.chargeW)
-        val before = home.box.calls.size
-        settle(home, ms = 20_000.0, step = 500.0)
-        assertEquals(before, home.box.calls.size)
     }
 
     private companion object {

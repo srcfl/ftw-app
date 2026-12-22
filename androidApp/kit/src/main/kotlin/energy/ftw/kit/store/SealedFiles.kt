@@ -13,6 +13,7 @@ import java.nio.file.StandardCopyOption
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Sealed files for what the app caches between launches: the last readings
@@ -36,7 +37,8 @@ import java.util.concurrent.Future
  * [clear] never touches what else is there. Opening the store removes the
  * temporary files a write cut short by a crash left behind, so keep one
  * instance per directory. Use it from one thread, the main one in the
- * app; [writeLater] alone works off it.
+ * app; [writeLater] alone works off it. [write], [remove] and [clear]
+ * wait for what it queued, so the last thing asked for is what stays.
  */
 public class SealedFiles(parent: File, private val store: SecureStore) {
     /** The `sealed/` subdirectory of the directory passed in. */
@@ -50,8 +52,11 @@ public class SealedFiles(parent: File, private val store: SecureStore) {
     /** The key, once read, so a write does not ask the store again. */
     private var cachedKey: ByteArray? = null
 
+    /** A write did not land since [takeLost] was last asked. */
+    private val lost = AtomicBoolean()
+
     /** Writes off the caller's thread, one at a time in the order asked for. */
-    private val writer: ExecutorService by lazy {
+    internal val writer: ExecutorService by lazy {
         Executors.newSingleThreadExecutor { r -> Thread(r, "ftw-sealed-files").apply { isDaemon = true } }
     }
 
@@ -85,8 +90,9 @@ public class SealedFiles(parent: File, private val store: SecureStore) {
     private fun file(name: String): File = File(directory, name.replace("/", "_"))
 
     public fun write(name: String, plain: ByteArray) {
-        val key = key ?: return
-        seal(key, name, plain, file(name), directory)
+        val key = key ?: return lost.set(true)
+        settle()
+        if (!seal(key, name, plain, file(name), directory)) lost.set(true)
     }
 
     /**
@@ -95,11 +101,26 @@ public class SealedFiles(parent: File, private val store: SecureStore) {
      * null when there is no key.
      */
     public fun writeLater(name: String, plain: ByteArray): Future<*>? {
-        val key = key ?: return null
+        val key = key
+        if (key == null) {
+            lost.set(true)
+            return null
+        }
         val target = file(name)
         val copy = plain.copyOf()
-        return writer.submit { seal(key, name, copy, target, directory) }
+        return writer.submit { if (!seal(key, name, copy, target, directory)) lost.set(true) }
     }
+
+    /** Wait until every write [writeLater] has queued is done. */
+    public fun settle() {
+        writer.submit {}.get()
+    }
+
+    /**
+     * Whether a write did not land since this was last asked. It does not
+     * say which, so a caller that keeps count of what it wrote starts over.
+     */
+    public fun takeLost(): Boolean = lost.getAndSet(false)
 
     public fun read(name: String): ByteArray? {
         val key = key ?: return null
@@ -117,6 +138,7 @@ public class SealedFiles(parent: File, private val store: SecureStore) {
     }
 
     public fun remove(name: String) {
+        settle()
         file(name).delete()
     }
 
@@ -126,6 +148,7 @@ public class SealedFiles(parent: File, private val store: SecureStore) {
      * directory passed in stays.
      */
     public fun clear() {
+        settle()
         directory.deleteRecursively()
         store.remove(KEY_NAME)
         cachedKey = null
@@ -145,10 +168,10 @@ public class SealedFiles(parent: File, private val store: SecureStore) {
         const val SUBDIRECTORY = "sealed"
         private const val TEMP_SUFFIX = ".tmp"
 
-        /** A cache that could not be written costs a slower next start, so a failure is dropped. */
-        fun seal(key: ByteArray, name: String, plain: ByteArray, target: File, directory: File) {
+        /** Whether the file landed. A cache that could not be written costs a slower next start, so nothing is thrown. */
+        fun seal(key: ByteArray, name: String, plain: ByteArray, target: File, directory: File): Boolean {
             try {
-                if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) return
+                if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) return false
                 val nonce = randomBytes(12)
                 val sealed = concat(nonce, Primitives.aesGcmSeal(key, nonce, name.encodeToByteArray(), plain))
                 val temp = File.createTempFile(".${target.name}-", TEMP_SUFFIX, directory)
@@ -158,10 +181,11 @@ public class SealedFiles(parent: File, private val store: SecureStore) {
                 } finally {
                     temp.delete()
                 }
+                return true
             } catch (_: IOException) {
-                // A slower next start.
+                return false
             } catch (_: Primitives.CryptoException) {
-                // A slower next start.
+                return false
             }
         }
     }

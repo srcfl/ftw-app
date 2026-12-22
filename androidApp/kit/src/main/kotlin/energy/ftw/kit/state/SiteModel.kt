@@ -109,7 +109,16 @@ public class SiteModel(
     private val files: SealedFiles?,
     /** True for the demo: nothing is written, and the screens say so. */
     public val isDemo: Boolean = false,
+    /** When this phone added the home. Null in the demo. */
+    private val addedAtMs: Long? = null,
 ) {
+    /**
+     * The home came to this phone within the last few hours: its first look
+     * is at the power flow, and what can wait, waits. (David, 16 Dec 2026:
+     * "kanske några timmar".)
+     */
+    public val isNew: Boolean get() = addedAtMs != null && minuteMs - addedAtMs < NEW_FOR_MS
+
     public var session: SessionState by mutableStateOf(SessionState())
         private set
 
@@ -794,12 +803,22 @@ public class SiteModel(
     /**
      * Write what is on screen, unless it is what was written last. The seal
      * and the file write run off the models' thread; [wait] keeps them on
-     * it, for the moment before the app stops.
+     * it, for the moment before the app stops, and lands what was queued
+     * first: a file queued unchanged is not written again here.
      */
     public fun persistNow(wait: Boolean = false) {
         val siteId = siteId ?: return
         val files = files ?: return
         if (destroyed) return
+        if (wait) files.settle()
+        // A write was lost, on a full disk or before the store had a key:
+        // what is marked as written may not be, so all of it goes again.
+        if (files.takeLost()) {
+            cloudDirty = true
+            lastHome = null
+            lastSnapshot = null
+            for (keeper in fileKeepers) keeper.last = null
+        }
         val identity = cloudIdentity
         if (cloudDirty && identity != null) {
             cloudDirty = false
@@ -1479,6 +1498,8 @@ public class SiteModel(
     }
 
     public companion object {
+        internal const val NEW_FOR_MS: Double = 3 * 3_600_000.0
+
         /** Fields the Now screen draws. Their sources drive the freshness band. */
         internal val NOW_FIDS: List<Int> = listOf(
             Contract.FID.GRID_W,

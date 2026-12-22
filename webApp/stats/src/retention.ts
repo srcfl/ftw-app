@@ -43,9 +43,11 @@ export async function pruneStoredData(db: D1Database, nowMs: number): Promise<vo
     db.prepare('DELETE FROM github_referrers WHERE date < ?').bind(cutoff.githubDiscovery),
     db.prepare('DELETE FROM github_paths WHERE date < ?').bind(cutoff.githubDiscovery),
     db.prepare('DELETE FROM site_traffic_daily WHERE date < ?').bind(cutoff.siteTraffic),
+    // Nothing reads or writes this table now; its last rows still age out.
     db.prepare('DELETE FROM relay_snapshots WHERE observed_at < ?').bind(cutoff.relaySnapshots),
     db.prepare('DELETE FROM fleet_daily WHERE date < ?').bind(cutoff.fleetDaily),
     db.prepare('DELETE FROM cloud_fleet_view WHERE observed_at < ?').bind(cutoff.githubSnapshots),
+    // Nothing reads or writes this table now; its last row still ages out.
     db.prepare('DELETE FROM cloud_energy_view WHERE observed_at < ?').bind(cutoff.githubSnapshots),
     db.prepare('DELETE FROM usage_snapshots WHERE captured_hour < ?').bind(cutoff.githubSnapshots),
     db.prepare('DELETE FROM collector_runs WHERE finished_at < ?').bind(cutoff.collectorRuns),

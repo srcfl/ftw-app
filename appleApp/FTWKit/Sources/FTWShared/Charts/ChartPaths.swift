@@ -114,16 +114,6 @@ extension ChartPath {
         }
     }
 
-    /// The same curve closed on `baseline`, so the body and the line always
-    /// agree. A signed series fills it twice, clipped above and below zero.
-    public mutating func addMonotoneBody(_ pts: [CGPoint], baseline: CGFloat) {
-        guard pts.count > 1, let first = pts.first, let last = pts.last else { return }
-        addMonotone(pts)
-        elements.append(.line(CGPoint(x: last.x, y: baseline)))
-        elements.append(.line(CGPoint(x: first.x, y: baseline)))
-        elements.append(.close)
-    }
-
     /// A band between two curves at the same x: Steffen through `highs`
     /// left to right, then back along Steffen through `lows`, closed. Each
     /// edge is exactly the monotone curve of its own points, so the band

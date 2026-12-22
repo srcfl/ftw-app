@@ -1,12 +1,10 @@
 import { saveCollectorRun } from './collector.ts'
-import { energyFields } from './energy.ts'
 import type { AppEnv, FleetDay } from './types.ts'
 
 // FTW Cloud's internal feed: the service's own hours, each a sum over the
-// whole service, and the exact totals of the anonymous fleet and energy
-// reports for closed days. Private view only. The parser takes exactly these
-// fields, so a field that could name a home, a device or an address cannot
-// ride in.
+// whole service, and the exact totals of the anonymous fleet reports for
+// closed days. Private view only. The parser takes exactly these fields, so a
+// field that could name a home, a device or an address cannot ride in.
 
 const HOUR_MS = 3600_000
 const DAY_MS = 24 * HOUR_MS
@@ -15,9 +13,6 @@ export const OPS_KEPT_DAYS = 90
 const MAX_HOURS = 168
 const MAX_BYTES = 1024 * 1024
 const MEANING = 'sums over the whole service, and closed daily totals over all reports; no home, device or address'
-// A box names one of the last three closed days, so the newest closed
-// energy date is four days back.
-const ENERGY_OPEN_DAYS = 4
 // AWS's free data out, across the account, a month.
 export const EGRESS_BUDGET_BYTES = 100e9
 
@@ -38,8 +33,7 @@ export interface OpsHour {
   hour: string; seconds: number; starts: number
   counters: Record<string, number>; gauges: Record<string, Gauge>; latency_ms: Record<string, Latency>
 }
-export type ExactEnergyDay = { date: string; reports: number } & Record<typeof energyFields[number], number>
-export interface OpsFeed { schema: 'ftw.cloud-ops/1'; meaning: string; shard: string; observed_at: string; hours: OpsHour[]; fleet_days: FleetDay[]; energy_days: ExactEnergyDay[] }
+export interface OpsFeed { schema: 'ftw.cloud-ops/1'; meaning: string; shard: string; observed_at: string; hours: OpsHour[]; fleet_days: FleetDay[] }
 
 function record(v: unknown, what: string): Record<string, unknown> {
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('invalid ops ' + what)
@@ -62,13 +56,14 @@ function quantile(v: unknown) {
 }
 
 export function parseOps(value: unknown, nowMs: number): OpsFeed {
-  const v = record(value, 'feed')
-  exact(v, ['schema', 'meaning', 'shard', 'observed_at', 'hours', 'fleet_days', 'energy_days'], 'feed')
+  // A Cloud from before the daily energy report ended also sends energy_days.
+  // Drop it here, unread, so nothing of it is stored.
+  const { energy_days: _retired, ...v } = record(value, 'feed')
+  exact(v, ['schema', 'meaning', 'shard', 'observed_at', 'hours', 'fleet_days'], 'feed')
   const observed = typeof v['observed_at'] === 'string' ? Date.parse(v['observed_at']) : NaN
   if (v['schema'] !== 'ftw.cloud-ops/1' || v['meaning'] !== MEANING || typeof v['shard'] !== 'string' || !/^[a-z0-9-]{1,16}$/.test(v['shard'])) throw new Error('invalid ops feed')
   if (!Number.isFinite(observed) || observed > nowMs + 60_000 || nowMs - observed > 2 * HOUR_MS) throw new Error('invalid ops time')
-  if (!Array.isArray(v['hours']) || v['hours'].length > MAX_HOURS || !Array.isArray(v['fleet_days']) || v['fleet_days'].length > 90 ||
-    !Array.isArray(v['energy_days']) || v['energy_days'].length > 31) throw new Error('invalid ops window')
+  if (!Array.isArray(v['hours']) || v['hours'].length > MAX_HOURS || !Array.isArray(v['fleet_days']) || v['fleet_days'].length > 90) throw new Error('invalid ops window')
   let last = -Infinity
   for (const item of v['hours']) {
     const h = record(item, 'hour')
@@ -127,14 +122,6 @@ export function parseOps(value: unknown, nowMs: number): OpsFeed {
       if (total < 1 || total > (reports as number)) throw new Error('invalid ops fleet health total')
     }
   }
-  const closed = new Date(Date.parse(today) - (ENERGY_OPEN_DAYS - 1) * DAY_MS).toISOString().slice(0, 10)
-  const energySeen = new Set<string>()
-  for (const item of v['energy_days']) {
-    const d = record(item, 'energy day')
-    exact(d, ['date', 'reports', ...energyFields], 'energy day')
-    day(String(d['date']), closed, energySeen)
-    if (!int(d['reports'], 1, 100_000) || energyFields.some(k => !int(d[k], 0, (d['reports'] as number) * 1000))) throw new Error('invalid ops energy day')
-  }
   return v as unknown as OpsFeed
 }
 
@@ -178,9 +165,11 @@ export async function collectOps(env: AppEnv, nowMs = Date.now()): Promise<void>
        ON CONFLICT(shard,hour) DO UPDATE SET seconds=excluded.seconds,starts=excluded.starts,counters_json=excluded.counters_json,
        gauges_json=excluded.gauges_json,latency_json=excluded.latency_json,observed_at=excluded.observed_at`
     ).bind(feed.shard, new Date(h.hour).toISOString(), h.seconds, h.starts, JSON.stringify(h.counters), JSON.stringify(h.gauges), JSON.stringify(h.latency_ms), feed.observed_at))
+    // energy_json held the daily energy reports' days. The column is NOT NULL,
+    // and an empty list clears the last ones stored.
     statements.push(env.DB.prepare(
-      'INSERT INTO cloud_ops_days(id,observed_at,fleet_json,energy_json) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET observed_at=excluded.observed_at,fleet_json=excluded.fleet_json,energy_json=excluded.energy_json'
-    ).bind(feed.observed_at, JSON.stringify(feed.fleet_days), JSON.stringify(feed.energy_days)))
+      `INSERT INTO cloud_ops_days(id,observed_at,fleet_json,energy_json) VALUES(1,?,?,'[]') ON CONFLICT(id) DO UPDATE SET observed_at=excluded.observed_at,fleet_json=excluded.fleet_json,energy_json=excluded.energy_json`
+    ).bind(feed.observed_at, JSON.stringify(feed.fleet_days)))
     await env.DB.batch(statements)
     await saveCollectorRun(env.DB, 'cloud:ops', started, true, feed.hours.length + ' service hours')
   } catch (e) { await saveCollectorRun(env.DB, 'cloud:ops', started, false, 'ops source unavailable or invalid'); throw e }
@@ -252,15 +241,13 @@ export async function opsSummary(db: D1Database, nowMs: number): Promise<Record<
   const since = new Date(Math.min(nowMs - 30 * DAY_MS, monthStartMs)).toISOString()
   const [stored, days] = await Promise.all([
     db.prepare('SELECT shard,hour,seconds,starts,counters_json,gauges_json,latency_json FROM cloud_ops_hours WHERE hour >= ? ORDER BY hour ASC').bind(since).all<HourRow>(),
-    db.prepare('SELECT observed_at, fleet_json, energy_json FROM cloud_ops_days WHERE id=1').first<{ observed_at: string; fleet_json: string; energy_json: string }>(),
+    db.prepare('SELECT observed_at, fleet_json FROM cloud_ops_days WHERE id=1').first<{ observed_at: string; fleet_json: string }>(),
   ])
   const rows = byHour(stored.results)
   const daysState = !days ? 'empty' : nowMs - Date.parse(days.observed_at) > 2 * DAY_MS ? 'stale' : 'visible'
   const fleet = { state: daysState, observed_at: days?.observed_at ?? null, meaning: 'exact daily reports for closed UTC days, not users or unique boxes; private view only',
     days: days ? (JSON.parse(days.fleet_json) as FleetDay[]).sort((a, b) => a.date.localeCompare(b.date)) : [] }
-  const energy = { state: daysState, observed_at: days?.observed_at ?? null, meaning: 'exact daily energy reports for closed dates, not homes; private view only',
-    days: days ? (JSON.parse(days.energy_json) as ExactEnergyDay[]).sort((a, b) => a.date.localeCompare(b.date)) : [] }
-  if (!rows.length) return { state: 'empty', hours: [], fleet, energy }
+  if (!rows.length) return { state: 'empty', hours: [], fleet }
   const weekRows = rows.filter(r => Date.parse(r.hour) >= nowMs - 7 * DAY_MS)
   const monthRows = rows.filter(r => r.hour >= monthStart)
   const totals: Record<string, number> = {}
@@ -316,7 +303,6 @@ export async function opsSummary(db: D1Database, nowMs: number): Promise<Record<
       left_open: r.counters['drain_left_open'] ?? 0, box_handshakes: r.latency['handshake_seconds_box']?.n ?? 0, box_handshake_p99_ms: quantileOf(r.latency['handshake_seconds_box'], 'p99'),
     })).reverse(),
     fleet,
-    energy,
   }
 }
 

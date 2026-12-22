@@ -179,6 +179,41 @@ import FTWShared
         }
     }
 
+    /// The box sends 0 for a device it has not read once, as for the first
+    /// seconds after it was added: no reading, never 0 W.
+    @Test func aDeviceNeverReadIsNoReadingAndNotZero() {
+        typealias F = Contract.FID
+        func at(_ state: SourceState) -> NodeFreshness { NodeFreshness(carrier: .relay, srcState: state, ageMs: nil, sourceName: nil) }
+        func drawn(_ fields: [Int: Double], _ states: [Int: SourceState]) -> [EnergyNode: NodeReading] {
+            AppWords.$language.withValue(.en) {
+                Dictionary(uniqueKeysWithValues: NowFlow.readings(fields: fields) { at(states[$0] ?? .never) }.map { ($0.node, $0) })
+            }
+        }
+        let zeros: [Int: Double] = [F.gridW: 0, F.pvW: 0, F.batteryW: 0, F.batterySoc: 0]
+        let new = drawn(zeros, [:])
+        for node in [EnergyNode.solar, .battery, .grid] {
+            #expect(new[node]?.watts == nil, "\(node)")
+            #expect(new[node]?.word == "no reading", "\(node)")
+            #expect(new[node]?.levelPct == nil, "\(node)")
+        }
+        #expect(NowFlow.nothingReadYet(fields: zeros) { _ in at(.never) })
+        // A 0 that was read is 0 W, also once its device has gone quiet.
+        for state in [SourceState.live, .lagging, .stale, .down] {
+            let read = drawn(zeros, [F.gridW: state, F.pvW: state, F.batteryW: state])
+            #expect(read[.solar]?.watts == 0 && read[.battery]?.word == "resting" && read[.grid]?.word == "balanced", "\(state)")
+            #expect(!NowFlow.nothingReadYet(fields: zeros) { _ in at(state) })
+        }
+        // One device read is a home with readings; the other says it has none.
+        let one = drawn(zeros, [F.gridW: .live])
+        #expect(one[.grid]?.watts == 0 && one[.solar]?.watts == nil)
+        #expect(!NowFlow.nothingReadYet(fields: zeros) { at($0 == F.gridW ? .live : .never) })
+        // A figure the box did send is shown, whatever it says of its source,
+        // and the home's own use, which has no device.
+        let figures = drawn([F.gridW: 700, F.loadW: 0], [:])
+        #expect(figures[.grid]?.watts == 700 && figures[.home]?.watts == 0)
+        #expect(!NowFlow.nothingReadYet(fields: [:]) { _ in at(.never) })
+    }
+
     @Test func nowDrawsEachNodeWithItsOwnFreshness() {
         let s = Self.session(state: .stale, lastOkAgo: 40_000)
         let readings = AppWords.$language.withValue(.en) {
@@ -318,63 +353,14 @@ import FTWShared
     }
 }
 
-/// A node's history on a fixed grid: points keep their identity as data
-/// arrives, a stretch still being fetched is bridged by an estimate, and a
-/// hole the box confirms is a break.
-@Suite struct HistoryPlotTests {
-    static let step = 300_000.0
-
-    func sample(_ i: Int, _ w: Double?, fetching: Bool = false) -> HistorySample {
-        HistorySample(startMs: Double(i) * Self.step, stepMs: Self.step, watts: w, fetching: fetching)
-    }
-
-    @Test func everyPointSitsOnTheGrid() {
-        let points = HistoryPlot.points([sample(0, 100), sample(1, 200), sample(2, 300)], fromMs: 0)
-        #expect(points.map(\.id) == [0, Self.step, 2 * Self.step])
-        #expect(points.map(\.t) == [Self.step / 2, Self.step * 1.5, Self.step * 2.5])
-        #expect(Set(points.map(\.run)).count == 1)
-        #expect(points.allSatisfy { $0.kind == .measured })
-    }
-
-    @Test func aStretchBeingFetchedIsAStraightEstimate() {
-        let points = HistoryPlot.points([sample(0, 100), sample(1, nil, fetching: true), sample(2, nil, fetching: true), sample(3, 400)], fromMs: 0)
-        let estimates = points.filter { $0.kind == .estimate }
-        #expect(estimates.map(\.id) == [Self.step, 2 * Self.step])
-        #expect(estimates.map(\.v) == [200, 300])
-        // The measured line breaks under the bridge: it never claims a value
-        // there.
-        let measured = points.filter { $0.kind == .measured }
-        #expect(measured.count == 2)
-        #expect(measured[0].run != measured[1].run)
-        // Once the data arrives, the same points are measured: an estimate
-        // grows into its value.
-        let arrived = HistoryPlot.points([sample(0, 100), sample(1, 150), sample(2, 380), sample(3, 400)], fromMs: 0)
-        #expect(arrived.map(\.id) == points.map(\.id))
-        #expect(arrived.allSatisfy { $0.kind == .measured })
-        #expect(Set(arrived.map(\.run)).count == 1)
-    }
-
-    @Test func aHoleTheBoxConfirmsIsABreak() {
-        let points = HistoryPlot.points([sample(0, 100), sample(1, nil), sample(2, nil), sample(3, 400)], fromMs: 0)
-        #expect(points.map(\.id) == [0, 3 * Self.step])
-        #expect(points.allSatisfy { $0.kind == .measured })
-        #expect(points[0].run != points[1].run)
-    }
-
-    @Test func noBridgeWithoutAMeasuredPointOnEachSide() {
-        let tail = HistoryPlot.points([sample(0, 100), sample(1, nil, fetching: true)], fromMs: 0)
-        #expect(tail.map(\.kind) == [.measured])
-        let head = HistoryPlot.points([sample(0, nil, fetching: true), sample(1, 100)], fromMs: 0)
-        #expect(head.map(\.kind) == [.measured])
-        let afterHole = HistoryPlot.points([sample(0, 100), sample(1, nil), sample(2, nil, fetching: true), sample(3, 300)], fromMs: 0)
-        #expect(afterHole.filter { $0.kind == .estimate }.isEmpty)
-    }
-
+/// A tile on its way, end to end: the model says which steps wait for it, and
+/// the chart bridges them with an estimate until they are measured.
+@Suite struct HistoryGapTests {
     /// A tile that has not arrived is on its way while the model loads; a
     /// hole in a tile that arrived is the box saying it has nothing.
     @Test func onlyATileNotYetHereIsFetching() {
         let frame = HistoryGeometry.Frame(
-            startMs: 0, stepMs: Self.step, points: 4, names: ["pv_w"],
+            startMs: 0, stepMs: 300_000, points: 4, names: ["pv_w"],
             columns: [[100, missingSample, missingSample, 400]],
             arrived: [true, true, false, true]
         )
@@ -383,11 +369,7 @@ import FTWShared
         let settled = HistoryModel.samples(frame, node: .solar, fromMs: 0, fetching: false)
         #expect(settled.allSatisfy { !$0.fetching })
     }
-}
 
-/// The demo's slow tile, end to end: while it is on its way the chart has
-/// an estimate there; once it lands the same points are measured.
-@Suite struct HistoryGapTests {
     @MainActor
     @Test func aTileHeldBackIsBridgedThenFilled() async throws {
         let rig = DemoRig()
@@ -397,21 +379,25 @@ import FTWShared
         let history = try #require(rig.app.home).nodes.history
         history.activate()
         await rig.run(1_000)
-        let from = rig.scheduler.nowMs - HistoryModel.spanMs
-        let waiting = history.samples(.home, fromMs: from)
+        let to = rig.scheduler.nowMs, from = to - HistoryModel.spanMs
+        func chart() -> ChartSeries {
+            ChartSeries.history(
+                history.samples(.home, fromMs: from).map { ChartSample(startMs: $0.startMs, value: $0.watts, fetching: $0.fetching) },
+                fromMs: from, toMs: to, nowMs: to, size: CGSize(width: 350, height: 240), clock: .of(TimeZone(secondsFromGMT: 0)!),
+                displayStepMs: 300_000, words: ReadoutWords(value: { _ in "" }, range: { _, _ in "" }, none: "")
+            )
+        }
         #expect(history.loading)
-        #expect(waiting.contains { $0.fetching })
-        let bridged = HistoryPlot.points(waiting, fromMs: from)
-        let estimates = bridged.filter { $0.kind == .estimate }
-        #expect(!estimates.isEmpty)
+        let bridged = chart()
+        let held = try #require(bridged.fetching.first)
+        #expect(!bridged.estimate.isEmpty)
+        #expect(held.allSatisfy { bridged.points[$0] == nil })
         await rig.run(2_500)
         #expect(!history.loading)
-        let filled = HistoryPlot.points(history.samples(.home, fromMs: from), fromMs: from)
-        #expect(filled.allSatisfy { $0.kind == .measured })
-        // The points that were estimates are now measured, with the same
-        // identity.
-        let ids = Set(filled.map(\.id))
-        #expect(estimates.allSatisfy { ids.contains($0.id) })
+        let filled = chart()
+        #expect(filled.estimate.isEmpty)
+        // The steps the estimate crossed are now measured.
+        #expect(held.allSatisfy { filled.points[$0] != nil })
     }
 }
 
@@ -646,6 +632,38 @@ import FTWShared
         #expect(PlanEntry.live(plan: plan, points: [], windows: [:], prices: nil).battery?.map(\.levelPct) == [62.4, nil])
     }
 
+    /// A box that has never planned says stale and sends no plan. In a new
+    /// home that is a plan on its way; everywhere else the box's word that
+    /// it could not plan stands, word for word.
+    @Test func onlyANewHomeWithNoPlanIsSpokenOfAsWaitingForOne() {
+        let none = Plan(rev: 1, uptimeMs: 0, slots: [], stale: true, ceilingW: nil)
+        let slot = PlanSlot(startMs: 0, durationMs: 900_000, batteryW: 0, gridW: 0, priceMinor: 160, reason: "idle")
+        let old = Plan(rev: 1, uptimeMs: 0, slots: [slot], stale: true, ceilingW: nil)
+        func said(_ plan: Plan, new: Bool) -> String {
+            let entry = PlanEntry.live(plan: plan, points: [], windows: [:], prices: nil, newHome: new)
+            return PlanGlance.live(entry, nowMs: 0).summary
+        }
+        #expect(said(none, new: true) == "No plan from your box yet")
+        #expect(said(none, new: false) == "Your box couldn't plan ahead · it runs on safe defaults")
+        #expect(said(old, new: true) == "Your box couldn't plan ahead · it runs on safe defaults")
+        #expect(said(old, new: false) == "Your box couldn't plan ahead · it runs on safe defaults")
+        #expect(PlanEntry.live(plan: none, points: [], windows: [:], prices: nil, newHome: true).isUnplanned)
+        #expect(!PlanEntry.live(plan: none, points: [], windows: [:], prices: nil, newHome: false).isUnplanned)
+    }
+
+    /// A home is new for some hours from when this phone added it.
+    @Test @MainActor func aHomeIsNewForSomeHours() {
+        let clock = ManualScheduler()
+        func site(_ addedHoursAgo: Double?) -> SiteModel {
+            SiteModel(siteId: "home", build: "test", ua: "test", scheduler: clock, files: nil, addedAtMs: addedHoursAgo.map { clock.nowMs - $0 * 3_600_000 })
+        }
+        #expect(site(0).isNew)
+        #expect(site(2.9).isNew)
+        #expect(!site(3.1).isNew)
+        #expect(!site(24 * 30).isNew)
+        #expect(!site(nil).isNew, "the demo is never new")
+    }
+
     @Test func theBatteryInOneSentence() {
         let h = 3_600_000.0
         let t = 1_791_799_200_000.0
@@ -711,6 +729,30 @@ import FTWShared
             #expect(mode.change == nil)
             #expect(mode.shown == "self_consumption")
         }
+    }
+
+    /// A box from before srcfl/ftw#802 may run a mode Core has since
+    /// removed: the app uses the box's own words for it and never offers it.
+    @MainActor
+    @Test func anOlderBoxMayRunAModeThisAppDoesNotKnow() async throws {
+        let rig = DemoRig()
+        let site = SiteModel(siteId: "home", build: "test", ua: "test", scheduler: rig.scheduler, files: nil, shared: nil)
+        site.start()
+        let mode = ModeModel(site: site)
+        let box = ScriptedBox()
+        site.connect(box)
+        box.open(rig.scheduler.nowMs)
+        box.helloOk(uptimeMs: 60_000, cloud: nil, modes: SimulatedBox.modes + [
+            ModeInfo(key: "planner_self", label: "Planner (self)", tooltip: "Forecast-driven self-consumption.", tier: "hidden"),
+            ModeInfo(key: "planner_cheap", label: "Planner (cheap)", tooltip: "Grid-charges during cheap hours.", tier: "hidden"),
+        ])
+        box.snap(uptimeMs: 60_000, gridW: 500, mode: SimulatedBox.modes.count)
+        await rig.run(100)
+        #expect(mode.actual == "planner_self")
+        #expect(mode.label == "Planner (self)")
+        #expect(ModeWords.isPlan(mode.actual))
+        #expect(mode.modes.map(\.key) == SimulatedBox.modes.map(\.key))
+        site.destroy()
     }
 
     /// A change of the person's own sets the new plan beside the one

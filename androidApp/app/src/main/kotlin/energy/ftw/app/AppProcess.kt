@@ -1,5 +1,18 @@
 package energy.ftw.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import energy.ftw.kit.state.DeviceSetupModel
+import energy.ftw.kit.state.HomeModels
+import energy.ftw.kit.state.HomeStartModel
+import kotlinx.coroutines.delay
+import energy.ftw.app.platform.BluetoothRadio
+import energy.ftw.app.platform.PreferencesDefaults
+import energy.ftw.kit.nearby.NearbyFinder
+import energy.ftw.kit.state.PairModel
+import energy.ftw.kit.support.Scheduler
+import kotlinx.coroutines.CoroutineScope
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -17,6 +30,7 @@ import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.support.LiveScheduler
 import kotlinx.coroutines.MainScope
 import java.lang.ref.WeakReference
+import java.util.Locale
 
 /**
  * The process's one app model, made by the first activity and kept across
@@ -45,6 +59,91 @@ internal object AppProcess {
     private var model: AppModel? = null
     private var made: AppPhase? = null
     private var network: NetworkWatch? = null
+
+    /** The models' scope and clock, which the search for a new box works in too. */
+    private var scope: CoroutineScope? = null
+    private var scheduler: Scheduler? = null
+    private var launched: LaunchOptions = LaunchOptions()
+
+    /** The first setup under way, kept across a rotation with its link to the box. */
+    private var firstSetup: PairModel? = null
+
+    /** The scope the first setup's steps run in: the process's, so turning the phone ends nothing. */
+    val work: CoroutineScope get() = checkNotNull(scope) { "the app model comes first" }
+
+    /**
+     * The first setup of a phone with no home. It looks for a new box over
+     * Bluetooth, or in a debug build for a pretend box a launch asked for;
+     * one without Bluetooth has the QR alone. Null when this phone has a
+     * home ([PairView]).
+     */
+    fun firstSetup(app: AppModel, context: Context): PairModel? {
+        firstSetup?.let { return it.takeIf { kept -> kept.noBoxYet } }
+        val scope = scope ?: return null
+        val scheduler = scheduler ?: return null
+        val application = context.applicationContext
+        val radio = BuildOverrides.pretendRadio(launched)
+            ?: (if (BluetoothRadio.canLook(application)) BluetoothRadio(application) else null)
+        // A scan takes its time to hear a box across a room, and no system
+        // card looks on the app's behalf: a look lasts twenty seconds here.
+        val finder = NearbyFinder(radio, scope, scheduler, patience = { delay(LOOK_MS) })
+        val model = PairModel(app, PreferencesDefaults.of(application), nearby = finder)
+        if (!model.noBoxYet) return null
+        firstSetup = model
+        return model
+    }
+
+    private const val LOOK_MS = 20_000L
+
+    /** The phone has a home: the first setup is over, and its search with it. */
+    fun firstSetupEnded() {
+        firstSetup?.nearby?.stop()
+        firstSetup = null
+    }
+
+    /** A home's devices while their page is open, kept across a rotation with what it found and added. */
+    private var devices: Pair<HomeModels, DeviceSetupModel>? = null
+
+    /** Where the phone is, by its clock: its language may be another country's. */
+    private val country: String
+        get() = Locale.Builder().setRegion(android.icu.util.TimeZone.getRegion(java.util.TimeZone.getDefault().id)).build().getDisplayCountry(Locale.ENGLISH)
+
+    fun deviceSetup(home: HomeModels): DeviceSetupModel =
+        devices?.takeIf { it.first === home }?.second ?: DeviceSetupModel(
+            home.site,
+            country,
+            home.site.siteId?.let { model?.sites?.get(it)?.lanHint },
+        ).also { devices = home to it }
+
+    fun deviceSetupEnded() {
+        devices = null
+    }
+
+    /** What is left of a home's setup, kept with the home it is about. */
+    private var start: Pair<HomeModels, HomeStartModel>? = null
+
+    fun homeStart(home: HomeModels): HomeStartModel =
+        start?.takeIf { it.first === home }?.second ?: HomeStartModel(home.site, country).also { start = home to it }
+
+    /**
+     * A debug build's device setup alone, on a pretend box, for a launch
+     * that asked for it; null once the owner is done with it.
+     */
+    private var pretendDevices: DeviceSetupModel? = null
+    private var pretendDevicesDone by mutableStateOf(false)
+
+    fun pretendDeviceSetup(): DeviceSetupModel? {
+        if (pretendDevicesDone) return null
+        pretendDevices?.let { return it }
+        val scope = scope ?: return null
+        val box = BuildOverrides.pretendDevices(launched) ?: return null
+        return DeviceSetupModel(box, scope, { delay(DeviceSetupModel.LOOK_TICK_MS.toLong()) }, country).also { pretendDevices = it }
+    }
+
+    fun pretendDeviceSetupEnded() {
+        pretendDevices = null
+        pretendDevicesDone = true
+    }
     private val screens = Screens()
 
     fun model(activity: Activity, options: LaunchOptions): AppModel = model ?: make(activity, options).also { app ->
@@ -65,6 +164,9 @@ internal object AppProcess {
         val scope = MainScope()
         // Ages count from elapsedRealtime, which never steps and counts sleep.
         val scheduler = LiveScheduler(scope, mono = { android.os.SystemClock.elapsedRealtime().toDouble() })
+        this.scope = scope
+        this.scheduler = scheduler
+        launched = options
         val store = KeystoreStore(context)
         val app = AppModel(
             store = store,

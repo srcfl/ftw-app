@@ -74,6 +74,11 @@ public final class SimulatedBox {
     /// `time_of_day_min` on the household clock. Off, it is a Core that
     /// knows only `time_of_day_min_utc`.
     public var readsHouseholdClock = true
+    /// Whether the box says when Charge now ends and how long it takes,
+    /// as a Core from December 2026 does.
+    public var saysHoldEnd = true
+    /// Core's `MaxManualHold`, in seconds.
+    let maxManualHoldS = 14_400
     /// A Core with srcfl/ftw#1643 puts each charger's share on the plan and
     /// pushes the plan when it replans. Off, it is a Core that does neither.
     public var pushesPlan = true
@@ -163,7 +168,6 @@ public final class SimulatedBox {
         ModeInfo(key: "self_consumption", label: "Self (manual)", tooltip: "Manual self-consumption — PI chases grid target, no plan.", tier: "advanced"),
         ModeInfo(key: "peak_shaving", label: "Peak", tooltip: "Limit grid import to the configured peak limit.", tier: "advanced"),
         ModeInfo(key: "charge", label: "Charge", tooltip: "Force full charge regardless of price.", tier: "advanced"),
-        ModeInfo(key: "planner_self", label: "Planner (self)", tooltip: "Forecast-driven self-consumption.", tier: "hidden"),
     ]
 
     /// What a box with a meter, an inverter, a battery and a charger
@@ -582,7 +586,13 @@ public final class SimulatedBox {
             if args["clear"]?.bool == true {
                 house.manualHoldW = nil
             } else {
+                let holdS = args["hold_s"]?.int ?? 0
+                guard (0...maxManualHoldS).contains(holdS) else {
+                    result(cmdId, "rejected", error: ("E_UNKNOWN_OP", [("op", .text(op)), ("arg", .text("hold_s"))]))
+                    return
+                }
                 house.manualHoldW = args["power_w"]?.double ?? 0
+                house.manualUntilMs = holdS > 0 ? scheduler.nowMs + Double(holdS) * 1000 : nil
             }
             result(cmdId, "applied", observed: house.manualHoldW ?? 0)
         case Contract.opLoadpointBoost:
@@ -1032,6 +1042,7 @@ public final class SimulatedBox {
             "manual_active": .bool(h.manualHoldW != nil),
             "manual_restore_unconfirmed": .bool(h.manualRestoreUnconfirmed),
             "manual_charge_w": h.manualHoldW.map { .number($0) } ?? .null,
+            "manual_max_hold_s": saysHoldEnd ? .number(Double(maxManualHoldS)) : .null,
             "surplus_only": .bool(h.surplusOnly),
             "charger": ["known": true, "available": true, "updated_at_ms": .number(scheduler.nowMs - 2_000)],
             "plan_pending": .bool(replanning != nil),
@@ -1071,6 +1082,7 @@ public final class SimulatedBox {
                 "requested_w": .number(manual),
                 "requested_a": .number((manual / 690).rounded()),
                 "started_at_ms": .number(since),
+                "expires_at_ms": saysHoldEnd ? (h.manualUntilMs.map { .number($0) } ?? .null) : .null,
             ])
         }
         if let s = h.schedule {
@@ -1275,9 +1287,9 @@ extension SimulatedBox {
         // answers about agents as late as a box behind FTW Cloud.
         switch UserDefaults.standard.string(forKey: "FTWDemoAccess") {
         case "grok": box.access.seedGrokTries()
-        // Claude asks for a warmer house; with "refused" the box then says no.
-        case "heat": box.access.seedHeatRequest()
-        case "refused": box.access.seedHeatRequest(); box.access.refuseRunning = "E_UNAVAILABLE"
+        // Claude asks to test the battery; with "refused" the box then says no.
+        case "selftest": box.access.seedSelfTestRequest()
+        case "refused": box.access.seedSelfTestRequest(); box.access.refuseRunning = "E_UNAVAILABLE"
         default: break
         }
         if UserDefaults.standard.object(forKey: "FTWDemoAccessDelayMs") != nil { box.accessDelayMs = UserDefaults.standard.double(forKey: "FTWDemoAccessDelayMs") }

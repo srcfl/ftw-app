@@ -14,9 +14,9 @@ import { withControlMarks, type ControlMark } from '$lib/format/control-feedback
 import { FID } from '$lib/format/explanation'
 
 /**
- * At or below this a flow is idle: no light, no arc. The box's component
- * uses the same 42 W, and a test holds the two equal, so the first frame
- * need not load that whole component for one number.
+ * At or below this a flow is idle: no light, no arc. The same number as
+ * FLOW_IDLE_W in Core's web/components/ftw-energy-flow.js. No test here can
+ * see Core's copy, so change both.
  */
 export const FLOW_IDLE_W = 42
 
@@ -122,7 +122,7 @@ export function planetColor(role: FlowColorRole, watts: number | undefined): str
 }
 
 /**
- * Build the component's readings from the field map.
+ * Build the readings from the field map.
  *
  * A field that never arrived produces no planet — except the grid, which is
  * always drawn: a site that cannot see its own meter is a telemetry gap the
@@ -194,9 +194,6 @@ export function flowReadings(fields: ReadonlyMap<number, number>): FlowReadings 
       kw: e, toHub: false,
       color: planetColor('ev', evW),
       sub: active ? 'charging' : 'idle',
-      // The one bubble that opens something: the charger's sheet. The hero
-      // makes a clickable planet a button with a name, so the tap target
-      // and its announcement come from the component, not from here.
       clickable: true,
     })
   }
@@ -328,9 +325,7 @@ export function fmtKwhShort(kwh: number): string {
 /**
  * The dashboard's own planet list, from the same /api/status it polls.
  *
- * Per-driver bubbles, kWh today on each corner, self-powered share. This is
- * why the box page looks finished and the frozen-field mapping does not:
- * the component already knows how to draw all of it.
+ * Per-driver bubbles, kWh today on each corner, self-powered share.
  */
 export function flowReadingsFromStatus(status: SiteStatus, live = true): FlowReadings {
   const planets: FlowPlanet[] = []

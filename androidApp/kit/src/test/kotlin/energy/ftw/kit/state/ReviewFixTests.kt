@@ -1,5 +1,6 @@
 package energy.ftw.kit.state
 
+import energy.ftw.kit.FlakyStore
 import energy.ftw.kit.LockedStore
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.identity.Vault
@@ -10,15 +11,19 @@ import energy.ftw.kit.store.SealedFiles
 import energy.ftw.kit.store.SecureStoreUnavailable
 import energy.ftw.kit.store.SiteList
 import energy.ftw.kit.store.StoredSite
+import energy.ftw.kit.store.withWriterHeld
 import energy.ftw.kit.support.ManualScheduler
 import energy.ftw.shared.CarrierKind
 import energy.ftw.shared.Freshness
 import energy.ftw.shared.SessionPhase
 import energy.ftw.shared.SourceState
 import energy.ftw.shared.Words.Language
+import energy.ftw.wire.carrier.FakeCloudBox
+import energy.ftw.wire.identity.CloudIdentity
 import energy.ftw.wire.protocol.Cbor
 import energy.ftw.wire.protocol.Contract
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.io.path.createTempDirectory
 import kotlin.math.abs
 import kotlin.test.Test
@@ -207,6 +212,70 @@ class ReviewFixTests {
         w.site.suspend()
         assertNotNull(first)
         assertContentEquals(first, w.files.read("snapshot-s1"))
+    }
+
+    /**
+     * The app leaves the screen as `AppPhase` has it: one write queued,
+     * then one waited for. What was shown last is on disk when the system
+     * may stop the app, and stays there.
+     */
+    @Test
+    fun theReadingShownLastIsTheOneKept() = runTest {
+        // The second reading of two waits for the next display frame, so the
+        // queued write has the first and the waited one the second.
+        for (readings in listOf(listOf(800), listOf(800, 900))) {
+            val w = CloudSite(this)
+            w.open()
+            w.site.connect(w.relay)
+            w.relay.open(w.scheduler.nowMs)
+            w.relay.helloOk(uptimeMs = w.uptime, cloud = null)
+            w.relay.snap(uptimeMs = w.uptime, gridW = 700)
+            w.run(40.0)
+            fun kept() = w.files.readJson("snapshot-s1")?.let(CachedSnapshot::decode)?.fields?.get(Contract.FID.GRID_W)
+            w.files.withWriterHeld {
+                for (gridW in readings) w.relay.snap(uptimeMs = w.uptime, gridW = gridW)
+                w.site.setVisible(false)
+                w.site.suspend()
+                assertEquals(readings.last().toDouble(), kept(), "on disk when suspend returns")
+            }
+            assertEquals(readings.last().toDouble(), kept(), "once the queue is empty")
+        }
+    }
+
+    /**
+     * A disk that takes nothing, or a store with no key to give yet, loses
+     * what is written. Once writes land again every file is written, though
+     * nothing on screen has changed since.
+     */
+    @Test
+    fun aWriteThatDidNotLandIsMadeAgain() = runTest {
+        for (fault in listOf("disk", "store")) {
+            val dir = createTempDirectory("ftw-lost-").toFile()
+            val store = FlakyStore()
+            val files = SealedFiles(dir, store)
+            // A file where the directory goes: no write can land.
+            val inTheWay = dir.resolve("sealed")
+            if (fault == "disk") inTheWay.writeText("") else store.unreadable = true
+
+            val scheduler = ManualScheduler()
+            val site = SiteModel("s1", "t", "t", scheduler, backgroundScope, files)
+            site.keepFile("own") { JsonPrimitive("kept") }
+            site.start()
+            val relay = ScriptedBox()
+            site.connect(relay)
+            relay.open(scheduler.nowMs)
+            relay.helloOk(uptimeMs = 60_000, cloud = FakeCloudBox(1).let { CloudIdentity(it.pk, it.boot) })
+            relay.snap(uptimeMs = 60_000, gridW = 500)
+            scheduler.advance(20.0)
+            site.persistNow()
+            site.persistNow(wait = true)
+            val names = listOf("cloud-s1", "home-s1", "own-s1", "snapshot-s1")
+            assertTrue(names.all { files.read(it) == null }, fault)
+
+            if (fault == "disk") inTheWay.delete() else store.unreadable = false
+            site.persistNow(wait = true)
+            assertEquals(names, names.filter { files.read(it) != null }, fault)
+        }
     }
 
     /**

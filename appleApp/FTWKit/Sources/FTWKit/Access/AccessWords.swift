@@ -145,13 +145,13 @@ public enum AccessWords {
         "site.mode.set": "Change how the home is run",
         "battery.goal.set": "Change the battery charge goal",
         "battery.reserve.set": "Change the backup reserve",
+        "battery.soc_band.set": "Keep the battery's level within limits",
         "planner.prefs.set": "Change the plan's settings",
         "loadpoint.hold": "Charge the car now",
         "loadpoint.boost": "Let the battery help charge the car",
         "battery.hold": "Charge, discharge or pause the battery",
         "pv.hold": "Limit the solar",
         "site.limits.set": "Change the power limits",
-        "driver.control": "Adjust a heat pump or other device",
         "battery.selftest.start": "Test a battery for about three minutes",
         "loadpoint.soc.set": "Correct the car's level",
         "loadpoint.surplus_only.set": "Charge the car from solar only",
@@ -174,11 +174,7 @@ public enum AccessWords {
 
     static func fits(_ v: CBOR, _ def: Contract.AgentArg) -> Bool {
         switch def.kind {
-        case "control_value":
-            if v.bool != nil { return true }
-            if let s = v.string { return !s.isEmpty && s.utf8.count <= 64 }
-            return v.double.map { $0.isFinite && abs($0) < 1e12 } ?? false
-        case "mode", "loadpoint", "car", "source", "control":
+        case "mode", "loadpoint", "car", "source", "text":
             return v.string.map { !$0.isEmpty && $0.utf8.count <= 64 } ?? false
         case "enum":
             return v.string.map(def.values.contains) ?? false
@@ -189,9 +185,14 @@ public enum AccessWords {
             if let min = def.min, d < min { return false }
             if let max = def.max, d > max { return false }
             if def.name == "ready_by_min" || def.name == "days" { return whole(d) != nil }
-            if def.name == "by_ms" { return d.rounded() == d && d < 1e13 }
+            if isMoment(def) { return d.rounded() == d && d < 1e13 }
             return abs(d) < 1e12
         }
+    }
+
+    /// A time the box sends in Unix milliseconds. It shows as a date.
+    static func isMoment(_ def: Contract.AgentArg) -> Bool {
+        def.kind == "number" && def.name.hasSuffix("_ms")
     }
 
     /// The word an owner reads for an argument: its registry label, but a
@@ -216,9 +217,9 @@ public enum AccessWords {
         return out
     }
 
-    /// The kinds whose value is the box's own id or a driver's word, so the
-    /// box may send a name for it beside the args.
-    static let namedKinds: Set<String> = ["loadpoint", "car", "source", "control", "control_value"]
+    /// The kinds whose value is the box's own id, so the box may send a
+    /// name for it beside the args.
+    static let namedKinds: Set<String> = ["loadpoint", "car", "source"]
 
     /// What the box calls an argument, or nil when it sent no name: then the
     /// id shows as it stands.
@@ -229,7 +230,7 @@ public enum AccessWords {
     }
 
     static func value(_ v: CBOR, _ def: Contract.AgentArg, modes: [ModeInfo]) -> String {
-        if def.name == "by_ms", fits(v, def), let ms = v.double {
+        if isMoment(def), fits(v, def), let ms = v.double {
             return Date(timeIntervalSince1970: ms / 1000).formatted(date: .abbreviated, time: .standard)
         }
         // A number from outside that is no number here is shown as sent.
@@ -260,10 +261,7 @@ public enum AccessWords {
         case "duration":
             guard let d = v.double else { return raw(v) }
             return minutes(d)
-        case "control_value":
-            if let b = v.bool { return text(b ? "Yes" : "No") }
-            return v.double.map { AppWords.decimal(whole($0).map(String.init) ?? String($0)) } ?? raw(v)
-        case "loadpoint", "car", "source", "control":
+        case "loadpoint", "car", "source", "text":
             // The agent's own id for it. Only the box can tell which one.
             return raw(v)
         default:
@@ -705,7 +703,6 @@ public enum AccessWords {
         "Charge, discharge or pause the battery": "Ladda, ladda ur eller pausa batteriet",
         "Limit the solar": "Begränsa solelen",
         "Change the power limits": "Ändra effektgränserna",
-        "Adjust a heat pump or other device": "Justera en värmepump eller annan enhet",
         "Test a battery for about three minutes": "Testa ett batteri i ungefär tre minuter",
         "The car's charge level": "Bilens laddnivå",
         "Charge from solar only": "Ladda bara med sol",
@@ -723,6 +720,14 @@ public enum AccessWords {
         "Change how the home is run": "Ändra hur hemmet körs",
         "Change the battery charge goal": "Ändra batteriets laddmål",
         "Change the backup reserve": "Ändra batterireserven",
+        "Keep the battery's level within limits": "Håll batteriets nivå inom gränser",
+        "Minimum charge": "Lägsta nivå",
+        "Maximum charge": "Högsta nivå",
+        "From": "Från",
+        "Until": "Till",
+        "Band": "Gräns",
+        "Remove this band": "Ta bort gränsen",
+        "Remove every band": "Ta bort alla gränser",
         "Charge level to reach": "Laddmål",
         "Deadline": "Klart senast",
         "Clear the goal": "Ta bort målet",

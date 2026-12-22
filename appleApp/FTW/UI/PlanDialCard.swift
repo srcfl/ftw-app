@@ -362,8 +362,7 @@ private struct DialHand: View {
 
     var body: some View {
         PlanDialHand(dial: dial.wound(to: dial.offset(keeping: model.index ?? 0)), selected: model.index, rings: rings)
-            .sensoryFeedback(.selection, trigger: model.ticks)
-            .sensoryFeedback(.impact(weight: .light), trigger: model.bumps)
+            .scrubHaptics(ticks: model.ticks, bumps: model.bumps)
     }
 }
 

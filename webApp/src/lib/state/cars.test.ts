@@ -11,7 +11,7 @@ import { SIM_MODEL_Y, SIM_ZOE, twoCars, type SimCar } from '$lib/sim/cars'
 import { carLevel, carName, carOrigin } from '$lib/format/car'
 import { NEW_CAR, choiceReceipt, choiceText, choicesFor, isCarId, shownCar, sourceChoices } from '$lib/format/cars'
 import { receiptLine } from '$lib/format/receipt-log'
-import { OP_CAR_GOAL_SET, OP_CAR_REMOVE, OP_CAR_SOC_SET, OP_SESSION_CAR_SET } from '$lib/protocol/messages'
+import { OP_CAR_ADD, OP_CAR_GOAL_SET, OP_CAR_REMOVE, OP_CAR_SOC_SET, OP_SESSION_CAR_SET } from '$lib/protocol/messages'
 import { ROLE_VIEWER } from '$lib/protocol/messages'
 
 /** Half past six in the evening UTC: the sim's cable is in. */
@@ -163,6 +163,41 @@ describe('a box that keeps several cars', () => {
     store.destroy()
   })
 
+  it('sends a level tapped for another car to that car, while the first waits for its answer', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(EVENING)
+    const { box, site, store } = await open(twoCars(Date.now()))
+    const sent = vi.spyOn(site, 'command')
+    // The box takes the first level and is slow to confirm it.
+    box.faults = { ...box.faults, neverConfirm: true }
+    const first = store.setLevel(null, store.car(SIM_MODEL_Y), 60)
+    await vi.advanceTimersByTimeAsync(1_000)
+    box.faults = { ...box.faults, neverConfirm: false }
+    const second = store.setLevel(null, store.car(SIM_ZOE), 80)
+    expect(store.levelWanted).toEqual({ [SIM_MODEL_Y]: 60, [SIM_ZOE]: 80 })
+    await settle(second)
+    expect(store.levelWanted).toEqual({ [SIM_MODEL_Y]: 60 })
+    expect(store.standing('level', SIM_ZOE)?.result?.kind).toBe('applied')
+    expect(box.cars!.list.find((c) => c.id === SIM_ZOE)!.socPermille).toBe(800)
+    await settle(first, 40_000)
+    // The first car's answer is still under its own control.
+    expect(store.standing('level', SIM_MODEL_Y)?.result?.kind).toBe('unconfirmed')
+    expect(sent.mock.calls.map(([, args]) => args)).toEqual([{ id: SIM_MODEL_Y, soc: 0.6 }, { id: SIM_ZOE, soc: 0.8 }])
+    expect(store.levelWanted).toEqual({})
+    store.destroy()
+  })
+
+  it('folds taps for one car into the next send', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(EVENING)
+    const { site, store } = await open(twoCars(Date.now()))
+    const sent = vi.spyOn(site, 'command')
+    const zoe = store.car(SIM_ZOE)
+    await settle(Promise.all([60, 65, 70].map((pct) => store.setLevel(null, zoe, pct))))
+    expect(sent.mock.calls.map(([, args]) => args)).toEqual([{ id: SIM_ZOE, soc: 0.6 }, { id: SIM_ZOE, soc: 0.7 }])
+    store.destroy()
+  })
+
   it('lets the owner keep the list: add, rename, size, sources, remove', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(EVENING)
@@ -215,6 +250,22 @@ describe('a box that keeps several cars', () => {
     await settle(store.add('Zoe', 52_000))
     expect(store.cars.filter((c) => c.name === 'Zoe')).toHaveLength(1)
     expect(box.cars!.list.filter((c) => c.name === 'Zoe')).toHaveLength(1)
+    store.destroy()
+  })
+
+  it('gives another car its own id after an add the box never confirmed', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(EVENING)
+    const { box, site, store } = await open([twoCars(Date.now())[0]!])
+    const sent = vi.spyOn(site, 'command')
+    box.faults = { ...box.faults, neverConfirm: true }
+    await settle(store.add('Volvo', 70_000), 40_000)
+    expect(store.edit[NEW_CAR]?.kind).toBe('failed')
+    // The box had added it; only its answer was lost.
+    box.cars!.act(OP_CAR_ADD, sent.mock.calls[0]![1], Date.now())
+    box.faults = { ...box.faults, neverConfirm: false }
+    await settle(store.add('Zoe', 52_000))
+    expect(box.cars!.list.map((c) => [c.name, c.capacityWh]).slice(1)).toEqual([['Volvo', 70_000], ['Zoe', 52_000]])
     store.destroy()
   })
 

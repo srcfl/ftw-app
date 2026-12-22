@@ -9,9 +9,7 @@ extension Theme {
     // changed at once. New code reads the roles; these go as each screen is
     // rebuilt.
     static let surface = ground
-    static let surfaceSunken = hairline
     static let surfaceRaised = raised
-    static let surfaceElevated = raised
     static let line = hairline
     static let fg = ink
     static let fgDim = ink2
@@ -22,12 +20,6 @@ extension Theme {
     static let accent = ink
     static let accentFill = ink
     static let storage = stores
-    static let mobility = car
-
-    static let freshLive = live
-    /// Not live is ink and holds still; only live gives off colour.
-    static let freshStale = ink2
-    static let freshLost = ink3
 
     static let radius: CGFloat = 14
     static let radiusSmall: CGFloat = 10
@@ -178,33 +170,6 @@ extension ButtonStyle where Self == FTWButtonStyle {
     static var danger: FTWButtonStyle { FTWButtonStyle(kind: .danger) }
     /// The second choice beside a primary one, as wide as it.
     static var secondary: FTWButtonStyle { FTWButtonStyle(kind: .outline, wide: true) }
-}
-
-/// A pressed-button choice between a few options, the web app's range picker.
-struct Segments<T: Hashable>: View {
-    let options: [T]
-    let selected: T
-    let label: (T) -> String
-    let choose: (T) -> Void
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(options, id: \.self) { option in
-                Button { choose(option) } label: {
-                    Text(label(option))
-                        .font(.footnote.weight(.semibold))
-                        .padding(.vertical, 5)
-                        .padding(.horizontal, 10)
-                        .foregroundStyle(option == selected ? Theme.onAccent : Theme.fgDim)
-                        .background(option == selected ? Theme.accent : Color.clear, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(option == selected ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(Theme.surfaceSunken, in: Capsule())
-    }
 }
 
 /// Clock time in the phone's own style.

@@ -158,10 +158,14 @@ and a race would be one more factory around two others.
 - `Modifier.chartPinchGuard()` in `:app`: with a second finger down, a
   scrolling page holds still.
 
-Haptics go through the view. Selection plays `SEGMENT_FREQUENT_TICK` and
-a landmark `SEGMENT_TICK` on Android 14 and newer; Android 13 plays
-`CLOCK_TICK` and `CONTEXT_CLICK`. A selection tick comes at most every
-40 ms.
+Haptics go through `Haptics` (`:charts`) by meaning (`Haptic` in
+`:shared`), as the iPhone's go through its twin, and through
+`performHapticFeedback` alone, so the phone's touch feedback setting
+holds. Selection plays `SEGMENT_FREQUENT_TICK` and a snap `SEGMENT_TICK`
+on Android 14 and newer; Android 13 plays `CLOCK_TICK` and
+`CONTEXT_CLICK`. A selection tick comes at most every 40 ms. Material's
+switch and pull to refresh play nothing, so `Haptics` plays what the
+iPhone's system controls play.
 
 ## Crypto on Android
 
@@ -183,6 +187,10 @@ intent extra. Tests opt in freely.
 
 ## Builds
 
+- **Google Play.** The Deploy workflow builds an AAB with the upload key
+  (`scripts/play-release.sh`) and releases it on production
+  (`scripts/play-upload.py`), from the office Mac mini
+  ([docs/deploy.md](../docs/deploy.md)).
 - **Test builds.** `androidApp/scripts/release.sh <version> <folder> [ref]`
   builds a signed APK from a clean checkout at `ref` (`origin/main` by
   default). It signs with the test key that
@@ -223,7 +231,3 @@ repository is private, as `apple.yml` does for the iPhone; it signs
 nothing and packages no release. A change to `:wire`'s or `:shared`'s crypto also runs
 `./gradlew :devicecheck:connectedDebugAndroidTest` on an Android 13
 emulator or phone.
-
-`PriceHistoryTests.theDaysBehindArePaintedFromThePhoneOnTheNextLaunch`
-fails now and then in a full `verify` and passes on a rerun: the
-`SealedFiles` race in `HANDOVER.md`.

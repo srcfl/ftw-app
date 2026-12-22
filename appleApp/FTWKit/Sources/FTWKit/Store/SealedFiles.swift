@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Sealed files for what the app caches between launches: the last readings
 /// and the history tiles.
@@ -10,6 +11,9 @@ import Foundation
 ///
 /// A file that will not open is treated as absent. Every file here is a
 /// cache: the box holds the record.
+///
+/// `write`, `remove` and `clear` wait for what `writeLater` queued, so the
+/// last thing asked for is what stays.
 @MainActor
 public final class SealedFiles {
     static let keyName = "cache-key"
@@ -17,8 +21,31 @@ public final class SealedFiles {
     private let store: SecureStore
     /// The key, once read, so a write does not ask the keychain again.
     private var cachedKey: Bytes?
-    /// The latest write off the main actor; each waits for the one before.
-    private var writing: Task<Void, Never>?
+    private let queue = Queue()
+
+    /// The writes asked for and not yet made, in order. The main actor
+    /// cannot wait for a task, so a caller that must not go on before the
+    /// queue is empty makes what is left itself, and waits on a lock for the
+    /// one write that may be under way. A write touches nothing but its file.
+    private final class Queue: Sendable {
+        private let waiting = Mutex<[@Sendable () -> Bool]>([])
+        private let turn = Mutex(())
+        /// A write did not land since `takeLost` was last asked.
+        let lost = Mutex(false)
+
+        /// `write` says whether the file landed.
+        func add(_ write: @escaping @Sendable () -> Bool) {
+            waiting.withLock { $0.append(write) }
+        }
+
+        func empty() {
+            turn.withLock { _ in
+                while let write = waiting.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) {
+                    if !write() { lost.withLock { $0 = true } }
+                }
+            }
+        }
+    }
 
     public init(directory: URL, store: SecureStore) {
         self.directory = directory
@@ -57,31 +84,45 @@ public final class SealedFiles {
     }
 
     public func write(_ name: String, _ plain: Bytes) {
-        guard let key else { return }
-        Self.seal(key: key, name: name, plain: plain, to: url(name), in: directory)
+        if add(name, plain) { settle() }
     }
 
     /// Seal and write off the main actor, in the order asked for. Returns
     /// the write, for a caller that must not end before it lands.
     @discardableResult
     public func writeLater(_ name: String, _ plain: Bytes) -> Task<Void, Never>? {
-        guard let key else { return nil }
-        let previous = writing
-        let target = url(name), directory = directory
-        let task = Task {
-            await previous?.value
-            await Self.sealOffMain(key: key, name: name, plain: plain, to: target, in: directory)
+        guard add(name, plain) else { return nil }
+        return Task { @concurrent [queue] in queue.empty() }
+    }
+
+    /// Last in the queue; false, and lost, when there is no key.
+    private func add(_ name: String, _ plain: Bytes) -> Bool {
+        guard let key else {
+            queue.lost.withLock { $0 = true }
+            return false
         }
-        writing = task
-        return task
+        let target = url(name), directory = directory
+        queue.add { Self.seal(key: key, name: name, plain: plain, to: target, in: directory) }
+        return true
     }
 
-    @concurrent
-    private nonisolated static func sealOffMain(key: Bytes, name: String, plain: Bytes, to target: URL, in directory: URL) async {
-        seal(key: key, name: name, plain: plain, to: target, in: directory)
+    /// Every write `writeLater` has queued is done when this returns.
+    public func settle() {
+        queue.empty()
     }
 
-    private nonisolated static func seal(key: Bytes, name: String, plain: Bytes, to target: URL, in directory: URL) {
+    /// Whether a write did not land since this was last asked. It does not
+    /// say which, so a caller that keeps count of what it wrote starts over.
+    public func takeLost() -> Bool {
+        queue.lost.withLock { lost in
+            defer { lost = false }
+            return lost
+        }
+    }
+
+    /// Whether the file landed. A cache that could not be written costs a
+    /// slower next start, so nothing is thrown.
+    private nonisolated static func seal(key: Bytes, name: String, plain: Bytes, to target: URL, in directory: URL) -> Bool {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let nonce = randomBytes(12)
@@ -91,8 +132,9 @@ public final class SealedFiles {
             options.insert(.completeFileProtectionUntilFirstUserAuthentication)
             #endif
             try Data(sealed).write(to: target, options: options)
+            return true
         } catch {
-            // A cache that could not be written costs a slower next start.
+            return false
         }
     }
 
@@ -103,12 +145,14 @@ public final class SealedFiles {
     }
 
     public func remove(_ name: String) {
+        settle()
         try? FileManager.default.removeItem(at: url(name))
     }
 
     /// Everything, and the key with it: a phone handed on must not paint the
     /// previous household's home.
     public func clear() {
+        settle()
         try? FileManager.default.removeItem(at: directory)
         store.remove(Self.keyName)
         cachedKey = nil

@@ -4,16 +4,28 @@ import energy.ftw.kit.state.NodeWords
 import energy.ftw.shared.Words
 import energy.ftw.wire.protocol.CmdResult
 import energy.ftw.wire.protocol.Contract
-import kotlin.math.floor
+import java.time.ZoneId
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
-// The car view's three charging controls beside its bar, which a tester
-// found only on the box's own page (xorath, 14 Nov 2026): the speed Charge
-// now runs at (`loadpoint.hold` with `power_w`), the home battery's help
-// for a while (`loadpoint.boost`), and the car's "Only spare solar"
-// (`car.goal.set` with `surplus_only`, or `loadpoint.surplus_only.set` on a
-// box without cars). Each is one command, followed as the bar's are.
+// What Charge now takes before it starts: its speed and how long
+// (`loadpoint.hold` with `power_w` and `hold_s`) and the home battery's
+// help (`loadpoint.boost`), in one sheet. They were two controls, and the
+// battery's alone started nothing (xorath, 14 Dec 2026). With them the
+// car's "Only spare solar" (`car.goal.set` with `surplus_only`, or
+// `loadpoint.surplus_only.set` on a box without cars). Each is a command,
+// followed as the bar's are.
+
+/** What Start in the Charge now sheet asks for. */
+public data class ChargeOrder(
+    val amps: Int,
+    /** For how long, in seconds; null runs until the owner stops it. */
+    val durationS: Int? = null,
+    /** What the home battery keeps while it helps; null: it does not help. */
+    val reservePct: Int? = null,
+)
 
 public object ChargeText {
     // Speed
@@ -24,7 +36,89 @@ public object ChargeText {
      */
     public fun speed(lp: Loadpoint, amps: Int): String = "$amps A · ${AppWords.power(EVText.watts(lp, amps))}"
 
+    // For how long
+
+    internal val times: List<Int> = listOf(1_800, 3_600, 7_200, 14_400)
+
+    /**
+     * The times this box takes for Charge now, in seconds; none from a box
+     * that does not say how long it takes.
+     */
+    public fun times(lp: Loadpoint): List<Int> {
+        val most = lp.manualMaxHoldS ?: return emptyList()
+        return times.filter { it <= most }
+    }
+
+    /** "30 min", "1 h", "2 h", "4 h". */
+    public fun duration(s: Int): String = if (s < 3_600) "${s / 60} min" else "${s / 3_600} h"
+
+    /**
+     * What is left of a running Charge now's time, in seconds, for a
+     * command that keeps it. Null when it runs without one.
+     */
+    public fun leftS(lp: Loadpoint, nowMs: Double): Int? {
+        val ends = lp.manual?.expiresAtMs
+        if (!EVText.isHolding(lp) || ends == null) return null
+        return min(lp.manualMaxHoldS ?: BOOST_MOST_S, max(1, ((ends - nowMs) / 1000).roundToInt()))
+    }
+
+    /**
+     * How long Charge now runs, for its row: "1 h" before it starts,
+     * "Until 17:05" while it runs.
+     */
+    public fun time(lp: Loadpoint, chosen: Int?, zone: ZoneId): String {
+        val ends = lp.manual?.expiresAtMs
+        return when {
+            EVText.isHolding(lp) -> if (ends != null) ChargeWords.format("Until %@", AppWords.clock(ends, zone)) else ChargeWords.text("Until I stop it")
+            chosen != null -> duration(chosen)
+            else -> ChargeWords.text("Until I stop it")
+        }
+    }
+
+    /**
+     * What Start does, before it is pressed: when the plan takes over, and
+     * the battery's own limit when Charge now has none.
+     */
+    public fun startNote(order: ChargeOrder, nowMs: Double, zone: ZoneId): String {
+        if (order.durationS != null) return ChargeWords.format("Back to the plan at %@.", AppWords.clock(nowMs + order.durationS * 1000.0, zone))
+        val until = ChargeWords.text("Runs until you go back to the plan or unplug.")
+        if (order.reservePct == null) return until
+        return until + " " + ChargeWords.format("The home battery helps for %@ at the most.", duration(BOOST_MOST_S))
+    }
+
+    /**
+     * What ends by itself, for the page: when the plan takes over, and
+     * until when the home battery helps. Null when nothing does.
+     */
+    public fun endsNote(lp: Loadpoint, zone: ZoneId): String? {
+        val ends = if (EVText.isHolding(lp)) lp.manual?.expiresAtMs else null
+        val help = if (lp.boostActive) lp.boostExpiresAtMs else null
+        val out = mutableListOf<String>()
+        if (ends != null) out += ChargeWords.format("Back to the plan at %@.", AppWords.clock(ends, zone))
+        if (help != null) {
+            // Started together they end within seconds of each other.
+            val together = ends != null && abs(ends - help) < 60_000
+            out += if (together) ChargeWords.text("The home battery helps until then.") else ChargeWords.format("The home battery helps until %@.", AppWords.clock(help, zone))
+        }
+        return if (out.isEmpty()) null else out.joinToString(" ")
+    }
+
+    /**
+     * What to say of a Charge now that runs: why the car draws nothing,
+     * else how it ends.
+     */
+    public fun runningNote(lp: Loadpoint, zone: ZoneId): String {
+        if (EVText.tapSends(EVText.HoldChoice.CHARGE_NOW, lp)) return EVText.manualStatus(lp)
+        return endsNote(lp, zone) ?: ChargeWords.text("Runs until you go back to the plan or unplug.")
+    }
+
     // The home battery
+
+    /**
+     * The longest Core lets the battery help, and how long it helps a
+     * Charge now without a time.
+     */
+    public const val BOOST_MOST_S: Int = 14_400
 
     /**
      * What the battery keeps, as the box page offers it: 5 % at the least,
@@ -41,23 +135,6 @@ public object ChargeText {
         val lo = reserves.firstOrNull() ?: 5
         val hi = reserves.lastOrNull() ?: 95
         return min(hi, max(lo, pct + if (up) 5 else -5))
-    }
-
-    /** How long, in seconds: Core takes a minute to four hours. */
-    public val durations: List<Int> = listOf(1_800, 3_600, 7_200, 14_400)
-    public const val DURATION_START: Int = 3_600
-
-    /** "30 min", "1 h", "2 h", "4 h". */
-    public fun duration(s: Int): String = if (s < 3_600) "${s / 60} min" else "${s / 3_600} h"
-
-    /**
-     * What is left of a boost in whole minutes, counted from a clock that
-     * ticks by the minute: "52 min", "1 h 5 min", never less than one.
-     */
-    public fun left(untilMs: Double, nowMs: Double): String {
-        val min = max(1, floor((untilMs - nowMs) / 60_000).toInt())
-        if (min < 60) return "$min min"
-        return if (min % 60 == 0) "${min / 60} h" else "${min / 60} h ${min % 60} min"
     }
 
     /**
@@ -107,21 +184,19 @@ public object ChargeText {
         return ChargeWords.text(en)
     }
 
-    /** The line under the battery's controls, and whether Start rests. Swift's `(text:, blocks:)`. */
+    /** The line under the battery's switch, and whether it rests. Swift's `(text:, blocks:)`. */
     public data class Hint(val text: String, val blocks: Boolean)
 
     /**
-     * The line under the battery's controls while no receipt stands: why
-     * Start rests, else why it stopped last time, else when FTW stops it.
+     * Under the battery's switch: why it rests, else why the battery
+     * stopped last time, unless the owner or the time ended it.
      */
-    public fun batteryHint(lp: Loadpoint, surplusOnly: Boolean): Hint {
-        if (!lp.boostActive && surplusOnly) return Hint(ChargeWords.text("Turn off Only spare solar to use the home battery."), true)
+    public fun batteryHint(lp: Loadpoint, surplusOnly: Boolean): Hint? {
+        if (lp.boostActive) return null
+        if (surplusOnly) return Hint(ChargeWords.text("Turn off Only spare solar to use the home battery."), true)
         val reason = lp.boostStopReason
-        if (!lp.boostActive && reason != null) {
-            val why = stopped(reason) ?: return Hint(ChargeWords.text("Last time it stopped."), false)
-            return Hint(ChargeWords.format("Last time it stopped because %@.", why), false)
-        }
-        return Hint(ChargeWords.text("Stops at the reserve, at the end of the time or when unplugged."), false)
+        if (reason == null || reason in listOf("cancelled", "expired", "vehicle_unplugged")) return null
+        return stopped(reason)?.let { Hint(ChargeWords.format("Last time it stopped because %@.", it), false) }
     }
 
     /**
@@ -204,23 +279,24 @@ public object ChargeWords {
         "Sending to FTW…" to "Skickar till FTW…",
         "Something else changed it first. Try again." to "Något annat ändrade det först. Försök igen.",
 
-        // Speed
+        // Charge now: speed and time
         "Charging speed" to "Laddfart",
+        "For how long" to "Hur länge",
+        "Until I stop it" to "Tills jag stoppar",
+        "Until %@" to "Till %@",
+        "Start" to "Starta",
+        "Start again" to "Starta igen",
+        "Back to the plan at %@." to "Tillbaka till planen kl. %@.",
 
         // The home battery
-        "Home battery" to "Husets batteri",
-        "Let the home battery charge the car for a while." to "Låt husets batteri ladda bilen en stund.",
-        "The home battery may charge the car now." to "Husets batteri får ladda bilen nu.",
+        "Use the home battery" to "Använd husets batteri",
         "Keep at least" to "Spara minst",
         "Keeps at least" to "Sparar minst",
-        "For how long" to "Hur länge",
-        "Time left" to "Tid kvar",
-        "Start for %@" to "Starta i %@",
-        "Stop" to "Stoppa",
+        "The home battery helps for %@ at the most." to "Husets batteri hjälper till i högst %@.",
+        "The home battery helps until %@." to "Husets batteri hjälper till fram till kl. %@.",
+        "The home battery helps until then." to "Husets batteri hjälper till fram till dess.",
         "Turn off Only spare solar to use the home battery." to "Stäng av Bara solöverskott för att använda husets batteri.",
         "Last time it stopped because %@." to "Förra gången stoppade det eftersom %@.",
-        "Last time it stopped." to "Förra gången stoppade det.",
-        "Stops at the reserve, at the end of the time or when unplugged." to "Stoppar vid reserven, när tiden är slut eller när bilen kopplas ur.",
         "The home battery may now charge the car." to "Husets batteri får nu ladda bilen.",
         "Stopped. The home battery keeps its power." to "Stoppat. Husets batteri behåller sin energi.",
         "It stopped at once because %@." to "Det stoppade direkt eftersom %@.",

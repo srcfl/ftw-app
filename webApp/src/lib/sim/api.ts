@@ -27,6 +27,7 @@
  * test here passed while a real box refused what the app had drawn.
  */
 
+import type { SimSetup } from './setup'
 import { DAY_ANCHOR_PERMILLE, sample, stepSoc, type HouseConfig, type Reading } from './energy'
 import { simulatedJournal } from './journal'
 import { OP_PLANNER_PREFS_SET, OP_SET_MODE, ROLE_OWNER, ROLE_VIEWER, type Plan, type Role } from '$lib/protocol/messages'
@@ -39,6 +40,9 @@ import type { SimCars } from './cars'
 /** The box's FTW Cloud terms and the statistics policy they include. */
 const SIM_CLOUD_POLICY = 'ftw-cloud-2026-10-v3'
 const SIM_STATS_POLICY = 'ftw-project-stats-2026-10-v3'
+/** The longest time Charge now takes, in seconds: Core's MaxManualHold. */
+export const MAX_MANUAL_HOLD_S = 4 * 3600
+
 /** Days of history the simulated box holds to send to research. */
 const SIM_RESEARCH_DAYS = 14
 /** The id the simulated box sends under while sharing: 32 hex, as Core's. */
@@ -201,6 +205,20 @@ const ROUTES: Record<string, RouteFacts> = {
   'GET /api/research/share': { tier: 'read' },
   'POST /api/research/share': { tier: 'configure', noStepUp: true },
 
+  // A home's first setup: what the box reads, a look at the home's network,
+  // a device tried and added, and the plan. Looking and asking how the plan
+  // stands need an owner and no ceremony; trying, adding and turning on do.
+  'GET /api/drivers': { tier: 'read' },
+  'GET /api/drivers/catalog': { tier: 'read' },
+  'GET /api/devices': { tier: 'read' },
+  'GET /api/prices/zones': { tier: 'read' },
+  'POST /api/discovery': { tier: 'configure', noStepUp: true },
+  'GET /api/discovery': { tier: 'configure', noStepUp: true },
+  'POST /api/drivers/test': { tier: 'configure' },
+  'POST /api/devices/add': { tier: 'configure' },
+  'GET /api/setup/plan': { tier: 'configure', noStepUp: true },
+  'POST /api/setup/plan': { tier: 'configure' },
+
   // At the box, in the house. A credential, a whole file, or a person needed
   // in the room.
   'GET /api/config': { tier: 'local' },
@@ -295,6 +313,8 @@ export interface SimApiOptions {
    */
   loadpointState?: () => {
     holdW: number | null
+    /** When a hold with a time ends, wall clock. */
+    holdEndsMs?: number | null
     boost: { expiresAtMs: number; minBatterySoc: number } | null
     /** The last stop's reason, kept until the next boost, as the box keeps it. */
     boostStop: { reason: string; atMs: number } | null
@@ -319,6 +339,8 @@ export interface SimApiOptions {
   /** The box's updater, and how it restarts onto a new version. */
   update?: SimUpdate
   restart?: SimRestart
+  /** The home's first setup, as this box answers it; see SimSetup. */
+  setup?: SimSetup
 }
 
 const DAY_MS = 86_400_000
@@ -628,6 +650,9 @@ export class SimApi {
     matched: Matched
   ): ApiAnswer {
     const route = matched.pattern
+
+    const setup = this.#opts.setup?.answer(route, jsonBody(req.body))
+    if (setup) return json(setup.status, setup.value)
 
     if (route === 'GET /api/status') return this.#status()
     if (route === 'GET /api/control/journal') return json(200, simulatedJournal(this.#opts.now(), req.query, 'lynx', 'easee'))
@@ -981,6 +1006,8 @@ export class SimApi {
           // Zero is a pause; the manual status still names it if a box omits zero watts.
           ...(door.holdW !== null ? { manual_charge_w: door.holdW } : {}),
           ...(door.holdW === 0 ? { manual: { active: true, state: 'paused', requested_a: 0 } } : {}),
+          ...(door.holdW && door.holdEndsMs ? { manual: { active: true, state: 'charging', requested_w: door.holdW, expires_at_ms: door.holdEndsMs } } : {}),
+          manual_max_hold_s: MAX_MANUAL_HOLD_S,
           // The box's BatteryBoostStatus, in its three states.
           battery_boost: door.boost
             ? {

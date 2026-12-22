@@ -166,6 +166,12 @@ public object Contract {
     public const val OP_SET_MODE: String = "site.mode.set"
     public const val OP_BATTERY_GOAL_SET: String = "battery.goal.set"
     public const val OP_BATTERY_RESERVE_SET: String = "battery.reserve.set"
+
+    /**
+     * Keep the battery's level inside a range, over a time or at one
+     * moment. An assistant's alone today, like the ops below.
+     */
+    public const val OP_BATTERY_SOC_BAND_SET: String = "battery.soc_band.set"
     public const val OP_PLANNER_PREFS_SET: String = "planner.prefs.set"
 
     /**
@@ -184,7 +190,6 @@ public object Contract {
     public const val OP_BATTERY_SELF_TEST_START: String = "battery.selftest.start"
     public const val OP_PV_HOLD: String = "pv.hold"
     public const val OP_SITE_LIMITS_SET: String = "site.limits.set"
-    public const val OP_DRIVER_CONTROL: String = "driver.control"
     public const val OP_LOADPOINT_HOLD: String = "loadpoint.hold"
     public const val OP_LOADPOINT_BOOST: String = "loadpoint.boost"
     public const val OP_LOADPOINT_SOC_SET: String = "loadpoint.soc.set"
@@ -198,11 +203,14 @@ public object Contract {
     public const val OP_CAR_UPDATE: String = "car.update"
     public const val OP_CAR_REMOVE: String = "car.remove"
 
+    /** Move control of the home to a standby box, or hold it again. The app sends none yet. */
+    public const val OP_STANDBY_SET: String = "standby.set"
+
     public val OPS: List<String> = listOf(
-        OP_SET_MODE, OP_PLANNER_PREFS_SET, OP_SITE_TIME_ZONE_PROPOSE, OP_BATTERY_GOAL_SET, OP_BATTERY_RESERVE_SET, OP_BATTERY_HOLD,
-        OP_BATTERY_SELF_TEST_START, OP_PV_HOLD, OP_SITE_LIMITS_SET, OP_DRIVER_CONTROL, OP_LOADPOINT_HOLD, OP_LOADPOINT_BOOST,
+        OP_SET_MODE, OP_PLANNER_PREFS_SET, OP_SITE_TIME_ZONE_PROPOSE, OP_BATTERY_GOAL_SET, OP_BATTERY_RESERVE_SET, OP_BATTERY_SOC_BAND_SET, OP_BATTERY_HOLD,
+        OP_BATTERY_SELF_TEST_START, OP_PV_HOLD, OP_SITE_LIMITS_SET, OP_LOADPOINT_HOLD, OP_LOADPOINT_BOOST,
         OP_LOADPOINT_SOC_SET, OP_LOADPOINT_SURPLUS_ONLY_SET,
-        OP_CAR_GOAL_SET, OP_CAR_SOC_SET, OP_SESSION_CAR_SET, OP_CAR_ADD, OP_CAR_UPDATE, OP_CAR_REMOVE,
+        OP_CAR_GOAL_SET, OP_CAR_SOC_SET, OP_SESSION_CAR_SET, OP_CAR_ADD, OP_CAR_UPDATE, OP_CAR_REMOVE, OP_STANDBY_SET,
     )
 
     /**
@@ -215,6 +223,7 @@ public object Contract {
         OP_SET_MODE to "ftw.goals.request",
         OP_BATTERY_GOAL_SET to "ftw.goals.request",
         OP_BATTERY_RESERVE_SET to "ftw.goals.request",
+        OP_BATTERY_SOC_BAND_SET to "ftw.goals.request",
         OP_PLANNER_PREFS_SET to "ftw.goals.request",
         OP_LOADPOINT_HOLD to "ftw.dispatch.hold",
         OP_LOADPOINT_SOC_SET to "ftw.goals.request",
@@ -226,7 +235,6 @@ public object Contract {
         OP_LOADPOINT_BOOST to "ftw.dispatch.hold",
         OP_BATTERY_SELF_TEST_START to "ftw.goals.request",
         OP_SITE_LIMITS_SET to "ftw.goals.request",
-        OP_DRIVER_CONTROL to "ftw.goals.request",
     )
 
     /**
@@ -242,13 +250,13 @@ public object Contract {
         OP_SET_MODE to "Change the site operating mode",
         OP_BATTERY_GOAL_SET to "Set or clear a timed battery charge goal",
         OP_BATTERY_RESERVE_SET to "Set or turn off the backup reserve",
+        OP_BATTERY_SOC_BAND_SET to "Set or clear a battery state-of-charge band",
         OP_PLANNER_PREFS_SET to "Set household planner preferences",
         OP_SITE_TIME_ZONE_PROPOSE to "Offer the phone's time zone to a box that keeps none",
         OP_BATTERY_HOLD to "Hold the battery at a fixed setpoint",
         OP_BATTERY_SELF_TEST_START to "Test one battery's response for about three minutes",
         OP_PV_HOLD to "Limit solar power for a time",
         OP_SITE_LIMITS_SET to "Set the site's import limits and grid target",
-        OP_DRIVER_CONTROL to "Set a control a driver declares for a time",
         OP_LOADPOINT_HOLD to "Charge the car now at a fixed current",
         OP_LOADPOINT_BOOST to "Boost the car from the house battery",
         OP_LOADPOINT_SOC_SET to "Correct the car's current charge level",
@@ -259,6 +267,7 @@ public object Contract {
         OP_CAR_ADD to "Add a car to the owner's list",
         OP_CAR_UPDATE to "Change what the box knows about a car",
         OP_CAR_REMOVE to "Remove a car from the owner's list",
+        OP_STANDBY_SET to "Move control of the home to this standby box or hold it again",
     )
 
     /**
@@ -311,16 +320,18 @@ public object Contract {
             AgentArg("peak_limit_w", "power", unit = "W", min = 0.0, label = "Import limit in peak shaving"),
             AgentArg("grid_target_w", "power", unit = "W", label = "Grid power to aim for"),
         ),
-        OP_DRIVER_CONTROL to listOf(
-            AgentArg("id", "source", required = true, label = "Device"),
-            AgentArg("control", "control", label = "What to change"),
-            AgentArg("value", "control_value", label = "New value"),
-            AgentArg("hold_s", "duration", unit = "s", min = 60.0, max = 86_400.0, label = "For how long"),
-            AgentArg("release", "bool", label = "Hand the device back to its own control"),
-        ),
         OP_BATTERY_RESERVE_SET to listOf(
             AgentArg("kind", "enum", values = listOf("percent", "hours", "off"), required = true, label = "Reserve unit"),
             AgentArg("value", "number", min = 0.0, max = 100.0, label = "Percent or hours to keep"),
+        ),
+        OP_BATTERY_SOC_BAND_SET to listOf(
+            AgentArg("min_soc", "ratio", min = 0.0, max = 1.0, label = "Minimum charge"),
+            AgentArg("max_soc", "ratio", min = 0.0, max = 1.0, label = "Maximum charge"),
+            AgentArg("from_ms", "number", min = 1.0, label = "From"),
+            AgentArg("until_ms", "number", min = 1.0, label = "Until"),
+            AgentArg("id", "text", label = "Band"),
+            AgentArg("clear", "bool", label = "Remove this band"),
+            AgentArg("clear_all", "bool", label = "Remove every band"),
         ),
         OP_PLANNER_PREFS_SET to listOf(
             AgentArg("safety_k", "number", min = 0.0, max = 2.0, label = "How cautious the plan is"),
@@ -408,8 +419,6 @@ public object Contract {
         Mode("self_consumption", "advanced"),
         Mode("peak_shaving", "advanced"),
         Mode("charge", "advanced"),
-        Mode("planner_self", "hidden"),
-        Mode("planner_cheap", "hidden"),
     )
 
     /** Field ids frozen permanently as of v1. */

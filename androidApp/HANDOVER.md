@@ -213,7 +213,7 @@ Settings, box update and FTW Cloud terms.
 - **Smaller:** the About link on the pairing screen; a sentence when a
   passkey cannot be made (the phone falls back to its local key without
   saying); the node timeline at rest draws about 20 frames a second, not
-  yet measured; one `PriceHistoryTests` case is flaky (below).
+  yet measured.
 - **The box's pairing page says "iPhone"** in its texts (`srcfl/ftw`,
   `web/settings/tabs/app.js`).
 
@@ -302,15 +302,10 @@ it says so.
 The A2 ports found more that holds on both sides, ported as the Swift has
 it unless the line says otherwise:
 
-- `SealedFiles.write` does not wait for writes queued by `writeLater`, so
-  an older snapshot or home file can land after the newer one written as
-  the app leaves the screen, and after `leave()` clears the files. It makes
-  `PriceHistoryTests.theDaysBehindArePaintedFromThePhoneOnTheNextLaunch`
-  fail now and then in a full `verify`; it passes on a rerun.
 - `AppModel.open` from the demo calls `exitDemo`, which opens the saved
   home first: two connects, and `cloudPaused` takes the saved home's value.
   `startDemo` and `leave` do not move the connect generation, so a slow
-  connect can set its help text afterwards. `leaveFailed` is never set.
+  connect can set its help text afterwards.
 - A mode change refused because the stream never came sets no
   `settledAtMs`, so the status line says REFUSED until the next change.
 - `LoadpointsModel.readChargers` traps on two chargers with one id.

@@ -1,1 +1,3 @@
 "NSLocalNetworkUsageDescription" = "FTW ansluter till din box på hemnätet för att byta in parkoden.";
+"NSBluetoothAlwaysUsageDescription" = "FTW använder Bluetooth för att hitta en ny box nära dig.";
+"NSCameraUsageDescription" = "FTW använder kameran för att läsa QR-koden från din box.";

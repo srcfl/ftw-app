@@ -15,5 +15,9 @@
 	<string>development</string>
 	<key>com.apple.developer.usernotifications.time-sensitive</key>
 	<true/>
+	<key>com.apple.developer.wifi-infrastructure</key>
+	<array>
+		<string>WiFiNetworkSharing</string>
+	</array>
 </dict>
 </plist>

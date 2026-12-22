@@ -55,6 +55,12 @@ jobs:
       ANDROID_HOME: /Users/builder/Library/Android/sdk
       ANDROID_SDK_ROOT: /Users/builder/Library/Android/sdk
     steps:
+      - name: Run as the builder account only
+        run: |
+          if [ "$(id -un)" != "builder" ] || [ "$HOME" != "/Users/builder" ]; then
+            echo "This job must run as builder, not $(id -un) ($HOME)." >&2
+            exit 1
+          fi
       - name: Show the JDK and the Android SDK
         run: |
           "$JAVA_HOME/bin/java" -version

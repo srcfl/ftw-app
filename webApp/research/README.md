@@ -36,7 +36,7 @@ Worker.
 | 401 | No bearer key, or not 64 lowercase hex digits. |
 | 415 | Not `Content-Type: application/json` with `Content-Encoding: gzip`. |
 | 413 | Over 256 KiB as sent, or over 4 MiB once expanded. |
-| 400 | Not gzip, not JSON, outside the schema, a forbidden key, an `episode_id` that does not start with `ftw-` and the first 8 hex of the id, or one episode twice. |
+| 400 | Not gzip, not JSON, outside the schema, a forbidden key, an `episode_id` that does not start with `ftw-` and the first 8 hex of the id, a `start_ms` more than two days from the date in `episode_id`, or one episode twice. |
 | 403 | A `research_id` that the key does not stand for. |
 | 404 | Any other method or path. |
 

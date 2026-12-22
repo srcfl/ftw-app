@@ -1,0 +1,5 @@
+Setting up a new box is shorter: give it your Wi-Fi, pair, and your home opens. Add your devices from there when you are ready: let the box look for them, or add one by hand at once.
+
+Already have an FTW box? The start screen has its own way in: scan the QR code on the box's page, enter a code, paste a link or choose a picture of it. That is how you connect a box in Home Assistant or Docker, and a second phone.
+
+A pairing link your camera opens now asks to connect the box.

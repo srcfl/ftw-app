@@ -260,9 +260,14 @@ class VaultTest {
     fun stepUpNeverClaimsACeremonyThatDidNotHappen() {
         val vault = Vault(MemoryStore())
         val passkeys = FakePasskeys()
-        // Only a local copy: nothing to prompt with.
+        // Only a local copy: any passkey for FTW is asked, never none.
         vault.deviceKey(vault.localWrappingKey())
+        assertEquals(StepUpOutcome.DONE, runNow { vault.stepUp(passkeys) })
+        assertEquals(emptyList(), passkeys.assertions.last())
+        passkeys.fail = true
         assertEquals(StepUpOutcome.UNAVAILABLE, runNow { vault.stepUp(passkeys) })
+        assertEquals(StepUpOutcome.NO_PASSKEY_HELP, StepUpOutcome.UNAVAILABLE.help)
+        passkeys.fail = false
 
         val other = Vault(MemoryStore())
         val wrapping = runNow { other.enrollWrappingKey(passkeys) }
@@ -273,6 +278,55 @@ class VaultTest {
         passkeys.cancel = false
         passkeys.fail = true
         assertEquals(StepUpOutcome.UNAVAILABLE, runNow { other.stepUp(passkeys) })
+    }
+
+    /**
+     * A passkey kept where no PRF comes back, as in Bitwarden, wraps no
+     * copy, but the phone keeps its name and asks for it when a change on
+     * the box needs the owner.
+     */
+    @Test
+    fun aPasskeyWithNoPRFStillProvesTheOwner() {
+        val vault = Vault(MemoryStore())
+        val passkeys = FakePasskeys(prf = null, credentialID = "Yml0d2FyZGVu")
+        val wrapping = runNow { vault.enrollWrappingKey(passkeys) }
+        assertEquals(WrappingSource.LOCAL, wrapping.source)
+        vault.deviceKey(wrapping)
+        assertTrue(vault.passkeyCredentialIDs.isEmpty())
+        assertEquals(listOf("Yml0d2FyZGVu"), vault.witnessCredentialIDs)
+        assertEquals(StepUpOutcome.DONE, runNow { vault.stepUp(passkeys) })
+        assertEquals(listOf("Yml0d2FyZGVu"), passkeys.assertions.last())
+        vault.reset()
+        assertTrue(vault.witnessCredentialIDs.isEmpty())
+    }
+
+    /**
+     * A phone paired again that knows no passkey makes one: its PRF wraps
+     * a copy, or with none the phone keeps its name. One that knows a
+     * passkey asks nothing new, and a decline leaves pairing as it was.
+     */
+    @Test
+    fun pairingAgainMakesTheMissingPasskey() {
+        val local = Vault(MemoryStore())
+        val key = local.localWrappingKey()
+        local.deviceKey(key)
+        val withPRF = FakePasskeys()
+        runNow { local.addPasskey(withPRF, key) }
+        assertEquals(listOf("Y3JlZC0x"), local.passkeyCredentialIDs)
+        runNow { local.addPasskey(withPRF, key) }
+        assertEquals(1, withPRF.registrations)
+
+        val bare = Vault(MemoryStore())
+        val bareKey = bare.localWrappingKey()
+        bare.deviceKey(bareKey)
+        val declined = FakePasskeys(prf = null)
+        declined.cancel = true
+        runNow { bare.addPasskey(declined, bareKey) }
+        assertTrue(bare.knownPasskeys.isEmpty())
+        val noPRF = FakePasskeys(prf = null, credentialID = "Yml0d2FyZGVu")
+        runNow { bare.addPasskey(noPRF, bareKey) }
+        assertEquals(listOf("Yml0d2FyZGVu"), bare.witnessCredentialIDs)
+        assertTrue(bare.passkeyCredentialIDs.isEmpty())
     }
 
     /** Not in Swift: a decline while unlocking stays a decline, and with no passkey the local copy answers. */
@@ -338,6 +392,21 @@ class PairingTest {
         assertEquals(1, passkeys.registrations)
         assertEquals(listOf(listOf("Y3JlZC0x")), passkeys.assertions)
         assertEquals(1, SiteList(store).all().size)
+    }
+
+    @Test
+    fun pairingAgainWithNoPasskeyKnownMakesOne() {
+        val store = MemoryStore()
+        val vault = Vault(store)
+        // First paired where no passkey could be made: the local key alone.
+        runNow { Pairing(vault, SiteList(store), null) { 1_000L }.pair(EnrollmentTest.V3) }
+        assertTrue(vault.knownPasskeys.isEmpty())
+
+        val passkeys = FakePasskeys(prf = null, credentialID = "Yml0d2FyZGVu")
+        runNow { Pairing(vault, SiteList(store), passkeys) { 2_000L }.pair(EnrollmentTest.V3) }
+        assertEquals(1, passkeys.registrations)
+        assertEquals(listOf("Yml0d2FyZGVu"), vault.knownPasskeys)
+        assertEquals(StepUpOutcome.DONE, runNow { vault.stepUp(passkeys) })
     }
 
     @Test

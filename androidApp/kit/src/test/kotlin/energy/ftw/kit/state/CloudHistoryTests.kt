@@ -1,6 +1,7 @@
 package energy.ftw.kit.state
 
 import energy.ftw.kit.format.AppWords
+import energy.ftw.kit.store.withWriterHeld
 import energy.ftw.wire.identity.CloudIdentity
 import energy.ftw.wire.carrier.CloudTiles
 import energy.ftw.wire.carrier.CloudWire
@@ -104,9 +105,6 @@ class CloudHistoryTests {
         assertTrue(history.fromCloud)
         w.site.persistNow(wait = true)
         w.site.destroy()
-        // A file already queued off this thread is skipped by the waited
-        // write as unchanged: let it land before the next launch reads it.
-        w.files.writeLater("drain", ByteArray(0))?.get()
 
         w.open()
         val again = HistoryModel(w.site, backgroundScope)
@@ -150,20 +148,20 @@ class CloudHistoryTests {
     /**
      * A launch whose file holds the box's own history, further than the
      * copy reaches: the box away, the copy's answer adds nothing, and what
-     * is shown is not labelled as the copy.
+     * is shown is not labelled as the copy. The copy's own tiles are still
+     * queued for that file when the box's are written.
      */
     @Test
     fun theBoxsCachedHistoryIsNotLabelledTheCopy() = runTest {
         val (w, history, start) = awayBox()
         w.run(100.0)
-        w.boxAnswers(start)
-        w.run(200.0)
-        assertFalse(history.fromCloud)
-        w.site.persistNow(wait = true)
+        w.files.withWriterHeld {
+            w.boxAnswers(start)
+            w.run(200.0)
+            assertFalse(history.fromCloud)
+            w.site.persistNow(wait = true)
+        }
         w.site.destroy()
-        // A file already queued off this thread is skipped by the waited
-        // write as unchanged: let it land before the next launch reads it.
-        w.files.writeLater("drain", ByteArray(0))?.get()
 
         w.open()
         val again = HistoryModel(w.site, backgroundScope)

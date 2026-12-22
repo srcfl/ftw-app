@@ -1,6 +1,5 @@
 package energy.ftw.app
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -55,10 +54,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import energy.ftw.app.now.rememberReduceMotion
+import energy.ftw.charts.Haptics
 import energy.ftw.charts.Theme
 import energy.ftw.kit.state.ModeModel
 import energy.ftw.kit.state.ModeWords
 import energy.ftw.kit.state.NodeWords
+import energy.ftw.shared.Haptic
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
@@ -126,7 +127,7 @@ internal fun StyleScale(mode: ModeModel, modifier: Modifier = Modifier, moved: S
                 Text(NodeWords.text("Bold").uppercase() + " →", style = style, color = Theme.ink3, maxLines = 1)
             }
             Track(stop, live, reduceMotion, onHeld = { next ->
-                if (next != held && next != (held ?: boxStop)) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                Haptics.play(view, Haptic.step(held ?: boxStop, next))
                 held = next
             }, onRelease = {
                 val h = held ?: return@Track
