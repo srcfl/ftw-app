@@ -16,7 +16,6 @@ import SwiftUI
 /// each a door to the whole of it. At the largest text sizes the page
 /// scrolls, and they are cards again.
 struct PlanView: View {
-    @Environment(\.pull) private var pull
     @Environment(\.dynamicTypeSize) private var typeSize
     let app: AppModel
     let home: HomeModels
@@ -55,9 +54,6 @@ struct PlanView: View {
                 .onChanged { dialTouch.change($0) }
                 .onEnded { _ in dialTouch.end() }
         )
-        // Always, so a pull refreshes while it all fits.
-        .scrollBounceBehavior(.always, axes: .vertical)
-        .refreshable { await pull() }
         .background(Theme.ground)
         .navigationTitle(HomeTab.plan.title)
         .navigationBarTitleDisplayMode(.inline)

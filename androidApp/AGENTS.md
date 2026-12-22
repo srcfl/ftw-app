@@ -164,8 +164,8 @@ Haptics go through `Haptics` (`:charts`) by meaning (`Haptic` in
 holds. Selection plays `SEGMENT_FREQUENT_TICK` and a snap `SEGMENT_TICK`
 on Android 14 and newer; Android 13 plays `CLOCK_TICK` and
 `CONTEXT_CLICK`. A selection tick comes at most every 40 ms. Material's
-switch and pull to refresh play nothing, so `Haptics` plays what the
-iPhone's system controls play.
+switch plays nothing, so `Haptics` plays what the iPhone's system
+controls play.
 
 ## Crypto on Android
 

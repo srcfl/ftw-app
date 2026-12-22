@@ -334,7 +334,7 @@ public final class AppModel {
         }
     }
 
-    /// A pull on any screen (Fredrik, 30 Nov 2026: "då ska det ju vara en
+    /// A pull on the box's version or in Settings (Fredrik, 30 Nov 2026: "då ska det ju vara en
     /// force"): a fresh stream or a new carrier, then everything on screen
     /// asked for again however fresh. Back once it has landed, so the
     /// spinner shows for as long as the asking takes.

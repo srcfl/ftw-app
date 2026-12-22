@@ -24,6 +24,8 @@ export interface PullToRefreshOptions {
   scroller: HTMLElement
   surface: HTMLElement
   indicator: HTMLElement
+  /** Whether the screen shown takes a pull; asked as a touch starts. */
+  when: () => boolean
   refresh: Refresh
 }
 
@@ -41,6 +43,7 @@ export function attachPullToRefresh({
   scroller,
   surface,
   indicator,
+  when,
   refresh,
 }: PullToRefreshOptions): () => void {
   let startX = 0
@@ -57,7 +60,7 @@ export function attachPullToRefresh({
   surface.style.willChange = 'transform'
 
   const start = (event: TouchEvent) => {
-    if (refreshing || event.touches.length !== 1 || scroller.scrollTop > 0) return
+    if (refreshing || event.touches.length !== 1 || scroller.scrollTop > 0 || !when()) return
     const touch = event.touches[0]
     if (!touch) return
 

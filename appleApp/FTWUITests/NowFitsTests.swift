@@ -598,12 +598,10 @@ final class NowFitsTests: XCTestCase {
         assertPagesFit(app, at: size, file: file, line: line)
     }
 
-    /// No scroll view on screen holds more than its frame. PullPage puts a
-    /// page that fits in a scroll view exactly its size, for the pull
-    /// (#257), so a scroll view alone says nothing; its content's height
+    /// No scroll view on screen holds more than its frame. FitPage puts a
+    /// page that fits in a scroll view exactly its size, so a scroll view alone says nothing; its content's height
     /// does. An element past the bottom of a scroll view still reports its
     /// frame, so the lowest frame inside it says how far its content runs.
-    /// The pull's spinner sits above the page and is left out.
     @MainActor
     private func assertPagesFit(_ app: XCUIApplication, at size: String, file: StaticString = #filePath, line: UInt = #line) {
         for page in app.scrollViews.allElementsBoundByIndex {

@@ -168,7 +168,7 @@ final class StackDoor {
     var set: (HomeTab, [HomeRoute]) -> Void = { _, _ in }
 }
 
-/// A pull on a home's screens, equal while it names the same app, for the
+/// A pull on the box's version page, equal while it names the same app, for the
 /// same reason as `OpenRoute`.
 struct Pull {
     fileprivate var app: AppModel?
@@ -631,9 +631,8 @@ private struct TabStack<Root: View>: View, Equatable {
         .environment(\.tabEntry, entry)
         .environment(\.tabShown, shown)
         .environment(\.openRoute, opener())
-        // Each screen's list or scroll view takes the pull with
-        // `.refreshable { await pull() }`, as in every other app (Fredrik,
-        // 30 Nov 2026).
+        // Only the box's version page takes it: a pull looks for updates
+        // (Fredrik, 22 Dec 2026).
         .environment(\.pull, Pull(app: app))
     }
 

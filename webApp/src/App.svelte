@@ -616,6 +616,9 @@
           scroller: scrollPane,
           surface: pullSurface,
           indicator: pullIndicator,
+          // A pull looks for updates, so only Settings takes it; every
+          // other screen holds still (Fredrik, 22 Dec 2026).
+          when: () => displayedRoute === 'home',
           refresh: refreshCurrent,
         })
         if (preview?.has('pull-ready')) {

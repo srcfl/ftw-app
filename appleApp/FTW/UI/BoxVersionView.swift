@@ -59,6 +59,8 @@ struct BoxVersionView: View {
         .animation(Theme.spring, value: version.run)
         .animation(Theme.spring, value: version.phase)
         .task(id: version.streaming) { await version.load(maxAgeMs: 60_000) }
+        // Always, so a pull looks for updates even while the page fits.
+        .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable {
             await pull()
             await version.load(force: true)

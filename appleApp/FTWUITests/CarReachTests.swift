@@ -39,7 +39,7 @@ final class CarReachTests: XCTestCase {
 
     /// Charging fits one screen (Fredrik, 8 Dec 2026): a swipe up from the
     /// ring at twelve, across the ring, has no page to scroll, so the
-    /// clock holds its place once the pull's bounce settles.
+    /// clock holds its place.
     @MainActor
     func testASwipeUpOnTheClockLeavesThePageInPlace() throws {
         let app = launch()
