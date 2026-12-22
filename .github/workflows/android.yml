@@ -34,6 +34,9 @@ on:
       - 'appleApp/FTW/AppIcon.icon/**'
       - '.github/workflows/android.yml'
 
+# One verify per ref on the shared machine: a new push cancels the
+# running one for the same branch on purpose, so stale builds never
+# queue up on the office Mac mini.
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
