@@ -115,7 +115,9 @@ struct CarView: View {
             // the buttons under it hold still.
             CarNotes(car: car, lp: lp, home: home)
                 .padding(.horizontal, 4)
-            if fits, style == .lanes, let lp {
+            // The clock holds the receipt itself, unless the question has
+            // its place.
+            if fits, style == .lanes || crowded, let lp {
                 HoldReceipt(lp: lp, model: model)
             }
         }

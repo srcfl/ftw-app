@@ -48,6 +48,24 @@ final class LevelAskTests: XCTestCase {
         XCTAssertTrue(app.buttons["car.control.plan"].isHittable)
     }
 
+    /// On an iPhone SE the question stands where the clock, which holds the
+    /// buttons' receipt, would; the receipt shows all the same.
+    @MainActor
+    func testAButtonsReceiptShowsWhileTheLevelIsAskedFor() {
+        let app = launch(["-FTWTab", "car"])
+        let pause = app.buttons["car.control.pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["car.level.set"].waitForExistence(timeout: 10), "the level is not asked for")
+        XCTAssertFalse(app.descendants(matching: .any)["car.receipt"].exists)
+        pause.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["car.receipt"].firstMatch.waitForExistence(timeout: 5), "no receipt for Pause")
+        XCTAssertTrue(app.buttons["car.level.set"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "receipt"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// At the largest text the question waits under the buttons.
     @MainActor
     func testTheQuestionLeavesTheButtonsInReachAtTheLargestText() {
