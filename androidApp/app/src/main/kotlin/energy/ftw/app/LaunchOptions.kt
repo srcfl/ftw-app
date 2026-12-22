@@ -104,11 +104,6 @@ data class LaunchOptions(
      */
     val nearby: String? = null,
     val nearbyLink: String? = null,
-    /**
-     * As `-FTWDeviceSetup pretend`, a debug build only: the device setup
-     * alone, on a pretend box. A release build does not read it.
-     */
-    val deviceSetup: String? = null,
 ) {
     /** Whether to draw dark, given whether the phone is dark now and the look kept on it. */
     fun dark(systemDark: Boolean, kept: Appearance = Appearance.STANDARD): Boolean = (appearance ?: kept).dark(systemDark)
@@ -123,7 +118,6 @@ data class LaunchOptions(
         const val DEMO_CACHE: String = "demoCache"
         const val NEARBY: String = "nearby"
         const val NEARBY_LINK: String = "nearbyLink"
-        const val DEVICE_SETUP: String = "deviceSetup"
         const val DEMO_QUIET: String = "demoQuiet"
         const val TAB: String = "tab"
         const val ABOUT: String = "about"
@@ -183,7 +177,6 @@ data class LaunchOptions(
             demoHomeUnknown = number(extra(DEMO_HOME_UNKNOWN))?.takeIf { it in 0.0..1.0 },
             nearby = text(extra(NEARBY)),
             nearbyLink = (extra(NEARBY_LINK) as? String)?.trim(),
-            deviceSetup = text(extra(DEVICE_SETUP)),
         )
 
         private fun text(v: Any?): String? = (v as? String)?.trim()?.lowercase()

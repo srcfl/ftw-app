@@ -5,7 +5,7 @@ import Testing
 /// A box with one battery, whose plan goes through `states` once it was
 /// asked to turn it on. Nil: the box is restarting and does not answer.
 @MainActor
-private final class PlanBox: DeviceSetupBox {
+private final class PlanBox: SetupBox {
     static let off = """
         {"state":"off","site_meter":true,"price_zone":"","fuse_a":0,"phases":3,"devices":[{"driver":"sungrow","name":"Sungrow SH","capacity_wh":0}]}
         """
@@ -16,7 +16,6 @@ private final class PlanBox: DeviceSetupBox {
 
     let plan: String
     var states: [String?]
-    var looks = #"{"state":"done","site_meter":false,"devices":[]}"#
     var refusal: (any Error)?
     private(set) var sent: JSON?
 
@@ -29,8 +28,6 @@ private final class PlanBox: DeviceSetupBox {
         func json(_ s: String) throws -> JSON { try JSON(parsing: Array(s.utf8)) }
         switch path {
         case "/api/prices/zones": return try json(Self.zones)
-        case "/api/discovery": return try json(looks)
-        case "/api/drivers/test": return try json(#"{"ok":true}"#)
         case "/api/setup/plan" where method == .post:
             if let refusal { throw refusal }
             sent = body
@@ -127,23 +124,5 @@ private final class PlanBox: DeviceSetupBox {
         #expect(plan.area?.code == "SE4" && plan.fuse == .init(amps: 16, phases: 1))
         #expect(plan.batteries.map(\.size) == ["9.6", "10"])
         #expect(plan.ready)
-    }
-
-    /// The plan follows the last device, added or left out, and a look that
-    /// found nothing new.
-    @Test func thePlanIsAskedOnceTheDevicesAreDone() async {
-        let box = PlanBox()
-        box.looks = #"{"state":"done","site_meter":false,"devices":[{"ip":"192.168.1.20","port":502,"protocol":"modbus","suggestion":{"name":"Inverter","capabilities":["meter","battery"],"driver":{"name":"i"}}}]}"#
-        for add in [true, false] {
-            let setup = DeviceSetupModel(box: box, tick: {})
-            await setup.start()
-            #expect(setup.phase == .offering && !setup.plan.offered)
-            if add { await setup.add() } else { await setup.skip() }
-            #expect(setup.phase == .done && setup.plan.offered)
-        }
-        box.looks = #"{"state":"done","site_meter":true,"devices":[]}"#
-        let again = DeviceSetupModel(box: box, tick: {})
-        await again.start()
-        #expect(again.phase == .done && again.plan.offered)
     }
 }

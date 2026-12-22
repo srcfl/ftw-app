@@ -205,16 +205,12 @@ const ROUTES: Record<string, RouteFacts> = {
   'GET /api/research/share': { tier: 'read' },
   'POST /api/research/share': { tier: 'configure', noStepUp: true },
 
-  // A home's first setup: what the box reads, a look at the home's network,
-  // a device tried and added, and the plan. Looking and asking how the plan
-  // stands need an owner and no ceremony; trying, adding and turning on do.
+  // A home's first setup: what the box reads, a device added, and the plan.
+  // Asking how the plan stands needs an owner and no ceremony; adding and
+  // turning on do.
   'GET /api/drivers': { tier: 'read' },
-  'GET /api/drivers/catalog': { tier: 'read' },
   'GET /api/devices': { tier: 'read' },
   'GET /api/prices/zones': { tier: 'read' },
-  'POST /api/discovery': { tier: 'configure', noStepUp: true },
-  'GET /api/discovery': { tier: 'configure', noStepUp: true },
-  'POST /api/drivers/test': { tier: 'configure' },
   'POST /api/devices/add': { tier: 'configure' },
   'GET /api/setup/plan': { tier: 'configure', noStepUp: true },
   'POST /api/setup/plan': { tier: 'configure' },

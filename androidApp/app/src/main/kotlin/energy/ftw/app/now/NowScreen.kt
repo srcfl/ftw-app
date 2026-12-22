@@ -99,6 +99,7 @@ import energy.ftw.kit.state.SiteModel
 import energy.ftw.kit.state.StatusLine
 import energy.ftw.kit.state.homeName
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 /**
  * Now, the first screen, read at a glance and never scrolled: the energy
@@ -171,12 +172,21 @@ internal fun NowScreen(app: AppModel, home: HomeModels, open: (HomeRoute) -> Uni
         if (!start.addsDevices) ResearchCard(home.research)
         val actions = carActions(site, loadpoints)
         if (start.addsDevices) {
-            // Nothing to draw a flow from yet: the home asks for its
-            // devices in the flow's place.
+            // Nothing to draw a flow from yet: the home says where its
+            // devices are added, in the flow's place.
             AddDevices(
                 Modifier.fillMaxWidth().weight(1f).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = StripPlace.FOOT.dp),
-                add = { app.setUp(AppModel.HomeSetup.DEVICES) },
+                page = AppProcess.boxSetupPage(home),
             )
+            // A device is added outside the app, and nothing tells the app
+            // when: while the home asks, the box is asked again every few
+            // seconds. The first device ends it.
+            LaunchedEffect(home) {
+                while (true) {
+                    delay(5_000)
+                    start.load()
+                }
+            }
         } else {
             BoxWithConstraints(
                 Modifier

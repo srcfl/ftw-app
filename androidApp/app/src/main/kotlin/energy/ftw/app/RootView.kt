@@ -73,11 +73,6 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun RootView(app: AppModel, launch: Launch) {
-    // A debug build's device setup alone, on a pretend box.
-    AppProcess.pretendDeviceSetup()?.let { pretend ->
-        DeviceSetupView(pretend) { AppProcess.pretendDeviceSetupEnded() }
-        return
-    }
     CloudGate(app) {
         val home = app.home
         if (app.needsPairing) {
@@ -112,13 +107,9 @@ internal fun RootView(app: AppModel, launch: Launch) {
                 val setup = app.setup
                 val kept = rememberSaveableStateHolder()
                 val start = remember { launch.takeStart() }
-                val close = {
-                    app.doneSettingUp()
-                    AppProcess.deviceSetupEnded()
-                }
+                val close = { app.doneSettingUp() }
                 BackHandler(enabled = setup != null, onBack = close)
                 when (setup) {
-                    AppModel.HomeSetup.DEVICES -> DeviceSetupView(AppProcess.deviceSetup(home), onDone = close)
                     AppModel.HomeSetup.PLAN -> PlanSetupView(AppProcess.homeStart(home).plan, close)
                     null -> kept.SaveableStateProvider("home") {
                         HomeView(app, home, start, launch::takeOpenVersion)

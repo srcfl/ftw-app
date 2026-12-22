@@ -1,27 +1,31 @@
-/* Settings, for a home's owner: the one row that adds a device, and the
- * plan's row while a battery waits for its plan. As the iPhone's Settings.
+/* Settings, for a home's owner: the row that opens the box's own page,
+ * where a device is added, and the plan's row while a battery waits for its
+ * plan. As the iPhone's Settings. The app has no page that adds a device.
  *
- * Both pages are tasks, not places: left for another tab they close, and
- * the home asks the box again what it still lacks. */
+ * The plan's page is a task, not a place: left for another tab it closes,
+ * and the home asks the box again what it still lacks. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import 'fake-indexeddb/auto'
 import { cleanup, render } from '@testing-library/svelte'
 import { CAP_API_PASSTHROUGH } from '$lib/protocol/contract'
 import type { ApiReq } from '$lib/protocol/messages'
-import { DEVICE_WORDS } from '$lib/state/device-setup.svelte'
+import { BOX_DEVICES_PAGE, START_WORDS } from '$lib/state/home-start.svelte'
 import { PLAN_WORDS, PlanSetup } from '$lib/state/plan-setup.svelte'
 import { SiteStore } from '$lib/state/site.svelte'
 import Box from './Box.svelte'
 
 /** What the home still lacks, as a test says. */
 const start = vi.hoisted(() => ({
-  offersDevices: true,
+  pointsToBoxPage: true,
   turnsOnPlan: false,
   plan: null as unknown,
   load: null as unknown as () => Promise<void>,
 }))
-vi.mock('$lib/state/home-start.svelte', () => ({ homeStart: () => start }))
+vi.mock('$lib/state/home-start.svelte', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('$lib/state/home-start.svelte')>()),
+  homeStart: () => start,
+}))
 
 function stubStorage(): Storage {
   const map = new Map<string, string>()
@@ -78,7 +82,7 @@ function mounted() {
 describe('Settings, for a home\'s owner', () => {
   beforeEach(async () => {
     vi.stubGlobal('localStorage', stubStorage())
-    start.offersDevices = true
+    start.pointsToBoxPage = true
     start.turnsOnPlan = false
     start.plan = await planOf(false)
     start.load = vi.fn(async () => {})
@@ -93,13 +97,19 @@ describe('Settings, for a home\'s owner', () => {
     vi.unstubAllGlobals()
   })
 
-  it('has one row that adds a device, and no plan row while no plan waits', async () => {
+  it('has one row that opens the box\'s page, where a device is added, and no plan row while no plan waits', async () => {
     mounted()
     await settle()
-    const row = at('settings-devices') as HTMLAnchorElement
-    expect(row.textContent).toContain(DEVICE_WORDS.addDevice)
-    expect(row.getAttribute('href')).toBe('#/settings/devices')
+    const row = at('settings-page') as HTMLAnchorElement
+    expect(row.textContent).toContain(START_WORDS.openBoxPage)
+    // The devices step of the box's own guide, beside the app: never a
+    // page of the app's.
+    expect(row.getAttribute('href')).toBe(BOX_DEVICES_PAGE)
+    expect(BOX_DEVICES_PAGE).toBe('http://ftw.local:8080/setup?step=3')
+    expect(row.getAttribute('target')).toBe('_blank')
+    expect(document.body.textContent).toContain(START_WORDS.newDevices)
     expect(at('settings-plan')).toBeNull()
+    expect(document.body.textContent).not.toContain('Add a device')
     expect(document.body.textContent).not.toContain('Look for devices')
   })
 
@@ -109,7 +119,7 @@ describe('Settings, for a home\'s owner', () => {
     mounted()
     await settle()
     const row = at('settings-plan') as HTMLAnchorElement
-    expect(row.textContent).toContain(DEVICE_WORDS.turnOnPlan)
+    expect(row.textContent).toContain(START_WORDS.turnOnPlan)
     expect(row.getAttribute('href')).toBe('#/settings/plan')
 
     await go('#/settings/plan')
@@ -119,32 +129,42 @@ describe('Settings, for a home\'s owner', () => {
     at('plan-later')!.click()
     await settle()
     expect(at('plan-setup')).toBeNull()
-    expect(at('settings-devices')).not.toBeNull()
+    expect(at('settings-page')).not.toBeNull()
   })
 
-  it('shows neither row to a phone that may only look, or in the simulated home', async () => {
-    start.offersDevices = false
-    start.turnsOnPlan = true
+  it('shows neither row, nor where devices are added, to a phone that may only look or in the simulated home', async () => {
+    start.pointsToBoxPage = false
     mounted()
     await settle()
-    expect(at('settings-devices')).toBeNull()
+    expect(at('settings-page')).toBeNull()
     expect(at('settings-plan')).toBeNull()
+    expect(document.body.textContent).not.toContain(START_WORDS.newDevices)
   })
 
-  it('opens the devices\' page, closes it when it is left for another tab, and asks the box again', async () => {
+  it('has no page that adds a device: its old address opens the list', async () => {
     mounted()
     await go('#/settings/devices')
-    expect(at('devices')).not.toBeNull()
+    expect(at('devices')).toBeNull()
+    expect(at('settings-page')).not.toBeNull()
+    expect(start.load).not.toHaveBeenCalled()
+  })
+
+  it('closes the plan\'s page when it is left for another tab, and asks the box again', async () => {
+    start.turnsOnPlan = true
+    start.plan = await planOf(true)
+    mounted()
+    await go('#/settings/plan')
+    expect(at('plan-setup')).not.toBeNull()
     expect(start.load).not.toHaveBeenCalled()
 
-    // To Now, as "Go to my home" and the tab bar both go.
+    // To Now, as the tab bar goes.
     await go('')
     expect(start.load).toHaveBeenCalledOnce()
 
-    // Back in Settings: its list, not a look left standing.
+    // Back in Settings: its list, not a plan left standing.
     await go('#/settings')
-    expect(at('devices')).toBeNull()
-    expect(at('settings-devices')).not.toBeNull()
+    expect(at('plan-setup')).toBeNull()
+    expect(at('settings-page')).not.toBeNull()
   })
 
   it('keeps every other page open behind a look at Now, as before', async () => {
@@ -153,7 +173,7 @@ describe('Settings, for a home\'s owner', () => {
     await go('')
     await go('#/settings/about')
     expect(document.body.textContent).toContain('About FTW')
-    expect(at('settings-devices')).toBeNull()
+    expect(at('settings-page')).toBeNull()
     expect(start.load).not.toHaveBeenCalled()
   })
 
@@ -162,6 +182,6 @@ describe('Settings, for a home\'s owner', () => {
     await go('#/settings/plan')
     await settle()
     expect(at('plan-setup')).toBeNull()
-    expect(at('settings-devices')).not.toBeNull()
+    expect(at('settings-page')).not.toBeNull()
   })
 })
