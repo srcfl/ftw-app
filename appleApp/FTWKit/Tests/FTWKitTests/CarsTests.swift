@@ -272,6 +272,68 @@ import FTWShared
         #expect(carReads(box) == 1)
     }
 
+    /// A car no source reads is asked about once per plug-in, until someone
+    /// says its level; the next plug-in asks again.
+    @Test func aCarThatReportsNoLevelIsAskedAboutOncePerPlugIn() async throws {
+        let rig = Rig(.silent)
+        let (home, box) = try rig.start()
+        #expect(home.cars.levelAsk(asked: "") == nil)
+        await rig.run(2_000)
+        let car = try #require(home.cars.cars.first)
+        #expect(home.cars.needsLevel(car))
+        let ask = try #require(home.cars.levelAsk(asked: ""))
+        #expect(ask.carID == car.id && ask.session == home.loadpoints.points.first?.chargerCar?.session)
+        let asked = ask.added(to: "")
+        #expect(home.cars.levelAsk(asked: asked) == nil)
+        // Asked is not answered: Charging still asks.
+        #expect(home.cars.needsLevel(car))
+
+        let set = Task { await home.cars.setLevel(car, pct: 45) }
+        await rig.run(2_000)
+        await set.value
+        let told = try #require(home.cars.cars.first)
+        #expect(home.cars.level(told)?.pct == 45)
+        #expect(!home.cars.needsLevel(told))
+        #expect(home.cars.levelAsk(asked: "") == nil)
+
+        box.setCarPluggedIn(false)
+        home.loadpoints.reread()
+        await rig.run(2_000)
+        #expect(!home.cars.needsLevel(try #require(home.cars.cars.first)))
+        box.setCarPluggedIn(true)
+        home.loadpoints.reread()
+        await rig.run(12_000)
+        #expect(home.cars.levelAsk(asked: asked).map { $0.session != ask.session } == true)
+    }
+
+    /// A car with a source may report by itself, so nothing opens over the
+    /// home; Charging asks until it does. A car that reported is not asked
+    /// about, nor one the box cannot name.
+    @Test func onlyACarNothingReadsIsAskedAboutOverTheHome() async throws {
+        let guessed = Rig(.one)
+        let (one, _) = try guessed.start()
+        await guessed.run(2_000)
+        #expect(one.cars.needsLevel(try #require(one.cars.cars.first)))
+        #expect(one.cars.levelAsk(asked: "") == nil)
+
+        let read = Rig(.one, car: .car)
+        let (two, _) = try read.start()
+        await read.run(2_000)
+        #expect(!two.cars.needsLevel(try #require(two.cars.cars.first)))
+
+        let asking = Rig(.asking)
+        let (three, _) = try asking.start()
+        await asking.run(2_000)
+        #expect(three.cars.levelAsk(asked: "") == nil)
+    }
+
+    /// The plug-ins asked about: the newest eight, none twice.
+    @Test func thePlugInsAskedAboutStayFew() {
+        let asked = (1...10).reduce("") { CarsModel.LevelAsk(session: "s\($1)", carID: "c").added(to: $0) }
+        #expect(asked == "s3,s4,s5,s6,s7,s8,s9,s10")
+        #expect(CarsModel.LevelAsk(session: "s3", carID: "c").added(to: asked) == "s4,s5,s6,s7,s8,s9,s10,s3")
+    }
+
     /// Two cars and no answer: the charger asks, and one tap names the car.
     @Test func twoCarsWithNoAnswerAskAndOneTapNamesTheCar() async throws {
         try await AppWords.$language.withValue(.en) {
