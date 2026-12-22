@@ -40,6 +40,19 @@ final class PlanDialTests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: priced, evaluatedWith: dial)], timeout: 10), .completed, "the dial does not read now: \(dial.value ?? "")")
     }
 
+    /// The dial's frame once two reads in a row agree.
+    @MainActor
+    private func rested(_ dial: XCUIElement) -> CGRect {
+        var frame = dial.frame
+        for _ in 0..<20 {
+            Thread.sleep(forTimeInterval: 0.3)
+            let now = dial.frame
+            if now == frame { break }
+            frame = now
+        }
+        return frame
+    }
+
     /// A drag round the ring reads the plan; the page stays where it is.
     @MainActor
     func testAFingerRoundTheRingKeepsThePageStill() throws {
@@ -50,13 +63,7 @@ final class PlanDialTests: XCTestCase {
         // the page out; the drag is measured against the page once it rests.
         let priced = NSPredicate(format: "value CONTAINS 'öre' AND value CONTAINS 'Battery'")
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: priced, evaluatedWith: dial)], timeout: 15), .completed, "the dial never read the plan")
-        var frame = dial.frame
-        for _ in 0..<20 {
-            Thread.sleep(forTimeInterval: 0.3)
-            let now = dial.frame
-            if now == frame { break }
-            frame = now
-        }
+        let frame = rested(dial)
         // Two points on the ring, 60° apart, so the straight drag stays on it.
         func ring(_ degrees: Double) -> XCUICoordinate {
             let a = degrees * .pi / 180
@@ -64,10 +71,12 @@ final class PlanDialTests: XCTestCase {
         }
         ring(30).press(forDuration: 0.05, thenDragTo: ring(90), withVelocity: .slow, thenHoldForDuration: 0.6)
         ring(200).press(forDuration: 0.05, thenDragTo: ring(140), withVelocity: .default, thenHoldForDuration: 0.6)
-        // A fraction of a point is the dial settling; a jump is more.
-        XCTAssertEqual(dial.frame.minY, frame.minY, accuracy: 1, "the page moved under the finger")
-        XCTAssertEqual(dial.frame.midX, frame.midX, accuracy: 1, "the page moved under the finger")
-        XCTAssertEqual(dial.frame.width, frame.width, accuracy: 1, "the dial changed size")
+        // The hand springs back past twelve and reaches over the dial's top
+        // for a moment, so this too is measured at rest.
+        let after = rested(dial)
+        XCTAssertEqual(after.minY, frame.minY, accuracy: 1, "the page moved under the finger")
+        XCTAssertEqual(after.midX, frame.midX, accuracy: 1, "the page moved under the finger")
+        XCTAssertEqual(after.width, frame.width, accuracy: 1, "the dial changed size")
         XCTAssertTrue(app.navigationBars["Plan"].exists)
     }
 }
