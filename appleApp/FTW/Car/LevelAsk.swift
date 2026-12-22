@@ -23,6 +23,9 @@ struct LevelAskCard: View {
         ZStack {
             if asks {
                 LevelAskBody(car: car, lp: lp, home: home, fills: fills) { sent = true }
+                    // Another car starts from its own guess, never from
+                    // where a finger left this one.
+                    .id(car?.id ?? lp?.id)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 14)
                     .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.raised))
