@@ -100,7 +100,9 @@ struct CarView: View {
                 VisitorLine()
                     .padding(.horizontal, 4)
             }
-            LevelAskCard(car: car, lp: lp, home: home, fills: crowded, shown: $levelAsked)
+            if !typeSize.isAccessibilitySize {
+                LevelAskCard(car: car, lp: lp, home: home, fills: crowded, shown: $levelAsked)
+            }
             if crowded {
                 // The question has the room; the picture comes back with
                 // the level.
@@ -127,6 +129,11 @@ struct CarView: View {
             if let lp, lp.pluggedIn, home.site.canConfigure {
                 ControlBar(lp: lp, model: model, editGoal: editGoal, chargeNow: { chargingNow = true }, receiptUnder: !fits)
                     .disabled(!home.site.heardFromBox)
+            }
+            // At the accessibility sizes the question is a screen of its
+            // own, so it waits under the buttons and they stay in reach.
+            if typeSize.isAccessibilitySize {
+                LevelAskCard(car: car, lp: lp, home: home, fills: false, shown: $levelAsked)
             }
             GoalCard(car: car, lp: lp, home: home, editing: $editingGoal, goalCarID: $goalCarID,
                      part: fits ? .head : .all, chargeNow: { chargingNow = true }, more: fits ? { showingMore = true } : nil)
