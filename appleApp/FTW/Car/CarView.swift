@@ -28,6 +28,8 @@ struct CarView: View {
     @State private var editingGoal = false
     /// A finger on the clock or the chart: the page holds still.
     @State private var clockHolds = false
+    /// Whether the page asks for the level now.
+    @State private var levelAsked = false
     @State private var clockTouch = DialTouch()
     /// Clock or chart, kept on this phone. `-FTWCarStyle lanes` at launch
     /// holds it.
@@ -84,7 +86,11 @@ struct CarView: View {
     /// the charger does. On a page that fits one screen the box's receipt
     /// for the bar stands here too, in the clock's legend's place or at the
     /// chart's foot, so the bar under it holds still when the box answers.
-    @ViewBuilder private func picture(car: Car?, lp: Loadpoint?, fits: Bool) -> some View {
+    @ViewBuilder private func picture(car: Car?, lp: Loadpoint?, room: CGFloat?) -> some View {
+        let fits = room != nil
+        // On an iPhone SE the question about the level leaves the clock
+        // too small to read, so it takes the clock's place while it stands.
+        let crowded = levelAsked && (room ?? .infinity) < 600
         VStack(alignment: .leading, spacing: 12) {
             if let lp, cars.keepsCars, lp.chargerCar?.asking == true {
                 WhichCar(lp: lp, cars: cars, canChoose: cars.canControl)
@@ -94,7 +100,11 @@ struct CarView: View {
                 VisitorLine()
                     .padding(.horizontal, 4)
             }
-            if style == .lanes, let lp {
+            LevelAskCard(car: car, lp: lp, home: home, fills: crowded, shown: $levelAsked)
+            if crowded {
+                // The question has the room; the picture comes back with
+                // the level.
+            } else if style == .lanes, let lp {
                 CarChart(lp: lp, home: home)
             } else {
                 CarClock(home: home, car: car, lp: lp, holds: $clockHolds, touch: clockTouch, receipt: fits)
@@ -173,7 +183,7 @@ struct CarView: View {
             Group {
                 if car != nil || lp != nil {
                     FitColumn(room: room, least: style == .dial ? 220 : 0) {
-                        picture(car: car, lp: lp, fits: room != nil)
+                        picture(car: car, lp: lp, room: room)
                             .transition(.opacity)
                         foot(car: car, lp: lp, editGoal: editGoal, fits: room != nil)
                             .fixedSize(horizontal: false, vertical: true)

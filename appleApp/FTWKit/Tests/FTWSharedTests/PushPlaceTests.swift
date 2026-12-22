@@ -24,12 +24,20 @@ struct PushPlaceTests {
         #expect(PushActions.place(for: one) == .car(lp: nil))
     }
 
+    /// "Car plugged in" says to check the level, so a tap opens the charger
+    /// it names, where the level is asked for.
+    @Test func aPluggedInCarOpensItsCharger() {
+        let alert = PushAlert(.event, home: "h", kind: PushKind.chargingConnected, lp: "oL", seq: 1, atMs: 1)
+        #expect(PushActions.place(for: alert) == .car(lp: "oL"))
+        #expect(PushActions.category(for: alert) == .level)
+    }
+
     @Test func onlyAVerifiedEventPicksAPlace() {
         #expect(PushActions.place(for: PushAlert(.generic, home: "h", kind: PushKind.updateAvailable)) == nil)
         #expect(PushActions.place(for: PushAlert(.unreachable, home: "h", kind: PushKind.updateAvailable)) == nil)
         #expect(PushActions.place(for: PushAlert(.generic, home: "h", kind: PushKind.carWhich, lp: "oL")) == nil)
         #expect(PushActions.place(for: PushAlert(.event, home: "h", kind: PushKind.updateInstalled, seq: 1, atMs: 1)) == nil)
-        #expect(PushActions.place(for: PushAlert(.event, home: "h", kind: PushKind.chargingConnected, seq: 1, atMs: 1)) == nil)
+        #expect(PushActions.place(for: PushAlert(.generic, home: "h", kind: PushKind.chargingConnected, lp: "oL")) == nil)
     }
 
     @Test func theWordsNameTheVersionInBothLanguages() {

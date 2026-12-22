@@ -207,6 +207,8 @@ struct HomeView: View {
     @State private var sheet: HomeSheet?
     /// The car or the charger Charging shows; nil for the first.
     @State private var carPick: String?
+    /// The plug-ins whose car's level was asked for, on this phone.
+    @AppStorage("FTWLevelAsked") private var levelAsked = ""
     /// How often each tab was chosen from another. A tab opens at its top
     /// with its own choices as new, as in HannesB's drawing (docs/01: "byte
     /// av flik nollställer vyns lokala val och scrollar till toppen"): its
@@ -277,6 +279,7 @@ struct HomeView: View {
             case .devices:
                 DeviceSetupView(model: DeviceSetupModel(box: home.site, pageHint: home.site.siteId.flatMap { app.sites.get($0)?.lanHint })) { sheet = nil }
             case .plan: PlanSetupView(plan: home.start.plan) { sheet = nil }
+            case .level(let carID): LevelAskSheet(carID: carID, home: home) { sheet = nil }
             }
         }
         // A consent page's link opens its offer on Home, over anything
@@ -313,6 +316,14 @@ struct HomeView: View {
             routes[.car] = []
             tab = .car
             home.loadpoints.reread()
+        }
+        // A car nothing on the box reads was plugged in: ask its level once,
+        // over any tab but Charging, which asks on its page (Heddan, 22 Dec
+        // 2026). A sheet that is open is not replaced; this waits for it.
+        .onChange(of: sheet == nil ? home.cars.levelAsk(asked: levelAsked) : nil, initial: true) { _, ask in
+            guard let ask else { return }
+            levelAsked = ask.added(to: levelAsked)
+            if tab != .car { sheet = .level(ask.carID) }
         }
         // Now and the car read the chargers from one model, so a screen
         // appearing asks the box once; the cars after each hello.
@@ -707,6 +718,9 @@ enum HomeSheet: Hashable, Identifiable {
     case devices
     /// Turning on the plan, for a home whose battery waits for it.
     case plan
+    /// How full a car is, when it was plugged in and nothing on the box
+    /// reads it. Asked once per plug-in.
+    case level(String)
     var id: Self { self }
 }
 

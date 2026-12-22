@@ -74,6 +74,7 @@ public enum CarWords {
         "FTW now plans for %@.": "FTW planerar nu för %@.",
         "FTW now charges it as a visitor's car.": "FTW laddar den nu som en besökares bil.",
         "Level unknown": "Nivån okänd",
+        "%@ has not told FTW. Drag to its level.": "%@ har inte sagt det till FTW. Dra till rätt nivå.",
         "from the car": "från bilen",
         "from the car %@ + %@": "från bilen %@ + %@",
         "set by hand": "satt för hand",

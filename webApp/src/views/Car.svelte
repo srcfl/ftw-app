@@ -248,6 +248,14 @@
   const chosenLevel = $derived(store.levelWanted[car?.id ?? lp?.id ?? ''] ?? level?.pct ?? null)
   /** A level the car reported is corrected only on purpose. */
   let correcting = $state(false)
+  /** The box only guesses how full the plugged-in car is, so the page asks right under the ring (the iPhone's LevelAskCard). */
+  const guessed = $derived(!!lp?.pluggedIn && (!!car || !store.keepsCars) && (!level || level.origin === 'assumed'))
+  /** After an answer the question holds its place until its receipt has gone. */
+  let asksLevel = $state(false)
+  $effect.pre(() => {
+    if (guessed && canControl) asksLevel = true
+    else if (!levelStep || !lp?.pluggedIn) asksLevel = false
+  })
   const fromCar = $derived(level?.origin === 'car' || level?.origin === 'carEarlier')
 
   const hasBattery = $derived(site.session.fields.has(FID.BATTERY_SOC))
@@ -274,6 +282,36 @@
       <rect x="6" y="4" width="4.2" height="16" rx="1.4" /><rect x="13.8" y="4" width="4.2" height="16" rx="1.4" />
     {/if}
   </svg>
+{/snippet}
+
+<!-- How full the car is, told by tap. Each tap goes to the box at once. -->
+{#snippet levelBlock()}
+  <section class="block" aria-label="How full is the car?">
+    {#if fromCar && !correcting}
+      {#if canControl}<button type="button" class="quiet" onclick={() => (correcting = true)}>Correct the level</button>{/if}
+    {:else}
+      <h2 class="kicker">How full is the car?</h2>
+      {#if !level || level.origin === 'assumed'}
+        <p class="body">{canControl ? 'Level unknown. Choose it below.' : 'Level unknown'}</p>
+      {:else if !car}
+        <p class="body dim">{levelOrigin(level, zone)}</p>
+      {/if}
+      {#if canControl}
+        {@const at = chosenLevel ?? 20}
+        <div class="chips" role="group" aria-label="Set the level">
+          {#each LEVEL_PRESETS as pct (pct)}
+            <button type="button" class="pill" class:ink={Math.round(at) === pct} aria-pressed={Math.round(at) === pct} disabled={!heard}
+              onclick={() => void store.setLevel(lp, car, pct)}>{percent(pct)}</button>
+          {/each}
+        </div>
+        <div class="steps">
+          <button type="button" class="pill" disabled={!heard} aria-label="Set {percent(stepped(at, false))}" onclick={() => void store.setLevel(lp, car, stepped(at, false))}>−5</button>
+          <button type="button" class="pill" disabled={!heard} aria-label="Set {percent(stepped(at, true))}" onclick={() => void store.setLevel(lp, car, stepped(at, true))}>+5</button>
+        </div>
+      {/if}
+      <Receipt receipt={receiptOf(levelStep)} text={levelStep ? stepText(levelStep, lp) : ''} tone={levelStep ? stepTone(levelStep) : 'working'} />
+    {/if}
+  </section>
 {/snippet}
 
 <div class="page">
@@ -334,6 +372,9 @@
       {#if car && carLimit(car, goal)}<p class="origin">{carLimit(car, goal)}</p>{/if}
       {#if store.loadpoints.error ?? store.carsError}<p class="stale">{store.loadpoints.error ?? store.carsError}</p>{/if}
     </section>
+
+    <!-- A plugged-in car nobody has said the level of: asked for at once. -->
+    {#if asksLevel}{@render levelBlock()}{/if}
 
     <!-- What the charger does now, and whether the plan makes the goal. -->
     <section class="now" aria-label="Charging">
@@ -401,34 +442,9 @@
         line={lp.pluggedIn && !lp.manualActive && !lp.planPending && !lp.planOutdated ? planLine(windows, now, zone) : ''} />
     {/if}
 
-    <!-- How full the car is, told by tap. Each tap goes to the box at once. -->
+    <!-- How full the car is, where nobody has to say it now. -->
     {#if hasCar}
-      <section class="block" aria-label="How full is the car?">
-        {#if fromCar && !correcting}
-          {#if canControl}<button type="button" class="quiet" onclick={() => (correcting = true)}>Correct the level</button>{/if}
-        {:else}
-          <h2 class="kicker">How full is the car?</h2>
-          {#if !level || level.origin === 'assumed'}
-            <p class="body">{canControl ? 'Level unknown. Choose it below.' : 'Level unknown'}</p>
-          {:else if !car}
-            <p class="body dim">{levelOrigin(level, zone)}</p>
-          {/if}
-          {#if canControl}
-            {@const at = chosenLevel ?? 20}
-            <div class="chips" role="group" aria-label="Set the level">
-              {#each LEVEL_PRESETS as pct (pct)}
-                <button type="button" class="pill" class:ink={Math.round(at) === pct} aria-pressed={Math.round(at) === pct} disabled={!heard}
-                  onclick={() => void store.setLevel(lp, car, pct)}>{percent(pct)}</button>
-              {/each}
-            </div>
-            <div class="steps">
-              <button type="button" class="pill" disabled={!heard} aria-label="Set {percent(stepped(at, false))}" onclick={() => void store.setLevel(lp, car, stepped(at, false))}>−5</button>
-              <button type="button" class="pill" disabled={!heard} aria-label="Set {percent(stepped(at, true))}" onclick={() => void store.setLevel(lp, car, stepped(at, true))}>+5</button>
-            </div>
-          {/if}
-          <Receipt receipt={receiptOf(levelStep)} text={levelStep ? stepText(levelStep, lp) : ''} tone={levelStep ? stepTone(levelStep) : 'working'} />
-        {/if}
-      </section>
+      {#if !asksLevel}{@render levelBlock()}{/if}
     {:else if lp && !lp.pluggedIn}
       <section class="block">
         <h2 class="kicker">How full is the car?</h2>
