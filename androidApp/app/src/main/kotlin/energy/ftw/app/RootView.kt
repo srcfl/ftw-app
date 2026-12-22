@@ -42,6 +42,7 @@ import energy.ftw.app.car.C
 import energy.ftw.app.car.CarSettingsView
 import energy.ftw.app.car.CarView
 import energy.ftw.app.car.CarsSettingsView
+import energy.ftw.app.car.LevelAsk
 import energy.ftw.app.about.LicenseView
 import energy.ftw.app.about.RemovePhoneView
 import energy.ftw.app.cloud.CloudConsentView
@@ -329,6 +330,7 @@ internal fun HomeView(app: AppModel, home: HomeModels, start: HomeStart, openVer
             }
         }
     }
+    LevelAsk(home, onCarPage = stacks.getValue(tab).lastOrNull().let { it is HomeRoute.Car || it == HomeRoute.Node(EnergyNode.CAR) })
     // At a tab's top the back gesture goes to Now first.
     BackHandler(enabled = tab != HomeTab.NOW && stacks.getValue(tab).size == 1) { tab = HomeTab.NOW }
 
