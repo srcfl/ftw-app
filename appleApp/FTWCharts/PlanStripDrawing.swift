@@ -2,17 +2,16 @@ import FTWShared
 import SwiftUI
 
 /// Where the parts of Now's plan strip sit, from the top of its Canvas:
-/// room for the lock-on's brackets, two 6 pt lanes 4 pt apart (battery,
-/// then car), on the plan's lanes a row for the battery's level, the price
+/// room for the lock-on's brackets, the 6 pt lanes the person shows, 4 pt
+/// apart (battery, car, export), on the plan's lanes a row for the battery's level, the price
 /// bars from zero in a row of 20 pt or more, and the hours under them. The price's scale takes a gutter on the right, so the
 /// quarters run across the rest. The surface and the finger's overlay
 /// share it, so a lit quarter and its bar meet.
 struct PlanStripLayout: Equatable {
     static let lane: CGFloat = 6
-    static let batteryY: CGFloat = 3
-    static let carY: CGFloat = 13
-    /// Where the lanes end; the level row, or the price, starts here.
-    static let lanesBottom: CGFloat = 25
+    static let lanesTop: CGFloat = 3
+    /// From one lane's top to the next.
+    static let laneStep: CGFloat = 10
     /// The price row at its least, and the most it grows to when Now has
     /// room: the same two Now's layout reads.
     static let leastPrice = PlanStrip.leastPrice
@@ -28,7 +27,14 @@ struct PlanStripLayout: Equatable {
     /// The most the price row grows to: 140 pt, or all the plan's page
     /// leaves it, so the lanes fill a page that fits one screen.
     var mostPrice: CGFloat = Self.mostPrice
-    var lanesEnd: CGFloat { Self.lanesBottom }
+    /// The lanes over the price, in their order.
+    var lanes: [PlanStrip.Lane] = PlanStrip.Lane.standard
+    /// A lane's top, or nil while it is not shown.
+    func laneY(_ lane: PlanStrip.Lane) -> CGFloat? {
+        lanes.firstIndex(of: lane).map { Self.lanesTop + CGFloat($0) * Self.laneStep }
+    }
+    /// Where the lanes end; the level row, or the price, starts here.
+    var lanesEnd: CGFloat { 5 + CGFloat(lanes.count) * Self.laneStep }
     var priceTop: CGFloat { lanesEnd + levelHeight }
     var priceBottom: CGFloat { priceTop + priceHeight }
     /// 100 % and 0 % in the level's row, clear of the lanes and the bars,
@@ -154,9 +160,9 @@ struct PlanStripDrawing: ChartDrawing {
         // A lane with nothing keeps a hairline, so a run never appears out
         // of nothing.
         var idle = Path()
-        idle.addRect(CGRect(x: 0, y: snap(PlanStripLayout.batteryY + PlanStripLayout.lane / 2), width: width, height: px))
-        if strip.hasCar {
-            idle.addRect(CGRect(x: 0, y: snap(PlanStripLayout.carY + PlanStripLayout.lane / 2), width: width, height: px))
+        for lane in layout.lanes where lane != .car || strip.hasCar {
+            guard let y = layout.laneY(lane) else { continue }
+            idle.addRect(CGRect(x: 0, y: snap(y + PlanStripLayout.lane / 2), width: width, height: px))
         }
         g.fill(idle, with: .color(Theme.ink.opacity(0.08)))
 
@@ -169,25 +175,45 @@ struct PlanStripDrawing: ChartDrawing {
         // One path per state, and the chosen pass's runs apart at full
         // strength, each in its own state's colour.
         var runs: [PlanStrip.Battery: Path] = [:], litRuns: [PlanStrip.Battery: Path] = [:], lit = Path()
-        for run in strip.batteryRuns {
-            let p = capsule(run.first, run.last, y: PlanStripLayout.batteryY)
-            if inChosen(run.first, run.last, battery: true) { litRuns[run.value, default: Path()].addPath(p) } else { runs[run.value, default: Path()].addPath(p) }
+        if let y = layout.laneY(.battery) {
+            for run in strip.batteryRuns {
+                let p = capsule(run.first, run.last, y: y)
+                if inChosen(run.first, run.last, battery: true) { litRuns[run.value, default: Path()].addPath(p) } else { runs[run.value, default: Path()].addPath(p) }
+            }
         }
         for (state, path) in runs { g.fill(path, with: .color(grey ? oldInk : Self.hue(state).opacity(ghost))) }
         for (state, path) in litRuns { g.fill(path, with: .color(Self.hue(state))) }
 
         var car = Path()
-        for run in strip.carRuns {
-            let p = capsule(run.first, run.last, y: PlanStripLayout.carY)
-            if inChosen(run.first, run.last, battery: false) { lit.addPath(p) } else { car.addPath(p) }
+        if let y = layout.laneY(.car) {
+            for run in strip.carRuns {
+                let p = capsule(run.first, run.last, y: y)
+                if inChosen(run.first, run.last, battery: false) { lit.addPath(p) } else { car.addPath(p) }
+            }
+            // The goal: a 2 pt tick at the end of its quarter, past the lane.
+            for (i, _) in strip.goals {
+                let s = PlanStripLayout.span(first: i, last: i, grid: grid, width: width, scale: scale)
+                car.addRect(CGRect(x: s.x1 - 2, y: y - 2, width: 2, height: PlanStripLayout.lane + 4))
+            }
         }
         if let chosen { g.fill(lit, with: .color(Self.hue(chosen.kind))) }
-        // The goal: a 2 pt tick at the end of its quarter, past the lane.
-        for (i, _) in strip.goals {
-            let s = PlanStripLayout.span(first: i, last: i, grid: grid, width: width, scale: scale)
-            car.addRect(CGRect(x: s.x1 - 2, y: PlanStripLayout.carY - 2, width: 2, height: PlanStripLayout.lane + 4))
-        }
         g.fill(car, with: .color(grey ? oldInk : Theme.car.opacity(ghost)))
+
+        // The export, where its lane is shown: the lane in the grid's
+        // colour, and behind the price bars a faint band with a thin top
+        // edge, so the prices it sells at read at a glance.
+        if let y = layout.laneY(.export) {
+            var lane = Path(), band = Path(), edge = Path()
+            for run in strip.exportRuns {
+                lane.addPath(capsule(run.first, run.last, y: y))
+                let s = PlanStripLayout.span(first: run.first, last: run.last, grid: grid, width: width, scale: scale)
+                band.addRect(CGRect(x: s.x0, y: layout.priceTop, width: s.x1 - s.x0, height: layout.priceHeight))
+                edge.addRect(CGRect(x: s.x0, y: layout.priceTop, width: s.x1 - s.x0, height: 1.5))
+            }
+            g.fill(lane, with: .color(grey ? oldInk : Theme.grid.opacity(ghost)))
+            g.fill(band, with: .color((grey ? Theme.ink3 : Theme.grid).opacity(0.1)))
+            g.fill(edge, with: .color((grey ? Theme.ink3 : Theme.grid).opacity(0.5)))
+        }
 
         if layout.levelHeight > 0 { drawLevel(in: &g, layout: layout, width: width, px: px, ghost: ghost, chosen: chosen) }
 
@@ -252,7 +278,7 @@ struct PlanStripDrawing: ChartDrawing {
             dash.addLine(to: CGPoint(x: width, y: y))
             g.stroke(dash, with: .color(grey ? Theme.ink3 : Theme.ink2), style: StrokeStyle(lineWidth: 1, lineCap: .butt, lineJoin: .round, dash: [2, 2]))
         }
-        let ruleTop = PlanStripLayout.batteryY
+        let ruleTop = PlanStripLayout.lanesTop
         g.fill(Path(CGRect(x: nowX, y: ruleTop, width: px, height: layout.priceBottom - ruleTop)), with: .color(grey ? Theme.ink3 : Theme.ink))
 
         // The hours, never cut at either edge.
@@ -341,7 +367,7 @@ struct PlanStripDrawing: ChartDrawing {
             if let chosen, i >= chosen.first, i <= chosen.last, !chosen.isBattery || strip.battery[i] != nil {
                 return .chosen(sells: chosen.isBattery && strip.battery[i] == .sells, dear: third == .dear)
             }
-            if let b = strip.battery[i], chosen != nil { return .battery(b, dear: third == .dear) }
+            if let b = strip.battery[i], chosen != nil, layout.lanes.contains(.battery) { return .battery(b, dear: third == .dear) }
             return .third(third)
         }
         var out: [(first: Int, last: Int, minor: Double, ink: BarInk)] = []

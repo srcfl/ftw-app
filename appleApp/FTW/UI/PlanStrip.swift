@@ -44,6 +44,8 @@ struct PlanStripView: View, Equatable {
     let unit: String
     /// The strip before the person's last change, while its plan stands.
     var fade: StripFade?
+    /// The lanes over the price, as the person chose them (`PlanLaneMenu`).
+    var lanes: [PlanStrip.Lane] = PlanStrip.Lane.standard
 
     @State private var scrub = ScrubModel()
     @State private var width: CGFloat = 0
@@ -84,20 +86,25 @@ struct PlanStripView: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.strip == b.strip && a.sentence == b.sentence && a.shorter == b.shorter && a.placeholder == b.placeholder
-            && a.priceNow == b.priceNow && a.unit == b.unit && a.fade == b.fade
+            && a.priceNow == b.priceNow && a.unit == b.unit && a.fade == b.fade && a.lanes == b.lanes
             && a.chosenID == b.chosenID && a.opensPlan == b.opensPlan && a.sentenceFirst == b.sentenceFirst && a.levelHeight == b.levelHeight && a.leastPrice == b.leastPrice && a.mostPrice == b.mostPrice
             && a.priceLabel == b.priceLabel && a.touch === b.touch && a.site === b.site
 
     }
 
     /// Mono stops growing at accessibility1.
-    private var layout: PlanStripLayout { PlanStripLayout(axis: min(axis, 15), levelHeight: levelHeight, mostPrice: mostPrice) }
+    private var layout: PlanStripLayout { PlanStripLayout(axis: min(axis, 15), levelHeight: levelHeight, mostPrice: mostPrice, lanes: lanes) }
     private var mono: Font { .system(size: min(kicker, 15), weight: .medium, design: .monospaced) }
 
     /// The pass the figures show: the one a tap chose while the plan still
     /// has it, else the one the strip opens on.
     private var chosen: PlanPass? {
-        strip.passes.first { $0.id == chosenID } ?? PlanPass.opening(strip.passes)
+        passes.first { $0.id == chosenID } ?? PlanPass.opening(passes)
+    }
+
+    /// The passes on the lanes shown: a hidden lane's cannot be chosen.
+    private var passes: [PlanPass] {
+        strip.passes.filter { lanes.contains($0.isBattery ? .battery : .car) }
     }
 
     var body: some View {
@@ -124,7 +131,7 @@ struct PlanStripView: View, Equatable {
             }
         }
         .overlay(alignment: .topLeading) {
-            PassTargets(strip: strip, layout: layout, chosenID: $chosenID)
+            PassTargets(strip: strip, passes: passes, layout: layout, chosenID: $chosenID)
                 .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
                 .offset(x: canvas.minX, y: canvas.minY)
         }
@@ -155,7 +162,7 @@ struct PlanStripView: View, Equatable {
             // Where the drawing is on the screen, for the page's touches:
             // written to a plain reference, so a scroll redraws nothing.
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { finger.frame = $0 }
-            StripSentence(sentence: sentence, shorter: shorter, placeholder: placeholder, grey: strip.grey, pass: sentenceFirst ? strip.passes.first { $0.id == chosenID } : chosen, site: site)
+            StripSentence(sentence: sentence, shorter: shorter, placeholder: placeholder, grey: strip.grey, pass: sentenceFirst ? passes.first { $0.id == chosenID } : chosen, site: site)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -223,7 +230,7 @@ struct PlanStripView: View, Equatable {
     }
 
     private var kickerLine: some View {
-        StripKicker(strip: strip, label: priceLabel.map { strip.kicker + " · " + $0 } ?? strip.kicker, model: scrub, mono: mono)
+        StripKicker(strip: strip, label: priceLabel.map { strip.kicker + " · " + $0 } ?? strip.kicker, model: scrub, mono: mono, export: lanes.contains(.export))
     }
 
     /// The price's line, never drawn: it gives the header the price's
@@ -405,9 +412,20 @@ private struct StripKicker: View {
     let label: String
     let model: ScrubModel
     let mono: Font
+    /// The export's lane is shown, so a finger reads what the quarter sells.
+    var export = false
+
+    /// "discharges · 58 %", and with the export shown "· selling 2.1 kW".
+    private func words(_ i: Int) -> String? {
+        guard strip.quarters.indices.contains(i) else { return nil }
+        let plan = strip.quarters[i].doing
+        guard export, let w = strip.exportW[i] else { return plan }
+        let sold = L("selling") + " " + AppWords.decimal(PowerFormat.text(w))
+        return plan.isEmpty ? sold : plan + " · " + sold
+    }
 
     var body: some View {
-        let doing = model.index.flatMap { strip.quarters.indices.contains($0) ? strip.quarters[$0].doing : nil }
+        let doing = model.index.flatMap { words($0) }
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(label)
                 .font(mono)
@@ -495,13 +513,15 @@ private struct StripSentence: View {
 /// as a button that says the pass.
 private struct PassTargets: View {
     let strip: PlanStrip
+    /// The passes on the lanes shown.
+    let passes: [PlanPass]
     let layout: PlanStripLayout
     @Binding var chosenID: String?
 
     var body: some View {
         GeometryReader { geo in
             let width = layout.plotWidth(geo.size.width)
-            ForEach(strip.passes) { pass in
+            ForEach(passes) { pass in
                 let r = rect(pass, width: width)
                 Button {
                     chosenID = pass.id
@@ -513,7 +533,7 @@ private struct PassTargets: View {
                 .buttonStyle(.plain)
                 .position(x: r.midX, y: r.midY)
                 .accessibilityLabel(pass.spoken)
-                .accessibilityAddTraits(pass.id == (strip.passes.first { $0.id == chosenID } ?? PlanPass.opening(strip.passes))?.id ? .isSelected : [])
+                .accessibilityAddTraits(pass.id == (passes.first { $0.id == chosenID } ?? PlanPass.opening(passes))?.id ? .isSelected : [])
             }
         }
     }
@@ -523,11 +543,86 @@ private struct PassTargets: View {
         let x1 = strip.grid.x(atMs: strip.grid.endMs(pass.last), width: width)
         let w = max(28, x1 - x0)
         let x = min(max(0, (x0 + x1) / 2 - w / 2), max(0, width - w))
-        let shared = strip.passes.contains { $0.isBattery != pass.isBattery && $0.first <= pass.last && $0.last >= pass.first }
-        let split = PlanStripLayout.carY - 2
-        let top: CGFloat = -8, bottom = PlanStripLayout.lanesBottom
+        let shared = passes.contains { $0.isBattery != pass.isBattery && $0.first <= pass.last && $0.last >= pass.first }
+        let split = (layout.laneY(.car) ?? layout.lanesEnd) - 2
+        let top: CGFloat = -8, bottom = layout.lanesEnd
         let y0 = shared && !pass.isBattery ? split : top
         let y1 = shared && pass.isBattery ? split : bottom
         return CGRect(x: x, y: y0, width: w, height: y1 - y0)
+    }
+}
+
+/// Which lanes the plan's strip shows over the price, beside the legend: a
+/// switch per lane, the battery, the car (where the home has one) and the
+/// export, kept on this phone. Its face counts the lanes shown.
+struct PlanLaneMenu: View {
+    let hasCar: Bool
+    @AppStorage(PlanLaneMenu.key) private var stored: String?
+
+    static let key = "FTWPlanLanes"
+
+    init(hasCar: Bool) { self.hasCar = hasCar }
+
+    private var offered: [PlanStrip.Lane] { PlanStrip.Lane.shown(PlanStrip.Lane.allCases, hasCar: hasCar) }
+    private var shown: [PlanStrip.Lane] { PlanStrip.Lane.shown(PlanStrip.Lane.read(stored), hasCar: hasCar) }
+
+    var body: some View {
+        Menu {
+            Section(L("Show in the plan")) {
+                ForEach(offered, id: \.self) { lane in
+                    Toggle(isOn: binding(lane)) {
+                        Text(Self.title(lane))
+                        Text(Self.detail(lane))
+                    }
+                    // A menu's own checkmarks: the app's switch breaks each
+                    // row in four, none of which can be tapped.
+                    .toggleStyle(.automatic)
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "line.3.horizontal.decrease")
+                    .font(.caption.weight(.semibold))
+                Text(verbatim: String(shown.count))
+                    .font(Theme.mono())
+                    .monospacedDigit()
+            }
+            .foregroundStyle(Theme.ink2)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        // A 44 pt target in the legend's own height.
+        .padding(.vertical, -12)
+        .menuActionDismissBehavior(.disabled)
+        .accessibilityLabel(L("Show in the plan"))
+        .accessibilityValue(NodeWords.format("%@ of %@ shown", String(shown.count), String(offered.count)))
+        .accessibilityIdentifier("plan.lanes.filter")
+    }
+
+    private func binding(_ lane: PlanStrip.Lane) -> Binding<Bool> {
+        Binding(
+            get: { PlanStrip.Lane.read(stored).contains(lane) },
+            set: { on in
+                var lanes = PlanStrip.Lane.read(stored).filter { $0 != lane }
+                if on { lanes.append(lane) }
+                withAnimation(Theme.spring) { stored = PlanStrip.Lane.write(lanes) }
+            }
+        )
+    }
+
+    static func title(_ lane: PlanStrip.Lane) -> String {
+        switch lane {
+        case .battery: return L("Battery")
+        case .car: return L("Car charging")
+        case .export: return L("Export")
+        }
+    }
+
+    static func detail(_ lane: PlanStrip.Lane) -> String {
+        switch lane {
+        case .battery: return L("Charging and discharging")
+        case .car: return L("When the car charges")
+        case .export: return L("Selling to the grid")
+        }
     }
 }

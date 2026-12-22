@@ -116,6 +116,8 @@ private struct PlanBody: View {
     /// `-FTWPlanRingHeat NO` at launch switch them off, for screenshots.
     @AppStorage("FTWPlanRingCar") private var ringCar = true
     @AppStorage("FTWPlanRingHeat") private var ringHeat = true
+    /// The lanes the strip shows over the price (`PlanLaneMenu`).
+    @AppStorage(PlanLaneMenu.key) private var storedLanes: String?
 
     /// The clock, with its legend, at the least it draws at before the
     /// page scrolls; the lanes have their own least.
@@ -158,7 +160,7 @@ private struct PlanBody: View {
         let filter = offersCar || dial.hasHeat ? RingFilter(car: $ringCar, heat: $ringHeat, offersCar: offersCar, offersHeat: dial.hasHeat) : nil
         let chosen = PlanPass.opening(strip.passes)
         VStack(spacing: 10) {
-            PlanDialCard(dial: dial, grey: moment.isGrey, fade: DialFade.make(models.planShare.before, dial: dial, nowMs: minute), lit: chosen.map { $0.startMs...$0.endMs }, holds: $dialHolds, touch: dialTouch, rings: rings, filter: filter)
+            PlanDialCard(dial: dial, grey: moment.isGrey, fade: DialFade.make(models.planShare.before, dial: dial, nowMs: minute), lit: chosen.map { $0.startMs...$0.endMs }, holds: $dialHolds, touch: dialTouch, rings: rings, filter: filter, pulses: DialPulses(site: site, loadpoints: loadpoints, rings: rings.count))
             Legend(sun: !dial.sun.isEmpty, sells: dial.quarters.contains { $0.soldW > 0 } || strip.battery.contains(.sells),
                    car: rings.contains(.car), heat: rings.contains(.heat), price: dial.thirds.contains { $0 != nil })
                 .fixedSize(horizontal: false, vertical: true)
@@ -172,6 +174,8 @@ private struct PlanBody: View {
         // Under the block below, the strip's line says it is the plan
         // rather than show "Charges" as a figure.
         let offPlan = moment.state == .plan && control.planWords != nil
+        let hasCar = strip.hasCar || !loadpoints.points.isEmpty
+        let shown = PlanStrip.Lane.shown(PlanStrip.Lane.read(storedLanes), hasCar: hasCar)
         VStack(alignment: .leading, spacing: 10) {
             PlanStripView(
                 strip: strip,
@@ -180,6 +184,7 @@ private struct PlanBody: View {
                 placeholder: moment.placeholder,
                 priceNow: priceNow(window, minute),
                 unit: PriceUnits.unit(prices.prices?.currency).label.uppercased(),
+                lanes: shown,
                 chosenID: $chosenID,
                 opensPlan: false,
                 sentenceFirst: offPlan,
@@ -193,9 +198,13 @@ private struct PlanBody: View {
             )
             .equatable()
             .fitCap(.xLarge)
-            Legend(sells: strip.battery.contains(.sells), car: strip.hasCar || !loadpoints.points.isEmpty,
-                   level: strip.levelPct.contains { $0 != nil }, centred: false)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .center, spacing: 8) {
+                Legend(sells: strip.battery.contains(.sells) || (shown.contains(.export) && !strip.exportRuns.isEmpty),
+                       car: shown.contains(.car),
+                       level: strip.levelPct.contains { $0 != nil }, centred: false)
+                PlanLaneMenu(hasCar: hasCar)
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -290,7 +299,7 @@ private final class StripMemo {
 /// Charging as the drawing's link does; charging and discharging as the
 /// band draws them; magenta for what the battery gives that the home
 /// sells, while the plan sells; the sun's thin arc with its orb, the box's
-/// sun forecast; and the grey price ring by thirds.
+/// sun forecast; and the price ring by thirds, in the ring's own colours.
 ///
 /// No `ForEach` under a `ViewThatFits` may call into the main actor.
 /// While an animation runs, SwiftUI may lay out the choices off the main
@@ -452,9 +461,9 @@ private struct LegendEntry: View {
         }
     }
 
-    /// One third of the price ring.
+    /// One third of the price ring, in the colour the ring gives it.
     private func third(_ t: PriceChart.Third) -> some View {
-        Capsule().fill(Theme.ink.opacity(PlanDialFace.priceInk(t))).frame(width: 7, height: 4)
+        Capsule().fill(Theme.level(t)).frame(width: 7, height: 4)
     }
 
     /// A gap between the pill's segments.

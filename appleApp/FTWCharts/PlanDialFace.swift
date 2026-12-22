@@ -11,8 +11,8 @@ import WidgetKit
 /// "NOW" just past the seam and "+12 H" just behind it; a scale with a mark
 /// at each quarter's edge and a hairline rim, stopping either side of the
 /// seam so the hand's knob sits in a gap; the price as a thin ring in three
-/// inks, by the thirds of the turn's prices, the dearer the stronger
-/// (Fredrik: grey, not the battery's colours); the battery's runs as one
+/// colours, by the thirds of the turn's prices, low, normal and high
+/// (HannesB's drawing, 6 Dec 2026); the battery's runs as one
 /// band over a faint track, cyan where it charges and gold where it
 /// discharges, its colour stronger with more planned power, with its outer
 /// edge in the grid's magenta as far as the home sells what the battery
@@ -318,9 +318,10 @@ private struct OuterRing: View {
     }
 }
 
-/// The price as a thin ring in three inks, a run per third of the turn's
-/// prices, the dearer the stronger, each run a little short of the next so
-/// the steps read. No colour: a price is a level, never energy.
+/// The price as a thin ring in three colours (`Theme.level`), a run per
+/// third of the turn's prices: teal for low, grey for normal, gold for
+/// high, each run a little short of the next so the steps read. The legend
+/// under the clock takes the same three.
 private struct PriceRing: View {
     let g: DialGeometry
     let dial: PlanDial
@@ -336,12 +337,6 @@ private struct PriceRing: View {
             }
         }
     }
-}
-
-extension PlanDialFace {
-    /// The price ring's ink for a third: the strip's, quieter, since the
-    /// ring sits beside the band and must not outshout it.
-    static func priceInk(_ third: PriceChart.Third) -> Double { PlanStripDrawing.ink(third) * 0.6 }
 }
 
 /// The sun as a thin arc on its track, brighter where the box's forecast

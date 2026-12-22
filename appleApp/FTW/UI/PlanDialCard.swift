@@ -58,6 +58,8 @@ struct PlanDialCard: View {
     var rings: [PlanDial.Ring] = []
     /// The filter that switches them, at the dial's foot.
     var filter: RingFilter?
+    /// What flows now, pulsing from the middle. Nil draws none.
+    var pulses: DialPulses?
 
     @State private var scrub = ScrubModel()
     /// The quarter the finger was last on, so a step past the seam reads
@@ -85,6 +87,8 @@ struct PlanDialCard: View {
                 .id(fade.atMs)
             }
             DialHand(dial: dial, model: scrub, rings: rings.count)
+            // Over the hand's dark disc, which would hide it, under the words.
+            if let pulses { pulses }
             DialCentre(dial: dial, model: scrub, spoken: spoken, rings: rings)
         }
         .animation(Theme.spring, value: rings)
@@ -363,6 +367,37 @@ private struct DialHand: View {
     var body: some View {
         PlanDialHand(dial: dial.wound(to: dial.offset(keeping: model.index ?? 0)), selected: model.index, rings: rings)
             .scrubHaptics(ticks: model.ticks, bumps: model.bumps)
+    }
+}
+
+/// The middle pulses with what flows now: the battery in the colour of its
+/// way (`stores` while it charges, `gives` while it discharges) and the car
+/// in its own. Light means live, so only a live reading above the idle line
+/// pulses; with two at once they take turns, half a period apart. It reads
+/// the stream itself, so the dial around it keeps to its minute.
+struct DialPulses: View {
+    let site: SiteModel
+    let loadpoints: LoadpointsModel
+    var rings = 0
+
+    var body: some View {
+        let colors = Self.colors(NowFlow.readings(site: site, loadpoints: loadpoints))
+        ZStack {
+            ForEach(colors.indices, id: \.self) { i in
+                CentrePulse(color: colors[i], offset: Double(i) / Double(colors.count), rings: rings)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// The battery first, then the car; nothing else pulses.
+    static func colors(_ readings: [NodeReading]) -> [Color] {
+        let pulsing = readings.filter { $0.flowing && $0.freshness.live }
+        var out = [Color]()
+        if let battery = pulsing.first(where: { $0.node == .battery }) { out.append(battery.tone == .discharging ? Theme.gives : Theme.stores) }
+        if pulsing.contains(where: { $0.node == .car }) { out.append(Theme.car) }
+        return out
     }
 }
 
