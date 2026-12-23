@@ -158,13 +158,13 @@ describe('what a home has left to do', () => {
     const start = new HomeStart(site, noTick)
     await start.load()
     expect(box.asked).toEqual([])
-    expect(!start.addsDevices && !start.offersDevices).toBe(true)
+    expect(!start.addsDevices && !start.pointsToBoxPage).toBe(true)
     box.owner = true
     await start.load()
-    expect(start.addsDevices && start.offersDevices).toBe(true)
+    expect(start.addsDevices && start.pointsToBoxPage).toBe(true)
     box.owner = false
     await start.load()
-    expect(!start.addsDevices && !start.offersDevices).toBe(true)
+    expect(!start.addsDevices && !start.pointsToBoxPage).toBe(true)
   })
 
   /**
@@ -177,14 +177,14 @@ describe('what a home has left to do', () => {
     const simulated = new HomeStart(demo.site, noTick)
     await simulated.load()
     expect(demo.box.asked).toEqual([])
-    expect(!simulated.addsDevices && !simulated.offersDevices).toBe(true)
+    expect(!simulated.addsDevices && !simulated.pointsToBoxPage).toBe(true)
 
     const old = startBox('{}')
     old.box.caps = new Set()
     const without = new HomeStart(old.site, noTick)
     await without.load()
     expect(old.box.asked).toEqual([])
-    expect(!without.addsDevices && !without.offersDevices).toBe(true)
+    expect(!without.addsDevices && !without.pointsToBoxPage).toBe(true)
   })
 
   it('theHomeAndSettingsReadOne', () => {

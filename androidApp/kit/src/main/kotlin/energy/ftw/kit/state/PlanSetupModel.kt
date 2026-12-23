@@ -3,6 +3,7 @@ package energy.ftw.kit.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import energy.ftw.kit.identity.HelpfulError
 import energy.ftw.wire.protocol.ApiMethod
 import energy.ftw.wire.support.array
 import energy.ftw.wire.support.bool
@@ -27,7 +28,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * The twin of PlanSetupModel.swift.
  */
 public class PlanSetupModel(
-    private val box: DeviceSetupBox,
+    private val box: SetupBox,
     private val scope: CoroutineScope,
     private val tick: suspend () -> Unit,
     /** The phone's country in English, which comes first among the price areas. */
@@ -143,7 +144,7 @@ public class PlanSetupModel(
             follow()
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
-            message = DeviceSetupModel.words(e)
+            message = words(e)
         }
         turningOn = false
     }
@@ -177,7 +178,21 @@ public class PlanSetupModel(
         /** The fuses homes have, three phases first. */
         public val FUSES: List<Fuse> = listOf(16, 20, 25, 35, 50, 63).map { Fuse(it, 3) } + listOf(16, 20, 25, 35, 50, 63).map { Fuse(it, 1) }
 
-        /** The meter's 90 s, a restart and some air, at [DeviceSetupModel.LOOK_TICK_MS]. */
+        /** How often the box is asked while a plan is being turned on. */
+        public const val TICK_MS: Double = 2_000.0
+
+        /** The meter's 90 s, a restart and some air, at [TICK_MS]. */
         internal const val TICKS: Int = 90
+
+        /**
+         * What to say of a plan that could not be turned on. An unlock the
+         * owner dismissed is no fault and has no sentence: the answers
+         * stay, and the button asks again.
+         */
+        internal fun words(error: Exception): String? {
+            if (error is BoxApiError && error.code == "E_NEEDS_STEP_UP" && error.help.isEmpty()) return null
+            val help = (error as? HelpfulError)?.help
+            return if (help.isNullOrEmpty()) NodeWords.text("That didn't work. Try again.") else help
+        }
     }
 }

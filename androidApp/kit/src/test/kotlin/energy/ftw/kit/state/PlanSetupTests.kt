@@ -1,7 +1,6 @@
 package energy.ftw.kit.state
 
 import energy.ftw.kit.format.AppWords
-import energy.ftw.kit.state.DeviceSetupModel.Phase
 import energy.ftw.kit.state.PlanSetupModel.Fuse
 import energy.ftw.shared.Words.Language
 import energy.ftw.wire.protocol.ApiMethod
@@ -18,15 +17,12 @@ import kotlin.test.assertTrue
 private class PlanBox(
     var plan: String = OFF,
     private val states: MutableList<String?> = mutableListOf("working", null, "on"),
-) : DeviceSetupBox {
+) : SetupBox {
     var sent: JsonElement? = null
     var refusal: Exception? = null
-    var looks = """{"state":"done","site_meter":false,"devices":[]}"""
 
     override suspend fun call(method: ApiMethod, path: String, body: JsonElement?): JsonElement? = when {
         path == "/api/prices/zones" -> Json.parseToJsonElement(ZONES)
-        path == "/api/discovery" -> Json.parseToJsonElement(looks)
-        path == "/api/drivers/test" -> Json.parseToJsonElement("""{"ok":true}""")
         path == "/api/setup/plan" && method == ApiMethod.POST -> {
             refusal?.let { throw it }
             sent = body
@@ -152,26 +148,5 @@ class PlanSetupTests {
         assertEquals(Fuse(16, 1), plan.fuse)
         assertEquals("9.6", plan.batteries.single().size)
         assertTrue(plan.ready)
-    }
-
-    /** The plan follows the last device, added or left out, and a look that found nothing new. */
-    @Test
-    fun thePlanIsAskedOnceTheDevicesAreDone() = runTest {
-        val box = PlanBox()
-        val device = """{"ip":"192.168.1.20","port":502,"protocol":"modbus","suggestion":{"name":"Inverter","capabilities":["meter","battery"],"driver":{"name":"i"}}}"""
-        box.looks = """{"state":"done","site_meter":false,"devices":[$device]}"""
-        for (end in listOf<suspend (DeviceSetupModel) -> Unit>({ it.add() }, { it.skip() })) {
-            val setup = DeviceSetupModel(box, this, tick = {})
-            setup.start()
-            assertFalse(setup.plan.offered)
-            end(setup)
-            assertEquals(Phase.DONE, setup.phase)
-            assertTrue(setup.plan.offered)
-        }
-        box.looks = """{"state":"done","site_meter":true,"devices":[]}"""
-        val again = DeviceSetupModel(box, this, tick = {})
-        again.start()
-        assertEquals(Phase.DONE, again.phase)
-        assertTrue(again.plan.offered)
     }
 }

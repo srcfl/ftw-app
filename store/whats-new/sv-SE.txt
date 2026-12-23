@@ -1,5 +1,5 @@
-Det går fortare att sätta upp en ny box: ge den ditt Wi-Fi, parkoppla, och ditt hem öppnas. Lägg till dina enheter därifrån när du vill: låt boxen leta efter dem, eller lägg till en för hand direkt.
+Enheter läggs nu till på boxens egen sida, eller av en AI-assistent som är kopplad till FTW. Appen letar inte längre efter enheter och lägger inte till dem för hand, så den hålls enkel och gjord för vardagen.
 
-Har du redan en FTW-box? Startskärmen har en egen väg in: skanna QR-koden på boxens sida, ange en kod, klistra in en länk eller välj en bild av den. Så ansluter du en box i Home Assistant eller Docker, och en telefon till.
+Ett hem utan enheter visar vägen: Öppna boxens sida, på hemmets Wi-Fi. Samma rad finns i Inställningar.
 
-En parkopplingslänk som kameran öppnar frågar nu om du vill ansluta boxen.
+När en inkopplad bil inte rapporterar hur full den är frågar FTW dig. Sidor som får plats på skärmen står nu still.

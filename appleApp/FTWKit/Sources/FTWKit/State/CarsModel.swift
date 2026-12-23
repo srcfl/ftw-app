@@ -396,6 +396,39 @@ public final class CarsModel: Activatable {
         car.level(answeredAtMs: readAtMs ?? site.nowMs)
     }
 
+    /// Nobody has said how full this car is: it is on a charger, it has not
+    /// reported a level for this plug-in, and the box plans from its guess.
+    public func needsLevel(_ car: Car) -> Bool {
+        charger(of: car) != nil && level(car)?.guessed ?? true
+    }
+
+    /// The car to ask about over the home, once per plug-in: one no source
+    /// on the box reads, so nothing but a person can say its level. A car
+    /// with a source may still report by itself; Charging alone asks for
+    /// it. Nil once the plug-in is among those `asked`, and while what this
+    /// phone knows is not the box's word from this session.
+    public func levelAsk(asked: String) -> LevelAsk? {
+        guard keepsCars, canControl, !stale, !loadpoints.fromCache else { return nil }
+        let done = asked.split(separator: ",")
+        for lp in loadpoints.points {
+            guard let car = car(on: lp), car.sources.isEmpty, needsLevel(car), !levelSending.contains(car.id),
+                  let session = lp.chargerCar?.session, !session.isEmpty, !done.contains(Substring(session)) else { continue }
+            return LevelAsk(session: session, carID: car.id)
+        }
+        return nil
+    }
+
+    /// A plug-in whose car's level is asked for.
+    public struct LevelAsk: Equatable, Sendable {
+        public let session: String
+        public let carID: String
+
+        /// The plug-ins asked about, with this one last; the newest eight.
+        public func added(to asked: String) -> String {
+            (asked.split(separator: ",").map(String.init).filter { $0 != session } + [session]).suffix(8).joined(separator: ",")
+        }
+    }
+
     /// The chip to show as chosen: the tap on its way, else the level.
     public func chosenLevel(_ car: Car) -> Double? {
         levelWanted[car.id] ?? level(car)?.pct

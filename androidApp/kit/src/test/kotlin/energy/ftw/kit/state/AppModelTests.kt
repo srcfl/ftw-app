@@ -1506,15 +1506,14 @@ class ShellTests {
         assertFalse(app.needsPairing)
         assertNull(app.setup)
         assertEquals(PairModel.Chapter.Connected, pair.chapter)
-        // Making the passkey was the owner's unlock a moment ago: a device
-        // added straight away does not ask for it again.
+        // Making the passkey was the owner's unlock a moment ago: a plan
+        // turned on straight away does not ask for it again.
         val asked = world.passkeys.assertions.size
         assertEquals(StepUpOutcome.DONE, app.stepUp())
         assertEquals(asked, world.passkeys.assertions.size)
-        // The home's setup opens over it, from the home or from Settings,
-        // and closes again.
-        app.setUp(AppModel.HomeSetup.DEVICES)
-        assertEquals(AppModel.HomeSetup.DEVICES, app.setup)
+        // The home's setup opens over it, from Settings, and closes again.
+        app.setUp(AppModel.HomeSetup.PLAN)
+        assertEquals(AppModel.HomeSetup.PLAN, app.setup)
         app.doneSettingUp()
         assertNull(app.setup)
 

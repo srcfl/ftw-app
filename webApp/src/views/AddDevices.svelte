@@ -1,21 +1,16 @@
 <!--
   A paired home with no device yet, as a new box's is: what FTW needs, and
-  the one way to give it. In the flow's place on Now, as the iPhone's
-  AddDevices.
+  where it is given. The app adds no device. The box's own page does, on the
+  home's network, and so does an assistant the owner has let in. In the
+  flow's place on Now, as the iPhone's AddDevices.
 
   Drawn only for the home's owner, and only once the box has said it reads
   nothing and has known nothing (`HomeStart.addsDevices`): the shell decides,
   this only draws.
 -->
 <script lang="ts">
-  import { DEVICE_WORDS as W } from '$lib/state/device-setup.svelte'
-
-  interface Props {
-    /** Open the page that adds a device. */
-    add: () => void
-  }
-
-  let { add }: Props = $props()
+  import { BOX_SETUP_PAGE, START_WORDS as W } from '$lib/state/home-start.svelte'
+  import { ASSISTANT_URL } from '$views/HelpGroup.svelte'
 </script>
 
 <section class="start" aria-labelledby="start-devices-title" data-testid="start-devices">
@@ -27,7 +22,11 @@
   </span>
   <h2 id="start-devices-title">{W.addYourDevices}</h2>
   <p>{W.showsOnceItReads}</p>
-  <button type="button" class="primary" onclick={add} data-testid="start-add">{W.addDevice}</button>
+  <p>{W.whereAdded}</p>
+  <!-- Both open beside the app: the home stays here and asks the box again
+       by itself. -->
+  <a class="primary" href={BOX_SETUP_PAGE} target="_blank" rel="noopener noreferrer" data-testid="start-page">{W.openBoxPage}</a>
+  <a class="quiet" href={ASSISTANT_URL} target="_blank" rel="noopener noreferrer" data-testid="start-assistant">{W.assistant}</a>
 </section>
 
 <style>
@@ -84,13 +83,25 @@
   }
 
   .primary {
+    display: grid;
+    place-items: center;
     align-self: stretch;
     margin-top: var(--space-3);
     min-height: 50px;
     padding: 0 var(--space-5);
     border-radius: var(--radius-md);
     font-weight: 600;
+    text-decoration: none;
     color: var(--on-accent);
     background: var(--accent);
+  }
+
+  .quiet {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    padding: 0 var(--space-4);
+    text-decoration: none;
+    color: var(--fg);
   }
 </style>

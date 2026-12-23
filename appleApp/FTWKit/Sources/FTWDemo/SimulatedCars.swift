@@ -72,6 +72,9 @@ public enum DemoCars: String, CaseIterable, Sendable {
     case two
     /// Two cars, and the charger asks which one is plugged in.
     case asking
+    /// One car no source reads, on the charger: only a person can say how
+    /// full it is.
+    case silent
 
     public static let modelY = "6f1d2a3b4c5d6e7f8091a2b3c4d5e6f7"
     public static let zoe = "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
@@ -100,6 +103,15 @@ public enum DemoCars: String, CaseIterable, Sendable {
             box.keepCars([tesla, zoe], on: Self.modelY, by: "car")
         case .asking:
             box.keepCars([tesla, zoe], on: nil, by: "asking")
+        case .silent:
+            var silent = tesla
+            silent.id = Self.zoe
+            silent.name = "Zoe"
+            silent.make = "Renault"
+            silent.capacityWh = 52_000
+            silent.chargeLimit = nil
+            silent.sources = []
+            box.keepCars([silent], on: Self.zoe, by: "only")
         }
     }
 }

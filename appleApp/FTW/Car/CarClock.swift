@@ -74,8 +74,9 @@ struct CarDialCard: View {
                 .equatable()
             CarDialFace(dial: dial, otherDial: showOther?.wrappedValue == true ? otherDial : nil, levelPct: levelPct, guessed: guessed, goalPct: goal, departMs: departMs, endPct: endPct, isShort: short != nil)
                 .equatable()
-            if live, now == .charging { CentrePulse() }
             CarHand(dial: dial, model: scrub)
+            // Over the hand's dark disc, which would hide it, under the words.
+            if live, now == .charging { CentrePulse() }
             CarCentre(dial: dial, model: scrub, spoken: spoken, levelPct: levelPct, guessed: guessed, endPct: endPct, now: now, goalAt: goalAt, short: short, watts: watts, live: live)
         }
         .aspectRatio(1, contentMode: .fit)
@@ -477,10 +478,18 @@ private struct CarTurnFade: View {
 /// swells out over three seconds and fades, and begins again. It is faint
 /// at first, strongest a tenth of the way out and gone by 45 %. Under
 /// Reduce Motion it stands still at 35 %; with Reduce Transparency it is
-/// not drawn.
-private struct CentrePulse: View {
+/// not drawn. The planning clock draws it too, in the colour of what flows
+/// (`DialPulses`).
+struct CentrePulse: View {
+    var color = Theme.stores
+    /// The share of a period this pulse runs ahead, so two take turns.
+    var offset = 0.0
+    /// The rings outside the clock, which draw it smaller.
+    var rings = 0
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var scheme
 
     /// The seconds one pulse takes.
     static let period: Double = 3
@@ -498,17 +507,17 @@ private struct CentrePulse: View {
     var body: some View {
         if !reduceTransparency {
             TimelineView(.animation(minimumInterval: PowerState.shared.lowPower ? 1.0 / 20 : nil, paused: reduceMotion)) { t in
-                let x = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period) / Self.period
+                let x = (t.date.timeIntervalSinceReferenceDate / Self.period + offset).truncatingRemainder(dividingBy: 1)
                 let f = reduceMotion ? (scale: 1.4, opacity: 0.35) : Self.frame(x)
                 GeometryReader { geo in
-                    let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: .app)
+                    let g = DialGeometry(side: min(geo.size.width, geo.size.height), size: .app, rings: rings)
                     let r = 34 * g.u * f.scale
                     Circle()
                         .fill(RadialGradient(
                             stops: [
-                                .init(color: Theme.stores.opacity(0.48), location: 0),
-                                .init(color: Theme.stores.opacity(0.18), location: 0.42),
-                                .init(color: Theme.stores.opacity(0), location: 1),
+                                .init(color: color.opacity(0.48), location: 0),
+                                .init(color: color.opacity(0.18), location: 0.42),
+                                .init(color: color.opacity(0), location: 1),
                             ],
                             center: .center,
                             startRadius: 0,
@@ -516,7 +525,8 @@ private struct CentrePulse: View {
                         ))
                         .frame(width: 2 * r, height: 2 * r)
                         .opacity(f.opacity)
-                        .blendMode(.plusLighter)
+                        // Light added to a light ground would not show.
+                        .blendMode(scheme == .dark ? .plusLighter : .normal)
                         .position(g.centre)
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 }

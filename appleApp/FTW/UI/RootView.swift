@@ -6,23 +6,9 @@ import SwiftUI
 /// from what is on the phone and never waits on the network.
 struct RootView: View {
     let app: AppModel
-    #if DEBUG
-    /// `-FTWDeviceSetup pretend`: the device setup alone, on a pretend box.
-    @State private var pretendSetup = PretendSetupBox.fromLaunch()
-    #endif
 
     var body: some View {
-        Group {
-            #if DEBUG
-            if let pretendSetup {
-                DeviceSetupView(model: DeviceSetupModel(box: pretendSetup)) { self.pretendSetup = nil }
-            } else {
-                shell
-            }
-            #else
-            shell
-            #endif
-        }
+        shell
         .background(Theme.surface.ignoresSafeArea())
         .tint(Theme.accent)
         .toggleStyle(OnSwitch())
@@ -182,7 +168,7 @@ final class StackDoor {
     var set: (HomeTab, [HomeRoute]) -> Void = { _, _ in }
 }
 
-/// A pull on a home's screens, equal while it names the same app, for the
+/// A pull on the box's version page, equal while it names the same app, for the
 /// same reason as `OpenRoute`.
 struct Pull {
     fileprivate var app: AppModel?
@@ -207,6 +193,8 @@ struct HomeView: View {
     @State private var sheet: HomeSheet?
     /// The car or the charger Charging shows; nil for the first.
     @State private var carPick: String?
+    /// The plug-ins whose car's level was asked for, on this phone.
+    @AppStorage("FTWLevelAsked") private var levelAsked = ""
     /// How often each tab was chosen from another. A tab opens at its top
     /// with its own choices as new, as in HannesB's drawing (docs/01: "byte
     /// av flik nollställer vyns lokala val och scrollar till toppen"): its
@@ -270,13 +258,12 @@ struct HomeView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { tabBar }
         // What the home still lacks is asked again once a sheet closes: its
-        // devices or its plan may just have come.
+        // plan may just have been turned on.
         .sheet(item: $sheet, onDismiss: { Task { await home.start.load() } }) { which in
             switch which {
             case .about(let start): AboutView(app: app, start: start)
-            case .devices:
-                DeviceSetupView(model: DeviceSetupModel(box: home.site, pageHint: home.site.siteId.flatMap { app.sites.get($0)?.lanHint })) { sheet = nil }
             case .plan: PlanSetupView(plan: home.start.plan) { sheet = nil }
+            case .level(let carID): LevelAskSheet(carID: carID, home: home) { sheet = nil }
             }
         }
         // A consent page's link opens its offer on Home, over anything
@@ -313,6 +300,14 @@ struct HomeView: View {
             routes[.car] = []
             tab = .car
             home.loadpoints.reread()
+        }
+        // A car nothing on the box reads was plugged in: ask its level once,
+        // over any tab but Charging, which asks on its page (Heddan, 22 Dec
+        // 2026). A sheet that is open is not replaced; this waits for it.
+        .onChange(of: sheet == nil ? home.cars.levelAsk(asked: levelAsked) : nil, initial: true) { _, ask in
+            guard let ask else { return }
+            levelAsked = ask.added(to: levelAsked)
+            if tab != .car { sheet = .level(ask.carID) }
         }
         // Now and the car read the chargers from one model, so a screen
         // appearing asks the box once; the cars after each hello.
@@ -636,9 +631,8 @@ private struct TabStack<Root: View>: View, Equatable {
         .environment(\.tabEntry, entry)
         .environment(\.tabShown, shown)
         .environment(\.openRoute, opener())
-        // Each screen's list or scroll view takes the pull with
-        // `.refreshable { await pull() }`, as in every other app (Fredrik,
-        // 30 Nov 2026).
+        // Only the box's version page takes it: a pull looks for updates
+        // (Fredrik, 22 Dec 2026).
         .environment(\.pull, Pull(app: app))
     }
 
@@ -702,11 +696,11 @@ private struct CarPage: View {
 /// style are changed in one place, Plan (Fredrik, 25 October 2026).
 enum HomeSheet: Hashable, Identifiable {
     case about(AboutView.Start)
-    /// The home's devices: the box looks for them on the home's network,
-    /// and one it does not know is named by hand inside the same page.
-    case devices
     /// Turning on the plan, for a home whose battery waits for it.
     case plan
+    /// How full a car is, when it was plugged in and nothing on the box
+    /// reads it. Asked once per plug-in.
+    case level(String)
     var id: Self { self }
 }
 

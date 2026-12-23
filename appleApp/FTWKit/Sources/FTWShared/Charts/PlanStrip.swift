@@ -20,6 +20,32 @@ public struct PlanStrip: Equatable, Sendable {
         case stores, gives, sells
     }
 
+    /// The lanes a person can show over the price, in their fixed order.
+    /// The battery and the car are on unless turned off; the export is off
+    /// unless turned on.
+    public enum Lane: String, CaseIterable, Sendable {
+        case battery, car, export
+
+        public static let standard: [Lane] = [.battery, .car]
+
+        /// The lanes a stored choice names, in the fixed order. Nil, as on
+        /// a phone that never chose, is the standard.
+        public static func read(_ stored: String?) -> [Lane] {
+            guard let stored else { return standard }
+            let names = Set(stored.split(separator: ",").map(String.init))
+            return allCases.filter { names.contains($0.rawValue) }
+        }
+
+        public static func write(_ lanes: [Lane]) -> String {
+            allCases.filter { lanes.contains($0) }.map(\.rawValue).joined(separator: ",")
+        }
+
+        /// The lanes the strip draws: the car's only where the home has one.
+        public static func shown(_ chosen: [Lane], hasCar: Bool) -> [Lane] {
+            chosen.filter { $0 != .car || hasCar }
+        }
+    }
+
     /// Equal neighbours, drawn as one shape so a flat stretch has no seams.
     public struct Run<Value: Equatable & Sendable>: Equatable, Sendable {
         public let first: Int
@@ -40,6 +66,10 @@ public struct PlanStrip: Equatable, Sendable {
     /// power to leave the home.
     public let battery: [Battery?]
     public let car: [Bool]
+    /// The watts the plan expects to sell at the meter, whatever they come
+    /// from: the sun as well as the battery. Nil while it sells nothing, or
+    /// where the box did not say.
+    public let exportW: [Double?]
     /// The quarter in which a car's charge ends, and the level it charges
     /// toward.
     public let goals: [Int: Double]
@@ -59,6 +89,7 @@ public struct PlanStrip: Equatable, Sendable {
     public let levelPct: [Double?]
     public let batteryRuns: [Run<Battery>]
     public let carRuns: [Run<Bool>]
+    public let exportRuns: [Run<Bool>]
     /// Stretches of equal price, drawn as one bar.
     public let priceRuns: [Run<Double>]
     /// The battery's runs and the car's windows in the window, each with the
@@ -127,12 +158,14 @@ public struct PlanStrip: Equatable, Sendable {
         var planned = [PlanEntry.Slot?](repeating: nil, count: count)
         var battery = [Battery?](repeating: nil, count: count)
         var car = [Bool](repeating: false, count: count)
+        var exportW = [Double?](repeating: nil, count: count)
         for i in 0..<count {
             let start = grid.startMs(i), end = grid.endMs(i), from = max(start, nowMs)
             minor[i] = covering(prices, from: from, to: end, start: \.startMs, length: \.durationMs)?.totalMinor
             planned[i] = covering(slots, from: from, to: end, start: \.startMs, length: \.durationMs)
             battery[i] = planned[i].flatMap { $0.batteryW > PlanGlance.idleW ? .stores : ($0.batteryW < -PlanGlance.idleW ? ($0.sells ? .sells : .gives) : nil) }
             car[i] = charges.contains { $0.fromMs < end && $0.toMs > start }
+            exportW[i] = planned[i]?.gridW.flatMap { $0 < -PlanGlance.idleW ? -$0 : nil }
         }
 
 
@@ -213,6 +246,7 @@ public struct PlanStrip: Equatable, Sendable {
             nowMs: nowMs,
             battery: battery,
             car: car,
+            exportW: exportW,
             goals: goals,
             minor: minor,
             thirds: thirds,
@@ -221,6 +255,7 @@ public struct PlanStrip: Equatable, Sendable {
             levelPct: planned.map { $0?.levelPct },
             batteryRuns: runs(battery),
             carRuns: runs(car.map { $0 ? true : nil }),
+            exportRuns: runs(exportW.map { $0 == nil ? nil : true }),
             priceRuns: runs(minor),
             passes: PlanPass.passes(entry, grid: grid, nowMs: nowMs, minor: minor, clock: clock),
             pending: runs(minor.map { $0 == nil ? true : nil }),

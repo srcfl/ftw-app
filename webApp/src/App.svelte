@@ -418,12 +418,16 @@
       gone = true
     }
   })
-  /** The home has no device: Now asks for the first, and research waits. */
+  /** The home has no device: Now says where they are added, and research waits. */
   const addsDevices = $derived(homeStart?.addsDevices ?? false)
-  /** The one page that adds a device, under Settings. */
-  const openDevices = () => {
-    location.hash = '#/settings/devices'
-  }
+  // A device is added outside the app, and nothing tells the app when:
+  // while the home asks, the box is asked again every few seconds. The
+  // first device ends it.
+  $effect(() => {
+    if (!addsDevices) return
+    const again = setInterval(() => void homeStart?.load(), 5_000)
+    return () => clearInterval(again)
+  })
 
   /** Whatever is feeding the store: the development simulator, or nothing. */
   let stopFeed: (() => void) | undefined
@@ -612,6 +616,9 @@
           scroller: scrollPane,
           surface: pullSurface,
           indicator: pullIndicator,
+          // A pull looks for updates, so only Settings takes it; every
+          // other screen holds still (Fredrik, 22 Dec 2026).
+          when: () => displayedRoute === 'home',
           refresh: refreshCurrent,
         })
         if (preview?.has('pull-ready')) {
@@ -889,7 +896,7 @@
           {connectHelp}
           wayBack={() => (recovering = true)}
           retry={() => void refreshCurrent()}
-          addDevices={addsDevices ? openDevices : null}
+          {addsDevices}
         />
       </div>
 

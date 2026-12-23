@@ -24,8 +24,7 @@
   import { boxFingerprint, pairedSites } from '$lib/identity/pairing'
   import { deviceIdOnBox, openVaultStore } from '$lib/identity/vault'
   import { BoxVersion, offerTarget } from '$lib/state/box-version.svelte'
-  import { DEVICE_WORDS } from '$lib/state/device-setup.svelte'
-  import { homeStart } from '$lib/state/home-start.svelte'
+  import { BOX_DEVICES_PAGE, START_WORDS, homeStart } from '$lib/state/home-start.svelte'
   import { PLAN_WORDS } from '$lib/state/plan-setup.svelte'
   import { SettingsNav, settingsHash, type SettingsPage } from '$lib/state/settings-nav.svelte'
   import Group from '$lib/ui/Group.svelte'
@@ -37,7 +36,6 @@
   import Access from '$views/Access.svelte'
   import CarsRow from '$views/CarsRow.svelte'
   import CarsSettings from '$views/CarsSettings.svelte'
-  import DeviceSetupPage from '$views/DeviceSetup.svelte'
   import PlanSetupForm from '$views/PlanSetup.svelte'
   import BoxVersionPage from '$views/BoxVersion.svelte'
   import Notifications from '$views/Notifications.svelte'
@@ -78,7 +76,6 @@
 
   const TITLES: Record<Exclude<SettingsPage, null>, string> = {
     cars: 'Cars',
-    devices: DEVICE_WORDS.title,
     plan: PLAN_WORDS.title,
     version: 'Version',
     notifications: 'Notifications',
@@ -103,7 +100,7 @@
   const ready = $derived(version.run === null ? offerTarget(version.offer) : null)
 
   // What the home still lacks: a device, or the plan for its battery. The
-  // same state the home reads, so a device added here ends the asking there.
+  // same state the home reads.
   // svelte-ignore state_referenced_locally
   const start = homeStart(site)
 
@@ -114,7 +111,7 @@
   $effect(() => {
     const page = nav.page
     untrack(() => {
-      if ((leaving === 'devices' || leaving === 'plan') && page !== leaving) void start.load()
+      if (leaving === 'plan' && page !== 'plan') void start.load()
       if (page === 'plan' && leaving !== 'plan') {
         void start.plan.load().then(() => {
           // No plan waits here: nothing to answer, so back to the list.
@@ -125,22 +122,16 @@
     })
   })
 
-  // The devices' and the plan's pages are tasks, not places: left for
-  // another tab they close, so Settings shows its list next and the home
-  // asks the box again. Every other page stays open behind a look at Now.
+  // The plan's page is a task, not a place: left for another tab it
+  // closes, so Settings shows its list next and the home asks the box
+  // again. Every other page stays open behind a look at Now.
   onMount(() => {
     const closeTask = () => {
-      const task = nav.page === 'devices' || nav.page === 'plan'
-      if (task && !/^#\/?(settings|home|box)(?:[/?]|$)/.test(location.hash)) nav.page = null
+      if (nav.page === 'plan' && !/^#\/?(settings|home|box)(?:[/?]|$)/.test(location.hash)) nav.page = null
     }
     addEventListener('hashchange', closeTask)
     return () => removeEventListener('hashchange', closeTask)
   })
-
-  /** Done with the devices: the owner goes home. */
-  function goHome(): void {
-    location.hash = ''
-  }
 
   let label = $state<string | null>(null)
   let fingerprint = $state<string | null>(null)
@@ -193,22 +184,25 @@
 
 <section class="settings" bind:this={screen}>
   {#if nav.page === null}
-    <Group title={homeName}>
+    {#snippet newDevices()}
+      <p>{START_WORDS.newDevices}</p>
+    {/snippet}
+    <Group title={homeName} footer={start.pointsToBoxPage ? newDevices : undefined}>
       <CarsRow {site} />
       <Row icon="box" value={version.running} href={settingsHash('version')} testid="settings-version">
         <span>FTW on your box</span>
         {#if ready}<span class="sub"><span class="whole">{ready}</span> is ready</span>{/if}
       </Row>
-      <!-- An owner's, in a real home: the simulated home and a phone that
-           may only look have neither row. -->
-      {#if start.offersDevices}
-        {#if start.turnsOnPlan}
-          <Row icon="bolt" label={DEVICE_WORDS.turnOnPlan} href={settingsHash('plan')} testid="settings-plan" />
-        {/if}
-        <!-- The one way to add a device, whenever one is new: the box looks
-             on the home's network, and a device it does not know is named
-             by hand inside the same page. -->
-        <Row icon="plus" label={DEVICE_WORDS.addDevice} href={settingsHash('devices')} testid="settings-devices" />
+      <!-- An owner's, in a real home, while a battery waits for its plan:
+           the simulated home and a phone that may only look never have the
+           row. -->
+      {#if start.turnsOnPlan}
+        <Row icon="bolt" label={START_WORDS.turnOnPlan} href={settingsHash('plan')} testid="settings-plan" />
+      {/if}
+      <!-- Where a device is added, whenever one is new: the box's own page,
+           which the app opens and never stands in for. -->
+      {#if start.pointsToBoxPage}
+        <Row icon="open" label={START_WORDS.openBoxPage} href={BOX_DEVICES_PAGE} testid="settings-page" />
       {/if}
       <Restart {site} />
     </Group>
@@ -245,9 +239,6 @@
   {:else if nav.page === 'cars'}
     <!-- Its own bar: a car's page is titled with the car's name. -->
     <CarsSettings {site} back={() => nav.back()} />
-  {:else if nav.page === 'devices'}
-    <!-- Its own bar: the page is the plan's once the devices are in. -->
-    <DeviceSetupPage {site} back={() => nav.back()} done={goHome} />
   {:else}
     <PageBar title={TITLES[nav.page]} back={() => nav.back()} />
     {#if nav.page === 'plan'}

@@ -94,10 +94,19 @@ struct NowView: View {
             }
         default:
             if home.start.addsDevices {
-                // Nothing to draw a flow from yet: the home asks for its
-                // devices in the flow's place.
-                AddDevices { sheet = .devices }
+                // Nothing to draw a flow from yet: the home says where its
+                // devices are added, in the flow's place.
+                AddDevices(page: app.boxSetupPage(of: site))
                     .transition(.opacity)
+                    // A device is added outside the app, and nothing tells
+                    // the app when: while the home asks, the box is asked
+                    // again every few seconds. The first device ends it.
+                    .task {
+                        while !Task.isCancelled {
+                            try? await Task.sleep(for: .seconds(5))
+                            await home.start.load()
+                        }
+                    }
             } else {
                 Group {
                     if typeSize.isAccessibilitySize {
@@ -105,7 +114,7 @@ struct NowView: View {
                     } else {
                         GeometryReader { geo in
                             if StripPlace.sideBySide(geo.size) {
-                                PullPage { _ in NowPage(app: app, home: home) }
+                                FitPage { _ in NowPage(app: app, home: home) }
                             } else {
                                 NowFit(app: app, home: home)
                             }
@@ -120,9 +129,12 @@ struct NowView: View {
 }
 
 /// A paired home with no device yet, as a new box's is: what FTW needs, and
-/// the one way to give it. The same one stands in Settings for later.
+/// where it is given. The app adds no device. The box's own page does, on
+/// the home's network, and so does an assistant the owner has let in.
 private struct AddDevices: View {
-    let add: () -> Void
+    /// The box's guide, on its own page.
+    let page: URL?
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         ScrollView {
@@ -139,11 +151,20 @@ private struct AddDevices: View {
                         .foregroundStyle(Theme.fg)
                     Text(L("FTW shows your home once it reads your inverter, battery, meter or charger."))
                         .foregroundStyle(Theme.fgDim)
+                    Text(L("Add them on the box's page, on your home Wi-Fi, or ask your AI assistant."))
+                        .foregroundStyle(Theme.fgDim)
                 }
                 .multilineTextAlignment(.center)
-                SetupButton(L("Add a device"), add)
-                    .accessibilityIdentifier("start.add")
-                    .padding(.top, 6)
+                VStack(spacing: 10) {
+                    SetupButton(L("Open the box's page")) {
+                        if let page { openURL(page) }
+                    }
+                    .accessibilityIdentifier("start.page")
+                    Button(AboutWords.text("Ask your AI assistant")) { openURL(Origin.assistantURL()) }
+                        .buttonStyle(.quiet)
+                        .accessibilityIdentifier("start.assistant")
+                }
+                .padding(.top, 6)
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 24)
@@ -175,10 +196,8 @@ private struct ResearchAsk: View {
 /// is: the flow is the picture and takes the room the cards leave, never
 /// less than the home's shape needs (`FlowPlan.least`); the price card and
 /// the row of cards in brief stand at the foot at their own height. Where
-/// they do not fit under the flow, the price comes in brief too. The
-/// scroll view is there for the pull alone while it all fits.
+/// they do not fit under the flow, the price comes in brief too.
 private struct NowFit: View {
-    @Environment(\.pull) private var pull
     @Environment(\.dynamicTypeSize) private var typeSize
     let app: AppModel
     let home: HomeModels
@@ -208,9 +227,6 @@ private struct NowFit: View {
             .frame(maxWidth: .infinity)
         }
         .onGeometryChange(for: CGFloat.self) { FitColumn.height($0) } action: { height = $0 }
-        // Always, so a pull refreshes while it all fits.
-        .scrollBounceBehavior(.always, axes: .vertical)
-        .refreshable { await pull() }
         .topOnEntry()
     }
 }
@@ -295,7 +311,6 @@ private struct FlowLeast: LayoutValueKey {
 /// The accessibility sizes: a row per node, then the plan. Only here may Now
 /// scroll, since a figure that grows with the text needs the room.
 private struct NowList: View {
-    @Environment(\.pull) private var pull
     let app: AppModel
     let home: HomeModels
 
@@ -308,9 +323,6 @@ private struct NowList: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
-        // Always, so a pull refreshes even while the rows fit.
-        .scrollBounceBehavior(.always, axes: .vertical)
-        .refreshable { await pull() }
         .topOnEntry()
     }
 }

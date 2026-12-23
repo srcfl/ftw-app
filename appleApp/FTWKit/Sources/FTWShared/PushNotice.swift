@@ -49,7 +49,8 @@ public enum PushActions {
         /// The car view of the charger the event names, by its opaque id,
         /// where "Which car?" waits for a tap. A tap on the notification
         /// opened the app where it was, with no way to choose (a tester,
-        /// 1 Dec 2026: "Have to go to web ui to do it").
+        /// 1 Dec 2026: "Have to go to web ui to do it"). "Car plugged in"
+        /// opens it too: its text says to check the level there.
         case car(lp: String?)
     }
 
@@ -58,7 +59,7 @@ public enum PushActions {
         guard alert.verdict == .event else { return nil }
         switch alert.kind {
         case PushKind.updateAvailable: return .version
-        case PushKind.carWhich: return .car(lp: alert.lp)
+        case PushKind.carWhich, PushKind.chargingConnected: return .car(lp: alert.lp)
         default: return nil
         }
     }

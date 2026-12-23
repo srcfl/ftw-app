@@ -17,6 +17,7 @@ struct HomeTabView: View {
     @AppStorage(PriceShown.feesKey, store: PriceShown.defaults) private var fees = true
     @AppStorage(PriceShown.vatKey, store: PriceShown.defaults) private var vat = true
     @Environment(\.tabEntry) private var tabEntry
+    @Environment(\.openURL) private var openURL
     /// Whether the list is away from its top, and a count that makes it
     /// again. Home chosen again opens at its top (HannesB, docs/01). A
     /// list takes no `ScrollPosition`, and `scrollTo` stops short of the
@@ -82,25 +83,31 @@ struct HomeTabView: View {
                 .accessibilityIdentifier("settings.cars")
             }
             BoxVersionRow(version: home.version)
-            // An owner's, in a real home: the simulated home and a phone
-            // that may only look have neither row.
-            if home.start.offersDevices {
-                if home.start.turnsOnPlan {
-                    Button { sheet = .plan } label: {
-                        Label(L("Turn on the plan"), systemImage: "bolt.badge.clock")
-                    }
-                    .accessibilityIdentifier("settings.plan")
+            // An owner's, in a real home, while a battery waits for its
+            // plan: the simulated home and a phone that may only look never
+            // have the row.
+            if home.start.turnsOnPlan {
+                Button { sheet = .plan } label: {
+                    Label(L("Turn on the plan"), systemImage: "bolt.badge.clock")
                 }
-                // The one way to add a device, whenever one is new: the box
-                // looks on the home's network, and a device it does not
-                // know is named by hand inside the same page.
-                Button { sheet = .devices } label: {
-                    Label(L("Add a device"), systemImage: "plus.circle")
+                .accessibilityIdentifier("settings.plan")
+            }
+            // Where a device is added, whenever one is new: the box's own
+            // page, which the app opens and never stands in for.
+            if home.start.pointsToBoxPage {
+                Button {
+                    if let page = app.boxDevicesPage(of: home.site) { openURL(page) }
+                } label: {
+                    Label(L("Open the box's page"), systemImage: "arrow.up.right.square")
                 }
-                .accessibilityIdentifier("settings.devices")
+                .accessibilityIdentifier("settings.page")
             }
         } header: {
             Text(app.homeName)
+        } footer: {
+            if home.start.pointsToBoxPage {
+                Text(L("New devices are added on the box's page, on your home Wi-Fi."))
+            }
         }
     }
 

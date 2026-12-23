@@ -1,15 +1,30 @@
 import Foundation
 import Observation
 
+/// What the home's setup asks the box. `SiteModel` answers through the box's
+/// own API (`callBox`, which runs Face ID when the box asks for it); a test
+/// answers by itself.
+@MainActor
+public protocol SetupBox: AnyObject {
+    func call(_ method: APIMethod, _ path: String, body: JSON?) async throws -> JSON?
+}
+
+extension SiteModel: SetupBox {
+    public func call(_ method: APIMethod, _ path: String, body: JSON?) async throws -> JSON? {
+        try await callBox(method, path, body: body)
+    }
+}
+
 /// What a home's owner has left to do before FTW shows and runs it: add its
 /// devices, then turn on the plan. Pairing ends at the home, also for a new
-/// box, which has no device yet: the home asks for them, and Settings has
-/// the same one way in whenever a device is new.
+/// box, which has no device yet. The app adds no device: the home says where
+/// they are added, on the box's own page or by an assistant, and shows the
+/// home once the box reads one.
 ///
 /// The box says both (srcfl/ftw): `GET /api/drivers` names each device it
 /// reads, `GET /api/devices` each one it has ever known, and
 /// `/api/setup/plan` whether a plan waits to be turned on. Only an owner
-/// can add a device or turn the plan on, so only an owner is offered either.
+/// can turn the plan on, so only an owner is asked for either.
 @Observable
 @MainActor
 public final class HomeStartModel {
@@ -19,20 +34,20 @@ public final class HomeStartModel {
     /// Turning on the plan, where there is one to turn on.
     public let plan: PlanSetupModel
 
-    /// This phone may add a device to this home: an owner's, and a real
-    /// home. Settings offers it on this alone; the home also needs
-    /// `addsDevices`.
-    public var offersDevices: Bool { owner() }
-    /// The home has no device to show: the owner adds the first.
+    /// This phone is an owner's, in a real home: Settings says where a new
+    /// device is added. The home says it too while `addsDevices`.
+    public var pointsToBoxPage: Bool { owner() }
+    /// The home has no device to show: its owner is told where to add the
+    /// first. Only an owner's phone, in a real home, ever learns the count.
     public var addsDevices: Bool { devices == 0 }
     /// The home's battery waits for its plan.
     public var turnsOnPlan: Bool { (devices ?? 0) > 0 && plan.offered && !plan.isOn }
 
-    @ObservationIgnored private let box: any DeviceSetupBox
+    @ObservationIgnored private let box: any SetupBox
     @ObservationIgnored private let owner: @MainActor () -> Bool
 
     /// `owner` says whether this phone may set the home up at all.
-    public init(box: any DeviceSetupBox, owner: @escaping @MainActor () -> Bool, tick: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: DeviceSetupModel.lookTick) }) {
+    public init(box: any SetupBox, owner: @escaping @MainActor () -> Bool, tick: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: PlanSetupModel.tick) }) {
         self.box = box
         self.owner = owner
         plan = PlanSetupModel(box: box, tick: tick)

@@ -334,7 +334,7 @@ public final class AppModel {
         }
     }
 
-    /// A pull on any screen (Fredrik, 30 Nov 2026: "då ska det ju vara en
+    /// A pull on the box's version or in Settings (Fredrik, 30 Nov 2026: "då ska det ju vara en
     /// force"): a fresh stream or a new carrier, then everything on screen
     /// asked for again however fresh. Back once it has landed, so the
     /// spinner shows for as long as the asking takes.
@@ -406,8 +406,8 @@ public final class AppModel {
         offeredLink = link
     }
 
-    /// Pairing ends at the home, for a new box too. Its devices are added
-    /// from there (`HomeStartModel`).
+    /// Pairing ends at the home, for a new box too. The home says where its
+    /// devices are added (`HomeStartModel`).
     public func paired(_ siteId: String) {
         offeredLink = nil
         recovering = false
@@ -417,7 +417,8 @@ public final class AppModel {
     }
 
     /// When this phone paired, this run: making the passkey was Face ID,
-    /// and it counts as the step-up for the devices that follow (proposed).
+    /// and it counts as the step-up for what follows at once, such as
+    /// turning on the plan (proposed).
     private var pairedAtMs: Double?
     static let pairingCountsMs: Double = 5 * 60_000
 

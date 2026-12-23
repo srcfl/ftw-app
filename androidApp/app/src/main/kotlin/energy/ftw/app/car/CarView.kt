@@ -30,13 +30,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -74,7 +72,6 @@ import energy.ftw.app.Type
 import energy.ftw.app.now.TextCap
 import energy.ftw.app.toneColor
 import energy.ftw.charts.HapticOn
-import energy.ftw.charts.Haptics
 import energy.ftw.charts.ReceiptRow
 import energy.ftw.charts.ScrubModel
 import energy.ftw.charts.Theme
@@ -101,6 +98,7 @@ import energy.ftw.shared.ReceiptLog
 import energy.ftw.shared.charts.TimelineWindow
 import energy.ftw.shared.charts.ZoneClock
 import energy.ftw.wire.protocol.Car
+import energy.ftw.wire.protocol.CarSocSource
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -124,7 +122,6 @@ import kotlin.math.floor
  * The car's day sits between the goal and the level ([CarPlan]), with
  * the plan in one sentence under it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CarView(app: AppModel, home: HomeModels, id: String?) {
     val model = home.loadpoints
@@ -135,9 +132,6 @@ internal fun CarView(app: AppModel, home: HomeModels, id: String?) {
     // A car picked by its name over the ring, also one that is away, so
     // every car's goal is a tap away.
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
-    var refreshing by remember { mutableStateOf(false) }
-    val view = LocalView.current
-    val scope = rememberCoroutineScope()
 
     val car = shownCar(cars, model, picked, id)
     val lp = shownCharger(cars, model, car, id)
@@ -159,27 +153,12 @@ internal fun CarView(app: AppModel, home: HomeModels, id: String?) {
     }
 
     Column(Modifier.fillMaxSize().background(Theme.ground)) {
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = {
-                // Material's pull plays nothing as it lets go; the iPhone's does.
-                Haptics.play(view, Haptic.SNAP)
-                refreshing = true
-                scope.launch {
-                    runCatching { model.loadChargers() }
-                    if (cars.keepsCars) runCatching { cars.load() }
-                    refreshing = false
-                }
-            },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().animateContentSize(Theme.spring())) {
-                    Page(app, home, car, lp, editGoal, editingGoal, pick = { picked = it })
-                }
+            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().animateContentSize(Theme.spring())) {
+                Page(app, home, car, lp, editGoal, editingGoal, pick = { picked = it })
             }
         }
         if (lp != null && lp.pluggedIn && site.canConfigure) {
@@ -250,12 +229,18 @@ private fun ColumnScope.Page(
         WhichCar(lp, cars, canChoose = cars.canControl, modifier = side.padding(bottom = 28.dp))
     }
     if (car != null) {
+        val asks = asksLevel(
+            car.id,
+            guessed = lp?.pluggedIn == true && cars.canControl && (cars.level(car)?.source ?: CarSocSource.ASSUMED) == CarSocSource.ASSUMED,
+            answered = cars.levelReceipt(car) != null,
+        )
         CarHero(car, cars, site, model.zone, editGoal, pick, side)
+        if (asks) CarLevelBlock(car, cars, cars.canControl, side.padding(top = 20.dp))
         // What the car does now, and when it is ready or why not.
         ChargerLine(car, lp, model, cars, site, side.padding(top = 20.dp))
         CarGoalBlock(car, cars, site, editGoal, editing, side.padding(top = 28.dp))
         if (lp != null) CarPlan(home, lp, scrub, text, Modifier.padding(top = 28.dp))
-        CarLevelBlock(car, cars, cars.canControl, side.padding(top = 28.dp))
+        if (!asks) CarLevelBlock(car, cars, cars.canControl, side.padding(top = 28.dp))
         val demo = lp ?: model.points.firstOrNull()
         if (app.isDemo && demo != null) DemoBlock(demo, model, side.padding(top = 28.dp))
     } else if (lp != null) {
@@ -263,13 +248,19 @@ private fun ColumnScope.Page(
         // The hours ahead are a plan, not a reading: a finger on the plan
         // leaves the hero on now.
         TextCap(2f) { NodeHero(home, EnergyNode.CAR, scrub, text, side, followsChart = false) }
+        val asks = asksLevel(
+            lp.id,
+            guessed = lp.pluggedIn && !cars.keepsCars && site.canConfigure && model.level(lp)?.origin == EVText.Level.Origin.ASSUMED,
+            answered = model.levelReceipt(lp) != null,
+        )
+        if (asks) LevelBlock(lp, model, site.canConfigure, site.heardFromBox, side.padding(top = 20.dp))
         // The status line under the title is the only one.
         StatusLines(lp, model, site, side.padding(top = 16.dp))
         // The goal and the level are drawn from what the last launch kept;
         // inert until the box has spoken in this session.
         GoalBlock(lp, model, site, site.canConfigure, editGoal, editing, site.heardFromBox, side.padding(top = 28.dp))
         CarPlan(home, lp, scrub, text, Modifier.padding(top = 28.dp))
-        LevelBlock(lp, model, site.canConfigure, site.heardFromBox, side.padding(top = 28.dp))
+        if (!asks) LevelBlock(lp, model, site.canConfigure, site.heardFromBox, side.padding(top = 28.dp))
         if (app.isDemo) DemoBlock(lp, model, side.padding(top = 28.dp))
     } else if (model.loaded) {
         Text(L("This box has no charger."), style = Type.body, color = Theme.ink2, modifier = Modifier.padding(20.dp))
@@ -346,6 +337,19 @@ private fun CarPlan(home: HomeModels, lp: Loadpoint, scrub: ScrubModel, text: Pe
 private fun carOpening(nowMs: Double): TimelineWindow = TimelineWindow.around(nowMs, spanMs = 24 * 3_600_000.0, nowAt = 0.25)
 
 // How full is it?
+
+/**
+ * Whether the page asks how full the car is right under its level: it is
+ * plugged in and the box only guesses (iPhone's LevelAskCard). After an
+ * answer the question holds its place until its receipt has gone.
+ */
+@Composable
+private fun asksLevel(id: String, guessed: Boolean, answered: Boolean): Boolean {
+    val held = remember(id) { mutableStateOf(false) }
+    val asks = guessed || (held.value && answered)
+    SideEffect { held.value = asks }
+    return asks
+}
 
 /**
  * How full the car is, told by tap. The level itself is the hero's; here
