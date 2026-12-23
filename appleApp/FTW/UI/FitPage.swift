@@ -1,16 +1,10 @@
 import SwiftUI
 
-/// A page laid out to fit the screen that a pull still refreshes (Fredrik,
-/// 30 Nov 2026: "när man drar nedåt i appen så vill jag att det ska tydligt
-/// visas att den uppdaterar som i alla andra appar"). The page sits in a
-/// scroll view exactly its own size, so it lays out as before and moves
-/// only under a pull, when the system's spinner shows above it. The pull
-/// is the one its tab sets (`\.pull`). The page reads the outer geometry,
-/// so a size it takes from the screen is the same as without the scroll
-/// view.
-struct PullPage<Content: View>: View {
+/// A page laid out to fit the screen. It holds still there; a page too tall
+/// for the screen scrolls. The page reads the outer geometry, so a size it
+/// takes from the screen is the same as without the scroll view.
+struct FitPage<Content: View>: View {
     @ViewBuilder let content: (GeometryProxy) -> Content
-    @Environment(\.pull) private var pull
 
     var body: some View {
         GeometryReader { geo in
@@ -18,8 +12,6 @@ struct PullPage<Content: View>: View {
                 AtLeast(height: geo.size.height) { content(geo) }
                     .frame(width: geo.size.width)
             }
-            .scrollBounceBehavior(.always, axes: .vertical)
-            .refreshable { await pull() }
             .topOnEntry()
         }
     }
@@ -42,18 +34,5 @@ private struct AtLeast: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
-    }
-}
-
-/// The same pull for a page that scrolls, at the accessibility sizes.
-struct PullScroll<Content: View>: View {
-    @ViewBuilder let content: Content
-    @Environment(\.pull) private var pull
-
-    var body: some View {
-        ScrollView { content }
-            .scrollBounceBehavior(.always, axes: .vertical)
-            .refreshable { await pull() }
-            .topOnEntry()
     }
 }

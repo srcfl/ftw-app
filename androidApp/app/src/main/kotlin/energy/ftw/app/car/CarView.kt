@@ -30,11 +30,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -49,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -75,7 +72,6 @@ import energy.ftw.app.Type
 import energy.ftw.app.now.TextCap
 import energy.ftw.app.toneColor
 import energy.ftw.charts.HapticOn
-import energy.ftw.charts.Haptics
 import energy.ftw.charts.ReceiptRow
 import energy.ftw.charts.ScrubModel
 import energy.ftw.charts.Theme
@@ -125,7 +121,6 @@ import kotlin.math.floor
  * The car's day sits between the goal and the level ([CarPlan]), with
  * the plan in one sentence under it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CarView(app: AppModel, home: HomeModels, id: String?) {
     val model = home.loadpoints
@@ -136,9 +131,6 @@ internal fun CarView(app: AppModel, home: HomeModels, id: String?) {
     // A car picked by its name over the ring, also one that is away, so
     // every car's goal is a tap away.
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
-    var refreshing by remember { mutableStateOf(false) }
-    val view = LocalView.current
-    val scope = rememberCoroutineScope()
 
     val car = shownCar(cars, model, picked, id)
     val lp = shownCharger(cars, model, car, id)
@@ -160,27 +152,12 @@ internal fun CarView(app: AppModel, home: HomeModels, id: String?) {
     }
 
     Column(Modifier.fillMaxSize().background(Theme.ground)) {
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = {
-                // Material's pull plays nothing as it lets go; the iPhone's does.
-                Haptics.play(view, Haptic.SNAP)
-                refreshing = true
-                scope.launch {
-                    runCatching { model.loadChargers() }
-                    if (cars.keepsCars) runCatching { cars.load() }
-                    refreshing = false
-                }
-            },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().animateContentSize(Theme.spring())) {
-                    Page(app, home, car, lp, editGoal, editingGoal, pick = { picked = it })
-                }
+            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().animateContentSize(Theme.spring())) {
+                Page(app, home, car, lp, editGoal, editingGoal, pick = { picked = it })
             }
         }
         if (lp != null && lp.pluggedIn && site.canConfigure) {

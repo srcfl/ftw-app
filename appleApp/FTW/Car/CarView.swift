@@ -214,8 +214,6 @@ struct CarView: View {
         .onGeometryChange(for: CGFloat.self) { FitColumn.height($0) } action: { height = $0 }
         .scrollDisabled(clockHolds)
         .topOnEntry()
-        // Always, so a pull refreshes while it all fits.
-        .scrollBounceBehavior(.always, axes: .vertical)
         // Every touch, beside the scroll, for the clock and the chart: a
         // finger on the clock's ring or its goal, or on the chart, stops
         // the page moving.
@@ -242,9 +240,6 @@ struct CarView: View {
         .animation(Theme.spring, value: cars.cars)
         .navigationTitle(HomeTab.car.title)
         .navigationBarTitleDisplayMode(.inline)
-        // The tab's pull: the chargers and the cars are asked for again
-        // with everything else on screen.
-        .refreshable { await app.pulled() }
         .onAppear {
             model.activate()
             cars.activate()

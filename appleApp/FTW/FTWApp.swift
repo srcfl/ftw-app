@@ -110,6 +110,9 @@ struct FTWApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(app: app)
+                // A page that fits its screen holds still under a finger
+                // (Fredrik, 22 Dec 2026).
+                .scrollBounceBehavior(.basedOnSize)
                 .preferredColorScheme(appearance.scheme)
                 // A pairing QR scanned with the iOS camera arrives as a
                 // universal link to https://app.ftw.energy/p#…, and takes the

@@ -53,7 +53,7 @@ struct PriceView: View {
     }
 
     var body: some View {
-        PullScroll {
+        ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 PriceTabs(tab: $tab.animation(Theme.spring))
                     .accessibilityIdentifier("price.tab")
@@ -74,6 +74,7 @@ struct PriceView: View {
             .frame(maxWidth: 640, alignment: .topLeading)
             .frame(maxWidth: .infinity, alignment: .top)
         }
+        .topOnEntry()
         .background(Theme.ground)
         .navigationTitle(L("Electricity price"))
         .onAppear {

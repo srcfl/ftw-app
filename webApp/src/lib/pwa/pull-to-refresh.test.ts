@@ -20,13 +20,13 @@ function touch(target: HTMLElement, type: string, points: Point[]): Event {
   return event
 }
 
-function mounted(refresh = vi.fn(() => new Promise<void>(() => {}))) {
+function mounted(refresh = vi.fn(() => new Promise<void>(() => {})), when = () => true) {
   const scroller = document.createElement('main')
   const indicator = document.createElement('div')
   const surface = document.createElement('div')
   scroller.append(indicator, surface)
   document.body.append(scroller)
-  const stop = attachPullToRefresh({ scroller, indicator, surface, refresh })
+  const stop = attachPullToRefresh({ scroller, indicator, surface, when, refresh })
   return { scroller, indicator, surface, refresh, stop }
 }
 
@@ -114,6 +114,26 @@ describe('pull to refresh', () => {
     expect(downward.defaultPrevented).toBe(false)
     expect(scrolled.refresh).not.toHaveBeenCalled()
     scrolled.stop()
+  })
+
+  it('holds a screen that takes no pull still', () => {
+    let settings = false
+    const { scroller, surface, refresh, stop } = mounted(undefined, () => settings)
+    const pull = () => {
+      touch(scroller, 'touchstart', [{ clientX: 20, clientY: 20 }])
+      const down = touch(scroller, 'touchmove', [{ clientX: 22, clientY: 220 }])
+      return down.defaultPrevented
+    }
+    expect(pull()).toBe(false)
+    expect(surface.style.transform).toBe('')
+    touch(scroller, 'touchend', [])
+    expect(refresh).not.toHaveBeenCalled()
+
+    settings = true
+    expect(pull()).toBe(true)
+    touch(scroller, 'touchend', [])
+    expect(refresh).toHaveBeenCalledOnce()
+    stop()
   })
 
   it('adds resistance and never lets the surface run away from the finger', () => {
