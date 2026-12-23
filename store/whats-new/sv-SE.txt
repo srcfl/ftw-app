@@ -1,3 +1,5 @@
 Enheter läggs nu till på boxens egen sida, eller av en AI-assistent som är kopplad till FTW. Appen letar inte längre efter enheter och lägger inte till dem för hand, så den hålls enkel och gjord för vardagen.
 
 Ett hem utan enheter visar vägen: Öppna boxens sida, på hemmets Wi-Fi. Samma rad finns i Inställningar.
+
+När en inkopplad bil inte rapporterar hur full den är frågar FTW dig. Sidor som får plats på skärmen står nu still.

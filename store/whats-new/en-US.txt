@@ -1,3 +1,5 @@
 Devices are now added on your box's own page, or by an AI assistant connected to FTW. The app no longer looks for devices or adds them by hand, so it stays simple and made for everyday use.
 
 A home with no device yet shows the way: Open the box's page, on your home Wi-Fi. The same row is in Settings.
+
+When a plugged-in car does not report how full it is, FTW asks you. Pages that fit the screen now hold still.
