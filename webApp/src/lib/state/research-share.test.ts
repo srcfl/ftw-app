@@ -222,6 +222,19 @@ describe('asking the box', () => {
     return { ...box, set: (over: Record<string, unknown>) => (state = { ...state, ...over }) }
   }
 
+  // The iPhone's ResearchShare.asks: not the first thing a new home sees.
+  it('waits three hours in a home new to this phone, then asks', async () => {
+    const box = keepingBox()
+    const site = box.site as unknown as { isNew: boolean }
+    site.isNew = true
+    const share = researchShare(box.site)
+    await share.load()
+    expect(share.askShown, 'a home a minute old').toBe(false)
+    expect(share.rowShown, 'the switch in Settings stays').toBe(true)
+    site.isNew = false
+    expect(share.askShown).toBe(true)
+  })
+
   it('posts {"sharing": true} for Share and {"sharing": false} for Not now', async () => {
     const yes = keepingBox()
     const share = researchShare(yes.site)
