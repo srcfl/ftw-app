@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { carPlans, chargesAgain, daylightFrom, forecastFromMpc, livePlanEntry, mpcActions } from './plan-entry'
 import type { Plan } from '$lib/protocol/messages'
+import { liveMoment } from './plan-glance'
 
 /* The plan as the strip draws it, assembled as the iPhone's PlanShare does:
  * the battery from the session's plan, its level from the plan or else the
@@ -111,5 +112,18 @@ describe('the plan as the strip holds it', () => {
 
   it('says a plan the box could not make', () => {
     expect(livePlanEntry({ plan: plan([], { stale: true }) }).boxStale).toBe(true)
+  })
+
+  // A box that has never planned says stale and sends no plan. In a new home
+  // that is a plan on its way; everywhere else the box's word that it could
+  // not plan stands. The iPhone's onlyANewHomeWithNoPlanIsSpokenOfAsWaitingForOne.
+  it('speaks of no plan in a new home as one on its way, and only there', () => {
+    const none = plan([], { stale: true })
+    const old = plan([{}], { stale: true })
+    const said = (p: Plan, newHome: boolean) => liveMoment(livePlanEntry({ plan: p, newHome }), T0).nextText
+    expect(said(none, true)).toBe('No plan from your box yet')
+    expect(said(none, false)).toBe("Your box couldn't plan ahead · it runs on safe defaults")
+    expect(said(old, true)).toBe("Your box couldn't plan ahead · it runs on safe defaults")
+    expect(said(old, false)).toBe("Your box couldn't plan ahead · it runs on safe defaults")
   })
 })
