@@ -54,6 +54,8 @@ export class ControlCheck {
   rows = $state.raw<ControlFeedback[]>([])
   /** Core's plan_now from the same answer. */
   planNow = $state.raw<unknown>(null)
+  /** The box is set up to only measure: it reads every device and commands none. */
+  measuring = $state(false)
   /** When the box last answered, by the phone clock. */
   readAtMs = $state<number | null>(null)
   /** The last read failed, with a sentence to show. */
@@ -91,6 +93,11 @@ export class ControlCheck {
     const at = this.readAtMs
     if (!this.live || since === null || at === null || at < since - STANDS_MS) return []
     return this.rows.filter((r) => r.severity === 'warning' || r.severity === 'alarm')
+  }
+
+  /** The box only measures, while the answer is current. */
+  get onlyMeasures(): boolean {
+    return this.live && this.measuring
   }
 
   /** What the batteries do beside what the plan meant; null unless current and off it. */
@@ -140,9 +147,10 @@ export class ControlCheck {
     const fields = site.session.fields
     try {
       const { callBox } = await import('./box-api')
-      const status = await callBox<{ control_feedback?: unknown; plan_now?: unknown } | null>(site, { method: 'GET', path: '/api/status' })
+      const status = await callBox<{ control_feedback?: unknown; plan_now?: unknown; control_suspended_reason?: unknown } | null>(site, { method: 'GET', path: '/api/status' })
       if (mine !== this.#generation || this.#destroyed) return
       this.rows = controlRows(status?.control_feedback)
+      this.measuring = status?.control_suspended_reason === 'measurement_only'
       this.planNow = status?.plan_now ?? null
       this.readAtMs = Date.now()
       this.problem = null
