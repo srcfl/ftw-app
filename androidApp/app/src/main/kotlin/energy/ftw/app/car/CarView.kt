@@ -98,7 +98,6 @@ import energy.ftw.shared.ReceiptLog
 import energy.ftw.shared.charts.TimelineWindow
 import energy.ftw.shared.charts.ZoneClock
 import energy.ftw.wire.protocol.Car
-import energy.ftw.wire.protocol.CarSocSource
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -231,7 +230,7 @@ private fun ColumnScope.Page(
     if (car != null) {
         val asks = asksLevel(
             car.id,
-            guessed = lp?.pluggedIn == true && cars.canControl && (cars.level(car)?.source ?: CarSocSource.ASSUMED) == CarSocSource.ASSUMED,
+            guessed = cars.canControl && cars.needsLevel(car),
             answered = cars.levelReceipt(car) != null,
         )
         CarHero(car, cars, site, model.zone, editGoal, pick, side)
@@ -346,7 +345,7 @@ private fun carOpening(nowMs: Double): TimelineWindow = TimelineWindow.around(no
 @Composable
 private fun asksLevel(id: String, guessed: Boolean, answered: Boolean): Boolean {
     val held = remember(id) { mutableStateOf(false) }
-    val asks = guessed || (held.value && answered)
+    val asks = EVText.asksLevel(guessed, asked = held.value, answered)
     SideEffect { held.value = asks }
     return asks
 }
