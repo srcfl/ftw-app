@@ -1,5 +1,3 @@
-Enheter läggs nu till på boxens egen sida, eller av en AI-assistent som är kopplad till FTW. Appen letar inte längre efter enheter och lägger inte till dem för hand, så den hålls enkel och gjord för vardagen.
+Hemma eller Borta. Tala om för FTW när huset står tomt, med en återkomsttid om du vill, så räknar planen med ett tomt hus till dess. Värme och billaddning ändras inte.
 
-Ett hem utan enheter visar vägen: Öppna boxens sida, på hemmets Wi-Fi. Samma rad finns i Inställningar.
-
-När en inkopplad bil inte rapporterar hur full den är frågar FTW dig. Sidor som får plats på skärmen står nu still.
+Du hittar det under Läge på fliken Plan. Det visas när din box kör FTW 0.207 eller senare.

@@ -1,5 +1,3 @@
-Devices are now added on your box's own page, or by an AI assistant connected to FTW. The app no longer looks for devices or adds them by hand, so it stays simple and made for everyday use.
+Home or Away. Tell FTW when the house stands empty, with a return time if you like, and the plan expects an empty house until then. Heating and car charging stay as they are.
 
-A home with no device yet shows the way: Open the box's page, on your home Wi-Fi. The same row is in Settings.
-
-When a plugged-in car does not report how full it is, FTW asks you. Pages that fit the screen now hold still.
+You find it under Mode on the Plan tab. It shows once your box runs FTW 0.207 or later.
