@@ -34,6 +34,8 @@ public final class HomeModels {
     public let version: BoxVersion
     /// The owner's choice to share the home's days with FTW research.
     public let research: ResearchShare
+    /// Whether the house is lived in or stands empty, for the plan.
+    public let away: AwayModel
     /// Last night's summary (22:00–07:00), for Hem's "Inatt" card.
     public let night: NightShare
     /// What is left of the home's setup: its devices, then its plan.
@@ -57,6 +59,7 @@ public final class HomeModels {
         notify = NotifyRules(site: site)
         version = BoxVersion(site: site)
         research = ResearchShare(site: site)
+        away = AwayModel(site: site)
         night = NightShare(site: site)
         start = HomeStartModel(site: site)
         // The nodes Now drew, so the next launch draws them in their places
