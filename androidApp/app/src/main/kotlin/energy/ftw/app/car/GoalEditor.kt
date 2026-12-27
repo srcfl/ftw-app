@@ -23,7 +23,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -43,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import energy.ftw.app.L
 import energy.ftw.app.Symbol
 import energy.ftw.app.Type
+import energy.ftw.app.clockColors
 import energy.ftw.charts.Theme
 import energy.ftw.kit.format.AppWords
 import energy.ftw.kit.format.EVText
@@ -180,16 +180,7 @@ private fun GoalEditor(
                 }
             }
             Section(L("Ready by")) {
-                TimePicker(
-                    time,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                    colors = TimePickerDefaults.colors(
-                        clockDialColor = Theme.ground, selectorColor = Theme.ink, containerColor = Theme.raised,
-                        timeSelectorSelectedContainerColor = Theme.ink, timeSelectorSelectedContentColor = Theme.ground,
-                        timeSelectorUnselectedContainerColor = Theme.ground, timeSelectorUnselectedContentColor = Theme.ink,
-                        clockDialSelectedContentColor = Theme.ground, clockDialUnselectedContentColor = Theme.ink,
-                    ),
-                )
+                TimePicker(time, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), colors = clockColors())
             }
             Section(L("Repeat")) {
                 choices.forEachIndexed { i, d ->

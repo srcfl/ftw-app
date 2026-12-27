@@ -4,7 +4,7 @@ THE DEMO
 1. Open the app. On the first screen, tap "Try the live demo".
 2. The demo runs a simulated FTW box inside the app. It needs no network and no passkey, and it saves nothing.
 3. Now: live power between solar, battery, home, grid and car, the car, and the next twelve hours of prices and plan. The line under the title says whether FTW is in control; tap it for how it knows.
-4. Plan: the plan as a clock or in lanes. Tap the Mode row to choose how the home is run.
+4. Plan: the plan as a clock or in lanes. Tap the Mode row to choose how the home is run. At the foot of that sheet, Home or Away tells the plan that the house stands empty, with a return time.
 5. Tap the car on Now to open the car view. Try the level buttons (20/40/60/80 % and ±5), set a goal, then tap Charge now, Pause and Back to the plan. The simulated box answers each command, and the app shows when it was sent, received, measured and done.
 6. History: what the home saved and today for each part of the home. Tap the price over the strip on Now for the price view.
 7. Apple Watch: with the demo running on the iPhone, the watch app shows the same simulated home.

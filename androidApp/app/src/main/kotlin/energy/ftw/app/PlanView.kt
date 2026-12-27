@@ -68,6 +68,7 @@ import energy.ftw.kit.format.ControlWords
 import energy.ftw.kit.format.EVText
 import energy.ftw.kit.format.Loadpoint
 import energy.ftw.kit.state.AppModel
+import energy.ftw.kit.state.AwayModel
 import energy.ftw.app.now.NowCarRowShape
 import energy.ftw.kit.state.EnergyNode
 import energy.ftw.kit.state.FlowPlan
@@ -124,11 +125,14 @@ internal fun PlanView(
         // the home's views make.
         models.plan.activate(forecast = true)
         models.mode.activate()
+        // Home or Away, for the mode's row.
+        home.away.activate()
         home.prices.activate()
         LaunchClock.mark(LaunchClock.FIRST_CONTENT)
         onDispose {
             models.plan.deactivate(forecast = true)
             models.mode.deactivate()
+            home.away.deactivate()
             home.prices.deactivate()
         }
     }
@@ -157,7 +161,7 @@ internal fun PlanView(
             }
         }
     }
-    if (choosingMode) ModeSheet(models.mode, models.planShare) { choosingMode = false }
+    if (choosingMode) ModeSheet(models.mode, home.away, models.planShare) { choosingMode = false }
 }
 
 /** How far under the bar the page's content starts, in dp. */
@@ -312,7 +316,7 @@ private fun PlanBody(
         }
     }
     PriceRow(prices.prices, minute, openPrice)
-    Levers(models.mode, loadpoints.points.firstOrNull(), loadpoints.zone, minute, chooseMode, openCar)
+    Levers(models.mode, home.away, loadpoints.points.firstOrNull(), loadpoints.zone, minute, chooseMode, openCar)
 }
 
 /** About iOS's first accessibility size. */
@@ -541,9 +545,11 @@ private fun PriceRow(prices: Prices?, minute: Double, open: (() -> Unit)?) {
 /**
  * What the person can change, at the foot of the plan: the car's goal,
  * the mode, and while the plan runs its style as a scale with five stops.
+ * While the house stands empty the mode's row says so under the mode:
+ * "Away until Fri 16:00".
  */
 @Composable
-private fun Levers(mode: ModeModel, lp: Loadpoint?, zone: java.time.ZoneId, minute: Double, choose: () -> Unit, openCar: ((String) -> Unit)?) {
+private fun Levers(mode: ModeModel, away: AwayModel, lp: Loadpoint?, zone: java.time.ZoneId, minute: Double, choose: () -> Unit, openCar: ((String) -> Unit)?) {
     Column(Modifier.fillMaxWidth()) {
         if (lp != null) {
             val goal = lp.schedule?.let { EVText.goal(it, at = Instant.ofEpochMilli(minute.toLong()), zone = zone) } ?: NodeWords.text("No goal")
@@ -560,17 +566,28 @@ private fun Levers(mode: ModeModel, lp: Loadpoint?, zone: java.time.ZoneId, minu
             // a phone that may not change the mode reads a plain row.
             val value = mode.outcome?.text ?: label
             if (mode.mayControl) {
-                LeverRow(NodeWords.text("Mode"), value, tint = Theme.ink, symbol = Symbol.UP_DOWN, tag = "plan.mode", enabled = mode.canControl, onClick = choose)
+                LeverRow(NodeWords.text("Mode"), value, tint = Theme.ink, symbol = Symbol.UP_DOWN, tag = "plan.mode", enabled = mode.canControl, line = away.line, lineTag = "plan.away", onClick = choose)
             } else {
-                LeverRow(NodeWords.text("Mode"), value, tint = Theme.ink, symbol = null, tag = "plan.mode", onClick = null)
+                LeverRow(NodeWords.text("Mode"), value, tint = Theme.ink, symbol = null, tag = "plan.mode", line = away.line, lineTag = "plan.away", onClick = null)
             }
         }
         if (showsScale) StyleScale(mode, Modifier.padding(top = 6.dp, bottom = 12.dp), tag = "plan.style.scale")
     }
 }
 
+/** One lever: its kicker, its value, and a quieter [line] under the value when there is one. */
 @Composable
-private fun LeverRow(kicker: String, value: String, tint: androidx.compose.ui.graphics.Color, symbol: Symbol?, tag: String, enabled: Boolean = true, onClick: (() -> Unit)?) {
+private fun LeverRow(
+    kicker: String,
+    value: String,
+    tint: androidx.compose.ui.graphics.Color,
+    symbol: Symbol?,
+    tag: String,
+    enabled: Boolean = true,
+    line: String? = null,
+    lineTag: String? = null,
+    onClick: (() -> Unit)?,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -582,13 +599,18 @@ private fun LeverRow(kicker: String, value: String, tint: androidx.compose.ui.gr
     ) {
         Kicker(kicker)
         Spacer(Modifier.size(8.dp))
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = tint,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.End) {
+            Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = tint, textAlign = TextAlign.End)
+            if (line != null) {
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = Theme.ink3,
+                    textAlign = TextAlign.End,
+                    modifier = if (lineTag != null) Modifier.testTag(lineTag) else Modifier,
+                )
+            }
+        }
         if (symbol != null) {
             Spacer(Modifier.size(6.dp))
             Icon(symbol.vector, contentDescription = null, tint = if (symbol == Symbol.UP_DOWN) tint else Theme.ink3, modifier = Modifier.size(12.dp))

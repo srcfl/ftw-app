@@ -36,7 +36,7 @@ struct PlanView: View {
 
     var body: some View {
         ScrollView {
-            PlanBody(site: home.site, models: models, control: home.control, loadpoints: home.loadpoints, prices: home.prices, savings: home.savings, style: style, room: FitColumn.room(height, inset: Self.inset, typeSize: typeSize), chooseMode: { choosingMode = true }, dialHolds: $dialHolds, dialTouch: dialTouch)
+            PlanBody(site: home.site, models: models, control: home.control, loadpoints: home.loadpoints, prices: home.prices, savings: home.savings, away: home.away, style: style, room: FitColumn.room(height, inset: Self.inset, typeSize: typeSize), chooseMode: { choosingMode = true }, dialHolds: $dialHolds, dialTouch: dialTouch)
                 .padding(.horizontal, 16)
                 .padding(.vertical, Self.inset)
                 .frame(maxWidth: 640, alignment: .topLeading)
@@ -67,6 +67,8 @@ struct PlanView: View {
             // and the home's views make.
             models.plan.activate(forecast: true)
             models.mode.activate()
+            // Home or Away, for the mode's row.
+            home.away.activate()
             home.prices.activate()
             // Today's money under the clock: the box's row for today.
             home.savings.activate()
@@ -75,6 +77,7 @@ struct PlanView: View {
         .onDisappear {
             models.plan.deactivate(forecast: true)
             models.mode.deactivate()
+            home.away.deactivate()
             home.prices.deactivate()
             home.savings.deactivate()
         }
@@ -82,7 +85,7 @@ struct PlanView: View {
         // plays with the mode sheet open or closed, and only here.
         .haptic(trigger: models.mode.outcome?.tone) { _, tone in tone?.haptic }
         .sheet(isPresented: $choosingMode) {
-            ModeSheet(mode: models.mode, plan: models.planShare)
+            ModeSheet(mode: models.mode, away: home.away, plan: models.planShare)
         }
     }
 }
@@ -94,6 +97,7 @@ private struct PlanBody: View {
     let loadpoints: LoadpointsModel
     let prices: PriceModel
     let savings: SavingsModel
+    let away: AwayModel
     let style: PlanStyle
     /// The height the page fits, or nil where it scrolls.
     let room: CGFloat?
@@ -226,11 +230,11 @@ private struct PlanBody: View {
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
             if tiles {
-                PlanTiles(prices: prices, money: money, mode: models.mode, minute: minute, choose: chooseMode)
+                PlanTiles(prices: prices, money: money, mode: models.mode, away: away, minute: minute, choose: chooseMode)
             } else {
                 TodayCard(money: money)
                 PriceRow(prices: prices, minute: minute)
-                Levers(mode: models.mode, choose: chooseMode)
+                Levers(mode: models.mode, away: away, choose: chooseMode)
             }
         }
     }
@@ -860,8 +864,11 @@ private struct MovedLine: View {
 /// What the person can change, at the foot of the plan: the mode, in one
 /// card whose row names the style too: "Plan · Careful". The style's
 /// scale is in the mode sheet, one tap away, so the page fits one screen.
+/// While the house stands empty the row says so under the mode: "Away until
+/// Fri 16:00".
 private struct Levers: View {
     let mode: ModeModel
+    let away: AwayModel
     let choose: () -> Void
 
     var body: some View {
@@ -892,10 +899,19 @@ private struct Levers: View {
         HStack(alignment: .firstTextBaseline) {
             Kicker(L("Mode"))
             Spacer(minLength: 8)
-            value
-                .font(.body.weight(.semibold))
-                .foregroundStyle(tint)
-                .multilineTextAlignment(.trailing)
+            VStack(alignment: .trailing, spacing: 2) {
+                value
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(tint)
+                    .multilineTextAlignment(.trailing)
+                if let line = away.line {
+                    Text(line)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.ink3)
+                        .multilineTextAlignment(.trailing)
+                        .accessibilityIdentifier("plan.away")
+                }
+            }
             if let symbol {
                 Image(systemName: symbol)
                     .font(.caption2.weight(.bold))
@@ -916,6 +932,7 @@ private struct PlanTiles: View {
     let prices: PriceModel
     let money: TodayMoney
     let mode: ModeModel
+    let away: AwayModel
     let minute: Double
     let choose: () -> Void
     @ScaledMetric(relativeTo: .headline) private var figure: CGFloat = 17
@@ -949,10 +966,13 @@ private struct PlanTiles: View {
     }
 
     /// "Plan" over its style while the plan runs, else the mode's name.
+    /// While the house stands empty the line under it says so, with the
+    /// return: "Away · Fri 16:00".
     @ViewBuilder private var modeTile: some View {
         let plan = ModeWords.isPlan(mode.shown)
         let name = mode.outcome?.text ?? (plan ? L("Plan") : (mode.label ?? "—"))
-        let sub = plan && mode.outcome == nil ? mode.shownStyle.map { L($0.name) } ?? " " : " "
+        let style = plan && mode.outcome == nil ? mode.shownStyle.map { L($0.name) } ?? " " : " "
+        let sub = away.brief ?? style
         if mode.mayControl {
             Button(action: choose) {
                 tile(L("Mode"), Text(name).foregroundStyle(Theme.accent), sub: sub, symbol: "chevron.up.chevron.down")

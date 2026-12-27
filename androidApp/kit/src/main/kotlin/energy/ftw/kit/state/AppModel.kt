@@ -83,6 +83,9 @@ public class HomeModels internal constructor(public val site: SiteModel, scope: 
     /** Sharing with FTW research: the one-time ask and the owner's switch in Settings. */
     public val research: ResearchShare = ResearchShare(site, scope)
 
+    /** Whether the house is lived in or stands empty, for the plan. */
+    public val away: AwayModel = AwayModel(site, scope)
+
     init {
         // The nodes Now drew, so the next launch draws them in their places
         // before its first reading. Swift's closure holds the site and the

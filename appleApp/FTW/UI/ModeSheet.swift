@@ -9,8 +9,15 @@ import SwiftUI
 /// finger. A mode the box applied closes the sheet. The style is a scale
 /// with five stops, sent when the finger lets go; the sheet stays, and says
 /// what the new plan moved.
+///
+/// Under the modes, where the box plans for an empty house: Home or Away,
+/// with a return time (srcfl/ftw-app#374). The box's choice keeps its tick
+/// until the box answers, as a mode does; a viewer sees it and cannot
+/// change it.
 struct ModeSheet: View {
     let mode: ModeModel
+    /// Home or Away, where the box offers the choice.
+    var away: AwayModel?
     /// The plan, to say what a change of style moved.
     var plan: PlanShare?
     /// The change the sheet opened on, which is not its own to close for:
@@ -18,8 +25,9 @@ struct ModeSheet: View {
     @State private var openedOn: ModeModel.Change?
     @Environment(\.dismiss) private var dismiss
 
-    init(mode: ModeModel, plan: PlanShare? = nil) {
+    init(mode: ModeModel, away: AwayModel? = nil, plan: PlanShare? = nil) {
         self.mode = mode
+        self.away = away
         self.plan = plan
         _openedOn = State(initialValue: mode.change)
     }
@@ -32,6 +40,7 @@ struct ModeSheet: View {
             List {
                 planSection
                 manualSection
+                awaySection
             }
             .listStyle(.insetGrouped)
             .safeAreaBar(edge: .bottom) { ReceiptBar(mode: mode) }
@@ -43,6 +52,8 @@ struct ModeSheet: View {
             }
             .animation(Theme.spring, value: mode.pending)
             .animation(Theme.spring, value: mode.shown)
+            .animation(Theme.spring, value: away?.isAway)
+            .animation(Theme.spring, value: away?.pending)
             .navigationTitle(L("Mode"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -57,8 +68,14 @@ struct ModeSheet: View {
         // The haptic for the box's answer plays on Plan, which holds this
         // sheet, so it plays once with the sheet open or closed.
         .task(id: mode.change?.result) { await closeOnceApplied() }
-        .onAppear { mode.activate() }
-        .onDisappear { mode.deactivate() }
+        .onAppear {
+            mode.activate()
+            away?.activate()
+        }
+        .onDisappear {
+            mode.deactivate()
+            away?.deactivate()
+        }
     }
 
     /// The sheet follows its content, unless the reader pulled it to full
@@ -137,11 +154,56 @@ struct ModeSheet: View {
         }
     }
 
+    /// Home or Away, where the box plans for an empty house. Away goes at
+    /// once, with no end; the return time is set under it.
+    @ViewBuilder private var awaySection: some View {
+        if let away, away.offered {
+            Section {
+                choice(
+                    title: AwayWords.text("Home"),
+                    help: AwayWords.text("FTW plans for your usual use."),
+                    selected: !away.isAway,
+                    waiting: away.pending == .home,
+                    id: "home",
+                    enabled: away.canChange
+                ) {
+                    await away.set(.home)
+                }
+                choice(
+                    title: AwayWords.text("Away"),
+                    help: AwayWords.text("FTW plans for an empty house. Heating and car charging stay as they are."),
+                    selected: away.isAway,
+                    waiting: leaving(away),
+                    id: "away",
+                    enabled: away.canChange
+                ) {
+                    await away.set(.away(untilMs: nil))
+                }
+                if away.isAway {
+                    AwayReturn(away: away)
+                }
+            } header: {
+                Text(AwayWords.text("Home or away"))
+            } footer: {
+                Text(away.foot)
+                    .foregroundStyle(away.problem == nil ? Theme.fgDim : Theme.alarm)
+                    .accessibilityIdentifier("mode.away.foot")
+            }
+        }
+    }
+
+    /// Away was asked for from Home and is on its way.
+    private func leaving(_ away: AwayModel) -> Bool {
+        if case .away? = away.pending { return !away.isAway }
+        return false
+    }
+
     /// A change can go: the stream is up and nothing else is on its way.
     private var canSet: Bool { mode.connected && !mode.sending }
 
-    private func choice(title: String, help: String, selected: Bool, waiting: Bool, id: String, _ run: @escaping () async -> Void) -> some View {
-        Button {
+    private func choice(title: String, help: String, selected: Bool, waiting: Bool, id: String, enabled: Bool? = nil, _ run: @escaping () async -> Void) -> some View {
+        let canSet = enabled ?? self.canSet
+        return Button {
             guard !selected, canSet else { return }
             Task { await run() }
         } label: {
@@ -176,6 +238,71 @@ struct ModeSheet: View {
                 Task { await mode.setExport(on) }
             }
         )
+    }
+}
+
+/// The return time under Away: a switch for a set time, and the time, in
+/// the household's own zone. A time goes to the box once it has rested a
+/// moment, so the wheels do not send every step, and what the box answers
+/// is what stays.
+private struct AwayReturn: View {
+    let away: AwayModel
+    /// The time under the finger, until the box has answered.
+    @State private var draftMs: Double?
+
+    /// How long a time rests before it goes.
+    private static let restMs = 1_200
+
+    var body: some View {
+        Toggle(AwayWords.text("Back at a set time"), isOn: timed)
+            .disabled(!away.canChange)
+            // On is a state: lime, where the ink tint would hide the knob.
+            .tint(Theme.live)
+            .accessibilityIdentifier("mode.away.timed")
+        if let shown = draftMs ?? away.shownUntilMs {
+            DatePicker(AwayWords.text("Back"), selection: time(shown), in: range, displayedComponents: [.date, .hourAndMinute])
+                .environment(\.timeZone, away.zone)
+                .disabled(!away.reachable)
+                .accessibilityIdentifier("mode.away.until")
+                .task(id: draftMs) { await sendOnceRested() }
+        }
+    }
+
+    private var range: ClosedRange<Date> {
+        let now = away.nowMs
+        return Date(timeIntervalSince1970: (now + AwayModel.soonestMs) / 1000)...Date(timeIntervalSince1970: (now + AwayModel.longestMs) / 1000)
+    }
+
+    /// On asks for this hour tomorrow, which the owner then moves; off
+    /// asks for Away with no end.
+    private var timed: Binding<Bool> {
+        Binding(
+            get: { (draftMs ?? away.shownUntilMs) != nil },
+            set: { on in
+                draftMs = nil
+                Task { await away.set(.away(untilMs: on ? AwayModel.suggestedUntilMs(nowMs: away.nowMs) : nil)) }
+            }
+        )
+    }
+
+    private func time(_ shown: Double) -> Binding<Date> {
+        Binding(
+            get: { Date(timeIntervalSince1970: shown / 1000) },
+            set: { draftMs = ($0.timeIntervalSince1970 * 1000).rounded() }
+        )
+    }
+
+    /// The time under the finger has rested: it goes, after any change
+    /// still on its way, and the picker shows what the box holds.
+    private func sendOnceRested() async {
+        guard let draft = draftMs else { return }
+        try? await Task.sleep(for: .milliseconds(Self.restMs))
+        while away.pending != nil, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard !Task.isCancelled else { return }
+        if draft != away.untilMs { await away.set(.away(untilMs: draft)) }
+        if draftMs == draft { draftMs = nil }
     }
 }
 

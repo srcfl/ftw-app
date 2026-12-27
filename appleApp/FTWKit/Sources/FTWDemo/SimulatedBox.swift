@@ -160,6 +160,19 @@ public final class SimulatedBox {
     /// When sharing began: the box sends a day a second, as far back as
     /// its record goes.
     private var researchSince: Double?
+    /// A Core whose plan follows Home and Away (srcfl/ftw#2552):
+    /// `GET /api/loadmodel` says `away_until_ms`, and the profile route
+    /// takes `until_ms` with no step-up. Off, it is a box from before it,
+    /// which says the profile alone.
+    public var plansAway = true
+    /// A Core with a consumption forecast. Off, it says `enabled: false`.
+    public var forecastsLoad = true
+    /// The house stands empty, until `awayUntilMs` or with no end (0).
+    public internal(set) var awayProfile = false
+    public internal(set) var awayUntilMs: Double = 0
+    /// The next profile write fails with this, as Core's 500 carries its
+    /// error.
+    public var awayFails: String?
 
     public nonisolated static let modes: [ModeInfo] = [
         ModeInfo(key: "planner_passive_arbitrage", label: "Passive arbitrage", tooltip: "Charge from the cheapest available source (PV when sunny, grid during cheap hours). Never exports from battery.", tier: "primary"),
@@ -684,6 +697,8 @@ public final class SimulatedBox {
         ("GET", "/api/components", .read, nil),
         ("GET", "/api/research/share", .read, nil),
         ("POST", "/api/research/share", .configure, nil),
+        ("GET", "/api/loadmodel", .read, nil),
+        ("POST", "/api/loadmodel/profile", .configure, nil),
     ]
 
     static func match(_ method: String, _ path: String) -> (tier: Tier, op: String?, pattern: String, id: String?)? {
@@ -732,7 +747,10 @@ public final class SimulatedBox {
             if stepUp { stepUpsSeen += 1 }
             // Core reads the version check without a ceremony since
             // srcfl/ftw#2027; an older Core asks for one.
-            let needsStepUp = route.pattern == "/api/version/check" ? update.checkNeedsStepUp : requireStepUp
+            // The profile route asks for none, like a car's ready time
+            // (srcfl/ftw#2552); before that Core it was never offered.
+            let needsStepUp = route.pattern == "/api/version/check" ? update.checkNeedsStepUp
+                : route.pattern == "/api/loadmodel/profile" && plansAway ? false : requireStepUp
             if needsStepUp && !stepUp {
                 refuse(id, "E_NEEDS_STEP_UP", [])
                 return
@@ -860,6 +878,44 @@ public final class SimulatedBox {
         return (200, researchState(nowMs))
     }
 
+    /// Away at a moment: the box is home again by itself once the return
+    /// time has passed, and needs no timer for it.
+    func isAway(_ now: Double) -> Bool {
+        awayProfile && (awayUntilMs == 0 || now < awayUntilMs)
+    }
+
+    /// The consumption forecast as Core reports it, with the profile.
+    private func loadModelState(_ now: Double) -> JSON {
+        guard forecastsLoad else { return ["enabled": false] }
+        let away = isAway(now)
+        var out: JSON = [
+            "enabled": true, "profile": .string(away ? "away" : "home"), "active_profile": .string(away ? "away" : "home"),
+            "samples": 2_016, "mae_w": 212, "peak_w": 6_400, "quality": 0.82,
+        ]
+        if plansAway { out = out.setting("away_until_ms", .number(away ? awayUntilMs : 0)) }
+        return out
+    }
+
+    /// Home, or Away until a time or with no end, as Core takes it: a
+    /// time that has passed or lies more than a year ahead is refused.
+    private func setProfile(_ body: JSON?, nowMs: Double) -> (Int, JSON) {
+        guard forecastsLoad else { return (400, ["error": "loadmodel disabled"]) }
+        let raw = body?["profile"]?.string ?? body?["mode"]?.string ?? ""
+        guard raw == "home" || raw == "away" else { return (400, ["error": .string("unknown load profile: " + raw)]) }
+        let until = plansAway ? (body?["until_ms"]?.number ?? 0) : 0
+        if until != 0 {
+            if raw != "away" { return (400, ["error": "until_ms goes with the away profile"]) }
+            if until <= nowMs { return (400, ["error": "until_ms must be in the future"]) }
+            if until - nowMs > 365 * 86_400_000 { return (400, ["error": "until_ms must be within a year"]) }
+        }
+        if let awayFails { return (500, ["error": .string("persist failed: " + awayFails)]) }
+        awayProfile = raw == "away"
+        awayUntilMs = awayProfile ? until : 0
+        var out: JSON = ["status": "ok", "profile": .string(raw)]
+        if plansAway { out = out.setting("away_until_ms", .number(awayUntilMs)) }
+        return (200, out)
+    }
+
     private func cloudConsentState() -> JSON {
         [
             "state": .string(cloudCopyOn ? "on" : "off"), "connected": true,
@@ -942,6 +998,10 @@ public final class SimulatedBox {
             return keepsResearch ? (200, researchState(now)) : (404, [:])
         case ("POST", "/api/research/share"):
             return setResearch(body, nowMs: now)
+        case ("GET", "/api/loadmodel"):
+            return (200, loadModelState(now))
+        case ("POST", "/api/loadmodel/profile"):
+            return setProfile(body, nowMs: now)
         case ("GET", "/api/energy/daily"):
             return dailyEnergy(query: query, nowMs: now)
         case ("GET", "/api/energy/peaks"):

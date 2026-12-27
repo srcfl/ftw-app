@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimePickerColors
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -48,6 +51,19 @@ internal fun Kicker(text: String, modifier: Modifier = Modifier) {
 internal fun Hint(text: String, modifier: Modifier = Modifier, tone: Color = Theme.ink2) {
     Text(text, style = Type.footnote, color = tone, modifier = modifier)
 }
+
+/**
+ * The system's clock in FTW's colours: its face on the ground and the
+ * chosen hour in ink, on a raised sheet or dialog.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun clockColors(): TimePickerColors = TimePickerDefaults.colors(
+    clockDialColor = Theme.ground, selectorColor = Theme.ink, containerColor = Theme.raised,
+    timeSelectorSelectedContainerColor = Theme.ink, timeSelectorSelectedContentColor = Theme.ground,
+    timeSelectorUnselectedContainerColor = Theme.ground, timeSelectorUnselectedContentColor = Theme.ink,
+    clockDialSelectedContentColor = Theme.ground, clockDialUnselectedContentColor = Theme.ink,
+)
 
 /**
  * The iPhone's `.glass` and `.glassProminent` buttons in Android's own
