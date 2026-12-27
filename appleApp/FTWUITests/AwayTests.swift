@@ -7,6 +7,8 @@ import XCTest
 /// has answered. At the largest text size every row is still in reach.
 ///
 /// `TEST_RUNNER_FTW_AWAY_SHOTS` names a folder for the pictures.
+/// `TEST_RUNNER_FTW_AWAY_REAL=1` runs the same walk on the home this phone
+/// is paired with, whose box must plan for an empty house (FTW 0.207).
 ///
 ///     xcodebuild test -project FTW.xcodeproj -scheme FTW \
 ///       -destination 'platform=iOS Simulator,name=iPhone SE (3rd generation)' \
@@ -31,7 +33,25 @@ final class AwayTests: XCTestCase {
 
     @MainActor
     func testAwayAReturnTimeAndHomeAgain() throws {
-        let app = launchDemo()
+        walk(launchDemo())
+    }
+
+    /// The same on a real home: the phone is paired already, the box runs
+    /// a plan, and nothing here is the demo's.
+    @MainActor
+    func testOnARealHomeAwayReachesTheBox() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["FTW_AWAY_REAL"] != "1", "Set TEST_RUNNER_FTW_AWAY_REAL=1 on a phone paired with a box.")
+        let app = XCUIApplication()
+        app.terminate()
+        app.launchArguments = ["-FTWPasskey", "pretend", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(app.buttons["now.node.grid"].waitForExistence(timeout: 60), "the home never drew its grid")
+        walk(app)
+    }
+
+    /// Away, a return time, Plan's row, no return time, and Home again.
+    @MainActor
+    private func walk(_ app: XCUIApplication) {
         let mode = planMode(app)
         XCTAssertFalse(mode.label.contains("Away"), mode.label)
         mode.tap()
