@@ -286,6 +286,74 @@ class CarsFlowTests {
         assertEquals(1, carReads(box))
     }
 
+    /**
+     * A car no source reads is asked about once per plug-in, until someone
+     * says its level; the next plug-in asks again.
+     */
+    @Test
+    fun aCarThatReportsNoLevelIsAskedAboutOncePerPlugIn() = runTest {
+        val rig = Rig(this, DemoCars.SILENT)
+        val (home, box) = rig.start()
+        assertNull(home.cars.levelAsk(asked = ""))
+        rig.run(2_000.0)
+        val car = assertNotNull(home.cars.cars.firstOrNull())
+        assertTrue(home.cars.needsLevel(car))
+        val ask = assertNotNull(home.cars.levelAsk(asked = ""))
+        assertEquals(car.id, ask.carId)
+        assertEquals(home.loadpoints.points.firstOrNull()?.chargerCar?.session, ask.session)
+        val asked = ask.addedTo("")
+        assertNull(home.cars.levelAsk(asked))
+        // Asked is not answered: the car's page still asks.
+        assertTrue(home.cars.needsLevel(car))
+
+        rig.settle(2_000.0) { home.cars.setLevel(car, pct = 45.0) }
+        val told = assertNotNull(home.cars.cars.firstOrNull())
+        assertEquals(45.0, home.cars.level(told)?.pct)
+        assertFalse(home.cars.needsLevel(told))
+        assertNull(home.cars.levelAsk(asked = ""))
+
+        box.setCarPluggedIn(false)
+        home.loadpoints.reread()
+        rig.run(2_000.0)
+        assertFalse(home.cars.needsLevel(assertNotNull(home.cars.cars.firstOrNull())))
+        box.setCarPluggedIn(true)
+        home.loadpoints.reread()
+        rig.run(12_000.0)
+        assertNotEquals(ask.session, assertNotNull(home.cars.levelAsk(asked)).session)
+    }
+
+    /**
+     * A car with a source may report by itself, so nothing opens over the
+     * home; its page asks until it does. A car that reported is not asked
+     * about, nor one the box cannot name.
+     */
+    @Test
+    fun onlyACarNothingReadsIsAskedAboutOverTheHome() = runTest {
+        val guessed = Rig(this, DemoCars.ONE)
+        val (one, _) = guessed.start()
+        guessed.run(2_000.0)
+        assertTrue(one.cars.needsLevel(assertNotNull(one.cars.cars.firstOrNull())))
+        assertNull(one.cars.levelAsk(asked = ""))
+
+        val read = Rig(this, DemoCars.ONE, car = DemoCar.CAR)
+        val (two, _) = read.start()
+        read.run(2_000.0)
+        assertFalse(two.cars.needsLevel(assertNotNull(two.cars.cars.firstOrNull())))
+
+        val asking = Rig(this, DemoCars.ASKING)
+        val (three, _) = asking.start()
+        asking.run(2_000.0)
+        assertNull(three.cars.levelAsk(asked = ""))
+    }
+
+    /** The plug-ins asked about: the newest eight, none twice. */
+    @Test
+    fun thePlugInsAskedAboutStayFew() {
+        val asked = (1..10).fold("") { all, i -> CarsModel.LevelAsk(session = "s$i", carId = "c").addedTo(all) }
+        assertEquals("s3,s4,s5,s6,s7,s8,s9,s10", asked)
+        assertEquals("s4,s5,s6,s7,s8,s9,s10,s3", CarsModel.LevelAsk(session = "s3", carId = "c").addedTo(asked))
+    }
+
     /** Two cars and no answer: the charger asks, and one tap names the car. */
     @Test
     fun twoCarsWithNoAnswerAskAndOneTapNamesTheCar() = runTest {

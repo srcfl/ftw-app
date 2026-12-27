@@ -461,6 +461,38 @@ public class CarsModel(
      */
     public fun level(car: Car): CarLevel? = car.level(answeredAtMs = readAtMs ?: site.nowMs)
 
+    /**
+     * Nobody has said how full this car is: it is on a charger, it has not
+     * reported a level for this plug-in, and the box plans from its guess.
+     */
+    public fun needsLevel(car: Car): Boolean = charger(of = car) != null && (level(car)?.guessed ?: true)
+
+    /**
+     * The car to ask about over the home, once per plug-in: one no source
+     * on the box reads, so nothing but a person can say its level. A car
+     * with a source may still report by itself; the car's page alone asks
+     * for it. Null once the plug-in is among those [asked], and while what
+     * this phone knows is not the box's word from this session.
+     */
+    public fun levelAsk(asked: String): LevelAsk? {
+        if (!keepsCars || !canControl || stale || loadpoints.fromCache) return null
+        val done = asked.split(",")
+        for (lp in loadpoints.points) {
+            val car = car(on = lp) ?: continue
+            val session = lp.chargerCar?.session
+            if (car.sources.isNotEmpty() || !needsLevel(car) || car.id in levelSending || session.isNullOrEmpty() || session in done) continue
+            return LevelAsk(session, car.id)
+        }
+        return null
+    }
+
+    /** A plug-in whose car's level is asked for. */
+    public data class LevelAsk(val session: String, val carId: String) {
+        /** The plug-ins asked about, with this one last; the newest eight. */
+        public fun addedTo(asked: String): String =
+            (asked.split(",").filter { it.isNotEmpty() && it != session } + session).takeLast(8).joinToString(",")
+    }
+
     /** The chip to show as chosen: the tap on its way, else the level. */
     public fun chosenLevel(car: Car): Double? = levelWanted[car.id] ?: level(car)?.pct
 

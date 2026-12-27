@@ -114,6 +114,8 @@ public object CarWords {
         "FTW now plans for %@." to "FTW planerar nu för %@.",
         "FTW now charges it as a visitor's car." to "FTW laddar den nu som en besökares bil.",
         "Level unknown" to "Nivån okänd",
+        "Charge level" to "Laddnivå",
+        "%@ has not told FTW. Drag to its level." to "%@ har inte sagt det till FTW. Dra till rätt nivå.",
         "from the car" to "från bilen",
         "from the car %@ + %@" to "från bilen %@ + %@",
         "set by hand" to "satt för hand",

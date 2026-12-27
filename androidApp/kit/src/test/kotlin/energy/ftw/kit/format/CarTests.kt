@@ -156,6 +156,25 @@ class CarTextTests {
         }
     }
 
+    /** A finger along the battery sets the level by fives, and holds at its ends. */
+    @Test
+    fun aFingerSetsTheLevelByFives() {
+        assertEquals(0.0, EVText.draggedLevel(at = -40.0, width = 200.0))
+        assertEquals(60.0, EVText.draggedLevel(at = 121.0, width = 200.0))
+        assertEquals(65.0, EVText.draggedLevel(at = 126.0, width = 200.0))
+        assertEquals(100.0, EVText.draggedLevel(at = 900.0, width = 200.0))
+        assertEquals(0.0, EVText.draggedLevel(at = 10.0, width = 0.0))
+    }
+
+    /** The question stands while the box guesses, then until the receipt of its answer has gone; a level corrected later opens none. */
+    @Test
+    fun theQuestionStandsUntilItsReceiptHasGone() {
+        assertTrue(EVText.asksLevel(guessed = true, asked = false, answered = false))
+        assertTrue(EVText.asksLevel(guessed = false, asked = true, answered = true))
+        assertFalse(EVText.asksLevel(guessed = false, asked = true, answered = false))
+        assertFalse(EVText.asksLevel(guessed = false, asked = false, answered = true))
+    }
+
     @Test
     fun plusAndMinusMoveByFive() {
         assertEquals(45.0, EVText.stepped(41.0, up = true))

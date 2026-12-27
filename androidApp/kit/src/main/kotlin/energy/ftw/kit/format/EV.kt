@@ -831,6 +831,17 @@ public object EVText {
         return min(100.0, max(0.0, next))
     }
 
+    /** The level under a finger [at] along a battery drawn [width] wide, by fives. */
+    public fun draggedLevel(at: Double, width: Double): Double =
+        if (width > 0) floor(min(1.0, max(0.0, at / width)) * 20 + 0.5) * 5 else 0.0
+
+    /**
+     * Whether the car's page asks for the level right under it: while the
+     * box only [guessed], and once [asked], until the answer's receipt has
+     * gone ([answered]).
+     */
+    public fun asksLevel(guessed: Boolean, asked: Boolean, answered: Boolean): Boolean = guessed || (asked && answered)
+
     // What the charger does
 
     /** What the charger is doing, in a few words. Power leads when there is any. */

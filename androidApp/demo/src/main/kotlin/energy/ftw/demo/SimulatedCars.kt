@@ -73,6 +73,12 @@ public enum class DemoCars(
 
     /** Two cars, and the charger asks which one is plugged in. */
     ASKING("asking"),
+
+    /**
+     * One car no source reads, on the charger: only a person can say how
+     * full it is.
+     */
+    SILENT("silent"),
     ;
 
     public fun apply(box: SimulatedBox, nowMs: Double) {
@@ -94,6 +100,10 @@ public enum class DemoCars(
             }
             TWO -> box.keepCars(listOf(tesla, zoe), on = MODEL_Y, by = "car")
             ASKING -> box.keepCars(listOf(tesla, zoe), on = null, by = "asking")
+            SILENT -> {
+                val silent = tesla.copy(id = ZOE, name = "Zoe", make = "Renault", capacityWh = 52_000.0, chargeLimit = null, sources = emptyList())
+                box.keepCars(listOf(silent), on = ZOE, by = "only")
+            }
         }
     }
 

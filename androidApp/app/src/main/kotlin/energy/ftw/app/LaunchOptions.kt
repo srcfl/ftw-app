@@ -64,7 +64,7 @@ data class LaunchOptions(
     val demoUpdate: String? = null,
     /** As `-FTWDemoCar`: the car situation the simulated home opens in ("charging", "unplugged" and the rest). */
     val demoCar: String? = null,
-    /** As `-FTWDemoCars`: the simulated box's cars ("two", "away", "asking", "old"); one car when not set. */
+    /** As `-FTWDemoCars`: the simulated box's cars ("two", "away", "asking", "silent", "old"); one car when not set. */
     val demoCars: String? = null,
     /**
      * A debug build only: the chart gallery instead of the app, with the
