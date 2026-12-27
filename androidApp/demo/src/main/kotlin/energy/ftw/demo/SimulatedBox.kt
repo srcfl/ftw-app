@@ -305,6 +305,26 @@ public class SimulatedBox(
 
     /** When sharing began: the box sends a day a second, as far back as its record goes. */
     private var researchSince: Double? = null
+
+    /**
+     * A Core whose plan follows Home and Away (srcfl/ftw#2552):
+     * `GET /api/loadmodel` says `away_until_ms`, and the profile route
+     * takes `until_ms` with no step-up. Off, it is a box from before it,
+     * which says the profile alone.
+     */
+    public var plansAway: Boolean = true
+
+    /** A Core with a consumption forecast. Off, it says `enabled: false`. */
+    public var forecastsLoad: Boolean = true
+
+    /** The house stands empty, until [awayUntilMs] or with no end (0). */
+    public var awayProfile: Boolean = false
+        internal set
+    public var awayUntilMs: Double = 0.0
+        internal set
+
+    /** The next profile write fails with this, as Core's 500 carries its error. */
+    public var awayFails: String? = null
     private var statisticsOn = false
     private var cloudCopyOn = true
     private var cloudTermsAccepted = false
@@ -800,7 +820,13 @@ public class SimulatedBox(
                 if (stepUp) stepUpsSeen += 1
                 // Core reads the version check without a ceremony since
                 // srcfl/ftw#2027; an older Core asks for one.
-                val needsStepUp = if (route.pattern == "/api/version/check") update.checkNeedsStepUp else requireStepUp
+                // The profile route asks for none, like a car's ready time
+                // (srcfl/ftw#2552); before that Core it was never offered.
+                val needsStepUp = when {
+                    route.pattern == "/api/version/check" -> update.checkNeedsStepUp
+                    route.pattern == "/api/loadmodel/profile" && plansAway -> false
+                    else -> requireStepUp
+                }
                 if (needsStepUp && !stepUp) return refuse(id, "E_NEEDS_STEP_UP", emptyList())
             }
             Tier.READ -> Unit
@@ -945,6 +971,46 @@ public class SimulatedBox(
         researchSince = atMs
     }
 
+    /**
+     * Away at a moment: the box is home again by itself once the return
+     * time has passed, and needs no timer for it.
+     */
+    private fun isAway(now: Double): Boolean = awayProfile && (awayUntilMs == 0.0 || now < awayUntilMs)
+
+    /** The consumption forecast as Core reports it, with the profile. */
+    private fun loadModelState(now: Double): JsonElement {
+        if (!forecastsLoad) return obj("enabled" to flag(false))
+        val away = isAway(now)
+        var out: JsonElement = obj(
+            "enabled" to flag(true), "profile" to str(if (away) "away" else "home"), "active_profile" to str(if (away) "away" else "home"),
+            "samples" to num(2_016), "mae_w" to num(212), "peak_w" to num(6_400), "quality" to num(0.82),
+        )
+        if (plansAway) out = out.setting("away_until_ms", num(if (away) awayUntilMs else 0.0))
+        return out
+    }
+
+    /**
+     * Home, or Away until a time or with no end, as Core takes it: a time
+     * that has passed or lies more than a year ahead is refused.
+     */
+    private fun setProfile(body: JsonElement?, now: Double): Pair<Int, JsonElement> {
+        if (!forecastsLoad) return 400 to obj("error" to str("loadmodel disabled"))
+        val raw = body?.get("profile")?.string ?: body?.get("mode")?.string ?: ""
+        if (raw != "home" && raw != "away") return 400 to obj("error" to str("unknown load profile: $raw"))
+        val until = if (plansAway) body?.get("until_ms")?.number ?: 0.0 else 0.0
+        if (until != 0.0) {
+            if (raw != "away") return 400 to obj("error" to str("until_ms goes with the away profile"))
+            if (until <= now) return 400 to obj("error" to str("until_ms must be in the future"))
+            if (until - now > 365 * 86_400_000.0) return 400 to obj("error" to str("until_ms must be within a year"))
+        }
+        awayFails?.let { return 500 to obj("error" to str("persist failed: $it")) }
+        awayProfile = raw == "away"
+        awayUntilMs = if (awayProfile) until else 0.0
+        var out: JsonElement = obj("status" to str("ok"), "profile" to str(raw))
+        if (plansAway) out = out.setting("away_until_ms", num(awayUntilMs))
+        return 200 to out
+    }
+
     private fun cloudConsentState(): JsonElement = obj(
         "state" to str(if (cloudCopyOn) "on" else "off"), "connected" to flag(true),
         "cloudPolicy" to str(CLOUD_POLICY), "cloudTermsAccepted" to flag(cloudTermsAccepted),
@@ -986,6 +1052,8 @@ public class SimulatedBox(
             }
             "GET" to "/api/research/share" -> if (keepsResearch) 200 to researchState(now) else 404 to obj()
             "POST" to "/api/research/share" -> setResearch(body, now)
+            "GET" to "/api/loadmodel" -> 200 to loadModelState(now)
+            "POST" to "/api/loadmodel/profile" -> setProfile(body, now)
             "GET" to "/api/version/check" -> update.check()
             "GET" to "/api/version/update/status" -> update.statusAnswer()
             "POST" to "/api/version/update" -> update.start(body, scheduler) { ms, boot -> restartForUpdate(ms, boot) }
@@ -1362,6 +1430,8 @@ public class SimulatedBox(
             Route("DELETE", "/api/cloud/stats", Tier.CONFIGURE, null),
             Route("GET", "/api/research/share", Tier.READ, null),
             Route("POST", "/api/research/share", Tier.CONFIGURE, null),
+            Route("GET", "/api/loadmodel", Tier.READ, null),
+            Route("POST", "/api/loadmodel/profile", Tier.CONFIGURE, null),
             Route("GET", "/api/energy/daily", Tier.READ, null),
             Route("GET", "/api/savings/daily", Tier.READ, null),
             Route("GET", "/api/loadpoints", Tier.READ, null),
