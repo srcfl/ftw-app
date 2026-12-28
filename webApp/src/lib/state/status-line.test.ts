@@ -19,6 +19,7 @@ import {
   type Reach,
   type Receipt,
   type SiteView,
+  type PhoneView,
 } from './status-line'
 
 /* The status line under every tab's title: whether this is now, and who
@@ -183,7 +184,7 @@ function site(over: Omit<Partial<SiteView>, 'session'> & { session?: Partial<Sit
   }
 }
 const phone = { demo: false, online: true, noCarrier: false, nowMs: T + 30_000 }
-const from = (s: SiteView, p = phone) => lineText(makeStatusLine(statusFacts(s, p)))
+const from = (s: SiteView, p: PhoneView = phone) => lineText(makeStatusLine(statusFacts(s, p)))
 
 describe('the status line against a home', () => {
   it('says live and FTW in control while frames arrive', () => {
@@ -261,6 +262,13 @@ describe('who controls the home', () => {
 
   it('knows nothing before anything was heard', () => {
     expect(controlOf(site({ session: { fields: new Map(), heardFromBox: false } }), [])).toEqual({ kind: 'unknown' })
+  })
+
+  it('says FTW only measures on a box set up to measure, never that you are in control', () => {
+    const manual = site({ session: { fields: new Map([[FID.MODE, 1]]) } })
+    expect(controlOf(manual, [battery], true)).toEqual({ kind: 'measuring' })
+    expect(from(manual, { ...phone, measuring: true })).toBe('LIVE · FTW ONLY MEASURES')
+    expect(controlOf(site({ session: { dispatchBlockedBy: ['meter'] } }), [], true).kind).toBe('paused')
   })
 })
 

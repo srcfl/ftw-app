@@ -38,7 +38,7 @@
   /** The whole home in one answer: the box's own summary once it has
    *  answered, else what the stream says. */
   const summary = $derived.by((): { title: string; detail: string | null; tone: AnswerTone } => {
-    if (check.readAtMs !== null && check.rows.length > 0) {
+    if (check.readAtMs !== null && check.rows.length > 0 && !check.onlyMeasures) {
       const s = controlSummary(check.rows, check.live)
       return { title: s.title, detail: null, tone: s.tone }
     }
@@ -48,6 +48,7 @@
       dispatchBlockedBy: site.session.dispatchBlockedBy,
       sources: site.session.sources,
       zone,
+      measuring: check.onlyMeasures,
     })
   })
 

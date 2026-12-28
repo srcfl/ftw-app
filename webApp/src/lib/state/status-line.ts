@@ -64,6 +64,8 @@ export type Control =
   | { kind: 'ftw' }
   /** A manual mode: FTW does not plan meanwhile. */
   | { kind: 'you' }
+  /** The box is set up to only measure: it commands nothing. */
+  | { kind: 'measuring' }
   /** The box stopped dispatch because the site meter went quiet. */
   | { kind: 'paused' }
   /** Devices the box reads stopped reporting. */
@@ -164,6 +166,7 @@ function controlParts(c: Control): Part[] {
   switch (c.kind) {
     case 'ftw': return [part('FTW IN CONTROL')]
     case 'you': return [part("YOU'RE IN CONTROL")]
+    case 'measuring': return [part('FTW ONLY MEASURES')]
     case 'paused': return [alarm('▲ PAUSED'), alarm('METER STALE')]
     case 'quiet': return [alarm(c.count === 1 ? '▲ 1 DEVICE QUIET' : `▲ ${c.count} DEVICES QUIET`)]
     case 'attention': {
@@ -238,6 +241,8 @@ export interface PhoneView {
   noCarrier: boolean
   /** Core's warnings and alarms, while an answer is current. */
   attention?: ControlFeedback[]
+  /** The box's answer says it only measures, while that answer is current. */
+  measuring?: boolean
   /** The wall clock, so a test can hold it still. */
   nowMs?: number
 }
@@ -291,19 +296,22 @@ export function statusFacts(site: SiteView, phone: PhoneView): Facts {
   return {
     reach,
     bootPct: s.boot?.pct ?? null,
-    control: controlOf(site, phone.attention ?? []),
+    control: controlOf(site, phone.attention ?? [], phone.measuring ?? false),
     receipt: site.modeReceipt,
     asOfMs,
     zone: s.box?.tz ?? null,
   }
 }
 
-export function controlOf(site: SiteView, attention: ControlFeedback[]): Control {
+export function controlOf(site: SiteView, attention: ControlFeedback[], measuring = false): Control {
   const s = site.session
   if (s.fields.size === 0 && !s.heardFromBox) return { kind: 'unknown' }
   if (s.dispatchBlockedBy.length > 0) return { kind: 'paused' }
   const quiet = [...s.sources.values()].filter((src) => src.state === 'stale' || src.state === 'down').length
   if (quiet > 0) return { kind: 'quiet', count: quiet }
+  // Nothing is in control: not FTW, not a manual mode. The box's rows then
+  // say only that it sends no commands.
+  if (measuring) return { kind: 'measuring' }
   // What the stream cannot say: a device that does not do what it was told.
   if (attention.length > 0) return { kind: 'attention', rows: attention }
   const index = s.fields.get(FID.MODE)

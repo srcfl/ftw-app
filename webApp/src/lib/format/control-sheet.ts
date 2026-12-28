@@ -27,6 +27,8 @@ export function inControl(a: {
   dispatchBlockedBy: readonly string[]
   sources: ReadonlyMap<string, Pick<Source, 'kind' | 'name' | 'state'>>
   zone?: string | null
+  /** The box's answer says it only measures. */
+  measuring?: boolean
 }): Answer {
   if (!a.streaming) {
     return {
@@ -43,6 +45,9 @@ export function inControl(a: {
   if (first) {
     const title = quiet.length === 1 ? `${noun(first.kind)} is not reporting` : `${quiet.length} devices are not reporting`
     return { tone: 'warning', title, detail: first.name || null }
+  }
+  if (a.measuring) {
+    return { tone: 'neutral', title: 'FTW only measures', detail: "It reads your devices and sends them no commands. Turn on control in your box's Settings → Control." }
   }
   return { tone: 'ok', title: 'Yes, FTW is in control', detail: 'Nothing blocks it, and every device reports.' }
 }
